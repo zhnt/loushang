@@ -6,7 +6,10 @@ import runpy
 from dataclasses import dataclass
 from pathlib import Path
 
-from loushang.plugin.artifacts.packages.manifest import PluginManifestParser
+from loushang.plugin.artifacts.packages.manifest import (
+    PluginManifestError,
+    PluginManifestParser,
+)
 from loushang.plugin.artifacts.packages.validation import (
     PluginValidationResult,
     validate_package,
@@ -39,7 +42,10 @@ def run_execution_conformance(
         raise PluginExecutionConformanceError(
             "Execution conformance requires explicit --approve-execution"
         )
-    package = PluginManifestParser().parse(path)
+    try:
+        package = PluginManifestParser().parse(path, require_manifest=True)
+    except (PluginManifestError, OSError) as exc:
+        raise PluginExecutionConformanceError(str(exc)) from exc
     entrypoints = tuple(
         sorted(
             {
@@ -54,7 +60,7 @@ def run_execution_conformance(
     executed: list[str] = []
     for entrypoint in entrypoints:
         relative_path, symbol = parse_plugin_entrypoint(entrypoint)
-        source_path = package.package_root / relative_path
+        source_path = package.root / relative_path
         namespace = runpy.run_path(
             str(source_path),
             run_name=(

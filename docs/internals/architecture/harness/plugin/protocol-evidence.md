@@ -30,3 +30,18 @@ compat traced V2 constraints and conformance deletion between validation
 and fresh parse. Rechecked conformance.py and manifest.py. Require manifest
 on that independent parse, test shadow Definitions and disappearance.
 No semantic revision. Implementation and verification pending.
+
+### A implementation
+
+The matching and path gap is closed locally. [Typed comparisons](../../../../../src/loushang/plugin/protocol/declarations.py)
+serve directory, document and Harness paths. [SDK cases](../../../../../tests/harness/plugin_authoring/test_public_sdk.py)
+and [Worker cases](../../../../../tests/harness/resources/plugins/test_worker_declarations_v3.py)
+cover foreign duplicates, missing entries, topology, nested roots, action
+ownership, manifest replacement and numeric errors. On Linux the initial
+authoring and resource Plugin suites passed 370 tests. The two files after
+case additions passed 48 tests. Isolation passed 67 modules with negative
+controls. The four Skill, Prompt and composite samples passed with unchanged
+identity. Both composite documents round-tripped byte for byte. Removing an
+item, adding a foreign same-name item or changing owner failed in both
+directory and aggregate checks. Manifest decode and preflight still ran
+twice. Failed shared document reads remained 1/4/8. B owns these gaps.

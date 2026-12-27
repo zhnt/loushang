@@ -40,6 +40,7 @@ class PluginManifestParser:
         root: str | Path,
         *,
         source: PluginSource | None = None,
+        require_manifest: bool = False,
         _manifest_capture: CapturedRegularFile | None = None,
     ) -> ResolvedPluginPackage:
         unresolved_root = Path(root).expanduser()
@@ -59,13 +60,20 @@ class PluginManifestParser:
         resolved_source = _resolved_source(resolved_root, source)
         root_identity = _path_identity(resolved_root)
         manifest_path = resolved_root / "plugin.json"
+        if _manifest_capture is not None and (
+            _manifest_capture.relative_path != "plugin.json"
+            or not _manifest_capture.is_current(manifest_path)
+        ):
+            _raise_changed(manifest_path, "Plugin manifest changed after capture.")
         if manifest_path.is_symlink():
             raise PluginManifestError(
                 f"Plugin manifest must not be a symbolic link: {manifest_path}",
                 code="invalid_plugin_manifest",
                 path=manifest_path,
             )
-        if not manifest_path.is_file():
+        if _manifest_capture is None and not manifest_path.is_file():
+            if require_manifest:
+                _raise_changed(manifest_path, "Required Plugin manifest is missing.")
             manifest = PluginManifest(
                 name=resolved_root.name,
                 root=resolved_root,

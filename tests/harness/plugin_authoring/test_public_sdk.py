@@ -597,6 +597,24 @@ def test_package_compiler_emits_runtime_ir_and_one_skill_resource_document(
     assert result.valid
     assert result.diagnostics == ()
 
+    other = resource.skill(contribution_id="other-skill", locator="skills/other")
+    pair = package(
+        id="org.example.review", version="1.0.0", contributions=(skill, other)
+    )
+    for artifact in pair.artifacts:
+        (tmp_path / artifact.path).write_bytes(artifact.content)
+    other_dir = skill_dir.parent / "other"
+    other_dir.mkdir()
+    (other_dir / "SKILL.md").write_text("# Other")
+    assert validate_package(tmp_path).valid
+    (skill_dir / "actions.json").rename(other_dir / "actions.json")
+    errors = [
+        (item.contribution_id, item.code)
+        for item in validate_package(tmp_path).diagnostics
+    ]
+    assert ("other-skill", "plugin_skill_action_document_undeclared") in errors
+    assert ("review-skill", "plugin_skill_action_document_missing") in errors
+
 
 def test_validation_is_inert_and_engine_versions_are_explicit() -> None:
     compatible = validate_package(_FIXTURES / "sdk_v1_ir2")
@@ -882,6 +900,13 @@ def test_execution_conformance_is_a_separate_explicit_command(
         encoding="utf-8",
     )
     marker = tmp_path / "executed"
+    shadow = tmp_path / "nested"
+    shadow.mkdir()
+    (shadow / "definition.py").write_text("raise AssertionError('wrong base')")
+    manifest = tmp_path / "plugin.json"
+    manifest.write_text(
+        json.dumps(dict(json.loads(manifest.read_bytes()), packageRoot="nested"))
+    )
 
     assert plugin_cli_main(("validate", str(tmp_path))) == 0
     assert not marker.exists()
@@ -907,3 +932,130 @@ def test_production_plugin_packages_satisfy_stable_engine_contract(
     result = validate_package(root)
 
     assert result.valid, result.diagnostics
+
+
+def test_agreement_uses_revision_root_and_full_document_identity(
+    tmp_path: Path,
+) -> None:
+    from loushang.plugin.artifacts.wheels.resources import (
+        data_wheel_required_files,
+        read_document_group,
+    )
+
+    spec = package(
+        id="review",
+        version="1",
+        contributions=tuple(
+            resource.prompt(
+                contribution_id=f"{name}-prompt", locator=f"prompts/{name}.md"
+            )
+            for name in ("one", "two")
+        ),
+    )
+    files = {path: b"data" for path in data_wheel_required_files("review", "1")}
+    files.update({f"review/{item.path}": item.content for item in spec.artifacts})
+    for name in ("one", "two"):
+        files[f"review/prompts/{name}.md"] = b"# Prompt"
+
+    def reject():
+        raise ValueError("refused")
+
+    def group():
+        return read_document_group(
+            files, plugin_id="review", version="1", reject=reject
+        )
+
+    assert len(group()) == 2
+    key = "review/declarations/resources.json"
+    original = files[key]
+    document = PluginDeclarationDocumentCodec.decode_bytes(original)
+    first, second = document.declarations
+    for items in ((first,), (replace(first, plugin_id="aaa"), first, second)):
+        files[key] = PluginDeclarationDocumentCodec.encode_bytes(
+            replace(document, declarations=items)
+        )
+        with pytest.raises(ValueError, match="refused"):
+            group()
+    files[key] = original
+    manifest = json.loads(files["review/plugin.json"])
+    del manifest["engine"], manifest["manifestVersion"]
+    files["review/plugin.json"] = json.dumps(manifest).encode()
+    with pytest.raises(ValueError, match="refused"):
+        group()
+    for path, body in files.items():
+        if path.startswith("review/"):
+            target = tmp_path / path.removeprefix("review/")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(body)
+    assert validate_package(tmp_path).valid
+    nested = tmp_path / "nested"
+    (nested / "declarations").mkdir(parents=True)
+    (nested / "declarations/resources.json").write_bytes(b"{")
+    manifest["packageRoot"] = "nested"
+    (tmp_path / "plugin.json").write_text(json.dumps(manifest))
+    assert validate_package(tmp_path).valid
+    (tmp_path / "prompts").rename(nested / "prompts")
+    assert [d.code for d in validate_package(tmp_path).diagnostics] == [
+        "plugin_resource_locator_unreadable"
+    ] * 2
+    (tmp_path / "declarations/resources.json").unlink()
+    (nested / "declarations/resources.json").write_bytes(original)
+    assert not validate_package(tmp_path).valid
+
+
+@pytest.mark.parametrize("change", ["delete", "edit", "replace"])
+def test_manifest_handoff_requires_captured_version(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, change: str
+) -> None:
+    from loushang.plugin.artifacts.packages import validation
+    from loushang.plugin.authoring import conformance
+
+    path = tmp_path / "plugin.json"
+    path.write_bytes(b"{}")
+    capture = validation.capture_contained_regular_file
+
+    def changed(*args, **kwargs):
+        snapshot = capture(*args, **kwargs)
+        if change == "delete":
+            path.unlink()
+        elif change == "edit":
+            path.write_bytes(b"{ }")
+        else:
+            replacement = tmp_path / "replacement"
+            replacement.write_bytes(b"{}")
+            replacement.replace(path)
+        return snapshot
+
+    with monkeypatch.context() as patch:
+        patch.setattr(validation, "capture_contained_regular_file", changed)
+        assert [d.code for d in validate_package(tmp_path).diagnostics] == [
+            "plugin_package_changed"
+        ]
+    path.write_bytes(b"{}")
+
+    def validate_then_delete(root):
+        result = validate_package(root)
+        path.unlink()
+        return result
+
+    monkeypatch.setattr(conformance, "validate_package", validate_then_delete)
+    with pytest.raises(conformance.PluginExecutionConformanceError, match="missing"):
+        conformance.run_execution_conformance(tmp_path, execution_approved=True)
+    assert PluginManifestParser().parse(tmp_path).manifest_path is None
+
+
+def test_numeric_failures_are_structured(tmp_path: Path) -> None:
+    import sys
+
+    path = tmp_path / "plugin.json"
+    path.write_bytes(b'{"value":[1e999]}')
+    assert (
+        validate_package(tmp_path).diagnostics[0].code
+        == "plugin_declaration_field_value_mismatch"
+    )
+    if limit := sys.get_int_max_str_digits():
+        path.write_bytes(b"1" * (limit + 1))
+        assert (
+            validate_package(tmp_path).diagnostics[0].code
+            == "plugin_declaration_invalid_json"
+        )

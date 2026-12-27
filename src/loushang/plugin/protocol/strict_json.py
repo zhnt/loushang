@@ -71,6 +71,11 @@ class StrictPluginJsonCodec:
                 f"Plugin JSON syntax is invalid: {exc.msg}",
                 code="plugin_declaration_invalid_json",
             ) from exc
+        except ValueError as exc:
+            raise PluginJsonCodecError(
+                "Plugin JSON number exceeds the supported range",
+                code="plugin_declaration_invalid_json",
+            ) from exc
         except RecursionError as exc:
             raise PluginJsonCodecError(
                 f"Plugin JSON nesting exceeds the maximum depth of {max_depth}",
@@ -140,6 +145,11 @@ def _validate_json_tree(value: object, *, max_depth: int) -> None:
             for child in item:
                 visit(child, depth=depth + 1)
             return
+        if isinstance(item, float) and not math.isfinite(item):
+            raise PluginJsonCodecError(
+                "Plugin JSON numbers must be finite",
+                code="plugin_declaration_field_value_mismatch",
+            )
         if isinstance(item, str):
             _require_unicode_scalars(item)
 

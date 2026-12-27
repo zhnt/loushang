@@ -30,6 +30,25 @@ class CapturedRegularFile:
     body: bytes
     device: int
     inode: int
+    mtime_ns: int
+    ctime_ns: int
+
+    def is_current(self, path: Path) -> bool:
+        """Check observable version facts without reading the file again."""
+        try:
+            current = path.lstat()
+        except OSError:
+            return False
+        return (
+            self.path == path
+            and stat.S_ISREG(current.st_mode)
+            and not _is_link_or_reparse(current)
+            and self.device == current.st_dev
+            and self.inode == current.st_ino
+            and len(self.body) == current.st_size
+            and self.mtime_ns == current.st_mtime_ns
+            and self.ctime_ns == current.st_ctime_ns
+        )
 
 
 def _is_link_or_reparse(metadata: os.stat_result) -> bool:
@@ -229,6 +248,8 @@ def _capture_descriptor_relative(
             body=body,
             device=metadata.st_dev,
             inode=metadata.st_ino,
+            mtime_ns=metadata.st_mtime_ns,
+            ctime_ns=metadata.st_ctime_ns,
         )
     except ContainedFileCaptureError:
         raise
@@ -340,6 +361,8 @@ def _capture_portable(
         body=body,
         device=metadata.st_dev,
         inode=metadata.st_ino,
+        mtime_ns=metadata.st_mtime_ns,
+        ctime_ns=metadata.st_ctime_ns,
     )
 
 
