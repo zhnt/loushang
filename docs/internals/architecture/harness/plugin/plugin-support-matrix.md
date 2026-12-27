@@ -15,6 +15,7 @@ workspaces continue through their compatible ordinary Session owner.
 
 | Kind and entry | Artifact build/validation | Product admission | Selection and consumer evidence | Platform and default | Remaining gate |
 | --- | --- | --- | --- | --- | --- |
+| Signed author CLI | Installed keygen, sign, verify, publish and single-build release | Disposable Product verification during release | Signed local snapshot with adjacent proofs and v2 index | POSIX host installation | No automatic deployment or consumer trust |
 | Native Skill | `.loushang/skills/<name>/SKILL.md` | Native Resource discovery; no Wheel installation | New Coding Session selects the Skill; `/skill:<name>` injects its text into model input | Coding workspace; no package lifecycle | Verify a concrete Session when asserting use |
 | Native Prompt | `.loushang/prompts/<name>.md` | Native Resource discovery; no Wheel installation | New Coding Session expands `/<name>` into model input | Coding workspace; no package lifecycle | Verify a concrete Session when asserting use |
 | Native Extension | `.loushang/extensions/<name>.py` or `<name>/extension.py`; single-file `loushang-coding-extension init` | Native Resource/Extension discovery; trusted Python loaded in the Coding process | Can register hooks, tools, commands, flags, and dynamic resources; `loushang-coding-extension smoke` proves one Tool through an offline Session | Coding workspace; separate from Wheel Package lifecycle | No general self-service executable Wheel admission follows from this route |

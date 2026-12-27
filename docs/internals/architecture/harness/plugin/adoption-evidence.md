@@ -63,3 +63,40 @@ held and fresh Session contents, and a lost update acknowledgement after
 Desired commit followed by normal Session recovery. No live repository
 or provider. No cross-package atomicity, automated rollback, trust grants,
 unfenced writes or Windows enablement. Author and center work remains.
+
+## 6D
+
+The delegated authoring, Coding and Harness owner accepted detailed
+design and components a96399aad6d1d5188d8cccd6d1f82a103d7b41d9 on
+2026-12-27 before implementation. Same method revision and three isolated
+passes. No semantic revisions or blockers.
+
+- author_owner checked check_project custody, signing order and consumer independence.
+- author_edges checked SDK isolation, G9 and the publication dependency.
+- author_compat checked older entrypoints, refusal and cleanup behavior.
+
+All three identified the need to preserve the detached proof after
+temporary cleanup. Rechecked catalog.publish and read_proof. For new
+signed author publication exclusively copy that verified proof beside
+the Wheel before committing the index. Test standalone verification and
+republication after release exits. Keep legacy snapshot output unchanged.
+
+### Author evidence
+
+On Linux built and installed a local package with the new console script
+into an isolated interpreter. Both exact G9 inventories passed, including
+the non-product classification. [The three opt-in author
+journeys](../../../../../tests/coding/probe_author_release.py) passed.
+The installed script released a Skill, verified the published copy after
+scratch cleanup and published again alongside a separately checked Prompt.
+The composite check observed one metadata read, one build, one signing
+operation and identical digests for signing, publication and the v2 index.
+The existing disposable check compared the observed Product digest and
+resource use before signing.
+
+Checked old validation output, protected file mode, key and signature
+no-replace, refused publication without proof, redaction, wrong and revoked
+keys, changed input, syntax and operational statuses. A failed source
+check did not invoke signing. Local publication only. No credential
+deployment or external host. Reinstall to use the new command binding.
+The team management view remains a separate step.

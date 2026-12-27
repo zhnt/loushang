@@ -2,7 +2,7 @@
 
 - Authority: cross-scope Target for 6C–6E
 - Design status: accepted
-- Implementation status: 6C implemented, 6D and 6E pending
+- Implementation status: 6C and 6D implemented, 6E pending
 - Owners: Plugin authoring, Coding authoring and UI, Harness CLI, management and Package Product
 
 ## Decision and user journeys
