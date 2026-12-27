@@ -141,3 +141,18 @@ external publication or remote repository journey in these results.
   policy constructs a resolver and the offline smoke helper parses a bundle
   argument. Their owners need to reconcile those inventories separately.
   This change leaves both assertions intact. No PR gate change.
+
+### Main integration follow-up
+
+Both supplemental assertions above passed on the integration candidate
+based on dae29e6f3. Coding's opt-in workflow now delegates both resolution
+attempts to the same PluginDeclarationHost. Coding still issues the one
+explicit invocation-scoped decision. The accepted token stays inside the
+host as required by the [declaration contract](plugin-declaration-foundation-plc1b-contract.md).
+The exact sink inventory includes the single JSON decode of the composite
+argument in smoke_data_plugin_use. No check selector changed.
+
+On Linux the two assertions and Coding workflow command and scenario
+suites passed 13 cases total. The [offline replay](../../../../../scripts/arch/plugin_workflow_replay.py)
+passed all 26 cases with the 6526701ad source baseline, including refusal,
+disposal and reversal. These results close the two earlier findings.
