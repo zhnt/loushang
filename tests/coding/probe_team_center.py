@@ -163,7 +163,13 @@ def test_team_handoff(tmp_path, monkeypatch, repo):
             assert "local-only-sentinel" not in overview and str(author) not in overview
             inspect.assert_not_called()
             detail = await view(old, "manage detail toolkit")
-            assert "Controlled Wheel · skill" in detail and "Session declarations:" in detail, detail
+            controlled, = (line for line in detail.splitlines() if line.startswith("Controlled Wheel · "))
+            members = controlled.removeprefix("Controlled Wheel · ").split(", ")
+            assert len(members) == 4 and set(members) == {
+                f"{kind} toolkit-{name}-{kind} (/{prefix}toolkit-{name})"
+                for kind, prefix in (("skill", "skill:"), ("prompt", "")) for name in ("plan", "review")
+            }
+            assert "Session declarations: prompt" in detail or "Session declarations: skill" in detail
             inspect.assert_called_once()
             assert len(repo.calls) == 5
             transfer(author / "toolkit2", world)

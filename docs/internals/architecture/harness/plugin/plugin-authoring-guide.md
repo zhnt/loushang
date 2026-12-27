@@ -1325,3 +1325,28 @@ applicable, inspect private staging if cleanup failed, then plan again.
 A saved conversation retains its selection. Use `/reload session` when
 idle or start a fresh Session and try the actual commands. Use
 `/plugins doctor ID` to investigate unresolved conflicts.
+
+## Explain differences in the management center
+
+Run `/plugins manage` to open the local browser. Filter for **Team
+overview** or open a plugin and select **Team details**. Enter prepares
+an editable command. Review and submit it separately. The same commands
+work directly in a local Coding terminal.
+
+| Command | What to check |
+| --- | --- |
+| `/plugins manage overview` | Compare named sources, project claims, Desired selection and held versions offline. If the summary omits an ID, open its detail directly. |
+| `/plugins manage detail toolkit` | Compare claimed, inspected and held contributions. Only this view inspects the selected trusted Wheel. A missing Wheel or rejected trust leaves its contents unverified. |
+| `/plugins browse-source team` or `/plugins remote team` | Inspect local candidates or explicitly contact the named remote for releases and trust evidence. A source alias alone proves no origin. |
+| `/plugins project plan` | Review intended changes. Use the exact sync command from a fresh plan. |
+| `/plugins doctor toolkit` and `/plugins versions toolkit` | Check selection, unknown evidence, pending work and instances. Use explain with the operation ID before repair. |
+| `/plugins rollbacks toolkit` | Review eligible earlier releases. Confirm with the displayed rollback command after checking retention and trust. A rollback may leave the project and local state different. |
+
+A matching selection alone cannot prove a command ran. A disabled
+installation needs explicit enablement before new selection. A rejected
+publisher requires a policy or release decision, never a grant from
+project data. An updated installation or rollback leaves a running
+Session on the version it holds. In an idle saved conversation use
+`/reload session` to re-evaluate, or open a new Session. Verify the actual
+Skill or Prompt with its own command. On an older unfenced workspace
+continue using existing commands when team evidence is unavailable.

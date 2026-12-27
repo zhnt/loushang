@@ -2,7 +2,7 @@
 
 - Authority: detailed 6E design under [ARD-033](../../decisions/accepted/ARD-033-plugin-team-adoption.md)
 - Design status: accepted
-- Implementation status: pending
+- Implementation status: implemented on the 6E candidate, see [delivery](adoption-evidence.md#6e)
 - Owners: Harness CLI observation and rendering, Coding interaction and binding
 
 ## User paths
