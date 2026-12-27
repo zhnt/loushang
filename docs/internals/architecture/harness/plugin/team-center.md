@@ -1,7 +1,7 @@
 # Team Plugin management center
 
-- Authority: detailed 6E candidate under [ARD-033](../../decisions/accepted/ARD-033-plugin-team-adoption.md)
-- Design status: proposed
+- Authority: detailed 6E design under [ARD-033](../../decisions/accepted/ARD-033-plugin-team-adoption.md)
+- Design status: accepted
 - Implementation status: pending
 - Owners: Harness CLI observation and rendering, Coding interaction and binding
 

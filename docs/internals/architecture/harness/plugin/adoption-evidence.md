@@ -80,3 +80,22 @@ temporary cleanup. Rechecked catalog.publish and read_proof. For new
 signed author publication exclusively copy that verified proof beside
 the Wheel before committing the index. Test standalone verification and
 republication after release exits. Keep legacy snapshot output unchanged.
+
+## 6E
+
+The delegated Harness CLI and Coding interaction owner accepted the
+design and components on 2026-12-27 before implementation. Three independent
+passes on a325601541466283f01c4289f21603259f301131 under the same local
+method and profile. No design blockers or revisions.
+
+- center_owner checked scope lifetime and verified the control path for
+  a selected-member read and stable Session pins.
+- center_edges checked caller-owned read scope, one set of indexes and
+  typed comparison without a second CLI projection.
+- center_compat checked unfenced workspaces, unavailable sections and
+  refusal under revoked trust including held and fresh Sessions.
+
+Rechecked dispatch_center, Session diagnostic groups, FencedProduct and
+the data catalog. Use only the first catalog observation to locate a
+selected member. Verify at most one inert read in detail, none in overview,
+and preserve the existing draft authority and unavailability behavior.
