@@ -1,5 +1,7 @@
 # Phase 1D.1 — Offline package authoring and validation
 
+[Protocol and artifact refinement](protocol-artifacts.md) retains the existing external boundaries.
+
 - Authority: component design under [ARD-023](../../decisions/accepted/ARD-023-plugin-sdk-independence.md)
 - Design status: accepted ([review record](phase1-progress.md#1d1-review-and-acceptance))
 
