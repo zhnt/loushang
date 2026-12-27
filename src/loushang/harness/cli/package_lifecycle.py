@@ -1183,6 +1183,7 @@ def run_fenced_package_changes(
     output: _PackageChangeOutput,
     check: Callable[[], None] | None = None,
     started: Callable[[str], None] | None = None,
+    before_route: Callable[[FencedOrdinaryProductApplication, str, str], None] | None = None,
     entrypoint: Literal["cli", "session"] = "cli",
 ) -> int:
     """Admit the batch, then settle each routed operation within its own runtime."""
@@ -1211,15 +1212,14 @@ def run_fenced_package_changes(
                 ) as runtime:
                     if check is not None:
                         check()
+                    source = str(owner.epoch_runtime.control_root / "product-sources" / wheel.wheel_filename)
+                    if before_route is not None:
+                        before_route(owner, operation_id, source)
                     outcome = route_project_package(
                         runtime,
                         operation_id=operation_id,
                         action=action,
-                        source=str(
-                            owner.epoch_runtime.control_root
-                            / "product-sources"
-                            / wheel.wheel_filename
-                        ),
+                        source=source,
                         entrypoint=entrypoint,
                     )
                 record = outcome.record
@@ -1553,6 +1553,7 @@ class FencedPackageCliRoutes(Generic[_FencedCliLayoutT]):
         started: Callable[[str], None] | None = None,
         entrypoint: Literal["cli", "session"] = "cli",
         expected_digest: str | None = None,
+        before_route: Callable[[FencedOrdinaryProductApplication, str, str], None] | None = None,
     ) -> int:
         catalogs = self.product_bootstrap.source_catalogs
         return run_fenced_package_changes(
@@ -1567,7 +1568,7 @@ class FencedPackageCliRoutes(Generic[_FencedCliLayoutT]):
             product_id=self.product_id,
             operation_prefix=self.operation_prefix if entrypoint == "cli" else self.operation_prefix + "tui-",
             runtime_prefix=self.runtime_prefix if entrypoint == "cli" else self.operation_prefix + "tui:",
-            output=output, check=check, started=started, entrypoint=entrypoint,
+            output=output, check=check, started=started, entrypoint=entrypoint, before_route=before_route,
         )
 
     def remove(

@@ -1271,3 +1271,57 @@ loushang-plugin conformance ./my-plugin --approve-execution
 The conformance command executes package Python. Use it only for code you
 trust. It is not activation Approval, containment, or a substitute for the
 runtime Plugin lifecycle.
+
+## Reproduce a project environment
+
+In a local Coding terminal, choose the exact release files for the team.
+For a signed repository named team, run the following in a clean author
+workspace with a configured publisher policy.
+
+```text
+/plugins project export remote team dist/notes-1-py3-none-any.whl dist/review-2-py3-none-any.whl
+```
+
+For a folder use `project export local team` followed by the Wheel paths.
+Use the actual canonical filenames from the verification reports. Quote
+paths containing spaces. Export defaults to enabled. Review the ID, source
+alias and enabled flag in `.loushang/plugins.toml`, then review version,
+SHA256, publisher and resource claims in `.loushang/plugins.lock`. A null
+publisher identifies unsigned local input under existing user policy.
+Project data cannot authorize a publisher or grant a permission.
+
+Commit only these two files together. If the project ignores .loushang,
+use `git add -f -- .loushang/plugins.toml .loushang/plugins.lock` after
+review. Keep the local registry, endpoints, keys and trust policy private.
+Export never overwrites. For a revision, export in a clean workspace and
+replace both tracked files. Restore both after an interrupted export.
+
+In a separate fenced POSIX consumer workspace, configure your own trust
+policy and the named repository, or use `/plugins source-add team DIR`
+for the local variant. Verify the directory mapping independently before
+planning. For the signed repository review the endpoint with
+`/plugins remotes`. The following commands run only when requested.
+
+```text
+/plugins project status
+/plugins project plan
+/plugins project sync SHA256
+```
+
+Status reads local project and Product state offline. Plan can contact
+named remote repositories for pending releases. Read the full diff
+and copy the exact sync command from the report. Sync checks the plan
+again and verifies every pending artifact before the first change.
+A stale confirmation requires a new plan. An already matching environment
+needs no source access. Other installations remain untouched. To downgrade,
+review `/plugins rollbacks ID` independently. A retained filename with a
+different recorded source or proof may require a new release.
+
+Each installation, update, enable and disable is a separate operation.
+A failure can leave earlier steps committed. Even a signed capture before
+installation can bar unsigned rollback. Check the listed operation with
+`/plugins explain OPERATION_ID`, follow the indicated repair command when
+applicable, inspect private staging if cleanup failed, then plan again.
+A saved conversation retains its selection. Use `/reload session` when
+idle or start a fresh Session and try the actual commands. Use
+`/plugins doctor ID` to investigate unresolved conflicts.

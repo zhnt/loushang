@@ -2,7 +2,7 @@
 
 - Authority: detailed design for 6C under [ARD-033](../../decisions/accepted/ARD-033-plugin-team-adoption.md)
 - Design status: accepted
-- Implementation status: pending
+- Implementation status: implemented on the 6C candidate, see [delivery](adoption-evidence.md#6c)
 - Owners: Harness CLI distribution, Package Product, Coding UI
 
 ## Operator and files

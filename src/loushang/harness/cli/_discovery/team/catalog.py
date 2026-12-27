@@ -42,7 +42,7 @@ def _token(value: object) -> str:
     return token
 
 
-def _candidate(row: object) -> WheelCandidate:
+def candidate(row: object) -> WheelCandidate:
     if not isinstance(row, dict) or row.keys() != {"pluginId", "version", "sha256", "resources"}:
         raise ValueError("Invalid release")
     key, version, digest = map(_token, (row["pluginId"], row["version"], row["sha256"]))
@@ -86,7 +86,7 @@ def parse(body: bytes) -> Snapshot:
             proof = row.pop("proof", None)
             if not isinstance(proof, str) or not proof.isascii() or not 0 < len(proof) <= MAX_PROOF:
                 raise ValueError("Missing proof")
-        item = _candidate(row)
+        item = candidate(row)
         if doc["schemaVersion"] == 2:
             proofs[item.digest] = proof
         filename = authored_resource_wheel_filename(item.plugin_id, item.version)
