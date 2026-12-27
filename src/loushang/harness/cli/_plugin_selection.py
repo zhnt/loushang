@@ -63,12 +63,7 @@ def _compare(
     )
 
 
-def compare_plugins(
-    document: dict[str, object], pins: SessionPluginPins | None, *, only: str | None = None,
-) -> tuple[PluginComparison, ...]:
-    rows = document.get("installations")
-    if not isinstance(rows, list):
-        raise ValueError("Invalid Plugin inventory")
+def index_pins(pins: SessionPluginPins | None) -> dict[str, PluginPackageRevisionRefV1]:
     held: dict[str, PluginPackageRevisionRefV1] = {}
     if pins is not None:
         for ref in pins.revisions:
@@ -76,6 +71,16 @@ def compare_plugins(
             if held.setdefault(key, ref) != ref:
                 raise ValueError("Conflicting Session pins")
 
+    return held
+
+
+def compare_plugins(
+    document: dict[str, object], pins: SessionPluginPins | None, *, only: str | None = None,
+) -> tuple[PluginComparison, ...]:
+    rows = document.get("installations")
+    if not isinstance(rows, list):
+        raise ValueError("Invalid Plugin inventory")
+    held = index_pins(pins)
     result: dict[str, PluginComparison] = {}
     for row in rows:
         key = terminal_token(row["installationKey"]["pluginId"])

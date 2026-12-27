@@ -29,7 +29,9 @@ from loushang.harness.package_product.release_trust.statement import (
 
 
 class Product(Protocol):
-    def read(self, keys: frozenset[str], policy: release_trust.Policy) -> View: ...
+    def read(
+        self, keys: frozenset[str] | None, policy: release_trust.Policy, *, inspect: InspectWheel | None = None,
+    ) -> View: ...
 
     def apply(
         self, target: documents.Target, action: str, path: Path | None, prior: View, check: Callable[[], None],

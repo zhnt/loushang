@@ -30,6 +30,32 @@ from tests.coding.test_package_external_data_wheel import (
 pytestmark = pytest.mark.skipif(os.name != "posix", reason="POSIX Product")
 
 
+async def prove(pair, version, *, full=False):
+    manager, active = pair
+    targets = [("toolkit-review", "toolkit", version)]
+    if full:
+        targets.extend([("toolkit-plan", "toolkit", version), ("analyze", "analyze", "1"),
+                        ("simplify", "simplify", "1")])
+    for name, plugin, release in targets:
+        for skill in (True, False):
+            if (plugin == "analyze" and not skill) or (plugin == "simplify" and skill):
+                continue
+            relative = f"skills/{name}/SKILL.md" if skill else f"prompts/{name}.md"
+            command = (f"/skill:{name}" if skill else f"/{name}") + " inspect"
+
+            def ids():
+                return [item.payload.snapshot_id for item in manager.get_entries()
+                        if item.kind == "model.input.prepared"]
+
+            before = ids()
+            await active.prompt(command)
+            after = ids()
+            assert after[:-1] == before and after[-1] not in before
+            rebuilt = manager.rebuild_model_input(after[-1])
+            for surface in (rebuilt.logical_input, rebuilt.prepared_payload):
+                _latest_message(surface, f"验证 {plugin} {release} {relative}", command, len(after))
+
+
 def test_independent_journey(tmp_path, monkeypatch, repo):
     author, consumer = tmp_path / "author", tmp_path / "consumer"
     for directory in (author, consumer):
@@ -100,31 +126,6 @@ def test_independent_journey(tmp_path, monkeypatch, repo):
             SessionManager, lambda manager, model: _build_authoring_session(manager, model, settings),
             workspace=world, session_dir=consumer / label,
         )
-
-    async def prove(pair, version, *, full=False):
-        manager, active = pair
-        targets = [("toolkit-review", "toolkit", version)]
-        if full:
-            targets.extend([("toolkit-plan", "toolkit", version), ("analyze", "analyze", "1"),
-                            ("simplify", "simplify", "1")])
-        for name, plugin, release in targets:
-            for skill in (True, False):
-                if (plugin == "analyze" and not skill) or (plugin == "simplify" and skill):
-                    continue
-                relative = f"skills/{name}/SKILL.md" if skill else f"prompts/{name}.md"
-                command = (f"/skill:{name}" if skill else f"/{name}") + " inspect"
-
-                def ids():
-                    return [item.payload.snapshot_id for item in manager.get_entries()
-                            if item.kind == "model.input.prepared"]
-
-                before = ids()
-                await active.prompt(command)
-                after = ids()
-                assert after[:-1] == before and after[-1] not in before
-                rebuilt = manager.rebuild_model_input(after[-1])
-                for surface in (rebuilt.logical_input, rebuilt.prepared_payload):
-                    _latest_message(surface, f"验证 {plugin} {release} {relative}", command, len(after))
 
     async def exercise():
         async with session("initial") as old:

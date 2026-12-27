@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 
 from loushang.harness.cli._discovery.project.planning import Current, View
 from loushang.harness.cli._plugin_center import TerminalPackageOutput
+from loushang.harness.cli._plugin_diagnostics import InspectWheel, WheelCandidate
 from loushang.harness.cli.plugin_management import submit_observed_desired
 from loushang.harness.package_product import release_trust
 from loushang.harness.package_product._application_runtime import (
@@ -36,7 +37,10 @@ if TYPE_CHECKING:
     from loushang.harness.package_product._application_runtime import (
         FencedOrdinaryProductApplication,
     )
-    from loushang.harness.plugin_management import PluginDesiredSelectionV1
+    from loushang.harness.plugin_management import (
+        PluginDesiredSelectionV1,
+        PluginPackageRevisionRefV1,
+    )
 
 
 def _current(selection: PluginDesiredSelectionV1, bindings: ReleaseBindings, policy: release_trust.Policy) -> Current:
@@ -56,6 +60,22 @@ def _current(selection: PluginDesiredSelectionV1, bindings: ReleaseBindings, pol
     return Current(state, ref, "unavailable", unsupported=True)
 
 
+def _inspect_controlled(
+    root: Path, identity: str, ref: PluginPackageRevisionRefV1, inspect: InspectWheel,
+) -> WheelCandidate | None:
+    path = root / Path(identity).name
+    if str(path) != identity:
+        return None
+    try:
+        member = inspect(path)
+    except (OSError, ValueError, RuntimeError):
+        return None
+    if (member and member.plugin_id == ref.plugin_id and member.version == ref.plugin_version
+            and member.digest == ref.package_content_digest):
+        return member
+    return None
+
+
 class FencedProduct:
     def __init__(
         self, workspace: Path, routes: FencedPackageCliRoutes, client: Callable[[Path], PluginTerminalCommandClient],
@@ -69,7 +89,9 @@ class FencedProduct:
         if not routes.management.matches_layout(workspace, self.layout) or not routes.management.fenced_product_exists(self.layout):
             raise ValueError("No current Product")
 
-    def read(self, keys: frozenset[str], policy: release_trust.Policy) -> View:
+    def read(
+        self, keys: frozenset[str] | None, policy: release_trust.Policy, *, inspect: InspectWheel | None = None,
+    ) -> View:
         catalogs = self.routes.product_bootstrap.source_catalogs
         epoch = catalogs.resolve_epoch(self.layout)
         runtime = PackageProductPosixFencedRuntimeOwner.open(**epoch.fenced_runtime_open_kwargs(), read_only=True)
@@ -80,7 +102,7 @@ class FencedProduct:
             )
             snapshot = bind_read_only_product_desired_state(roots.state_root).desired.snapshot()
             data = catalogs.data.for_roots(roots, read_only=True)
-            records = tuple(r for r in data.records() if r.plugin_id in keys)
+            records = tuple(r for r in data.records() if keys is None or r.plugin_id in keys)
             catalog_key = roots, records
             if self._catalog is None or self._catalog[0] != catalog_key:
                 bindings = ReleaseBindings(tuple(r.policy_binding(data.source_root) for r in records))
@@ -92,19 +114,27 @@ class FencedProduct:
                 selections = {}
                 for state in snapshot.installations:
                     key = state.installation_key
-                    if key.plugin_id in keys:
+                    if keys is None or key.plugin_id in keys:
                         if key != PluginInstallationKeyV1.workspace(self.routes.product_id, self.layout.scope_id, key.plugin_id):
                             raise ValueError("Ambiguous scope")
                         selections[key.plugin_id] = state.selection
                 self._selections = selection_key, selections
-            installed = dict.fromkeys(keys, Current())
+            installed = dict.fromkeys(keys or (), Current())
             for plugin, selection in self._selections[1].items():
                 installed[plugin] = _current(selection, bindings, policy)
+            member = None
+            if inspect and keys and len(keys) == 1:
+                plugin, = keys
+                selected = installed[plugin]
+                ref = selected.ref
+                if ref and not selected.refused and not selected.unsupported:
+                    binding = bindings.sources[ref.package_source_identity]
+                    member = _inspect_controlled(data.source_root, binding.source_identity, ref, inspect)
             runtime.assert_current()
             stat = self.workspace.stat()
             identity = (str(self.workspace), str(stat.st_dev), str(stat.st_ino), self.routes.product_id,
                         self.layout.scope_id, roots.identity["store_id"], roots.identity["namespace_id"])
-            return View(identity, snapshot.inventory_revision, installed, bindings.signed, retained)
+            return View(identity, snapshot.inventory_revision, installed, bindings.signed, retained, member)
 
     def apply(
         self, target: Target, action: str, path: Path | None, prior: View, check: Callable[[], None],
