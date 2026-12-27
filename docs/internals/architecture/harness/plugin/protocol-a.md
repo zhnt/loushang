@@ -1,5 +1,7 @@
 # A · Declaration agreement and explicit input
 
+[Directory reuse](protocol-b.md) refines only within-call handoff and document reuse.
+
 Detail under [PA1](protocol-artifacts.md). See [ledger](protocol-evidence.md)
 for status. Refines [offline validation](phase1-offline-package-design.md),
 [declarations](phase1-declaration-design.md) and [aggregate checks](composite-design.md).

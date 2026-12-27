@@ -1,5 +1,7 @@
 # Phase 1D.1 — Offline package authoring and validation
 
+[Directory reuse](protocol-b.md) refines only within-call handoff and document reuse.
+
 [Stage A](protocol-a.md) refines matching and explicit validation. Other clauses survive.
 
 [Protocol and artifact refinement](protocol-artifacts.md) retains the existing external boundaries.
