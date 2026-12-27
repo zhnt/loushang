@@ -42,3 +42,20 @@ _plugin_recovery and Desired submission. Use serial staging for multiple
 members, reject leftover unsigned sidecars and retained source collisions,
 carry exact predecessor into the anchor and verify the resulting state.
 No design blockers or semantic amendments. Evidence below tracks delivery.
+
+## 6D
+
+The delegated authoring, Coding and Harness owner accepted detailed
+design and components a96399aad6d1d5188d8cccd6d1f82a103d7b41d9 on
+2026-12-27 before implementation. Same method revision and three isolated
+passes. No semantic revisions or blockers.
+
+- author_owner checked check_project custody, signing order and consumer independence.
+- author_edges checked SDK isolation, G9 and the publication dependency.
+- author_compat checked older entrypoints, refusal and cleanup behavior.
+
+All three identified the need to preserve the detached proof after
+temporary cleanup. Rechecked catalog.publish and read_proof. For new
+signed author publication exclusively copy that verified proof beside
+the Wheel before committing the index. Test standalone verification and
+republication after release exits. Keep legacy snapshot output unchanged.

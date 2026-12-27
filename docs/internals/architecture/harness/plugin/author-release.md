@@ -1,7 +1,7 @@
 # Signed author release tools
 
-- Authority: detailed 6D candidate under [ARD-033](../../decisions/accepted/ARD-033-plugin-team-adoption.md)
-- Design status: proposed
+- Authority: detailed 6D design under [ARD-033](../../decisions/accepted/ARD-033-plugin-team-adoption.md)
+- Design status: accepted
 - Implementation status: pending
 - Owners: Coding authoring integration, Plugin authoring, Harness distribution
 
