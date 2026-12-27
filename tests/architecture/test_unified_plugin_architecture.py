@@ -620,6 +620,12 @@ for _qualified in (
 PLC9_CLOSURE_BOUNDARY_SINKS = (
     (
         "plugin_authoring/_offline_smoke.py",
+        "smoke_data_plugin_use",
+        "plugin-authoring-smoke-input",
+        {"json_decode": 1},
+    ),
+    (
+        "plugin_authoring/_offline_smoke.py",
         "smoke_worker_candidate_selection.command",
         "plugin-authoring-smoke-input",
         {"json_decode": 1},

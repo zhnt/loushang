@@ -31,8 +31,8 @@ from loushang.harness.capabilities.providers import CapabilityBundleProvider
 from loushang.harness.plugin_authoring.capability_provider import (
     PLUGIN_PROVIDER_SELECTION_RULE,
 )
-from loushang.harness.plugin_authoring.coordinator import PluginDeclarationCoordinator
 from loushang.harness.plugin_authoring.evaluator import PluginDefinitionEvaluator
+from loushang.harness.plugin_authoring.host import PluginDeclarationHost
 from loushang.harness.plugin_authoring.provider_admission import (
     prepare_capability_provider_candidate,
 )
@@ -46,10 +46,8 @@ from loushang.harness.resources.plugins.selection import (
     PluginContributionRef,
     PluginEffectiveConfigurationEntry,
     PluginInstanceRevisionRef,
-    PluginPreflightAcceptedOutcome,
     PluginPreflightPendingApprovalOutcome,
     PluginSelection,
-    PluginSelectionResolver,
     PluginSourceTrustSnapshotV1,
     build_product_plugin_selection_plan,
 )
@@ -175,27 +173,26 @@ def _declare(
     journal = PluginExecutionDecisionJournal(
         root / "execution.jsonl", scope_kind="workspace", scope_id=context.scope_id
     )
-    resolver = PluginSelectionResolver()
-    pending = resolver.preflight(
+    host = PluginDeclarationHost(
+        execution_evaluator=PluginDefinitionEvaluator(
+            decision_journal=journal,
+            import_realm=PluginImportRealm(),
+            clock=now,
+        ),
+    )
+    pending = host.resolve(
         runtime.packages, bindings=runtime.bindings, plan=plan, decision_lookup=journal
     )
     if not isinstance(pending, PluginPreflightPendingApprovalOutcome):
         raise ValueError("Workflow declaration not eligible")
     [subject] = pending.subjects
     window.issue_definition(journal, subject, revocation_epoch=0)
-    accepted = resolver.preflight(
+    selection = host.resolve(
         runtime.packages, bindings=runtime.bindings, plan=plan, decision_lookup=journal
     )
-    if not isinstance(accepted, PluginPreflightAcceptedOutcome):
+    if not isinstance(selection, PluginSelection):
         raise ValueError("Workflow declaration not approved")
-    return PluginDeclarationCoordinator(
-        resolver,
-        execution_evaluator=PluginDefinitionEvaluator(
-            decision_journal=journal,
-            import_realm=PluginImportRealm(),
-            clock=now,
-        ),
-    ).finalize(accepted.accepted)
+    return selection
 
 
 def approve(
