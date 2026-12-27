@@ -1,5 +1,7 @@
 # Loushang Plugin Architecture
 
+[Declaration agreement and explicit input](protocol-a.md) · [Acceptance](protocol-evidence.md#a)
+
 [Protocol and artifact architecture](protocol-artifacts.md) · [Acceptance and gaps](protocol-evidence.md)
 
 [Signed releases](trust-design.md) · [Review and delivery](trust-evidence.md)

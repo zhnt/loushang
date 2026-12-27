@@ -1,5 +1,7 @@
 # Phase 1D.1 — Offline package authoring and validation
 
+[Stage A](protocol-a.md) refines matching and explicit validation. Other clauses survive.
+
 [Protocol and artifact refinement](protocol-artifacts.md) retains the existing external boundaries.
 
 - Authority: component design under [ARD-023](../../decisions/accepted/ARD-023-plugin-sdk-independence.md)

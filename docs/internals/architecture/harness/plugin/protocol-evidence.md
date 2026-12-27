@@ -19,3 +19,14 @@ stream ownership in C and check compatibility exports for cycles in D.
 No diagram retired. Plugin owner gaps at 3b04b716d are divergent matching
 and locator semantics (A), repeated directory work (B), repeated ZIP reads
 (C) and declaration and layout placement (D). Stage reviews and tests pending.
+
+## A
+
+[Agreement and explicit input](protocol-a.md) c24394fcf43a2d4014db5cdadf1226b0029eb05a
+accepted 2026-12-27 by Codex as delegated Plugin and affected Harness owner.
+All three passed. owner checked coordinator revision access and per-Skill
+host checks, edges verified contribution_types and both capture branches,
+compat traced V2 constraints and conformance deletion between validation
+and fresh parse. Rechecked conformance.py and manifest.py. Require manifest
+on that independent parse, test shadow Definitions and disappearance.
+No semantic revision. Implementation and verification pending.

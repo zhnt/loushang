@@ -1,5 +1,7 @@
 # Composite document releases
 
+[Stage A](protocol-a.md) refines matching and explicit validation. Other clauses survive.
+
 - Authority: Phase 5F architecture, components and detail under [ARD-032](../../decisions/accepted/ARD-032-plugin-distribution.md)
 - Design status: accepted revision 2
 - Implementation status: implemented on the Plugin lane, see [evidence](composite-evidence.md)

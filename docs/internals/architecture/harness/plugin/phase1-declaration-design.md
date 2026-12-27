@@ -1,5 +1,7 @@
 # Phase 1C — Author intents and host sealing
 
+[Stage A](protocol-a.md) refines matching and explicit validation. Other clauses survive.
+
 - Authority: detailed design under [ARD-023](../../decisions/accepted/ARD-023-plugin-sdk-independence.md)
 - Design status: accepted ([review record](phase1-progress.md#1c-review-and-acceptance))
 - Implementation status: implemented locally
