@@ -1122,3 +1122,56 @@ def test_document_snapshot_is_local_to_one_validation(
         )
         assert counts["plugin.json"] == counts["declarations/resources.json"] == 1
         assert counts["match"] == (0 if failure else count)
+
+
+@pytest.mark.parametrize("extra", [0, 1])
+def test_small_data_wheel_inspection_threshold(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, extra: int
+) -> None:
+    from collections import Counter
+
+    from loushang.plugin.artifacts.wheels.archive import pack_wheel_archive
+    from loushang.plugin.artifacts.wheels.inspection import InspectionLimits
+    from loushang.plugin.artifacts.wheels.validation import (
+        DataWheelFacts,
+        check_data_wheel,
+    )
+    from loushang.plugin.authoring.coding.validation import _options
+
+    body = build_coding_data_prompt_wheel(
+        plugin_id="promptpack",
+        version="1",
+        contribution_id="review-prompt",
+        prompt_name="review",
+        prompt_document=b"# Review",
+    )
+    with ZipFile(BytesIO(body)) as archive:
+        files = {name: archive.read(name) for name in archive.namelist()}
+    target = 1024 * 1024 + extra
+    member = "promptpack/prompts/review.md"
+    for _ in range(3):
+        files[member] = b"x" * (
+            target - sum(map(len, files.values())) + len(files[member])
+        )
+        files.pop("promptpack-1.dist-info/RECORD")
+        body = pack_wheel_archive(files, dist_info="promptpack-1.dist-info")
+    assert sum(map(len, files.values())) == target
+    path = tmp_path / "promptpack-1-py3-none-any.whl"
+    path.write_bytes(body)
+    opened = Counter()
+    original = ZipFile.open
+
+    def track(archive, info, *args, **kwargs):
+        opened[info.filename] += 1
+        return original(archive, info, *args, **kwargs)
+
+    monkeypatch.setattr(ZipFile, "open", track)
+    options = _options()
+    options["maximum_bytes"] = len(body)
+    options["inspection_budget"] = InspectionLimits(
+        max_total_expanded_bytes=target, max_metadata_bytes=4096
+    )
+    result = check_data_wheel(path, **options)
+    assert isinstance(result, DataWheelFacts)
+    assert result.identity.digest == sha256(body).hexdigest()
+    assert opened == {name: 1 + extra for name in files}

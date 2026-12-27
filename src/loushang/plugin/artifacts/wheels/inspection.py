@@ -165,6 +165,33 @@ def inspect_archive_stream(
     PackageMetadataClaims,
 ]:
     """Inspect the borrowed stream without extracting or granting custody."""
+    return _inspect_stream(
+        artifact,
+        identity=identity,
+        artifact_size=artifact_size,
+        budgets=budgets,
+        started_at=started_at,
+        clock=clock,
+        members=None,
+    )
+
+
+def _inspect_stream(
+    artifact: BinaryIO,
+    *,
+    identity: WheelIdentity,
+    members: dict[str, bytes] | None,
+    artifact_size: int,
+    budgets: InspectionLimits,
+    started_at: float,
+    clock: Callable[[], float],
+) -> tuple[
+    tuple[ArchiveEntry, ...],
+    tuple[str, str, str],
+    ContentEvidence,
+    PackageMetadataClaims,
+]:
+    """Inspect the borrowed stream without extracting or granting custody."""
     entries = _preflight_archive(
         artifact,
         artifact_size=artifact_size,
@@ -173,10 +200,17 @@ def inspect_archive_stream(
         clock=clock,
     )
     required = _required_metadata_entries(entries, identity)
+    if (
+        members is not None
+        and sum(entry.expanded_size for entry in entries) > 1024 * 1024
+    ):
+        # Larger custom budgets retain the original second profile read.
+        members = None
     content = _verify_archive_content(
         artifact,
         entries=entries,
         required_metadata=required,
+        members=members,
         budgets=budgets,
         started_at=started_at,
         clock=clock,
@@ -208,6 +242,46 @@ def inspect_package_wheel_bytes(
     with a later Product runtime. Transaction admission makes that decision.
     """
 
+    verified = _inspect_bytes(
+        body,
+        wheel_filename=wheel_filename,
+        budgets=budgets,
+        max_artifact_bytes=max_artifact_bytes,
+        collect=False,
+    )
+    identity, claims = verified.identity, verified.claims
+    required, content = verified.required, verified.content
+    return InspectedWheelSourceV1(
+        distribution=identity.distribution,
+        version=identity.version,
+        artifact_digest=sha256(body).hexdigest(),
+        wheel_metadata_digest=sha256(content.metadata[required[0]]).hexdigest(),
+        package_metadata_digest=sha256(content.metadata[required[1]]).hexdigest(),
+        record_digest=sha256(content.metadata[required[2]]).hexdigest(),
+        requires_dist=claims.requires_dist,
+        requires_python=claims.requires_python,
+        provides_extra=claims.provides_extra,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class _VerifiedArchive:
+    identity: WheelIdentity
+    entries: tuple[ArchiveEntry, ...]
+    required: tuple[str, str, str]
+    content: ContentEvidence
+    claims: PackageMetadataClaims
+    members: dict[str, bytes] | None
+
+
+def _inspect_bytes(
+    body: bytes,
+    *,
+    wheel_filename: str,
+    budgets: InspectionLimits,
+    max_artifact_bytes: int,
+    collect: bool,
+) -> _VerifiedArchive:
     if not isinstance(budgets, InspectionLimits):
         raise TypeError("Package inspection budgets are required")
     if type(max_artifact_bytes) is not int or max_artifact_bytes < 1:
@@ -217,25 +291,20 @@ def inspect_package_wheel_bytes(
     started_at = time.monotonic()
     try:
         identity = parse_wheel_filename(wheel_filename, None)
+        members: dict[str, bytes] | None = {} if collect else None
         with io.BytesIO(body) as artifact:
-            entries, required, content, claims = inspect_archive_stream(
+            entries, required, content, claims = _inspect_stream(
                 artifact,
+                members=members,
                 identity=identity,
                 artifact_size=len(body),
                 budgets=budgets,
                 started_at=started_at,
                 clock=time.monotonic,
             )
-        return InspectedWheelSourceV1(
-            distribution=identity.distribution,
-            version=identity.version,
-            artifact_digest=sha256(body).hexdigest(),
-            wheel_metadata_digest=sha256(content.metadata[required[0]]).hexdigest(),
-            package_metadata_digest=sha256(content.metadata[required[1]]).hexdigest(),
-            record_digest=sha256(content.metadata[required[2]]).hexdigest(),
-            requires_dist=claims.requires_dist,
-            requires_python=claims.requires_python,
-            provides_extra=claims.provides_extra,
+        # Verified archives always contain three metadata members.
+        return _VerifiedArchive(
+            identity, entries, required, content, claims, members or None
         )
     except PackageWheelVerificationError:
         raise
@@ -493,6 +562,7 @@ def _verify_archive_content(
     *,
     entries: tuple[ArchiveEntry, ...],
     required_metadata: tuple[str, str, str],
+    members: dict[str, bytes] | None,
     budgets: InspectionLimits,
     started_at: float,
     clock: Callable[[], float],
@@ -526,7 +596,8 @@ def _verify_archive_content(
                     continue
                 hashers = {name: new_digest(name) for name in _SUPPORTED_HASHES}
                 byte_count = 0
-                captured = io.BytesIO() if entry.name in required_metadata else None
+                is_metadata = entry.name in required_metadata
+                captured = bytearray() if is_metadata or members is not None else None
                 with archive.open(info, "r") as source:
                     while chunk := source.read(64 * 1024):
                         check_time(started_at, budgets, clock)
@@ -542,11 +613,12 @@ def _verify_archive_content(
                             hasher.update(chunk)
                         if captured is not None:
                             if (
-                                captured.tell() + len(chunk)
+                                is_metadata
+                                and len(captured) + len(chunk)
                                 > budgets.max_metadata_bytes
                             ):
                                 reject_limit()
-                            captured.write(chunk)
+                            captured.extend(chunk)
                 if byte_count != entry.expanded_size:
                     reject_malformed()
                 sizes[entry.name] = byte_count
@@ -554,7 +626,11 @@ def _verify_archive_content(
                     name: hasher.digest() for name, hasher in hashers.items()
                 }
                 if captured is not None:
-                    metadata[entry.name] = captured.getvalue()
+                    value = bytes(captured)
+                    if is_metadata:
+                        metadata[entry.name] = value
+                    if members is not None:
+                        members[entry.name] = value
     except PackageWheelVerificationError:
         raise
     except (OSError, EOFError, RuntimeError, zipfile.BadZipFile):
