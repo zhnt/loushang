@@ -13,10 +13,8 @@ from loushang.plugin.artifacts.wheels.archive import (
     pack_distribution_wheel,
     require_author_wheel_identity,
 )
+from loushang.plugin.protocol.contribution_types import PLUGIN_CONTRIBUTION_SCHEMA_V3
 from loushang.plugin.protocol.declarations import (
-    PLUGIN_LOCAL_WORKER_CONTRIBUTION_INDEX_VERSION,
-    PLUGIN_LOCAL_WORKER_DECLARATION_DOCUMENT_VERSION,
-    PLUGIN_LOCAL_WORKER_DECLARATION_IR_VERSION,
     PluginContributionIndex,
     PluginContributionReservation,
     PluginDeclaration,
@@ -25,7 +23,7 @@ from loushang.plugin.protocol.declarations import (
     PluginDeclarationSource,
     PluginLocalWorkerConfiguration,
 )
-from loushang.plugin.protocol.engine import required_plugin_engine_features
+from loushang.plugin.protocol.engine import PLUGIN_MANIFEST_VERSION, manifest_engine
 from loushang.plugin.protocol.native_executable_format import (
     WorkerNativeExecutablePlatform,
     verify_worker_native_executable_format,
@@ -151,15 +149,15 @@ def build_local_worker_candidate_wheel(
         owner=owner_id,
         declaration_source=PluginDeclarationSource.document(
             "declarations/providers.json",
-            schema_version=PLUGIN_LOCAL_WORKER_DECLARATION_DOCUMENT_VERSION,
+            schema_version=PLUGIN_CONTRIBUTION_SCHEMA_V3.declaration_document_version,
         ),
         contribution_execution_model="local_worker",
         requested_authorities=(),
         worker_configuration=configuration,
-        index_version=PLUGIN_LOCAL_WORKER_CONTRIBUTION_INDEX_VERSION,
+        index_version=PLUGIN_CONTRIBUTION_SCHEMA_V3.index_version,
     )
     index = PluginContributionIndex(
-        items=(reservation,), version=PLUGIN_LOCAL_WORKER_CONTRIBUTION_INDEX_VERSION
+        items=(reservation,), version=PLUGIN_CONTRIBUTION_SCHEMA_V3.index_version
     )
     declaration = PluginDeclaration(
         plugin_id=plugin_id,
@@ -170,7 +168,7 @@ def build_local_worker_candidate_wheel(
         source_descriptor_fingerprint=reservation.source_descriptor_fingerprint,
         source_kind="document",
         payload=payload,
-        ir_version=PLUGIN_LOCAL_WORKER_DECLARATION_IR_VERSION,
+        ir_version=PLUGIN_CONTRIBUTION_SCHEMA_V3.declaration_ir_version,
         contribution_execution_model="local_worker",
         worker_configuration=configuration,
     )
@@ -178,12 +176,8 @@ def build_local_worker_candidate_wheel(
         f"{plugin_id}/plugin.json": json.dumps(
             {
                 "contributionIndex": index.to_dict(),
-                "engine": {
-                    "apiVersion": 1,
-                    "declarationIrVersion": 3,
-                    "requiredFeatures": sorted(required_plugin_engine_features(index)),
-                },
-                "manifestVersion": 1,
+                "engine": manifest_engine(index),
+                "manifestVersion": PLUGIN_MANIFEST_VERSION,
                 "name": plugin_id,
                 "packageRoot": ".",
                 "version": version,
@@ -194,7 +188,7 @@ def build_local_worker_candidate_wheel(
         f"{plugin_id}/declarations/providers.json": PluginDeclarationDocumentCodec.encode_bytes(
             PluginDeclarationDocument(
                 declarations=(declaration,),
-                document_version=PLUGIN_LOCAL_WORKER_DECLARATION_DOCUMENT_VERSION,
+                document_version=PLUGIN_CONTRIBUTION_SCHEMA_V3.declaration_document_version,
             )
         ),
         f"{plugin_id}/{configuration.entrypoint}": executable,

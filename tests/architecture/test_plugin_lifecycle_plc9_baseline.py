@@ -1437,7 +1437,8 @@ def test_plc9_freezes_package_safety_gap_and_reusable_primitives() -> None:
 def test_plc9_tracks_implemented_local_worker_without_claiming_remote_topology() -> (
     None
 ):
-    declarations = _source(DECLARATIONS)
+    parts = [DECLARATIONS, *(DECLARATIONS.parent / "declaration").glob("*.py")]
+    declarations = "\n".join(_source(path) for path in parts)
     author_sdk = "\n".join(
         _source(path) for path in sorted(AUTHOR_SDK_ROOT.rglob("*.py"))
     )
@@ -1449,7 +1450,9 @@ def test_plc9_tracks_implemented_local_worker_without_claiming_remote_topology()
     skill_actions = _source(SKILL_ACTIONS)
     inventory = _source(INVENTORY)
 
-    assert _literal_members(DECLARATIONS, "PluginDeclarationSourceKind") == (
+    assert _literal_members(
+        DECLARATIONS.parent / "declaration/sources.py", "PluginDeclarationSourceKind"
+    ) == (
         "document",
         "in_process",
     )
@@ -1487,7 +1490,10 @@ def test_plc9_tracks_implemented_local_worker_without_claiming_remote_topology()
         AUTHOR_SDK_ROOT / "authoring/cli/commands.py",
         AUTHOR_SDK_ROOT / "authoring/coding/local_worker.py",
         AUTHOR_SDK_ROOT / "artifacts/wheels/worker.py",
-        AUTHOR_SDK_ROOT / "protocol/declarations.py",
+        AUTHOR_SDK_ROOT / "protocol/declaration/sources.py",
+        AUTHOR_SDK_ROOT / "protocol/declaration/reservations.py",
+        AUTHOR_SDK_ROOT / "protocol/declaration/envelopes.py",
+        AUTHOR_SDK_ROOT / "protocol/declaration/documents.py",
         AUTHOR_SDK_ROOT / "protocol/contribution_types.py",
         AUTHOR_SDK_ROOT / "protocol/engine.py",
         AUTHOR_SDK_ROOT / "_coding_local_worker_wheel.py",

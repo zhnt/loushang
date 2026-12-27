@@ -51,6 +51,9 @@ from loushang.plugin.artifacts.wheels.resources import (
 from loushang.plugin.artifacts.wheels.resources import (
     require_authored_resource_wheel as require_authored_resource_wheel,
 )
+from loushang.plugin.artifacts.wheels.resources import (
+    require_data_wheel_body as require_data_wheel_body,
+)
 from loushang.plugin.authoring.scaffold import (
     AuthoredResourceScaffold as AuthoredResourceScaffold,
 )
@@ -330,7 +333,7 @@ def _inspect_legacy_local_data_wheel(
         or payload.schema_version != 1
     ):
         reject_payload()
-    payload.require_data_wheel_body(root, {body_path}, reject=reject_payload)
+    require_data_wheel_body(payload, root, {body_path}, reject=reject_payload)
     logical_path = Path(body_path.removeprefix(f"{root}/"))
     content = files[body_path].decode("utf-8").strip()
     if not content:

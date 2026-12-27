@@ -208,12 +208,14 @@ def test_plc9c0_freezes_the_current_inert_declaration_codec() -> None:
             PluginContributionReservation.from_dict(candidate)
         assert caught.value.code == "unsupported_plugin_contribution_execution_model"
 
-    declarations = _source(DECLARATIONS)
+    parts = [DECLARATIONS, *(DECLARATIONS.parent / "declaration").glob("*.py")]
+    declarations = "\n".join(_source(path) for path in parts)
+    imports = set().union(*(_imports(path) for path in parts))
     assert "local_worker" in declarations
     assert "remote_service" not in declarations
-    assert "subprocess" not in _imports(DECLARATIONS)
-    assert "loushang.harness.workspace.process" not in _imports(DECLARATIONS)
-    assert "loushang.harness.sandbox" not in _imports(DECLARATIONS)
+    assert "subprocess" not in imports
+    assert "loushang.harness.workspace.process" not in imports
+    assert "loushang.harness.sandbox" not in imports
 
 
 def test_plc9c0_keeps_generic_and_private_managed_launch_paths_distinct() -> None:
@@ -429,7 +431,10 @@ def test_plc9c0_preserves_the_author_sdk_authority_firewall() -> None:
         for path in AUTHOR_SDK_ROOT.rglob("*.py")
         if "local_worker" in _source(path)
     } == {
-        AUTHOR_SDK_ROOT / "protocol/declarations.py",
+        AUTHOR_SDK_ROOT / "protocol/declaration/sources.py",
+        AUTHOR_SDK_ROOT / "protocol/declaration/reservations.py",
+        AUTHOR_SDK_ROOT / "protocol/declaration/envelopes.py",
+        AUTHOR_SDK_ROOT / "protocol/declaration/documents.py",
         AUTHOR_SDK_ROOT / "protocol/contribution_types.py",
         AUTHOR_SDK_ROOT / "protocol/engine.py",
         AUTHOR_SDK_ROOT / "_coding_local_worker_wheel.py",

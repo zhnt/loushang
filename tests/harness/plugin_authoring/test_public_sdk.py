@@ -1068,7 +1068,7 @@ def test_document_snapshot_is_local_to_one_validation(
     from collections import Counter
 
     from loushang.plugin.artifacts.packages import validation
-    from loushang.plugin.protocol import declarations
+    from loushang.plugin.protocol.declaration import matching
 
     names = [f"prompt{i}" for i in range(count)]
     spec = package(
@@ -1089,7 +1089,7 @@ def test_document_snapshot_is_local_to_one_validation(
     document = tmp_path / "declarations/resources.json"
     original = document.read_bytes()
     capture = validation.capture_contained_regular_file
-    match = declarations.matches_reservation
+    match = matching.matches_reservation
     counts = Counter()
     unreadable = False
 
@@ -1104,7 +1104,7 @@ def test_document_snapshot_is_local_to_one_validation(
         return match(*args)
 
     monkeypatch.setattr(validation, "capture_contained_regular_file", counted_capture)
-    monkeypatch.setattr(declarations, "matches_reservation", counted_match)
+    monkeypatch.setattr(matching, "matches_reservation", counted_match)
     for failure in [
         None,
         "plugin_declaration_invalid_json",

@@ -11,7 +11,6 @@ from loushang.plugin.artifacts.packages.spec import (
     PluginPackageSpec,
 )
 from loushang.plugin.protocol.declarations import (
-    PLUGIN_DECLARATION_IR_VERSION,
     PluginContributionIndex,
     PluginContributionReservation,
     PluginDeclaration,
@@ -21,9 +20,8 @@ from loushang.plugin.protocol.declarations import (
 )
 from loushang.plugin.protocol.engine import (
     MANAGED_SKILL_ACTION_CONFIGURATION_KEY,
-    PLUGIN_ENGINE_API_VERSION,
     PLUGIN_MANIFEST_VERSION,
-    required_plugin_engine_features,
+    manifest_engine,
 )
 from loushang.plugin.protocol.locators import parse_plugin_entrypoint
 from loushang.plugin.protocol.resource_item import (
@@ -77,14 +75,9 @@ def package(
         for spec in contribution_specs
     )
     index = PluginContributionIndex(items=reservations)
-    features = sorted(required_plugin_engine_features(index))
     manifest = {
         "contributionIndex": index.to_dict(),
-        "engine": {
-            "apiVersion": PLUGIN_ENGINE_API_VERSION,
-            "declarationIrVersion": PLUGIN_DECLARATION_IR_VERSION,
-            "requiredFeatures": features,
-        },
+        "engine": manifest_engine(index),
         "manifestVersion": PLUGIN_MANIFEST_VERSION,
         "name": id,
         "packageRoot": ".",

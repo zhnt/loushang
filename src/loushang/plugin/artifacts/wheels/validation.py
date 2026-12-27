@@ -24,6 +24,7 @@ from loushang.plugin.artifacts.wheels.resources import (
     data_wheel_required_files,
     read_data_wheel_resource_declaration,
     read_document_group,
+    require_data_wheel_body,
 )
 from loushang.plugin.protocol.resource_item import ResourceItemPayload
 
@@ -168,7 +169,8 @@ def _check_data_profile(
         or len(payload.locator.split("/")) != 2
     ):
         reject()
-    expected_body = payload.require_data_wheel_body(
+    expected_body = require_data_wheel_body(
+        payload,
         root, files.keys() - fixed, reject=reject
     )
     files[expected_body].decode("utf-8")
