@@ -60,6 +60,7 @@ from loushang.plugin.authoring.scaffold import (
 from loushang.plugin.authoring.scaffold import (
     create_author_resource_source as create_author_resource_source,
 )
+from loushang.plugin.protocol.declarations import matches_reservation
 from loushang.plugin.protocol.resource_item import (
     RESOURCE_ITEM_DECLARATION_PAYLOAD_VERSION,
     ResourceItemKind,
@@ -91,14 +92,8 @@ class ResourceItemDeclarationPayload(ResourceItemPayload):
         contribution = contributions.get(declaration.contribution_id)
         if contribution is None:
             _raise_cross_field("Resource Item Candidate has no package reservation")
-        if (
-            declaration.plugin_id != candidate.package.manifest.name
-            or declaration.kind != contribution.kind
-            or declaration.owner != contribution.owner
-            or declaration.reservation_fingerprint != contribution.fingerprint
-            or declaration.source_descriptor_fingerprint
-            != contribution.source_descriptor_fingerprint
-            or declaration.source_kind != contribution.declaration_source.kind
+        if not matches_reservation(
+            declaration, candidate.package.manifest.name, contribution
         ):
             _raise_cross_field(
                 "Resource Item Candidate does not match its package reservation"
@@ -144,14 +139,8 @@ class ResourceItemDeclarationPayload(ResourceItemPayload):
             )
         reservation_view = _authoring_reservation_view(source_group, reservation)
         contribution = reservation_view.contribution
-        if (
-            declaration.plugin_id != reservation_view.plugin_id
-            or declaration.kind != contribution.kind
-            or declaration.owner != contribution.owner
-            or declaration.reservation_fingerprint != contribution.fingerprint
-            or declaration.source_descriptor_fingerprint
-            != contribution.source_descriptor_fingerprint
-            or declaration.source_kind != contribution.declaration_source.kind
+        if not matches_reservation(
+            declaration, reservation_view.plugin_id, contribution
         ):
             _raise_cross_field(
                 "Resource Item declaration does not match its SourceGroup reservation"

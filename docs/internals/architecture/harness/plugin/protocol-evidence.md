@@ -1,0 +1,47 @@
+# Plugin protocol and artifact review and delivery
+
+Method e3eee9793c5eb572191bbf88a777b464b7eeb649, clean local master.
+Codex integration author and delegated Plugin and affected Harness contract
+owner. Independent isolated reviews collected separately before disposition.
+This ledger tracks Current against each accepted stage.
+
+## PA1
+
+Accepted by Codex in that role on 2026-12-27 for the [architecture and
+components](protocol-artifacts.md), 5d0342e008842106abdb0779945a8138f4aa9df9.
+All three passed. owner traced selection.py evidence before filtering and
+manifest.py initial absence. edges checked wheels/resources.py and restricted
+the logical packages arrow to manifest as in the existing graph. compat
+checked v2 and Worker tests, borrowed inspection streams and Product local
+revalidation. Rechecked these against selection, manifest, contribution_types
+and inspection. Keep v2 implicit topology and change diagnostics in A,
+stream ownership in C and check compatibility exports for cycles in D.
+No diagram retired. Plugin owner gaps at 3b04b716d are divergent matching
+and locator semantics (A), repeated directory work (B), repeated ZIP reads
+(C) and declaration and layout placement (D). Stage reviews and tests pending.
+
+## A
+
+[Agreement and explicit input](protocol-a.md) c24394fcf43a2d4014db5cdadf1226b0029eb05a
+accepted 2026-12-27 by Codex as delegated Plugin and affected Harness owner.
+All three passed. owner checked coordinator revision access and per-Skill
+host checks, edges verified contribution_types and both capture branches,
+compat traced V2 constraints and conformance deletion between validation
+and fresh parse. Rechecked conformance.py and manifest.py. Require manifest
+on that independent parse, test shadow Definitions and disappearance.
+No semantic revision. Implementation and verification pending.
+
+### A implementation
+
+The matching and path gap is closed locally. [Typed comparisons](../../../../../src/loushang/plugin/protocol/declarations.py)
+serve directory, document and Harness paths. [SDK cases](../../../../../tests/harness/plugin_authoring/test_public_sdk.py)
+and [Worker cases](../../../../../tests/harness/resources/plugins/test_worker_declarations_v3.py)
+cover foreign duplicates, missing entries, topology, nested roots, action
+ownership, manifest replacement and numeric errors. On Linux the initial
+authoring and resource Plugin suites passed 370 tests. The two files after
+case additions passed 48 tests. Isolation passed 67 modules with negative
+controls. The four Skill, Prompt and composite samples passed with unchanged
+identity. Both composite documents round-tripped byte for byte. Removing an
+item, adding a foreign same-name item or changing owner failed in both
+directory and aggregate checks. Manifest decode and preflight still ran
+twice. Failed shared document reads remained 1/4/8. B owns these gaps.

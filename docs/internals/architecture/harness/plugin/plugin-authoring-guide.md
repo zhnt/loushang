@@ -1188,6 +1188,12 @@ file collisions before writing, and returns inert validation diagnostics. It
 does not make the generic package Product-compatible; use the Coding data wheel
 recipe for that narrower installed artifact route.
 
+Resolve each declaration, Definition, Worker entry and Resource from the
+directory containing `plugin.json`. A nested `packageRoot` does not move
+these paths. Declare actions on the exact Skill that supplies
+`actions.json`. A sibling Skill cannot supply that file on its behalf.
+Composite data Wheels require both `manifestVersion` and `engine`.
+
 `SKILL.md` remains the Resource identity; the generated `actions.json` is only
 its managed-action sidecar. Environment literals have an author-enforced
 non-secret precondition—validation does not classify arbitrary strings or

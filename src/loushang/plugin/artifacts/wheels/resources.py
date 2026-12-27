@@ -274,8 +274,14 @@ def read_document_group(
 
     manifest = PluginManifestParser().parse_file_set(files, manifest_logical_path=f"{plugin_id}/plugin.json")
     reservations = manifest.contribution_index.items
-    if (manifest.name != plugin_id or manifest.version != version or not 2 <= len(reservations) <= 8
-            or not all(map(is_data_wheel_resource_reservation, reservations))):
+    if (
+        manifest.name != plugin_id
+        or manifest.version != version
+        or not 2 <= len(reservations) <= 8
+        or "manifestVersion" not in manifest.metadata
+        or "engine" not in manifest.metadata
+        or not all(map(is_data_wheel_resource_reservation, reservations))
+    ):
         reject()
     document = PluginDeclarationDocumentCodec.decode_bytes(files[f"{plugin_id}/declarations/resources.json"])
     if not document.matches_reservations(plugin_id, reservations):

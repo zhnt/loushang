@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from loushang.harness.resources.packages.source import (
     is_python_package_source,
@@ -30,11 +31,14 @@ from loushang.harness.resources.plugins.types import (
     VerifiedPluginRevision,
 )
 
+if TYPE_CHECKING:
+    from loushang.harness.resources.packages.materializer import PackageMaterializer
+
 
 class PluginBindingRegistry:
     """Own durable Plugin source bindings, revision history, and dependency locks."""
 
-    def __init__(self, materializer: object) -> None:
+    def __init__(self, materializer: PackageMaterializer) -> None:
         self._materializer = materializer
 
     def bind(
@@ -436,7 +440,7 @@ class PluginBindingRegistry:
         return plugin_source_identity(source)
 
     @staticmethod
-    def _source_value(source: str | Path | PluginSource) -> str:
+    def _source_value(source: PluginSource) -> str:
         from loushang.harness.resources.packages.materializer import (
             _plugin_source_value,
         )
