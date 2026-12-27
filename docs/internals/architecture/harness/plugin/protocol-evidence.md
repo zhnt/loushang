@@ -98,3 +98,14 @@ composite, extra file, expansion limit, dependency, directory and invalid
 RECORD kept identical codes and captured digests. Invalid RECORD still won
 over a directory profile fault. The larger custom-budget path still rereads
 the profile. Host extraction and admission remain separate.
+
+## D
+
+[Internal organization](protocol-d.md) 7eae0c1da78b7e2f804bb64da310106422324005
+accepted 2026-12-27 by Codex as delegated Plugin and Harness integration
+owner. All three independent reviews passed. owner traced the four layout
+callers and named imports outside the export list. edges and compat traced
+bytes_digest back to the codec. Rechecked document and codec source and
+the Harness bridge. Share the bounded canonical encoding primitive below
+both to avoid a reverse edge. Retain named helpers and document the
+internal method migration. Verification pending.

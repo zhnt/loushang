@@ -1,5 +1,7 @@
 # A · Declaration agreement and explicit input
 
+[Internal organization](protocol-d.md) replaces declaration and layout placement only.
+
 [Directory reuse](protocol-b.md) refines only within-call handoff and document reuse.
 
 Detail under [PA1](protocol-artifacts.md). See [ledger](protocol-evidence.md)
