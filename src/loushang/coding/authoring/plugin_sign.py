@@ -22,6 +22,22 @@ def _create(path: Path, body: bytes) -> None:
         stream.write(body)
 
 
+def generate_key(path: Path) -> tuple[str, str]:
+    key = Ed25519PrivateKey.generate()
+    _create(path, key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                   serialization.NoEncryption()))
+    public = key.public_key().public_bytes_raw()
+    return public.hex(), sha256(public).hexdigest()
+
+
+def sign_release(key: Path, publisher: str, wheel: Path, plugin_id: str, version: str, digest: str) -> None:
+    loaded = serialization.load_pem_private_key(read_file(key, 16384, private=True), password=None)
+    if not isinstance(loaded, Ed25519PrivateKey):
+        raise ValueError
+    proof = sign(loaded, publisher, plugin_id, version, digest)
+    _create(sidecar(wheel), proof.encode("ascii"))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(required=True, dest="action")
@@ -35,19 +51,14 @@ def main() -> int:
         if os.name != "posix":
             raise ValueError
         if args.action == "keygen":
-            key = Ed25519PrivateKey.generate()
-            _create(args.key, key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
-                                                serialization.NoEncryption()))
-            public = key.public_key().public_bytes_raw()
-            print(f"publicKey {public.hex()}\nkid {sha256(public).hexdigest()}")
+            public, kid = generate_key(args.key)
+            print(f"publicKey {public}\nkid {kid}")
         else:
-            loaded = serialization.load_pem_private_key(read_file(args.key, 16384, private=True), password=None)
             facts = inspect_coding_data_wheel(args.wheel)
-            if not isinstance(loaded, Ed25519PrivateKey) or not isinstance(facts, DataWheelFacts):
+            if not isinstance(facts, DataWheelFacts):
                 raise ValueError
             item = facts.identity
-            proof = sign(loaded, args.publisher, item.plugin_id, item.version, item.digest)
-            _create(sidecar(args.wheel), proof.encode("ascii"))
+            sign_release(args.key, args.publisher, args.wheel, item.plugin_id, item.version, item.digest)
             print(f"Signed {item.plugin_id} {item.version} SHA256 {item.digest}")
         return 0
     except Exception:

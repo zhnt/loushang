@@ -489,7 +489,7 @@ def test_g9_3_inventory_disposes_every_supported_surface_and_retains_current() -
         "loushang-plugin-private-data": "loushang.coding.cli.plugin_private_data:main",
         "loushang-worker-native": "loushang.coding.cli.package_worker_native:main",
         "loushang-worker-windows-candidate": "loushang.coding.cli.package_worker_windows_candidate:main",
-        "loushang-plugin": "loushang.plugin.__main__:main",
+        "loushang-plugin": "loushang.coding.authoring.plugin_cli:main",
         "loushang-tui": "loushang.coding.ui.cli:main",
     }
     bindings = {

@@ -1,5 +1,7 @@
 # 1D.2 Wheel inspection and offline commands
 
+The [6D author release design](author-release.md) supersedes the installed CLI binding only. The offline module remains available.
+
 [Internal organization](protocol-d.md) replaces declaration and layout placement only.
 
 - Design status: accepted ([review record](phase1-progress.md#1d2-review-and-acceptance))

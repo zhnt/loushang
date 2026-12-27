@@ -207,7 +207,7 @@
       "importsComposition": false,
       "omissionOwner": null,
       "packagingBinding": "project.scripts.loushang-plugin",
-      "source": "src/loushang/plugin/__main__.py",
+      "source": "src/loushang/coding/authoring/plugin_cli.py",
       "supportStatus": "installed",
       "surface": "cli"
     },

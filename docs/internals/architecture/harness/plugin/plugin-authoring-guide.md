@@ -52,6 +52,48 @@ same-process path. The old raw `--extension`/`-e` CLI arguments are removed;
 use native discovery. A declared executable Extension in a Wheel does not
 inherit this native route's Product admission.
 
+## Publish a signed local release in one build
+
+Install the current host package to pick up the updated
+`loushang-plugin` console entry. Run `loushang-plugin --help` for the
+offline and signed release tools. The SDK and `python -m loushang.plugin`
+retain their original offline commands. The standalone signing module
+below remains supported.
+
+1. Generate the key once with
+   `loushang-plugin keygen ~/.team-key.pem --json`. Keep the file private,
+   outside the workspace and publication directory. Share only the public
+   key and verify its ID independently. Configure publisher trust on the
+   author machine as described below before releasing.
+2. Create an editable project with
+   `loushang-plugin init ./toolkit --template bundle --version 1.0`.
+   Edit the Markdown. For individual resources choose skill or prompt.
+3. Run the following commands with unused output directories.
+
+```sh
+loushang-plugin release ./toolkit ./snapshot --key-file ~/.team-key.pem --publisher team --json
+loushang-plugin verify ./snapshot/toolkit-1.0-py3-none-any.whl --json
+loushang-plugin publish ./combined ./snapshot/toolkit-1.0-py3-none-any.whl --json
+```
+
+Release builds once, checks actual use in a disposable offline Product,
+then signs and verifies that exact Wheel during local publication.
+Verify checks the artifact and signature. Publish accepts up to 32 signed
+Wheels and their adjacent proofs, including output from release. To sign
+an existing checked Wheel use
+`loushang-plugin sign ~/.team-key.pem team FILE.whl --json`. Signing alone
+does not establish trust. Every consumer selects its own publisher policy.
+Deploy a complete directory separately. These commands never upload it.
+
+The five additional verbs accept `--json`. Valid requests produce one
+schemaVersion 1 report with command and status. A successful keygen gives
+publicKey and kid. Artifact reports give evidence and an artifacts array
+with pluginId, version and sha256. Exit 0 means success. Exit 1 gives a
+failedStage and hint. Exit 2 indicates invalid syntax. After a failure,
+inspect any partial destination. The publication point is index.json,
+which may already be present after late cleanup errors. Do not deploy
+partial results. Retry with a new directory.
+
 ## Sign a release and choose trusted publishers
 
 Use the POSIX host installation with the locked dependencies. Keep the

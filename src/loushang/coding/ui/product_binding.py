@@ -48,19 +48,9 @@ execute_coding_plugin_management_ui_command = partial(
 
 
 def _inspect_wheel(source: Path) -> WheelCandidate | None:
-    from loushang.harness.cli._plugin_diagnostics import WheelCandidate
-    from loushang.plugin.artifacts.wheels.validation import DataWheelRefusal
-    from loushang.plugin.authoring.coding.validation import inspect_coding_data_wheel
+    from loushang.coding.authoring.wheel import inspect_wheel
 
-    result = inspect_coding_data_wheel(source)
-    if isinstance(result, DataWheelRefusal):
-        return None
-    identity = result.identity
-    return WheelCandidate(
-        identity.plugin_id, identity.version, identity.digest,
-        result.kind, result.contribution_id, result.resource_name,
-        tuple((item.kind, item.contribution_id, item.name) for item in result.resources),
-    )
+    return inspect_wheel(source)
 
 
 def _change_package(
