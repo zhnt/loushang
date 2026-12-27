@@ -671,6 +671,7 @@ def test_c51_has_only_the_accepted_product_consumers() -> None:
         Path("src/loushang/coding/package/product_worker_windows_pending_host.py"),
     }
     shared_consumers = common_consumers | {
+        Path("src/loushang/harness/session/_product_composition/worker.py"),
         Path("src/loushang/harness/package_product/_worker_history_access.py"),
         # Resume reads the admitted Worker's receipt through its Session binding.
         Path("src/loushang/harness/session/_resume_continuation.py"),
