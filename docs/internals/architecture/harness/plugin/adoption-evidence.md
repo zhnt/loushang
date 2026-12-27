@@ -24,3 +24,21 @@ Carry predecessor checks and partial outcomes into 6C, offline import and
 G9 evidence into 6D and scope, read-only behavior and missing evidence into
 6E. The acceptance covers Target, with implementation and verification
 pending at each stage. No previous rule or gate is retired.
+
+## 6C
+
+Detailed design and components accepted by the same delegated owner on
+2026-12-27 before implementation. Same method revision and isolation.
+All three passed f77c09aaadd6102fdc60801cef1017ead1e9762f unchanged.
+
+- env_owner verified capture order, vacancy and update anchor lifetimes.
+- env_edges verified the caller port, non-data refusal, Desired comparison
+  and separate staging for unsigned local releases.
+- env_compat checked ARD-008, signed history, retry, old workspace and
+  confirmed prefix reporting.
+
+Rechecked team staging, ReleaseBindings, package_lifecycle,
+_plugin_recovery and Desired submission. Use serial staging for multiple
+members, reject leftover unsigned sidecars and retained source collisions,
+carry exact predecessor into the anchor and verify the resulting state.
+No design blockers or semantic amendments. Evidence below tracks delivery.

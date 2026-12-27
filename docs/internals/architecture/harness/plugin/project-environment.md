@@ -1,7 +1,7 @@
 # Project Plugin environment v1
 
-- Authority: detailed candidate for 6C under [ARD-033](../../decisions/accepted/ARD-033-plugin-team-adoption.md)
-- Design status: proposed
+- Authority: detailed design for 6C under [ARD-033](../../decisions/accepted/ARD-033-plugin-team-adoption.md)
+- Design status: accepted
 - Implementation status: pending
 - Owners: Harness CLI distribution, Package Product, Coding UI
 

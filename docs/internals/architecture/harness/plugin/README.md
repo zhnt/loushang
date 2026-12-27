@@ -1,5 +1,7 @@
 # Loushang Plugin Architecture
 
+[Project environment](project-environment.md) · [Acceptance](adoption-evidence.md#6c)
+
 [Team adoption](../../decisions/accepted/ARD-033-plugin-team-adoption.md) · [Review and delivery](adoption-evidence.md)
 
 [Declaration internals and layout](protocol-d.md) · [Acceptance](protocol-evidence.md#d)
