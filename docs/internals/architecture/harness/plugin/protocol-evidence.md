@@ -55,3 +55,19 @@ capability checks. edges verified the sole internal capture caller and the
 failure boundary. compat checked A mutation tests and fresh retries.
 Rechecked manifest and validation paths. Inject read failure after entry
 resolution and keep resource failures item-local. Verification pending.
+
+### B implementation
+
+[Manifest handoff](../../../../../src/loushang/plugin/artifacts/packages/manifest.py)
+and [validation](../../../../../src/loushang/plugin/artifacts/packages/validation.py)
+close the within-call reuse gap. Linux authoring and Plugin resource tests
+passed 379 cases, including read refusal, malformed input and repair in
+[test_public_sdk](../../../../../tests/harness/plugin_authoring/test_public_sdk.py).
+Ruff and package mypy passed. Tracing the same two singles and 4/8-item
+releases as A, each successful or malformed-document call had one manifest
+capture, one decode and one prerequisite check (previously one, two and two),
+one index construction and one indexed check. One shared document capture
+and decode even on failure replaced 1/4/8 attempts. Errors remained 1/4/8.
+One successful comparison per document performed 1/4/8 envelope checks
+versus the original 1/16/64 local-ID comparisons. These count different
+operations and measure growth, not wall time. No unrelated captures observed.

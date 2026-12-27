@@ -1059,3 +1059,66 @@ def test_numeric_failures_are_structured(tmp_path: Path) -> None:
             validate_package(tmp_path).diagnostics[0].code
             == "plugin_declaration_invalid_json"
         )
+
+
+@pytest.mark.parametrize("count", [1, 4, 8])
+def test_document_snapshot_is_local_to_one_validation(
+    tmp_path: Path, count: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from collections import Counter
+
+    from loushang.plugin.artifacts.packages import validation
+    from loushang.plugin.protocol import declarations
+
+    names = [f"prompt{i}" for i in range(count)]
+    spec = package(
+        id="review",
+        version="1",
+        contributions=tuple(
+            resource.prompt(contribution_id=name, locator=f"prompts/{name}.md")
+            for name in names
+        ),
+    )
+    for item in spec.artifacts:
+        target = tmp_path / item.path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(item.content)
+    (tmp_path / "prompts").mkdir()
+    for name in names:
+        (tmp_path / "prompts" / f"{name}.md").write_text("# OK")
+    document = tmp_path / "declarations/resources.json"
+    original = document.read_bytes()
+    capture = validation.capture_contained_regular_file
+    match = declarations.matches_reservation
+    counts = Counter()
+    unreadable = False
+
+    def counted_capture(root, relative_path, **options):
+        counts[relative_path] += 1
+        if unreadable and relative_path == "declarations/resources.json":
+            raise OSError("read failed after resolution")
+        return capture(root, relative_path, **options)
+
+    def counted_match(*args):
+        counts["match"] += 1
+        return match(*args)
+
+    monkeypatch.setattr(validation, "capture_contained_regular_file", counted_capture)
+    monkeypatch.setattr(declarations, "matches_reservation", counted_match)
+    for failure in [
+        None,
+        "plugin_declaration_invalid_json",
+        "plugin_declaration_document_unreadable",
+        None,
+    ]:
+        counts.clear()
+        unreadable = failure == "plugin_declaration_document_unreadable"
+        document.write_bytes(
+            b"{" if failure == "plugin_declaration_invalid_json" else original
+        )
+        result = validate_package(tmp_path)
+        assert [(item.code, item.contribution_id) for item in result.diagnostics] == (
+            [(failure, name) for name in names] if failure else []
+        )
+        assert counts["plugin.json"] == counts["declarations/resources.json"] == 1
+        assert counts["match"] == (0 if failure else count)
