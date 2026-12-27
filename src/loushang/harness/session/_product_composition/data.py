@@ -25,27 +25,24 @@ from loushang.harness.session._product_composition._constants import (
 from loushang.harness.session._product_composition.base_plugin import (
     _CaptureResourceBodies,
 )
-from loushang.harness.session._product_composition.workspace import (
-    _assembly,
-)
 
 if TYPE_CHECKING:
     from loushang.harness.package_product.product_local_wheel_runtime import (
         PackageProductSelectedPluginManifestV1,
     )
+    from loushang.harness.resource_catalog.product_snapshot_source import (
+        CapturedProductResourceBody,
+    )
     from loushang.harness.session.product_composition_assembly import (
         ProductBasePluginPolicy,
         ProductContributionOwnerBinding,
-        ProductDataBaseSelection,
-        ProductDataResourcePolicy,
         SelectedProductDataCandidatePreparer,
         SelectedProductDataDeclaration,
-        StandaloneProductDataSelection,
         _FencedBaseT,
     )
 
 
-_BodyT = TypeVar("_BodyT")
+_BodyT = TypeVar("_BodyT", bound="CapturedProductResourceBody")
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,6 +86,8 @@ def assemble_agent_data_composition(
     incomplete: Callable[[], Exception] | None = None,
 ) -> tuple[ProductCompositionCompilation, tuple[ProductContributionOwnerBinding, ...]]:
     """Compile exact Store declarations and their owners against the Agent host."""
+    import loushang.harness.session.product_composition_assembly as assembly
+
     selected_refs = set(plan.selected_contributions)
     candidates = tuple(
         prepare(item, plan, reservation, declaration)
@@ -106,7 +105,7 @@ def assemble_agent_data_composition(
     ):
         raise incomplete()
     owners = bind_owners(candidates)
-    compilation = _assembly()._assemble_product_contribution_candidates(
+    compilation = assembly._assemble_product_contribution_candidates(
         plan=plan,
         candidates=candidates,
         owner_bindings=owners,
@@ -136,6 +135,8 @@ class ProductDataResourcePolicy(Generic[_BodyT]):
         bindings: tuple[ProductContributionOwnerBinding, ...],
         trust_by_owner: Mapping[str, tuple[str, ...]],
     ) -> tuple[ProductContributionOwnerBinding, ...]:
+        import loushang.harness.session.product_composition_assembly as assembly
+
         missing = trust_by_owner.keys() - {item.owner_key[0] for item in bindings}
         if missing:
             bindings = (
@@ -143,7 +144,7 @@ class ProductDataResourcePolicy(Generic[_BodyT]):
                 *self.make_resource_owners(missing & self.resource_owners),
             )
         return tuple(
-            _assembly()._rebind_resource_owner_trust(
+            assembly._rebind_resource_owner_trust(
                 binding, trust_by_owner[binding.owner_key[0]]
             )
             if binding.owner_key[0] in trust_by_owner
@@ -159,6 +160,8 @@ class ProductDataResourcePolicy(Generic[_BodyT]):
         base_id: str,
         evaluated_at: int,
     ) -> _FencedBaseT:
+        import loushang.harness.session.product_composition_assembly as assembly
+
         if not external:
             return base
         if base.plan.selected_plugin_ids != (base_id,):
@@ -170,7 +173,7 @@ class ProductDataResourcePolicy(Generic[_BodyT]):
         plan, compilation, owners = self.compile(
             external, base._data_base_selection, evaluated_at=evaluated_at
         )
-        return _assembly()._complete_product_base_compilation(
+        return assembly._complete_product_base_compilation(
             base,
             base.selected_manifest,
             external,
@@ -198,6 +201,8 @@ class ProductDataResourcePolicy(Generic[_BodyT]):
             _DataCompilationT,
         ],
     ) -> _DataCompilationT:
+        import loushang.harness.session.product_composition_assembly as assembly
+
         if not selected or tuple(
             sorted(item.manifest.name for item in selected)
         ) != tuple(item.manifest.name for item in selected):
@@ -214,7 +219,7 @@ class ProductDataResourcePolicy(Generic[_BodyT]):
             raise ValueError(f"{label} Product Session id is invalid")
         if type(evaluated_at) is not int or evaluated_at < 0:
             raise ValueError(f"{label} Product evaluation time is invalid")
-        context = _assembly().StandaloneProductDataSelection(
+        context = assembly.StandaloneProductDataSelection(
             product_id=base_policy.product_id,
             scope_id=f"session:{session_id.strip()}",
             policy_revision_prefix=f"{policy_revision_prefix}:{composition.set_id}:{composition.fingerprint}",
@@ -243,6 +248,7 @@ class ProductDataResourcePolicy(Generic[_BodyT]):
         tuple[ProductContributionOwnerBinding, ...],
     ]:
         """Capture typed declarations before compiling or binding their owners."""
+        import loushang.harness.session.product_composition_assembly as assembly
         from loushang.harness.package_product._selected_plugin_revisions import (
             capture_external_data_declarations,
             fingerprint_external_data_selection,
@@ -258,8 +264,12 @@ class ProductDataResourcePolicy(Generic[_BodyT]):
             (item, reservation, declaration)
             for item in external
             for reservation, declaration in capture_external_data_declarations(
-                item, trust_classes=trust_classes, resource_owners=self.resource_owners,
-                permits_owner=self.permits_owner, invalid=invalid, standalone=standalone,
+                item,
+                trust_classes=trust_classes,
+                resource_owners=self.resource_owners,
+                permits_owner=self.permits_owner,
+                invalid=invalid,
+                standalone=standalone,
             )
         )
         base: ProductDataBaseSelection | None = None
@@ -298,7 +308,7 @@ class ProductDataResourcePolicy(Generic[_BodyT]):
         inputs: Iterable[SelectedProductDataDeclaration] = declarations
         if base is not None:
             inputs = chain(
-                _assembly().selected_data_declarations(base.manifest), declarations
+                assembly.selected_data_declarations(base.manifest), declarations
             )
 
         def bind_owners(
@@ -325,7 +335,7 @@ class ProductDataResourcePolicy(Generic[_BodyT]):
                 else owners
             )
 
-        compilation, owners = _assembly().assemble_agent_data_composition(
+        compilation, owners = assembly.assemble_agent_data_composition(
             plan,
             inputs,
             prepare=self.prepare_candidate,
@@ -335,6 +345,4 @@ class ProductDataResourcePolicy(Generic[_BodyT]):
         return plan, compilation, owners
 
 
-_DataCompilationT = TypeVar(
-    "_DataCompilationT", bound=ProductDataResourcePolicy[object]
-)
+_DataCompilationT = TypeVar("_DataCompilationT")
