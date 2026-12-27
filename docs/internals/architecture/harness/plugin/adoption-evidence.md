@@ -42,3 +42,24 @@ _plugin_recovery and Desired submission. Use serial staging for multiple
 members, reject leftover unsigned sidecars and retained source collisions,
 carry exact predecessor into the anchor and verify the resulting state.
 No design blockers or semantic amendments. Evidence below tracks delivery.
+
+### Environment evidence
+
+[Opt-in Linux journeys](../../../../../tests/coding/probe_project.py)
+passed both local document kinds and both the signed team set and
+invalid-file cases. Separate author and consumer homes shared only the
+file pair and public trust input. The controlled HTTPS fixture observed
+one index and two Wheel GETs for a two-package sync, one catalog parse
+and two binding indexes for the empty and first captured catalog even
+through enablement and rechecks. After interruption the next sync fetched
+only the remaining Wheel. A matching plan needed no source. Each local
+plan decoded the file pair once. Revalidation still reads project bytes
+and Product state, updates policy time and verifies trust.
+
+Observed stale confirmation after configuration, index and Desired drift,
+refusal before installation for a corrupt second Wheel, revoked keys,
+malformed and incomplete pairs, downgrade refusal, disable before update,
+held and fresh Session contents, and a lost update acknowledgement after
+Desired commit followed by normal Session recovery. No live repository
+or provider. No cross-package atomicity, automated rollback, trust grants,
+unfenced writes or Windows enablement. Author and center work remains.
