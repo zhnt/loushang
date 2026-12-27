@@ -252,6 +252,8 @@ async def dispatch_center(
             "Package outcome unavailable. Check /plugins list in the original workspace before retrying."
             if action in {"install", "update", "apply", "rollback", "remote-apply"} else "Plugin details are unavailable."
         )
+        if action == "project":
+            message = "Project outcome unavailable. Check /plugins project status in the original workspace before retrying."
         if action in {"source-add", "source-remove"}:
             message = "Check /plugins sources in the original workspace before retrying."
         return HostActionResult(error_message=message)

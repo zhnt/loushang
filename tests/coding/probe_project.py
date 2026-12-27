@@ -240,3 +240,21 @@ def test_reject_invalid_inputs(tmp_path):
     (folder / "plugins.toml").symlink_to(folder / "plugins.lock")
     with pytest.raises(OSError):
         documents.read(tmp_path)
+
+
+@pytest.mark.parametrize("status", ["accepted", "running"])
+def test_pending_is_not_completion(status):
+    from types import SimpleNamespace
+
+    from loushang.harness.cli.plugin_management import submit_observed_desired
+
+    def submit(**kwargs):
+        return {"operation": {"command": {"mutation": {"operationId": kwargs["operation_id"]}}, "status": status}}
+
+    client = SimpleNamespace(layout=SimpleNamespace(scope_id="team"), submit_desired=submit)
+    issued = []
+    result = submit_observed_desired(client, "enable", "reviewpack", 9, product_id="coding",
+                                     started=issued.append, require_terminal=True)
+    assert issued[0] in result.error_message and not result.status_message
+    old = submit_observed_desired(client, "enable", "reviewpack", 9, product_id="coding")
+    assert issued[0] in old.status_message and not old.error_message

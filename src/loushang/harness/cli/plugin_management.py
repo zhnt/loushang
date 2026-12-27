@@ -1094,7 +1094,7 @@ def _submit_terminal_operation(
 
 def submit_observed_desired(
     client: PluginTerminalCommandClient, action: str, plugin_id: str, revision: int, *, product_id: str,
-    started: Callable[[str], None] | None = None,
+    started: Callable[[str], None] | None = None, require_terminal: bool = False,
 ) -> HostActionResult:
     scope_id = getattr(client.layout, "scope_id", None)
     if not isinstance(scope_id, str) or not scope_id:
@@ -1122,7 +1122,9 @@ def submit_observed_desired(
         operation_id=operation_id,
         correlation_id=f"{product_id}:tui:plugins:{action}:submit",
     )
-    return _format_terminal_operation(document, operation_id=operation_id, action=action)
+    return _format_terminal_operation(
+        document, operation_id=operation_id, action=action, require_terminal=require_terminal,
+    )
 
 
 def _repair_terminal_operation(
@@ -1149,7 +1151,7 @@ def _repair_terminal_operation(
 
 
 def _format_terminal_operation(
-    document: dict[str, object], *, operation_id: str, action: str
+    document: dict[str, object], *, operation_id: str, action: str, require_terminal: bool = False,
 ) -> HostActionResult:
     event = document.get("operation")
     if not isinstance(event, dict):
@@ -1160,6 +1162,8 @@ def _format_terminal_operation(
         raise ValueError("Plugin operation changed identity")
     status = event.get("status")
     if status in {"accepted", "running"}:
+        if require_terminal:
+            return HostActionResult(error_message=f"Pending operation. Check /plugins explain {operation_id}.")
         return HostActionResult(
             status_message=f"Plugin {action} pending: {operation_id}; "
             f"use /plugins repair {operation_id}."
