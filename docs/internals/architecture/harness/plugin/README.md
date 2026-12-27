@@ -1,5 +1,7 @@
 # Loushang Plugin Architecture
 
+[Static Wheel reuse](protocol-c.md) · [Acceptance](protocol-evidence.md#c)
+
 [Directory reuse](protocol-b.md) · [Acceptance](protocol-evidence.md#b)
 
 [Declaration agreement and explicit input](protocol-a.md) · [Acceptance](protocol-evidence.md#a)

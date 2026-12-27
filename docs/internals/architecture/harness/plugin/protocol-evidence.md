@@ -71,3 +71,30 @@ and decode even on failure replaced 1/4/8 attempts. Errors remained 1/4/8.
 One successful comparison per document performed 1/4/8 envelope checks
 versus the original 1/16/64 local-ID comparisons. These count different
 operations and measure growth, not wall time. No unrelated captures observed.
+
+## C
+
+[Static Wheel reuse](protocol-c.md) dc0004d72a320af40b1bcd77e2075a7e44a3b64e
+accepted 2026-12-27 by Codex as delegated Plugin owner with Harness
+verification boundary retained. All three independent reviews passed.
+owner traced borrowed and owned handles, edges verified preflight permissions
+and metadata budgets, compat checked dependency, profile and rejection order.
+Rechecked inspection, validation and Harness plugin_lifecycle/wheel.py.
+Verify threshold fallback and combined faults in addition to real counts.
+Implementation pending.
+
+### C implementation
+
+[Inspection](../../../../../src/loushang/plugin/artifacts/wheels/inspection.py)
+and [profile](../../../../../src/loushang/plugin/artifacts/wheels/validation.py)
+close the small Wheel gap. Linux SDK and PLC9B Wheel checks passed 69 cases
+including exactly 1 MiB and one byte over with custom budgets. On the same
+Prompt, Skill and two composite samples, each physical capture stayed at
+one, whole digest and ZipFile construction fell from two to one each.
+Per-name traces verified exactly one open per member, totals 6/6/9/13
+from 12/12/18/26. A borrowed stream remained open with only the three
+metadata entries in content metadata. Against B, malformed archive, executable
+composite, extra file, expansion limit, dependency, directory and invalid
+RECORD kept identical codes and captured digests. Invalid RECORD still won
+over a directory profile fault. The larger custom-budget path still rereads
+the profile. Host extraction and admission remain separate.
