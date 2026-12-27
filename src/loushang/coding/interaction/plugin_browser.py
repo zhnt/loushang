@@ -41,6 +41,10 @@ def _actions(row: PluginComparison) -> list[SelectItem]:
             SelectItem(verb.title(), f"/plugins {verb} {name}", "Change workspace selection"),
             SelectItem("Remove", f"/plugins remove {name}", "Remove from this workspace"),
         ))
+    actions.extend((
+        SelectItem("Team details", f"/plugins manage detail {name}", "Project, trust and held commands"),
+        SelectItem("Rollback options", f"/plugins rollbacks {name}", "Check retained versions before selecting"),
+    ))
     actions.append(SelectItem("Back", "back", "Return to plugins"))
     return actions
 
@@ -61,6 +65,11 @@ class PluginBrowserContent:
             SelectItem("Reload session", "/reload session", "Apply the current selection"),
             SelectItem("Diagnose plugins", "/plugins doctor", "Check workspace and Session"),
             SelectItem("Inspect Wheel", "/plugins inspect", "Check a local Skill or Prompt Wheel"),
+            SelectItem("Team overview", "/plugins manage overview", "Compare project and Session offline"),
+            SelectItem("Project plan", "/plugins project plan", "Review changes, may read configured repositories"),
+            SelectItem("Local sources", "/plugins sources", "Review named folders"),
+            SelectItem("Remote repositories", "/plugins remotes", "Review configured repositories"),
+            SelectItem("Check updates", "/plugins check-updates", "Compare named local folders"),
         ], max_visible=10)
         self._list.show_search_when_empty = True
         self._list.search_placeholder = "Filter plugins or actions"

@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from loushang.harness.cli._discovery.project.documents import Target
 from loushang.harness.cli._discovery.query import _version
+from loushang.harness.cli._plugin_diagnostics import WheelCandidate
 from loushang.harness.cli._plugin_selection import terminal_token
 from loushang.harness.plugin_management import PluginPackageRevisionRefV1
 
@@ -31,6 +32,7 @@ class View:
     installed: dict[str, Current]
     signed: frozenset[str]
     retained: dict[str, tuple[str, str, str | None]]
+    member: WheelCandidate | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,7 +62,7 @@ class Row:
 
 def compare(target: Target, view: View) -> Row:
     item = target.item
-    current = view.installed[item.plugin_id]
+    current = view.installed.get(item.plugin_id, Current())
     ref = current.ref
     if current.unsupported:
         return Row(target, current, blocked="unsupported installed source")

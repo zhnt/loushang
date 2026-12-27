@@ -51,14 +51,15 @@ class WheelCandidate:
 InspectWheel = Callable[[Path], WheelCandidate | None]
 
 
-def _groups(pins: SessionPluginPins | None) -> dict[str, _Group]:
+def _groups(pins: SessionPluginPins | None, *, indexed: dict | None = None) -> dict[str, _Group]:
     if pins is None:
         return {}
-    held = set(pins.revisions)
+    held = None if indexed is not None else set(pins.revisions)
     groups = {}
     for group in pins.declarations:
         key = group.revision.plugin_id
-        if group.revision not in held or key in groups:
+        known = group.revision in held if held is not None else indexed is not None and indexed.get(key) == group.revision
+        if not known or key in groups:
             return {}
         groups[key] = group.items
     return groups

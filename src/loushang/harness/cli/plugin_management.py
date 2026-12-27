@@ -963,7 +963,7 @@ async def dispatch_plugin_terminal_command(
     words = text.split()
     from loushang.harness.cli._discovery import ACTIONS
 
-    if center is not None and len(words) >= 2 and words[1] in ACTIONS | {"rollbacks", "rollback", "help", "info", "versions", "install", "update", "doctor", "inspect"}:
+    if center is not None and len(words) >= 2 and words[1] in ACTIONS | {"manage", "rollbacks", "rollback", "help", "info", "versions", "install", "update", "doctor", "inspect"}:
         return await center(text)
     if len(words) == 3 and words[1] == "explain":
         operation_id = words[2]

@@ -100,3 +100,52 @@ keys, changed input, syntax and operational statuses. A failed source
 check did not invoke signing. Local publication only. No credential
 deployment or external host. Reinstall to use the new command binding.
 The team management view remains a separate step.
+
+## 6E
+
+The delegated Harness CLI and Coding interaction owner accepted the
+design and components on 2026-12-27 before implementation. Three independent
+passes on a325601541466283f01c4289f21603259f301131 under the same local
+method and profile. No design blockers or revisions.
+
+- center_owner checked scope lifetime and verified the control path for
+  a selected-member read and stable Session pins.
+- center_edges checked caller-owned read scope, one set of indexes and
+  typed comparison without a second CLI projection.
+- center_compat checked unfenced workspaces, unavailable sections and
+  refusal under revoked trust including held and fresh Sessions.
+
+Rechecked dispatch_center, Session diagnostic groups, FencedProduct and
+the data catalog. Use only the first catalog observation to locate a
+selected member. Verify at most one inert read in detail, none in overview,
+and preserve the existing draft authority and unavailability behavior.
+
+### Center evidence
+
+[The opt-in Linux handoff](../../../../../tests/coding/probe_team_center.py)
+used the installed author program, separate author and consumer homes and
+a local TLS repository. Four individual release commands built a Skill,
+a Prompt and two revisions of a mixed group. The same Wheels passed
+verification and were published together. Initial plan and sync used
+two index reads and three member reads. The update used two index reads
+and only the new group. No more repository reads occurred during views,
+rollback or Session use.
+
+Actual commands were checked against new model input records and rebuilt
+logical input and prepared payload, including every resource before and
+after upgrade and after rollback. Held Sessions still used their original
+commands. The first test expected Skill before Prompt in the display.
+Both kinds were present. Corrected the probe to assert the four exact
+commands and count independently of ordering. The entire journey then
+passed. Overview performed zero Wheel inspections, detail performed one,
+and revoked trust stopped inspection. The offline probe observed one
+pin observation and index, one Desired binding, one release binding
+index, one policy observation, one read per alias registry and one file
+pair read. Invalid inputs left other evidence visible. Workspace change
+discarded the result. Empty legacy view created no state. Draft-only
+actions and existing browser, selection and diagnostics probes passed.
+
+All three designs now have candidate implementations. Delivery remains
+scoped to lane/plugin. No remote deployment, Windows parity, automatic
+activation, historical use inference or permission changes. Prior stages'
+remaining work statements describe their own delivery point.
