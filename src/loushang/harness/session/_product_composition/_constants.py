@@ -12,7 +12,7 @@ from loushang.harness.session.plugin_lifecycle._session_lease import (
     _RuntimeClaimingBaseLease,
 )
 
-_BaseChangeT = TypeVar("_BaseChangeT")
+_BaseChangeT = TypeVar("_BaseChangeT", covariant=True)
 
 _AGENT_HOST_DEFINITIONS = (
     MODEL_INPUT_CAPABILITY_DEFINITION,
