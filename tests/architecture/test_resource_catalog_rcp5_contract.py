@@ -26,6 +26,7 @@ CAPABILITY_CONTRACT_PATH = Path(
     "src/loushang/harness/capabilities/resources_contracts.py"
 )
 AGENT_PRODUCT_PATH = Path("src/loushang/harness/session/agent_product.py")
+SKILL_QUERIES_PATH = Path("src/loushang/harness/session/session_skill_queries.py")
 COMPOSITION_RUNTIME_PATH = Path(
     "src/loushang/harness/capabilities/composition_runtime.py"
 )
@@ -171,6 +172,7 @@ def test_rcp5_consumer_stays_private_and_product_uses_typed_catalog() -> None:
         CAPABILITY_PROVIDER_PATH,
         CAPABILITY_CONSUMER_PATH,
         AGENT_PRODUCT_PATH,
+        SKILL_QUERIES_PATH,
         REQUEST_EVIDENCE_PATH,
         RESOURCE_OWNER_AUTHORITY_PATH,
         Path("src/loushang/harness/resource_catalog/generation.py"),
@@ -197,6 +199,9 @@ def test_rcp5_consumer_stays_private_and_product_uses_typed_catalog() -> None:
     }
     assert v4_opt_in_mentions <= {CAPABILITY_PROVIDER_PATH, AGENT_PRODUCT_PATH}
     product_source = AGENT_PRODUCT_PATH.read_text(encoding="utf-8")
+    product_source += AGENT_PRODUCT_PATH.with_name("session_graph_lifecycle.py").read_text(
+        encoding="utf-8"
+    )
     assert (
         "RESOURCES_SKILL_STATUS_CATALOG_LOAD_REQUIREMENT" in product_source
         or "RESOURCES_SKILL_DISCOVERY_CATALOG_LOAD_REQUIREMENT" in product_source
@@ -221,6 +226,7 @@ def test_rcp52_status_projection_stays_with_the_resource_owner() -> None:
         Path("src/loushang/harness/resource_catalog/shadow.py"),
         Path("src/loushang/harness/resources/_skill_catalog_consumer.py"),
         AGENT_PRODUCT_PATH,
+        SKILL_QUERIES_PATH,
     }
     source = STATUS_PROJECTION_PATH.read_text(encoding="utf-8")
     assert ".content" not in source
@@ -251,6 +257,14 @@ def test_rcp53a_catalog_body_preflight_uses_only_the_typed_async_loader() -> Non
         and node.name == "_load_effective_skill_body"
     )
     loader_source = ast.unparse(loader)
+    queries = ast.parse(SKILL_QUERIES_PATH.read_text(encoding="utf-8"))
+    implementation = next(
+        node
+        for node in ast.walk(queries)
+        if isinstance(node, ast.AsyncFunctionDef)
+        and node.name == "load_effective_skill_body"
+    )
+    loader_source += "\n" + ast.unparse(implementation)
 
     assert "load_skill_body" in prompt_source
     assert "loaded_skills" in prompt_source
