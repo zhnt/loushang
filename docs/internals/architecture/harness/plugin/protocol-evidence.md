@@ -45,3 +45,13 @@ identity. Both composite documents round-tripped byte for byte. Removing an
 item, adding a foreign same-name item or changing owner failed in both
 directory and aggregate checks. Manifest decode and preflight still ran
 twice. Failed shared document reads remained 1/4/8. B owns these gaps.
+
+## B
+
+[Directory reuse](protocol-b.md) 53214e00e606d7ae7a9ca07dfa7a74885d13fc89
+accepted 2026-12-27 by Codex as delegated Plugin owner. All three independent
+reviews passed. owner traced manifest entry checks before capture and indexed
+capability checks. edges verified the sole internal capture caller and the
+failure boundary. compat checked A mutation tests and fresh retries.
+Rechecked manifest and validation paths. Inject read failure after entry
+resolution and keep resource failures item-local. Verification pending.

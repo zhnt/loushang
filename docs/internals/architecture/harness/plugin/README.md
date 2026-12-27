@@ -1,5 +1,7 @@
 # Loushang Plugin Architecture
 
+[Directory reuse](protocol-b.md) · [Acceptance](protocol-evidence.md#b)
+
 [Declaration agreement and explicit input](protocol-a.md) · [Acceptance](protocol-evidence.md#a)
 
 [Protocol and artifact architecture](protocol-artifacts.md) · [Acceptance and gaps](protocol-evidence.md)
