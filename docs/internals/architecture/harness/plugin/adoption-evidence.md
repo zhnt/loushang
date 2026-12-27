@@ -81,6 +81,26 @@ signed author publication exclusively copy that verified proof beside
 the Wheel before committing the index. Test standalone verification and
 republication after release exits. Keep legacy snapshot output unchanged.
 
+### Author evidence
+
+On Linux built and installed a local package with the new console script
+into an isolated interpreter. Both exact G9 inventories passed, including
+the non-product classification. [The three opt-in author
+journeys](../../../../../tests/coding/probe_author_release.py) passed.
+The installed script released a Skill, verified the published copy after
+scratch cleanup and published again alongside a separately checked Prompt.
+The composite check observed one metadata read, one build, one signing
+operation and identical digests for signing, publication and the v2 index.
+The existing disposable check compared the observed Product digest and
+resource use before signing.
+
+Checked old validation output, protected file mode, key and signature
+no-replace, refused publication without proof, redaction, wrong and revoked
+keys, changed input, syntax and operational statuses. A failed source
+check did not invoke signing. Local publication only. No credential
+deployment or external host. Reinstall to use the new command binding.
+The team management view remains a separate step.
+
 ## 6E
 
 The delegated Harness CLI and Coding interaction owner accepted the

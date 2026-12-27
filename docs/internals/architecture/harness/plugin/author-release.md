@@ -2,7 +2,7 @@
 
 - Authority: detailed 6D design under [ARD-033](../../decisions/accepted/ARD-033-plugin-team-adoption.md)
 - Design status: accepted
-- Implementation status: pending
+- Implementation status: implemented on the 6D candidate, see [delivery](adoption-evidence.md#6d)
 - Owners: Coding authoring integration, Plugin authoring, Harness distribution
 
 ## Public surface and dependency direction

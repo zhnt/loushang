@@ -147,7 +147,7 @@ class FencedProduct:
                 raise ValueError("Stale scope")
             check()
             return submit_observed_desired(client, action, key, prior.revision,
-                                           product_id=self.routes.product_id, started=started)
+                                           product_id=self.routes.product_id, started=started, require_terminal=True)
         if path is None or action not in ("install", "update"):
             raise ValueError
         output = TerminalPackageOutput(pinned=True)
