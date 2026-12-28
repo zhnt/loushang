@@ -31,6 +31,7 @@ from loushang.agent.types import (
     StreamFn,
     ThinkingLevel,
     ToolExecutionMode,
+    ToolRun,
 )
 from loushang.ai.api import stream
 from loushang.ai.errors import AIError, AIErrorCode, AIErrorInfo
@@ -778,6 +779,11 @@ class Agent:
             convert_to_llm=self.convert_to_llm,
             transform_context=self.transform_context,
             get_mailbox_messages=get_mailbox_messages,
+            tool_run=ToolRun(
+                self.steering_queue.has_items
+                if run_options is None or run_options.deliver_queued_input
+                else lambda: False
+            ),
             get_steering_messages=get_steering_messages,
             get_follow_up_messages=get_follow_up_messages,
             execution_scope=run_options.execution_scope if run_options is not None else None,

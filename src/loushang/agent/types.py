@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from contextlib import AbstractContextManager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from functools import cached_property
 from typing import (
@@ -580,6 +581,16 @@ class AfterToolCallContext:
     hook_details: JSONValue = None
 
 
+@dataclass(frozen=True, eq=False)
+class ToolRun:
+    """One Agent invocation. Tools may observe steering, never consume input."""
+
+    steering_pending: Callable[[], bool]
+
+
+current_tool_run: ContextVar[ToolRun | None] = ContextVar("current_tool_run", default=None)
+
+
 @dataclass(frozen=True, kw_only=True)
 class AgentLoopConfig:
     model: Model
@@ -587,6 +598,7 @@ class AgentLoopConfig:
     call_options: CallOptions = field(default_factory=CallOptions)
     transform_context: TransformContextFn | None = None
     get_mailbox_messages: Callable[[], Awaitable[list[AgentMessage]]] | None = None
+    tool_run: ToolRun | None = None
     get_steering_messages: Callable[[], Awaitable[list[AgentMessage]]] | None = None
     get_follow_up_messages: Callable[[], Awaitable[list[AgentMessage]]] | None = None
     tool_execution: ToolExecutionMode = "parallel"

@@ -7,7 +7,9 @@ import os
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any, cast
+from weakref import WeakKeyDictionary
 
+from loushang.agent.types import ToolRun, current_tool_run
 from loushang.harness.approval import (
     ApprovalDecision,
     ApprovalRequest,
@@ -36,6 +38,9 @@ from loushang.harness.policy import (
 from .audit import snapshot_audit_event
 
 ToolPolicyEvaluator = PolicyEvaluator
+
+# Agent invocations are identity keys. No denial survives into another prompt.
+_denied: WeakKeyDictionary[ToolRun, set[tuple[object, ...]]] = WeakKeyDictionary()
 
 
 class PolicyEnforcementError(PermissionError):
@@ -190,23 +195,37 @@ async def enforce_tool_policy(
                 approval=granted,
                 approval_action_id=action_id,
             )
-        await _emit_policy_audit_event(
-            audit_sink,
-            {
-                "type": "tool_approval_requested",
-                **_approval_audit_details(
-                    tool_name=tool_name,
-                    decision=decision,
-                    action_id=action_id,
-                    tool_call_id=tool_call_id,
-                    audit_context=audit_context,
-                ),
-            },
+        run = current_tool_run.get()
+        refused = _denied.setdefault(run, set()) if run and request.action_fingerprint else None
+        key = (
+            id(approval_resolver), id(policy_engine), request.actor_id, request.action_fingerprint,
+            decision.code, decision.reason, request.session_grant, request.policy_amendments,
         )
-        approval = await resolve_approval(
-            approval_resolver,
-            request,
-        )
+        repeated = refused is not None and key in refused
+        if repeated:
+            approval = ApprovalDecision.deny(
+                "Already denied in this run. Do not retry or work around this decision."
+            )
+        else:
+            await _emit_policy_audit_event(
+                audit_sink,
+                {
+                    "type": "tool_approval_requested",
+                    **_approval_audit_details(
+                        tool_name=tool_name,
+                        decision=decision,
+                        action_id=action_id,
+                        tool_call_id=tool_call_id,
+                        audit_context=audit_context,
+                    ),
+                },
+            )
+            approval = await resolve_approval(
+                approval_resolver,
+                request,
+            )
+            if refused is not None and approval.reviewer_denied and approval.disposition == "deny":
+                refused.add(key)
         await _emit_policy_audit_event(
             audit_sink,
             {
@@ -217,7 +236,7 @@ async def enforce_tool_policy(
                     action_id=action_id,
                     tool_call_id=tool_call_id,
                     approval=approval,
-                    approval_source="reviewer",
+                    approval_source="prior_denial" if repeated else "reviewer",
                     audit_context=audit_context,
                 ),
             },

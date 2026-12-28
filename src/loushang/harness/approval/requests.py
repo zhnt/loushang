@@ -148,6 +148,8 @@ class ApprovalDecision:
     grant_id: str | None = None
     policy_rule_id: str | None = None
     policy_scope: PolicyAmendmentScope | None = None
+    # Only explicit interactive refusals qualify. Timeout, closure and fallback also deny.
+    reviewer_denied: bool = field(default=False, compare=False, repr=False)
 
     def __post_init__(self) -> None:
         if self.disposition not in {"allow", "deny", "abort"}:
