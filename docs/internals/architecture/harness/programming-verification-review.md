@@ -68,3 +68,11 @@ a full remote PR run.
 
 The broader non-live selection at 7B passed 324 tests in 1702.99 seconds,
 covering Arch, LSP, bootstrap, composition choices and workspace compatibility.
+
+## Delivery
+
+[Plugin integration](https://github.com/zhnt/loushang/pull/1134) and
+[main](https://github.com/zhnt/loushang/pull/1135) passed the existing
+quality gate, each with 36 successes and seven skips. Source b76697a01
+includes the corrected catalog references. The two supplementary baseline
+failures above are tracked separately in [8A](plugin/consumer-boundary-review.md).

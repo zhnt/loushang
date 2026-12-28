@@ -1,9 +1,11 @@
 # ARD-036 — Independent selection of programming capabilities
 
+[First Product application](ARD-037-ppt-product.md)
+
 - Authority: normative — cross-scope Target only
 - Design status: accepted
 - [Review and acceptance](../../harness/plugin/programming-selection-review.md)
-- Implementation status: local candidate, see [verification](../../harness/programming-verification-review.md)
+- Implementation status: delivered in [#1135](https://github.com/zhnt/loushang/pull/1135), see [verification](../../harness/programming-verification-review.md)
 - Owners: Harness, Coding and Plugin
 
 ## Decision

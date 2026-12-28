@@ -2,16 +2,15 @@
 
 from __future__ import annotations
 
-import re
-from collections.abc import Callable, Iterable
-from dataclasses import dataclass
-from pathlib import Path
+from collections.abc import Iterable
 
 from loushang.harness.cli._plugin_selection import (
     RELOAD_HINT,
     compare_plugins,
     terminal_token,
 )
+from loushang.harness.cli.plugin_distribution import InspectWheel as InspectWheel
+from loushang.harness.cli.plugin_distribution import WheelCandidate as WheelCandidate
 from loushang.harness.session.plugin_lifecycle.selection import (
     PluginDeclarationHint,
     SessionPluginPins,
@@ -20,35 +19,6 @@ from loushang.harness.session.plugin_lifecycle.selection import (
 _LIMIT = 8
 _RUNTIME = "Runtime availability and actual use: unknown. Selection does not grant permission."
 _Group = tuple[PluginDeclarationHint, ...]
-
-
-@dataclass(frozen=True, slots=True)
-class WheelCandidate:
-    plugin_id: str
-    version: str
-    digest: str
-    kind: str
-    contribution_id: str
-    label: str
-    resources: tuple[tuple[str, str, str], ...] = ()
-
-    def __post_init__(self) -> None:
-        if self.kind == "bundle" and 2 <= len(self.resources) <= 8:
-            for kind, identity, label in self.resources:
-                if kind not in {"skill", "prompt"}:
-                    raise ValueError("Invalid resource")
-                for token in (identity, label, self.plugin_id, self.version):
-                    terminal_token(token)
-            if not re.fullmatch("[a-f0-9]{64}", self.digest):
-                raise ValueError("Invalid digest")
-            return
-        for token in (self.plugin_id, self.version, self.contribution_id, self.label):
-            terminal_token(token)
-        if self.kind not in {"skill", "prompt"} or not re.fullmatch("[a-f0-9]{64}", self.digest):
-            raise ValueError("Invalid data Wheel")
-
-
-InspectWheel = Callable[[Path], WheelCandidate | None]
 
 
 def _groups(pins: SessionPluginPins | None, *, indexed: dict | None = None) -> dict[str, _Group]:

@@ -99,6 +99,7 @@ draft/proposed and superseded groups only when they contain records.
 | [ARD-032: Plugin distribution](accepted/ARD-032-plugin-distribution.md) | Accepted | Plugin, Harness and Coding | Explicit distribution and recovery. [Review](../harness/plugin/distribution-evidence.md) |
 | [ARD-033: Plugin team adoption](accepted/ARD-033-plugin-team-adoption.md) | Accepted | Plugin, Harness and Coding | Project environments, author tooling and the local center. [Review](../harness/plugin/adoption-evidence.md) |
 | [ARD-036: Programming capability selection](accepted/ARD-036-programming-selection.md) | Accepted | Harness, Coding and Plugin | Independent selection including none. [Review](../harness/plugin/programming-selection-review.md) |
+| [ARD-037: PPT Product](accepted/ARD-037-ppt-product.md) | Accepted | PPT, Harness, AppHost and Coding | Optional programming and explicit delegation. [Review](../ppt/review.md) |
 
 ### Superseded
 

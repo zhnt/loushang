@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from loushang.harness.cli._plugin_diagnostics import WheelCandidate
+from loushang.harness.cli.plugin_distribution import WheelCandidate
 
 
 def inspect_wheel(source: Path) -> WheelCandidate | None:
