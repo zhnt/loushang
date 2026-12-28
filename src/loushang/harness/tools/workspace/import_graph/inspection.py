@@ -6,7 +6,7 @@ import inspect
 from collections.abc import Awaitable
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
-from typing import ClassVar, NotRequired, Protocol, TypedDict, cast
+from typing import NotRequired, Protocol, TypedDict, cast
 
 from loushang.harness.tools.authoring import (
     FilesystemActionAdapter,
@@ -19,9 +19,7 @@ from loushang.harness.workspace.semantic_names import (
     INSPECT_IMPORT_GRAPH_TOOL_NAME as INSPECT_IMPORT_GRAPH_TOOL_NAME,
 )
 
-from ..runtime import raise_if_tool_aborted
 from .analysis import (
-    ImportGraphAnalyzer,
     project_import_provider_scan,
     query_import_graph,
 )
@@ -75,69 +73,6 @@ class ImportGraphInspectionRuntime(Protocol):
         refresh_cache: bool = False,
         signal: object | None = None,
     ) -> dict[str, object] | Awaitable[dict[str, object]]: ...
-
-
-@dataclass
-class _LocalImportGraphInspection:
-    """Run a bounded query through a caller-owned local analyzer."""
-
-    analyzer: ImportGraphAnalyzer = field(default_factory=ImportGraphAnalyzer)
-    _root_escape_message: ClassVar[str]
-
-    def inspect(
-        self,
-        *,
-        workspace: str | Path,
-        root: str = ".",
-        package_prefix: str | None = None,
-        language: str = "auto",
-        granularity: str = "module",
-        imports: str = "eager",
-        query: str = "summary",
-        source: str | None = None,
-        target: str | None = None,
-        limit: int = 100,
-        excludes: list[str] | None = None,
-        boundary_rules: list[BoundaryRuleInput] | None = None,
-        refresh_cache: bool = False,
-        signal: object | None = None,
-    ) -> dict[str, object]:
-        raise_if_tool_aborted(signal)
-        if not isinstance(root, str) or not root.strip():
-            raise ValueError("import graph root must be a non-empty path")
-        workspace_root = Path(workspace).expanduser().resolve()
-        resolved_root = resolve_path_inside_workspace(
-            root, workspace_root, error_type=PermissionError,
-            message=self._root_escape_message,
-        )
-        validate_import_graph_inspection_request(
-            granularity=granularity,
-            imports=imports,
-            query=query,
-            limit=limit,
-            excludes=excludes,
-            boundary_rules=boundary_rules,
-        )
-        graph = self.analyzer.analyze(
-            resolved_root,
-            package_prefix=package_prefix,
-            language=language,
-            granularity=cast(ImportGranularity, granularity),
-            imports=cast(ImportSelection, imports),
-            excludes=tuple(excludes or ()),
-            refresh_cache=refresh_cache,
-        )
-        raise_if_tool_aborted(signal)
-        return project_import_graph_inspection_result(
-            graph,
-            query=query,
-            source=source,
-            target=target,
-            limit=limit,
-            boundary_rules=boundary_rules,
-        )
-
-
 
 
 def build_import_graph_inspection_tool(

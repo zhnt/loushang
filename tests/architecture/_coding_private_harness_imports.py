@@ -20,12 +20,6 @@ CODING_PRIVATE_HARNESS_IMPORT_BASELINE: tuple[
         ("_ReservedToolPackOwner",),
     ),
     (
-        "src/loushang/coding/arch/tool.py",
-        "loushang.harness.tools.workspace.import_graph.inspection",
-        False,
-        ("_LocalImportGraphInspection",),
-    ),
-    (
         "src/loushang/coding/cli/__init__.py",
         "loushang.harness.host.product_host",
         False,
