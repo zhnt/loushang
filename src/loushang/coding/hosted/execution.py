@@ -22,8 +22,10 @@ from loushang.appservice.execution_service import (
 )
 from loushang.coding.lsp import _SESSION_COMMAND_NAME, _SESSION_DISABLED_MESSAGE
 
+from .catalog import _OwnedHostedTranscript
 from .resume import CodingDeferredHostedSessionV1
 from .session import CodingRealHostedSessionV1
+from .session_actions import CodingSessionActions
 
 
 class CodingHostedExecutionSessionV1(
@@ -43,7 +45,7 @@ class CodingHostedExecutionSessionV1(
 
     _detached_goal_type = CodingDeferredHostedSessionV1
     _session_commands_factory = staticmethod(partial(
-        HostedLanguageServerCommands,
+        HostedLanguageServerCommands, actions_factory=CodingSessionActions,
         command=_SESSION_COMMAND_NAME, disabled_message=_SESSION_DISABLED_MESSAGE,
     ))
 
@@ -56,6 +58,26 @@ class CodingHostedExecutionSessionV1(
         owner: CodingHostedSessionBindingV1 | None = None,
     ) -> None:
         super().__init__(binding, owner=owner)
+
+        self._commands: HostedLanguageServerCommands | None = None
+
+    def _require_session_commands(self) -> HostedLanguageServerCommands:
+        """Keep transient operations across polls, never across Session replacement."""
+        commands = super()._require_session_commands()
+        assert isinstance(commands, HostedLanguageServerCommands)
+        if self._commands is None or self._commands._session is not commands._session:
+            manager = commands._session.session_manager
+            if isinstance(manager, _OwnedHostedTranscript) and isinstance(self._product_binding, CodingDeferredHostedSessionV1):
+                source = self._product_binding._source
+                manager._creation_factory = source.writer_factory
+                manager._catalog_scope = source.record.scope
+            self._commands = commands
+        return self._commands
+
+    async def _dispose_execution_resources(self) -> None:
+        if self._commands is not None:
+            await self._commands.close()
+        await super()._dispose_execution_resources()
 
     def _allows_interactive_goal(self) -> bool:
         return type(self) is CodingHostedExecutionSessionV1

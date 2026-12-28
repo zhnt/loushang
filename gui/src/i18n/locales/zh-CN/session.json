@@ -30,6 +30,32 @@
       "lost": "已失联"
     }
   },
+  "history": {
+    "treeTitle": "会话历史",
+    "branchTitle": "创建分支",
+    "fork": "复制会话",
+    "import": "导入会话",
+    "export": "导出会话",
+    "btw": "临时提问",
+    "shell": "执行命令（不加入上下文）",
+    "context": "执行命令（加入上下文）",
+    "search": "搜索会话",
+    "searchHint": "搜索会话名称、项目或已加载的消息",
+    "chats": "会话",
+    "none": "没有匹配的会话",
+    "open": "打开新会话",
+    "resume": "继续对话",
+    "saved": "已保存",
+    "save": "保存到本机",
+    "archive": "HTML 适合阅读，JSONL 用于保存记录。ZIP 包含会话附件，请妥善保管。",
+    "file": "导入 JSONL 或 ZIP",
+    "tree": "选择消息切换历史位置。原有分支仍会保留。",
+    "branch": "选择一条用户消息，从此处创建独立会话。",
+    "current": "当前分支",
+    "more": "查看更多",
+    "asking": "正在回答，不影响当前对话。",
+    "failed": "操作未完成，请检查会话状态或文件后重试。"
+  },
   "sessionControls": {
     "group": "工具",
     "tools": "管理工具",

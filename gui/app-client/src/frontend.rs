@@ -954,9 +954,18 @@ fn create_command(
         }
     };
     let source_session_id = input["sourceSessionId"].as_str().map(str::to_owned);
+    // Opening an existing transcript must never fall back to allocating a new one.
+    let resume_session_id = match input.get("resumeSessionId") {
+        None | Some(Value::Null) => None,
+        Some(_) => {
+            field(input, "continuityId")?;
+            Some(field(input, "resumeSessionId")?.to_owned())
+        }
+    };
     Ok(move |reply| ControlCommand::CreateSession {
         workspace_scope: Some(workspace_scope),
         source_session_id,
+        resume_session_id,
         continuity_id,
         title,
         reply,
@@ -994,7 +1003,7 @@ fn create_chat(backend: &Backend, target: AppTarget<'_>, request: &Value) -> Res
         return Ok(json!({"accepted": false}));
     };
     let command = create_command(
-        &json!({"title": title, "continuityId": request["continuityId"]}),
+        &json!({"title": title, "continuityId": request["continuityId"], "resumeSessionId": request["resumeSessionId"]}),
         (scope.scope, scope.scope_fingerprint.clone()),
     )?;
     let mux = workspace_mux_name(&scope);

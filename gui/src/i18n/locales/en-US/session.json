@@ -30,6 +30,32 @@
       "lost": "Lost"
     }
   },
+  "history": {
+    "treeTitle": "Session history",
+    "branchTitle": "Create branch",
+    "fork": "Copy session",
+    "import": "Import session",
+    "export": "Export session",
+    "btw": "Side question",
+    "shell": "Run command outside context",
+    "context": "Run command in context",
+    "search": "Search sessions",
+    "searchHint": "Search titles, projects or loaded messages",
+    "chats": "Sessions",
+    "none": "No matching sessions",
+    "open": "Open new session",
+    "resume": "Continue conversation",
+    "saved": "Saved",
+    "save": "Save locally",
+    "archive": "Use HTML for reading or JSONL for records. ZIP includes private session attachments.",
+    "file": "Import JSONL or ZIP",
+    "tree": "Choose a message to navigate history. Existing branches are retained.",
+    "branch": "Choose a user message to start a separate session.",
+    "current": "Current branch",
+    "more": "Show more",
+    "asking": "Answering separately from the conversation.",
+    "failed": "Could not complete the operation. Check the session or file and try again."
+  },
   "sessionControls": {
     "group": "Tools",
     "tools": "Manage tools",

@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import App, { HarnessGui } from "./App";
 import { useOfflineAccount } from "./client/offlineAccount";
 import { nativeLiveAvailable, validateSessionModels } from "./client/nativeLiveClient";
-import type { ConnectionState, HarnessClientUiPort } from "./client/model";
+import type { ConnectionState, DraftBinding, HarnessClientUiPort } from "./client/model";
 import { ownsSystemTray, useSystemTray, type TrayConnection } from "./client/systemTray";
 import { sharedSettings, webRequest } from "./client/hostApi";
 import { clientDirectoryControls, createWebLiveClient, type WebLiveClient } from "./client/webLiveClient";
@@ -175,7 +175,7 @@ export default function LocalHostGate() {
     }
   };
 
-  const createChat: ManagedProjectNavigation["createChat"] = async (path, continuityId, title) => {
+  const createChat = async (path: string | null, continuityId: string, title: string, resumeSessionId?: string): Promise<DraftBinding | null> => {
     const origin = connectionId.current;
     const destination = path ?? TEMPORARY_WORKSPACE;
     const previous = workspaceClients.current.get(destination);
@@ -186,7 +186,7 @@ export default function LocalHostGate() {
     try {
       if (origin !== connectionId.current) return null;
       const result = await webRequest<{ accepted: false } | { workspace: string; sessionId: string }>({
-        operation: "workspace", action: "create-chat", path, continuityId, title,
+        operation: "workspace", action: "create-chat", path, continuityId, title, ...(resumeSessionId && { resumeSessionId }),
       }, origin);
       if ("accepted" in result && result.accepted === false) return null;
       if ("sessionId" in result && typeof result.sessionId === "string" && result.workspace === destination) {
@@ -531,6 +531,16 @@ export default function LocalHostGate() {
       deleteChat,
       togglePin: (chat) => { void togglePin(chat); },
       select: openConversation,
+      openCreated: async (path, id, continuityId, title) => {
+        const before = latestSelection.current;
+        const binding = await createChat(path === TEMPORARY_WORKSPACE ? null : path, continuityId, title, id);
+        await workspaceClients.current.get(path)?.requestResync?.();
+        const result = await refreshDirectory();
+        const chats = path === TEMPORARY_WORKSPACE ? result?.temporarySessions
+          : result?.projects.find((entry) => projectKey(entry) === path)?.sessions;
+        if (!chats?.some((entry) => entry.id === id)) throw Error("missing_session");
+        if (before === latestSelection.current && binding) binding.show(id);
+      },
     }} />
     <TrayHostDialog details={trayHosts.details} error={trayHosts.error}
       onClose={() => { trayHosts.closeDetails(); trayHosts.clearError(); }} onConfirm={trayHosts.confirmAction} />

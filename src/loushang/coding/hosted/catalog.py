@@ -6,6 +6,12 @@ in a parallel Session index. Candidate tokens never supply filesystem paths.
 
 from __future__ import annotations
 
+from functools import partial
+from pathlib import Path
+from secrets import token_hex
+from typing import Self
+
+from loushang.apphost import SessionCreateIntentV1, SessionCreateRequestV1
 from loushang.apphost.integrations._canonical_transcript_catalog import (
     _CanonicalTranscriptCandidate,
     _HostedOwnedTranscript,
@@ -18,6 +24,7 @@ from loushang.apphost.integrations._coding_hosted_history import (
     _CodingHostedHistoryCatalog,
 )
 from loushang.apphost.integrations._coding_hosted_identity import (
+    _HOSTED_IDENTITY,
     CODING_HOSTED_COMPATIBILITY_ID,
     CodingHostedCatalogError,
     CodingHostedScopeV1,
@@ -56,6 +63,36 @@ class _HostedTranscript(SessionManager):
 
 class _OwnedHostedTranscript(_HostedOwnedTranscript, SessionManager):
     _hosted_catalog_error = CodingHostedCatalogError
+
+    async def create_sibling(self, source: str | Path) -> Self:
+        """Allocate a new canonical identity in the originating catalog and writer."""
+        factory = self._creation_factory
+        if factory is None or not factory.owns_persistent_sessions:
+            raise CodingHostedCatalogError()
+        scope = self._catalog_scope
+        request = SessionCreateRequestV1(
+            _HOSTED_IDENTITY.product_id, scope.fingerprint, token_hex(16),
+            requested_continuity_id=token_hex(16), requested_scope=scope.discovery_scope,
+        )
+        identity = _HOSTED_IDENTITY.create_identity(request)
+        intent = SessionCreateIntentV1(request, CODING_HOSTED_COMPATIBILITY_ID)
+        metadata = {
+            **(self._fork_header_metadata() or {}),
+            **_HOSTED_IDENTITY.header_metadata(intent, scope, identity),
+        }
+        if isinstance(source, Path):
+            operation = partial(
+                factory.import_copy, source, session_dir=self.session_dir, cwd=self.cwd,
+                binding_input=self._fork_binding_input(), conversation_id=identity,
+                additional_header_metadata=metadata,
+            )
+        else:
+            operation = partial(
+                factory.fork, self._lifecycle_session, leaf_id=source,
+                binding_input=self._fork_binding_input(), conversation_id=identity,
+                additional_header_metadata=metadata,
+            )
+        return await type(self)._construct_product(factory, operation)
 
 
 _CodingHostedCandidateBinding = (

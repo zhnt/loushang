@@ -21,16 +21,17 @@ export function useComposerCommands(text: string, change: (value: string) => voi
   const [index, select] = useState(0);
   const [closed, close] = useState(false);
   const [result, setResult] = useState<{ port: typeof port; prefix: string; data?: SessionCommandData }>();
+  const shell = !fixture && /^(!{1,2})([\s\S]*)$/.exec(text.trimStart());
   const match = !fixture && /^\/([\w:-]*)(?:\s+([\s\S]*))?$/.exec(text.trimStart());
-  const name = match ? match[1] : "";
-  const args = match ? match[2]?.trim() ?? "" : "";
+  const name = shell ? (shell[1] === "!!" ? "shell-context" : "shell") : match ? match[1] : "";
+  const args = shell ? shell[2].trim() : match ? match[2]?.trim() ?? "" : "";
   // Follow the Hosted TUI completion budget. Keep free-form drafts and
   // client-only shortcuts local until the user explicitly submits them.
   const input = text.trimStart();
   const hasArgs = !!match && match[2] !== undefined;
-  const queryArguments = hasArgs && !["rename", "compact", "permissions", "goal"].includes(name)
+  const queryArguments = hasArgs && !["rename", "compact", "permissions", "goal", "btw", "shell", "shell-context", "import", "export"].includes(name)
     && !/[\r\n]/.test(input) && input.length <= 512 && new TextEncoder().encode(input).length <= 512;
-  const prefix = !match ? "" : queryArguments ? input.replace(/^(\S+)\s/, "$1 ") : "/";
+  const prefix = shell ? "/" : !match ? "" : queryArguments ? input.replace(/^(\S+)\s/, "$1 ") : "/";
   const waitingForEnter = useRef(false);
   useLayoutEffect(() => { waitingForEnter.current = false; }, [port, text]);
   // Updating a tool argument must not disable Enter while suggestions are in flight.
@@ -72,7 +73,7 @@ export function useComposerCommands(text: string, change: (value: string) => voi
   if (permissions) choices.push({ value: "/permissions", ...permissions });
   if (goal) choices.push({ value: "/goal", ...goal });
   const exact = choices.find((item) => item.value === "/" + name);
-  const valid = !args || (name === "lsp" ? args === "status" || args.startsWith("stop ")
+  const valid = shell || ["shell", "shell-context", "btw"].includes(name) ? !!args : !args || (name === "lsp" ? args === "status" || args.startsWith("stop ")
     : !["permissions", "goal", "session"].includes(name));
   // The root catalog returns command names. Only a matching argument query
   // may populate the argument list, otherwise Tab could turn /lsp into /lsp /rename.
@@ -82,13 +83,13 @@ export function useComposerCommands(text: string, change: (value: string) => voi
   const selected = matches[index] ?? matches[0];
   const listOpen = !!match && !history.browsing && !closed && !!selected;
   // A missing or late catalog must never turn a slash command into a model prompt.
-  const reserved = !!match;
+  const reserved = !!match || !!shell;
   const loading = !!port && (result?.port !== port || result.prefix !== prefix);
   function run(item = exact) {
     if (!item?.run && loading && name && valid) waitingForEnter.current = true;
     if (!item?.run || !valid) return;
     waitingForEnter.current = false;
-    history.record(item.value + (args ? " " + args : ""));
+    history.record(shell ? text : item.value + (args ? " " + args : ""));
     change("");
     item.run();
   }

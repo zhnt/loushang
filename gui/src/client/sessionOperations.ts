@@ -124,6 +124,24 @@ export interface SessionCommandChoice {
 }
 
 export interface SessionCommandData {
+  readonly nodes?: readonly { id: string; parent?: string; text: string; active: boolean }[];
+  readonly next?: number;
+  readonly createdSessionId?: string;
+  readonly createdContinuityId?: string;
+  readonly selected?: string;
+  readonly draft?: string;
+  readonly output?: string;
+  readonly exitCode?: number;
+  readonly command?: string;
+  readonly questionId?: string;
+  readonly pending?: boolean;
+  readonly answer?: string;
+  readonly token?: string;
+  readonly offset?: number;
+  readonly chunk?: string;
+  readonly size?: number;
+  readonly format?: string;
+  readonly sha256?: string;
   readonly catalog?: readonly SessionCommandChoice[];
   readonly completions?: readonly string[];
   readonly extensions?: readonly SessionExtension[];
@@ -218,6 +236,8 @@ async function inspectPages(
 export interface PendingSessionMutation {
   /** Host, member and exact command arguments for an explicit retry after a negative lookup. */
   readonly retryKey: string;
+  /** A pending receipt locks its Session, but only its originating panel may show the result. */
+  readonly panelKey: string;
   readonly action: SessionMutation["action"];
   readonly id: string;
 }

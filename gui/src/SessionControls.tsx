@@ -2,6 +2,7 @@ import { randomId } from "./client/randomId";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { SessionCommandView } from "./SessionCommandView";
 import { UiIcon } from "./UiIcon";
 import type {
   PendingSessionMutation, SessionCommandData, SessionMutation, SessionOperationPort,
@@ -36,12 +37,16 @@ interface Props extends SessionPanel {
   executionKey?: string;
   canMutate: boolean;
   onClose: () => void;
+  approvalPending?: boolean;
+  onHistoryChange?: (id?: string, draft?: string, continuityId?: string) => Promise<void>;
 }
 
 export function SessionControls({
-  page, name: commandName = "", command, args = "", scope, request, pending, pendingKey, executionKey, canMutate, onClose,
+  page, name: commandName = "", command, args = "", scope, request, pending, pendingKey, executionKey: revisionKey, canMutate, onClose, approvalPending, onHistoryChange,
 }: Props) {
   const { t, i18n } = useTranslation("session");
+  // A foreground turn can finish while a side question is still answering.
+  const executionKey = commandName === "btw" ? undefined : revisionKey;
   const dialog = useRef<HTMLDialogElement>(null);
   const mounted = useRef(false);
   const { sessionId, serviceInstanceId, connectionEpoch } = scope;
@@ -56,15 +61,22 @@ export function SessionControls({
   const [interrupting, setInterrupting] = useState(false);
   const [execution, setExecution] = useState<ExecutionState>();
   const [feedback, setFeedback] = useState<Feedback>();
+  const panelKey = JSON.stringify([page, commandName, command, args]);
   const operation = pending.get(pendingKey);
   const refresh = () => setRevision((value) => value + 1);
 
   useLayoutEffect(() => {
     const node = dialog.current;
     mounted.current = true;
-    if (node && !node.open) node.showModal();
+    if (node && !node.open && !approvalPending) node.showModal();
     return () => { mounted.current = false; };
   }, []);
+
+  useLayoutEffect(() => {
+    const node = dialog.current;
+    if (approvalPending) node?.close();
+    else if (node && !node.open) node.showModal();
+  }, [approvalPending]);
 
   useEffect(() => {
     let active = true;
@@ -132,7 +144,7 @@ export function SessionControls({
           // retain its identity for an explicit retry of this exact input.
           pending.delete(pendingKey);
           pending.set(operation.retryKey, operation);
-          setFeedback({ kind: "notFound" });
+          if (operation.panelKey === panelKey) setFeedback({ kind: "notFound" });
           return;
         }
         if (!state) return;
@@ -141,6 +153,10 @@ export function SessionControls({
           return;
         }
         pending.delete(pendingKey);
+        if (operation.panelKey !== panelKey) {
+          setExecution(undefined);
+          return;
+        }
         const reason = state.status === "failed"
           ? reply?.data?.message ?? state.outcome?.errorCode ?? "operation_unavailable"
           : undefined;
@@ -156,14 +172,14 @@ export function SessionControls({
     };
     void lookup();
     return () => { active = false; clearTimeout(timer); };
-  }, [operation, pending, pendingKey, request, sessionId, serviceInstanceId, connectionEpoch, submitting, revision]);
+  }, [operation, pending, pendingKey, panelKey, request, sessionId, serviceInstanceId, connectionEpoch, submitting, revision]);
 
   async function mutate(mutation: SessionMutation) {
     if (!canMutate || pending.has(pendingKey)) return;
     const retryKey = JSON.stringify([pendingKey, mutation]);
     const id = pending.get(retryKey)?.id ?? randomId();
     pending.delete(retryKey);
-    const receipt = { action: mutation.action, id, retryKey };
+    const receipt = { action: mutation.action, id, retryKey, panelKey };
     pending.set(pendingKey, receipt);
     setSubmitting(true);
     setExecution(undefined);
@@ -209,17 +225,23 @@ export function SessionControls({
   const estimate = context?.accuracy === "estimated" || context?.accuracy === "projected"
     || ["logical_mismatch", "unavailable"].includes(context?.structural_envelope_status ?? "");
   const canApply = canMutate && !operation && Boolean(data);
-  const confirmation = (confirmArgs || (page === "command" && data?.catalog))
+  const confirmation = !["export", "import"].includes(commandName) && (confirmArgs || (page === "command" && data?.catalog))
     && !operation && (!feedback || feedback.kind === "notFound");
   const commandResult = feedback?.result ?? (!data?.catalog ? data : undefined);
-  const title = page === "command" ? "/" + commandName : t(sessionLabels[page]);
+  const commandTitles: Record<string, string> = {
+    tree: t("history.treeTitle"), branch: t("history.branchTitle"),
+    fork: t("history.fork"), clone: t("history.fork"),
+    import: t("history.import"), export: t("history.export"),
+    btw: t("history.btw"), shell: t("history.shell"), "shell-context": t("history.context"),
+  };
+  const title = page === "command" ? commandTitles[commandName] ?? "/" + commandName : t(sessionLabels[page]);
   const pendingLabel = operation?.action === "command" ? t("sessionControls.commands") : operation?.action === "compact"
     ? t("sessionControls.compact") : operation?.action === "stopLsp" ? t("sessionControls.stopServer") : operation?.action === "rename" ? t("sessionControls.rename") : t("sessionControls.tools");
   const name = draftName?.trim() ?? "";
   const canRename = canApply && name !== "" && name !== info?.session_name && [...name].length <= 256;
 
   return <dialog ref={dialog} className="frame-dialog session-controls" aria-label={title}
-    onClose={onClose} onCancel={(event) => { event.preventDefault(); onClose(); }}>
+    onClose={() => { if (!approvalPending && !dialog.current?.open) onClose(); }} onCancel={(event) => { event.preventDefault(); onClose(); }}>
     <header>
       <h2>{title}</h2>
       <button className="icon-close" type="button" aria-label={t("sessionControls.close")} onClick={onClose}>
@@ -229,15 +251,18 @@ export function SessionControls({
     {error ? <p role="alert">{t("sessionControls.readFailed", { reason: error })}</p> : null}
     {!data && !error ? <p role="status">{t("sessionControls.loading")}</p> : null}
     {confirmation && data && <div className="session-name">
-      <code>/{page === "command" ? commandName : page} {args}</code>
+      <code>{commandName === "shell" ? "!" : commandName === "shell-context" ? "!!"
+        : "/" + (page === "command" ? commandName : page) + " "}{args}</code>
       <button className="secondary-button" type="button" disabled={!canApply}
         onClick={() => void mutate(page === "lsp" ? { action: "stopLsp", args }
           : { action: "command", name: page === "command" ? commandName : page, args })}>
         {t("sessionControls.apply")}
       </button>
     </div>}
-    {page === "command" && !operation && commandResult &&
-      <pre>{JSON.stringify(commandResult, null, 2)}</pre>}
+    {page === "command" && !operation && data && <SessionCommandView name={commandResult?.command ?? commandName}
+      data={commandResult} args={args} request={request} scope={scope} enabled={canApply}
+      submit={(value) => void mutate({ action: "command", name: commandName, args: value })}
+      open={onHistoryChange ?? (async () => onClose())} />}
     {page === "extensions" && data && <ul className="session-tool-list">
       {(data.extension ? [data.extension] : data.extensions)?.map((item) => <li key={item.id}>
         <strong>{item.name || item.id}</strong>
@@ -328,11 +353,11 @@ export function SessionControls({
       { operation: pendingLabel })}</p>
       {!submitting && !checking && !execution
         ? <button className="secondary-button" type="button" onClick={refresh}>{t("sessionControls.check")}</button> : null}
-      {operation.action === "compact" && execution
+      {(operation.action === "compact" || operation.action === "command") && execution
         ? <button className="secondary-button" type="button" disabled={interrupting || execution.interruptRequested}
-          onClick={() => void interrupt(execution.executionId)}>{t("sessionControls.stop")}</button> : null}
+          onClick={() => void interrupt(execution.executionId)}>{t(operation.action === "compact" ? "sessionControls.stop" : "turn.stop")}</button> : null}
     </div> : null}
-    {feedback ? <p role={feedback.kind === "failed" ? "alert" : "status"}>{t(`sessionControls.${feedback.kind}`,
+    {feedback?.kind === "failed" && feedback.reason === "operation_unavailable" ? <p role="alert">{t("history.failed")}</p> : feedback ? <p role={feedback.kind === "failed" ? "alert" : "status"}>{t(`sessionControls.${feedback.kind}`,
     { reason: feedback.reason === "nothing_to_compact" ? t("sessionControls.tooShort") : feedback.reason ?? "operation_unavailable" })}</p> : null}
     {error && !operation ? <button className="secondary-button" type="button" onClick={refresh}>{t("sessionControls.refresh")}</button> : null}
   </dialog>;

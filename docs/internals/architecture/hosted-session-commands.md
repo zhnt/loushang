@@ -34,15 +34,17 @@ existing reusable routes and the next step where the slash entry is absent.
 | `/compact [instructions]` | Standard Session pack, transcript maintenance | Standard handler calls Session compaction with optional instructions | Guarded shared route using the original checkpoint and context refresh |
 | `/rename [name]` | Standard pack and Embedded rename surface | Session metadata update or interactive rename | Guarded standard command. The empty form prepares a name input. Metadata events refresh authoritative Mux titles |
 | `/new`, `/resume`, `/delete` | Standard pack and Embedded lifecycle surfaces | Session creation, replacement or deletion through lifecycle ports | `/new <scope>` opens a member. `/sessions` and `/resume` use discovery and admitted member open. Hosted `/close --yes` uses member close. Session deletion needs its own lifecycle action |
-| `/fork`, `/clone`, `/branch`, `/tree` | Standard pack, transcript navigation and lifecycle | Fork and its clone alias, branch picker or explicit branch point, tree navigation | Discoverable as requiring another route. Extend the existing member/session lifecycle and navigation contracts |
-| `/export`, `/import` | Standard pack, Session import/export | HTML, JSONL or bundle export and controlled Session import | Requires an explicit resource transfer and lifecycle route |
+| `/fork`, `/clone`, `/branch`, `/tree` | Standard pack, transcript navigation and lifecycle | Fork and its clone alias, branch picker or explicit branch point, tree navigation | Read admitted branch points by record ID. Submit a fork or navigate the active path through the Session. Open a copy with its new continuity and session IDs via `mux/member/open` |
+| `/export`, `/import` | Standard pack, Session import/export | HTML, JSONL or bundle export and controlled Session import | Use the scoped `archive` control for bounded transfers. Import a verified ZIP or JSONL as a new Session in the current scope |
 | `/extensions [name or ID]` | Standard pack and current Extension Runtime | Loaded extension inventory and details | Shared read route exposing identities, enabled state, permission level and diagnostic codes |
 | `/reload` | Standard pack and resource owners | Existing resource refresh graph | Discoverable as requiring another route |
 | `/copy`, `/changelog` | Standard pack with client or Product ports | Embedded clipboard and changelog handlers | Clipboard and display remain client actions when added |
 | `/model`, `/models` | `DEFAULT_LOCAL_COMMANDS_PROFILE` and model selection surface | Embedded model chooser and listing with model argument completion | Hosted local actions use the existing AppClient model catalog and selection operations. `/model --thinking <level>` uses levels returned for the current model |
 | `/command`, `/commands` | Local catalog/surface grammar | Embedded selection palette and filtered listing | Slash completion and local `/commands` display the live Hosted response |
 | `/settings`, `/config`, `/hotkeys`, `/terminal` | Local catalog/surface grammar | Embedded settings, keybindings and terminal diagnostics | Host and terminal settings belong to the applicable client or settings port |
-| `/permissions`, `/agents`, `/btw` | Local catalog/surface grammar | Embedded approval and grant surface, agent tree, side question | Existing `/question`, `/approve`, `/deny` preserve the Hosted approval path. Broader local surfaces are future work |
+| `/btw` | Session side question | Independent model answer | Start a transient question via a read and poll or cancel with the scoped `aside` control |
+| `!`, `!!` | Session shell | Run outside or inside the model context | Guarded `shell` and `shell-context` commands call the existing Session shell with its approval policy |
+| `/permissions`, `/agents` | Local catalog/surface grammar | Embedded approval and grant surface, agent tree | Existing `/question`, `/approve`, `/deny` preserve the Hosted approval path. Broader local surfaces are future work |
 | `/quit`, `/exit` | Embedded conversation host | Local teardown | Hosted `/exit` and `/detach` preserve the original attachment and foreground lifecycle rules |
 | `/goal` | Coding Goal overlay in `coding.ui.completion` and `product_binding` | Product Goal commands and status | Use existing interactive Goal operations for a future shortcut |
 | `/plugins` | Coding plugin overlay in `coding.ui._plugin_completion` and `product_binding` | Product Plugin status, list and management operations | Requires a scoped Plugin route. Package management remains in its owning subsystem |
@@ -131,11 +133,28 @@ assertion both failed on the unchanged base as well.
 Clients can use these operations on the updated Host. Older Host decoders may
 close the connection on the command operations introduced in phase one.
 
+## Phase three behavior and review
+
+The Hosted clients filter the directory already admitted by the Host. The GUI
+also searches messages in loaded snapshots. Archive paths remain on the client.
+The Host owns one expiring transfer per active Session, checks offsets and
+SHA-256, and imports the verified records under a fresh identity. HTML is for
+viewing. Attachment-bearing transcripts require a ZIP bundle for import.
+
+Tree navigation uses canonical record IDs. An active Resume publication must
+retain its committed first input on the selected path. If a selection would
+cross that boundary, the Host prepares a sibling and leaves the source intact.
+Both clients use the existing Mux membership operation to open a sibling.
+
+Codex reviewed the Hosted command adapter, Coding actions, transcript snapshot
+and client boundaries against `lane/gui` at `ac254a3a3`. The shared control
+route accepts two additional scoped commands, `archive` and `aside`. The
+existing execution guard owns session mutations. A side answer is transient
+and does not enter the foreground transcript.
+
 ## Follow-up
 
-Use the existing lifecycle operations for history selection and deletion next.
-Add guarded reload and resource refresh, followed by fork, branch, tree and
-import or export. Goal and Plugin shortcuts can follow their existing Product
+Add guarded reload and resource refresh. Goal and Plugin shortcuts can follow their existing Product
 routes. Extensions that execute work and Prompt or Skill submissions need
 their own policy-aware entry points. GUI can use the existing model operations
 and the four command operations with the same authority and result handling.

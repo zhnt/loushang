@@ -35,6 +35,7 @@ from loushang.tui import CompletionItem, CompletionProvider
 from loushang.tui.completion import SlashCommand
 
 from ..conversation.jobs import format_jobs
+from ..conversation.session_exchange import SessionExchange
 from ..selection.catalog import (
     ModelChoice,
     current_model_choice_first,
@@ -404,7 +405,7 @@ class HostedSessionCommandUI:
 
         self._run_read(run, current)
 
-    def submit(self, text: str) -> None:
+    def submit(self, text: str, *, uploaded: str | None = None) -> None:
         client, control, window, current = self._target()
         instance = client.service_instance_id
         parts = text[1:].split(maxsplit=1)
@@ -414,18 +415,37 @@ class HostedSessionCommandUI:
         if args.startswith("(MCP)") and (len(args) == 5 or args[5:6].isspace()):
             name, args = name + " (MCP)", args[5:].lstrip()
 
+        async def exchange(channel: str, args: str) -> dict[str, object]:
+            perform = getattr(client, "control_command", None)
+            if not callable(perform):
+                raise ValueError("Session control unavailable")
+            reply = await perform(control, instance, SessionCommandInvocationV1(channel, args))
+            return reply.data
+
+        files = SessionExchange(exchange, current)
+        if name == "import" and uploaded is None:
+            self._run_read(
+                lambda: files.stage(args, lambda token: self.submit(text, uploaded=token)), current
+            )
+            return
+        args = files.export_format(args) if name == "export" else uploaded or args
+
         async def wait_for_result(record: ExecutionRecordV1) -> None:
             while current() and not record.state.status.terminal:
                 await asyncio.sleep(0.2)
-                record = await client.get_execution(
-                    control, instance, record.state.execution_id
-                )
+                record = await client.get_execution(control, instance, record.state.execution_id)
             if not current():
                 return
-            result = await client.session_command_result(
-                control, instance, record.state.execution_id
-            )
-            if current():
+            result = await client.session_command_result(control, instance, record.state.execution_id)
+            if not current():
+                return
+            if files.destination and result and result.data.get("token"):
+                path = await files.save(result.data)
+                if current():
+                    self._shell.screen.show_command_details("Export", path)
+            elif result and result.data.get("createdContinuityId"):
+                self._shell.picker.open_created(window.identity, result.data)
+            else:
                 self._present_result(record, result)
 
         if name == "jobs":
@@ -445,9 +465,7 @@ class HostedSessionCommandUI:
         if name == "command-result":
 
             async def find_result() -> None:
-                record = await client.find_execution_by_submission(
-                    control, instance, args
-                )
+                record = await client.find_execution_by_submission(control, instance, args)
                 if record is not None:
                     await wait_for_result(record)
                     if current():
@@ -466,39 +484,28 @@ class HostedSessionCommandUI:
 
         invocation = SessionCommandInvocationV1(name, args)
         key = window.identity, invocation
-        prior = self._submissions.get(key)
-        if prior is not None:
+        if prior := self._submissions.get(key):
             self._shell.notice = f"Command already submitted; /command-result {prior.pending.submission_id}"
             return
         if len(self._submissions) >= 64:
             raise ValueError("action_queue_full")
         submission_id = token_hex(16)
         recovery = SubmissionRecoveryV1(
-            PendingSubmissionV1(
-                instance, window.identity, submission_id, "", invocation
-            )
+            PendingSubmissionV1(instance, window.identity, submission_id, "", invocation)
         )
 
         async def run() -> None:
             finished = False
             try:
-                catalog = await client.session_command_catalog(
-                    control, instance, f"/{name} {args}"
-                )
+                catalog = await client.session_command_catalog(control, instance, f"/{name} {args}")
                 entry = next(
-                    (
-                        entry
-                        for entry in catalog.commands
-                        if name in (entry.name, *entry.aliases)
-                    ),
+                    (entry for entry in catalog.commands if name in (entry.name, *entry.aliases)),
                     None,
                 )
                 if not current():
                     return
                 if entry is None or entry.unavailable_reason:
-                    reason = (
-                        entry.unavailable_reason if entry else "command unavailable"
-                    )
+                    reason = entry.unavailable_reason if entry else "command unavailable"
                     self._shell.notice = f"/{name}: {reason}"
                     return
                 if entry.name == "rename" and not args:
@@ -507,30 +514,27 @@ class HostedSessionCommandUI:
                     self._shell.notice = "Enter the new Session name"
                     return
                 if entry.read_only:
-                    result = await client.read_session_command(
-                        control, instance, invocation
-                    )
+                    result = await client.read_session_command(control, instance, invocation)
+                    if name == "btw" and (token := result.data.get("questionId")):
+                        answer = await files.answer(str(token))
+                        if current():
+                            self._shell.screen.show_command_details("/btw", answer)
+                        return
                     if current():
                         self._show_result(f"/{name}", result)
                     return
-                self._shell.notice = (
-                    f"/{name} submitted; /command-result {submission_id}"
-                )
+                self._shell.notice = f"/{name} submitted; /command-result {submission_id}"
                 await recovery.submit(client, control)
                 if recovery.record is not None:
                     await wait_for_result(recovery.record)
                     finished = current()
+            except (OSError, ValueError, KeyError):
+                if current():
+                    self._shell.notice = "Session file operation failed"
             except (AppServiceError, ExecutionServiceErrorV1) as error:
                 if current():
-                    suffix = (
-                        f"; /command-result {submission_id}"
-                        if recovery.delivery
-                        in {
-                            SubmissionDeliveryV1.UNKNOWN,
-                            SubmissionDeliveryV1.KNOWN,
-                        }
-                        else ""
-                    )
+                    uncertain = recovery.delivery in {SubmissionDeliveryV1.UNKNOWN, SubmissionDeliveryV1.KNOWN}
+                    suffix = f"; /command-result {submission_id}" if uncertain else ""
                     self._shell.notice = f"/{name}: {error.code.value}{suffix}"
             finally:
                 if finished or recovery.delivery in {
@@ -549,6 +553,9 @@ class HostedSessionCommandUI:
         async def run() -> None:
             try:
                 await operation()
+            except (OSError, ValueError, KeyError):
+                if current():
+                    self._shell.notice = "Session file operation failed"
             except (AppServiceError, ExecutionServiceErrorV1) as error:
                 if current():
                     self._shell.notice = error.code.value
@@ -564,15 +571,9 @@ class HostedSessionCommandUI:
         for entry in catalog.commands:
             if entry.name in MODEL_COMMANDS:
                 continue
-            reason = (
-                "reserved by Hosted TUI"
-                if entry.name in self._local_names
-                else entry.unavailable_reason
-            )
+            reason = "reserved by Hosted TUI" if entry.name in self._local_names else entry.unavailable_reason
             suffix = f" ({reason})" if reason else ""
-            lines.append(
-                f"/{entry.name} {entry.argument_hint}  {entry.description}{suffix}"
-            )
+            lines.append(f"/{entry.name} {entry.argument_hint}  {entry.description}{suffix}")
         if catalog.truncated:
             lines.append("Additional commands omitted.")
         self._shell.screen.show_command_details(
@@ -589,11 +590,7 @@ class HostedSessionCommandUI:
     ) -> None:
         status = record.state.status.value
         outcome = record.state.outcome
-        reason = (
-            f" ({outcome.error_code})"
-            if outcome is not None and outcome.error_code
-            else ""
-        )
+        reason = f" ({outcome.error_code})" if outcome is not None and outcome.error_code else ""
         self._shell.notice = f"Session command {status}{reason}"
         if result is not None:
             self._show_result("Session command", result)

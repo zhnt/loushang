@@ -645,6 +645,21 @@ def test_phase_two_model_rename_and_extension_commands(tmp_path):
                     assert "execution-test" in _screen(shell)
                     assert str(tmp_path) not in _screen(shell)
                     shell.handle(InputEvent(kind="key", key="esc"))
+                    await _submit(shell, "/tree")
+                    assert "nodes" in _screen(shell)
+                    shell.handle(InputEvent(kind="key", key="esc"))
+                    source_id = session.session_id
+                    await _submit(shell, "/fork")
+                    assert "createdSessionId" in _screen(shell), shell.notice
+                    assert session.session_id == source_id
+                    shell.handle(InputEvent(kind="key", key="esc"))
+                    archive = tmp_path / "roundtrip.zip"
+                    await _submit(shell, f"/export {archive}")
+                    assert archive.is_file(), shell.notice
+                    shell.handle(InputEvent(kind="key", key="esc"))
+                    await _submit(shell, f"/import {archive}")
+                    assert "createdSessionId" in _screen(shell), shell.notice
+                    shell.handle(InputEvent(kind="key", key="esc"))
                     await _submit(shell, "/extensions missing")
                     assert "Unknown extension" in _screen(shell)
                 finally:

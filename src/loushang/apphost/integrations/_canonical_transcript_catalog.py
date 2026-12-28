@@ -1262,6 +1262,9 @@ class _CanonicalTranscriptCatalogMethods(
         try:
             self._accepting()
             manager = self._owned_transcript_type(lifecycle_session=session)
+            if isinstance(manager, _HostedOwnedTranscript):
+                manager._creation_factory = self._owned_factory
+                manager._catalog_scope = scope
             assert manager.session_file is not None
             with session.sync_operation_scope():
                 record = self._read_record(scope, manager.session_file)
@@ -1690,6 +1693,7 @@ class _HostedOwnedTranscript:
 
     __slots__ = ()
     _hosted_catalog_error: ClassVar[type[RuntimeError]]
+    _catalog_scope: CanonicalTranscriptScope
 
     async def publish_index_summary(self) -> None:
         # Hosted discovery reads canonical headers and does not need the cache.

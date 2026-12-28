@@ -275,23 +275,17 @@ class HostedMuxShellV1:
             self.screen.composer.set_text(before)
             raise
         deferred_clear = False
-        if result.kind == "local":
+        if result.kind == "local" or result.kind == "shell":
             self._command(result.text)
         elif result.kind == "prompt" or result.kind == "steer" or result.kind == "follow_up":
             text = result.text
             deferred_clear = self._turn(
                 text[1:] if text.startswith("//") else text,
-                mode=(
-                    "start"
-                    if result.kind == "prompt"
-                    else "steer"
-                    if result.kind == "steer"
-                    else "followup"
-                ),
+                mode="start" if result.kind == "prompt" else "steer" if result.kind == "steer" else "followup",
             )
         elif result.kind == "abort":
             self._command("/interrupt")
-        if result.kind in {"local", "prompt", "steer", "follow_up"} and not deferred_clear:
+        if result.kind in {"shell", "local", "prompt", "steer", "follow_up"} and not deferred_clear:
             self.screen.composer.add_history(self.screen.composer.value)
             self.screen.composer.clear()
             self._set_draft("")
@@ -454,6 +448,10 @@ class HostedMuxShellV1:
             editor.clear()
 
     def _command(self, text: str) -> None:
+        if text.startswith("!!"):
+            text = "/shell-context " + text[2:].strip()
+        elif text.startswith("!"):
+            text = "/shell " + text[1:].strip()
         name = command_name(text)
         if name in MODEL_COMMANDS:
             if not self._session_commands.models_available:

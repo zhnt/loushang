@@ -316,6 +316,25 @@ test("uses the full Host invocation to choose read or confirmed submit for new c
   expect(request).toHaveBeenCalledWith(scope, { action: "command", name: "stats", args: "clear", submissionId: expect.any(String) });
 });
 
+test("closing a pending shell cannot relabel its result as the next command", async () => {
+  const request = vi.fn<SessionOperationPort>(async (_, op) => {
+    if (op.action === "catalog") return { data: { catalog: [{ name: "shell", source: "builtin",
+      aliases: [], unavailableReason: null, readOnly: false }] } };
+    if (op.action === "lookup") return { state: { status: "succeeded", interruptRequested: false,
+      executionId: "first", outcome: null }, data: { command: "shell", output: "previous output" } };
+    return { executionId: "first" };
+  });
+  const props = { scope, request, pending: new Map(), pendingKey: "host-a", onClose: vi.fn(), canMutate: true,
+    page: "command" as const, name: "shell" };
+  const view = render(<SessionControls key="first" {...props} args="printf one" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Confirm command" }));
+  view.rerender(<SessionControls key="next" {...props} args="printf two" />);
+  expect(await screen.findByRole("button", { name: "Confirm command" })).toBeEnabled();
+  expect(screen.queryByText("previous output")).toBeNull();
+  expect(request.mock.calls.filter(([, op]) => op.action === "command")).toHaveLength(1);
+  expect(request.mock.calls.some(([, op]) => op.action === "lookup")).toBe(true);
+});
+
 test("an explicit missing receipt unlocks controls and reuses the original ID only for the same command", async () => {
   const pending = new Map();
   const request = vi.fn<SessionOperationPort>(async (address, op) => {

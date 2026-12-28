@@ -29,6 +29,7 @@ import { MessageMarkdown } from "./markdown/MessageMarkdown";
 import type { FileReference } from "./markdown/fileReference";
 import { WorkspacePreviewDialog } from "./WorkspacePreviewDialog";
 import { readMarkdownPreferences } from "./markdown/preferences";
+import { SessionSearch } from "./SessionSearch";
 import { ProjectNavigation } from "./ProjectNavigation";
 import { projectKey, TEMPORARY_WORKSPACE, workspaceName, type ManagedProjectNavigation, type ProjectChat, type ProjectNavigationProps } from "./client/projectDirectory";
 import { UiIcon } from "./UiIcon";
@@ -1342,6 +1343,20 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
             name={openSessionControls.name} command={openSessionControls.command} args={openSessionControls.args}
             onClose={() => setSessionControls(null)}
             request={client.sessionOperation}
+            approvalPending={!!pendingApproval}
+            onHistoryChange={async (id, text, continuityId) => {
+              if (id && projectNavigation?.openCreated && workspaceContext) {
+                if (!continuityId) throw Error("missing_identity");
+                await projectNavigation.openCreated(workspaceContext, id, continuityId, t("workspace:sidebar.newSession"));
+              } else {
+                await client.requestResync?.();
+                if (id) selectSession(id);
+              }
+              if (text && !state.local.drafts[id ?? selected.id]) {
+                dispatch({ type: "draft.changed", sessionId: id ?? selected.id, value: text });
+              }
+              setSessionControls(null);
+            }}
             scope={{ sessionId: selected.id, serviceInstanceId: sessionControlSource.serviceInstanceId,
               connectionEpoch: sessionControlSource.connectionEpoch }}
             pending={sessionMutations.current} pendingKey={sessionControlKey}
@@ -1434,7 +1449,8 @@ function Sidebar({ state, account, managedLocal, onSelect, onToggleWorkspace, on
         {/* i18next-instrument-ignore-next-line: product name */}
         <strong className="brand-name">{appName}</strong>
         <div className="brand-actions">
-          <button className="brand-search" type="button" aria-label={t("workspace:sidebar.searchUnavailable")} data-tooltip={t("workspace:sidebar.searchHint")} disabled><UiIcon name="search" /></button>
+          <SessionSearch key={projectNavigation?.hostKey} navigation={projectNavigation} sessions={Object.values(state.remote.sessions)}
+            titles={projectTitles} hidden={hiddenSessions} select={onSelect} />
           <button className="frame-icon" type="button" aria-label={shellText("toggleSidebar")} data-tooltip={shellText("toggleSidebarHint")} aria-expanded="true" onClick={onToggleSidebar}><PanelIcon side="left" /></button>
         </div>
       </div>

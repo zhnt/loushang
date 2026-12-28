@@ -12,7 +12,15 @@ describe("desktop frame", () => {
     const user = userEvent.setup();
     render(<HarnessGui client={createMockAppClient()} />);
     await screen.findByRole("heading", { name: "GUI development" });
-    for (const name of ["Search unavailable", "Pull requests", "Scheduled", "Plugins"]) {
+    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+    await user.click(screen.getByRole("button", { name: "Search sessions" }));
+    const search = within(screen.getByRole("dialog", { name: "Search sessions" }));
+    await user.type(search.getByRole("searchbox"), "DEVELOP");
+    expect(search.getByRole("button", { name: "GUI development" })).toBeEnabled();
+    await user.type(search.getByRole("searchbox"), "xxx");
+    expect(search.queryByRole("button", { name: "GUI development" })).toBeNull();
+    fireEvent(screen.getByRole("dialog", { name: "Search sessions" }), new Event("close"));
+    for (const name of ["Pull requests", "Scheduled", "Plugins"]) {
       const button = screen.getByRole("button", { name });
       expect(button).toBeDisabled();
       expect(button.querySelector("svg")).toHaveAttribute("viewBox", "0 0 24 24");

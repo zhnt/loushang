@@ -598,6 +598,7 @@ pub(crate) async fn live_create_session(
             .sender
             .send(ControlCommand::CreateSession {
                 workspace_scope: None,
+                resume_session_id: None,
                 source_session_id: input.source_session_id,
                 continuity_id,
                 title: input.title,

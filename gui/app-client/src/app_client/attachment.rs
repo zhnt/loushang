@@ -393,7 +393,7 @@ impl ReadSession {
             channel,
             None,
             None,
-            &continuity_id,
+            (&continuity_id, None),
             "New Session",
             &request_id,
         )? {
@@ -847,10 +847,14 @@ impl ControlAuthority {
         channel: &mut Channel<R, W>,
         source_session_id: Option<&str>,
         workspace_scope: Option<&(super::WorkspaceScope, String)>,
-        continuity_id: &str,
+        identity: (&str, Option<&str>),
         title: &str,
         request_id: &str,
     ) -> Result<CreateSessionResult, ()> {
+        let (continuity_id, resume_session_id) = identity;
+        if resume_session_id.is_some_and(|id| !identifier(id, 512)) {
+            return Err(());
+        }
         if !identifier(continuity_id, 512) || title.trim().is_empty() || title.chars().count() > 256
         {
             return Err(());
@@ -882,7 +886,7 @@ impl ControlAuthority {
                     "scope": scope,
                     "scopeFingerprint": fingerprint,
                     "title": title,
-                    "sessionId": null,
+                    "sessionId": resume_session_id,
                 },
             }),
         )?;
@@ -1035,6 +1039,12 @@ impl ControlAuthority {
                     || name.chars().any(|c| c.is_control() || c.is_whitespace())
                 {
                     return Ok(json!({"error":"invalid_request"}));
+                }
+                if matches!(name.as_str(), "archive" | "aside") {
+                    if submission_id.is_some() || args.len() > 8192 || args.contains('\0') {
+                        return Ok(json!({"error":"invalid_request"}));
+                    }
+                    return control(&name, &args);
                 }
                 command_name = name;
                 (command_name.as_str(), args, submission_id)

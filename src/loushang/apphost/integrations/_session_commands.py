@@ -6,7 +6,7 @@ import asyncio
 import hashlib
 import json
 from collections.abc import Awaitable, Callable, Coroutine, Mapping
-from typing import TYPE_CHECKING, Any, Generic, Literal, TypeVar, cast
+from typing import TYPE_CHECKING, Any, Generic, Literal, Protocol, TypeVar, cast
 
 from loushang.ai.model import normalize_model_selection
 from loushang.ai.model.selection import is_usable_model_selection
@@ -327,18 +327,61 @@ class HostedSessionCommands(Generic[SessionT]):
         return _CommandWork(self, invocation, wait_for_title)
 
 
+class _SessionActions(Protocol):
+    """Product-provided actions. Protocol envelopes stay at the Hosted boundary."""
+
+    def extend(self, catalog: CommandCatalog) -> CommandCatalog: ...
+    def mode(self, name: str, args: str) -> Literal["read", "session"] | None: ...
+    def control(self, name: str, args: str) -> dict[str, object]: ...
+    async def dispatch(self, name: str, args: str) -> dict[str, object]: ...
+    async def close(self) -> None: ...
+
+
 class HostedLanguageServerCommands(HostedSessionCommands[SessionT]):
     """Opt a product command into hosted language-server admission and projection."""
 
-    def __init__(self, session: SessionT, *, command: str, disabled_message: str) -> None:
+    def __init__(
+        self, session: SessionT, *, command: str, disabled_message: str,
+        actions_factory: Callable[[SessionT], _SessionActions] | None = None,
+    ) -> None:
         super().__init__(session)
         self._language_server_command = command
         self._language_server_disabled_message = disabled_message
+        self._actions = actions_factory(session) if actions_factory else None
+
+    async def close(self) -> None:
+        if self._actions:
+            await self._actions.close()
+
+    def _catalog(self) -> CommandCatalog:
+        catalog = super()._catalog()
+        return self._actions.extend(catalog) if self._actions else catalog
+
+    async def catalog(self, prefix: str) -> SessionCommandCatalogV1:
+        if self._actions and prefix in {"/archive", "/aside"}:
+            return SessionCommandCatalogV1((SessionCommandChoiceV1(
+                prefix[1:], "Session transfer", "command-control-v1", (), "", "requires_command_control_v1",
+            ),))
+        return await super().catalog(prefix)
+
+    def control(self, invocation: SessionCommandInvocationV1) -> SessionCommandResultV1:
+        if not self._actions or invocation.name not in {"archive", "aside"}:
+            return super().control(invocation)
+        self._session.runtime.execution_admission.require_current()
+        try:
+            return SessionCommandResultV1.from_data(self._actions.control(invocation.name, invocation.args))
+        except (ValueError, OSError, RuntimeError, OverflowError) as exc:
+            raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE) from exc
+
+    async def _dispatch(self, name: str, args: str) -> dict[str, object]:
+        if self._actions and self._actions.mode(name, args):
+            return await self._actions.dispatch(name, args)
+        return await super()._dispatch(name, args)
 
     def _product_command_mode(self, name: str, args: str) -> Literal["read", "session"] | None:
         if name == self._language_server_command:
             return "session" if language_server_command_mutates(args) else "read"
-        return None
+        return self._actions.mode(name, args) if self._actions else None
 
     def _project_product_fields(self, data: dict[str, object]) -> None:
         if data.get("command") != self._language_server_command:

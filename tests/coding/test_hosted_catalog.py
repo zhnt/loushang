@@ -535,3 +535,36 @@ def test_G14_PRODUCT_bound_restore_does_not_resolve_selected_leaf(
         await resumed.close()
 
     asyncio.run(scenario())
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux owned transcript Writer")
+def test_hosted_siblings_have_fresh_catalog_identities(tmp_path: Path) -> None:
+    """Managed writers must issue distinct, discoverable fork and restore identities."""
+    async def scenario() -> None:
+        scope = _scope(tmp_path)
+        scope.session_dir.mkdir(mode=0o700)
+        catalog = _NativeResumeCatalog((scope,), owned_transcripts=True)
+        candidate = await catalog.create_candidate(_intent(scope))
+        claim = await candidate.claim()
+        manager = claim.opaque_binding.take_manager()
+        session = create_agent_session(session_manager=manager, no_tools=True)
+        try:
+            await session.prepare_model_call_runtime()
+            # A real transcript also includes read-only mapping payloads.
+            await manager.append_conversation_name("Original")
+            await manager.append_message(UserMessage(role="user", content="history", timestamp=1.0))
+            for source in (manager.get_leaf_id(), manager.get_session_file()):
+                child = await manager.create_sibling(source)
+                try:
+                    assert child.header.conversation_id != manager.header.conversation_id
+                    assert child.get_branch()[-1].payload.content == "history"
+                finally:
+                    await child.dispose_runtime_profile()
+            assert len(await catalog.list_identities((scope.discovery_scope,), limit=10)) == 3
+        finally:
+            await session.dispose()
+            await claim.close()
+            await candidate.close()
+            await catalog.close()
+
+    asyncio.run(scenario())

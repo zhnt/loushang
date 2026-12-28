@@ -104,6 +104,13 @@ def test_G17_PICKER_f3_scope_select_and_return_preserve_full_editor():
             _key(shell, "f3")
             await _settle(shell)
             assert "Saved Session" in _render(shell)
+            _text(shell, "/saved sessionx")
+            assert "Saved Session" not in _render(shell)
+            _key(shell, "enter")
+            assert shell.state.active_window.member_id == "member-1"
+            _key(shell, "backspace")
+            assert "Saved Session" in _render(shell)
+            _key(shell, "esc")
             _key(shell, "tab")  # Modal scope switch, not a member switch.
             assert shell.state.active_window.member_id == "member-1"
             await _settle(shell)

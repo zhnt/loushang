@@ -11,7 +11,6 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
-from copy import deepcopy
 from dataclasses import replace
 from datetime import UTC, datetime
 from functools import partial
@@ -45,6 +44,7 @@ from loushang.harness.transcript.jsonl_file import (
     decode_agent_transcript_bytes,
     load_agent_transcript_file,
     load_agent_transcript_header,
+    snapshot_transcript_records,
 )
 from loushang.harness.transcript.lifecycle import (
     AgentTranscriptLifecycle,
@@ -602,6 +602,38 @@ class AgentTranscriptSessionFactory(Generic[BindingInputT, ProductBindingT]):
             persist=persist, _projection=_projection,
         )
 
+    async def import_copy(
+        self, source_file: Path, *, session_dir: Path, cwd: str, binding_input: BindingInputT,
+        conversation_id: str | None,
+        additional_header_metadata: Mapping[str, JSONValue] | None,
+        _projection: Callable[[AgentTranscriptLifecycleSession[ProductBindingT]], None] | None = None,
+    ) -> AgentTranscriptLifecycleSession[ProductBindingT]:
+        """Copy an uploaded transcript into a fresh, locally bound Session.
+
+        An upload never grants authority over the original Session, its private
+        blobs, workspace or runtime selection. Only a bundle can supply blobs.
+        """
+        self._accepting(persist=True)
+        raw = _read_stable_regular_file(source_file, max_bytes=81 * 1024 * 1024)
+        if source_file.suffix == ".zip":
+            bundle = decode_agent_transcript_bundle(raw)
+        else:
+            original, rows = decode_agent_transcript_bytes(raw, source_path=source_file)
+            if collect_agent_transcript_session_blobs(
+                rows, expected_session_id=session_blob_authority_id(original.conversation_id),
+            ):
+                raise ValueError("a bundle is required for attachments")
+            bundle = AgentTranscriptBundle(header=original, records=tuple(rows), blobs=())
+        self._restored_binding_input(bundle.header, persist=True)
+        if bundle.blobs and not self.owns_persistent_sessions:
+            raise ValueError("attachment import requires a persistent writer")
+        return await self._create(
+            session_dir=session_dir, cwd=cwd, persist=True, binding_input=binding_input,
+            records=bundle.records, initial_blobs=bundle.blobs, conversation_id=conversation_id,
+            additional_header_metadata=additional_header_metadata,
+            defer_materialization=False, _projection=_projection,
+        )
+
     async def import_transcript(
         self,
         source_file: str | Path,
@@ -748,6 +780,7 @@ class AgentTranscriptSessionFactory(Generic[BindingInputT, ProductBindingT]):
         *,
         leaf_id: str,
         binding_input: BindingInputT,
+        conversation_id: str | None = None,
         additional_header_metadata: Mapping[str, JSONValue] | None = None,
         _projection: Callable[[AgentTranscriptLifecycleSession[ProductBindingT]], None] | None = None,
     ) -> AgentTranscriptLifecycleSession[ProductBindingT]:
@@ -759,7 +792,7 @@ class AgentTranscriptSessionFactory(Generic[BindingInputT, ProductBindingT]):
             frozen = _freeze_owned_source(source, leaf_id=leaf_id)
         source_context = source.context
         header = self._new_header(
-            conversation_id=None,
+            conversation_id=conversation_id,
             cwd=source_context.cwd,
             parent_conversation_id=source_context.header.conversation_id,
             parent_session=(
@@ -946,9 +979,9 @@ def _freeze_owned_source(
     if source._writer_owner is None or source.blob_file_io is None:
         raise ValueError("owned fork requires a source with retained transcript and blob ports")
     with source.sync_operation_scope():
-        records = deepcopy(tuple(
+        records = snapshot_transcript_records(
             source.transcript.records if leaf_id is None else source.transcript.records_for_fork(leaf_id)
-        ))
+        )
         references = collect_agent_transcript_session_blobs(
             records, expected_session_id=source.context.header.conversation_id,
         )
