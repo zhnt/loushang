@@ -56,5 +56,19 @@ The separate documentation checker passed nine. The selected AI check passed
 949 tests with seven deselections and 90.50% coverage. Ruff passed on the
 changed Python files. Mypy passed on the affected 8A sources and on PPT
 and the example with the optional dependencies present. The lockfile
-validated offline. The pre-PR plan selects broader local and Actions scope.
-Those remaining release checks have not run for this local candidate.
+validated offline.
+
+## Pre-PR Linux checks
+
+The existing AppHost inventory initially rejected the two delegation
+consumers. It now records the exact AppServer protocol values per file for
+ports.py and outline.py under ARD-037. The six focused architecture cases
+passed. The full AppHost rerun passed 3,268 cases with 23 skips, including
+the G8–G10 evidence checks. The installed G10 canary also passed.
+
+The change-aware plan also passed the local Agent, Coding, Harness,
+HarnessTUI, Coding UI, TUI unit and playback, Hosting, AppService, CI,
+Foundation and selected unit checks. GUI type checking passed. Two of 186
+GUI tests timed out initially. Both affected files passed all eight tests
+with one worker, shuffled test order (seed 42) and the original timeout.
+Platform-specific results are tracked separately on the delivery PRs.
