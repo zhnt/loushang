@@ -167,6 +167,7 @@ export interface SessionCommandData {
 }
 
 export type SessionOperationReply = {
+  readonly notFound?: boolean;
   readonly error?: string;
   readonly data?: SessionCommandData;
   readonly executionId?: string;
@@ -215,6 +216,8 @@ async function inspectPages(
 }
 
 export interface PendingSessionMutation {
+  /** Host, member and exact command arguments for an explicit retry after a negative lookup. */
+  readonly retryKey: string;
   readonly action: SessionMutation["action"];
   readonly id: string;
 }

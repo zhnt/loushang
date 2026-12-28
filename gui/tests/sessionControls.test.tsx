@@ -315,3 +315,31 @@ test("uses the full Host invocation to choose read or confirmed submit for new c
   expect(await screen.findByText(/Cleared/)).toBeVisible();
   expect(request).toHaveBeenCalledWith(scope, { action: "command", name: "stats", args: "clear", submissionId: expect.any(String) });
 });
+
+test("an explicit missing receipt unlocks controls and reuses the original ID only for the same command", async () => {
+  const pending = new Map();
+  const request = vi.fn<SessionOperationPort>(async (address, op) => {
+    if (op.action === "info") return { data: info };
+    if (op.action === "compact") throw new Error("connection lost");
+    if (op.action === "lookup" && address.connectionEpoch === "2") return { notFound: true };
+    return null;
+  });
+  const shared = { page: "info" as const, request, pending, canMutate: true, onClose: vi.fn(), pendingKey: "a" };
+  const view = render(<SessionControls key="first" {...shared} scope={scope} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Compact context" }));
+  await screen.findByRole("button", { name: "Check result" });
+  view.rerender(<SessionControls key="second" {...shared} scope={{ ...scope, connectionEpoch: "2" }} />);
+  const compact = await screen.findByRole("button", { name: "Compact context" });
+  await waitFor(() => expect(compact).toBeEnabled());
+  const submits = () => request.mock.calls.flatMap(([, op]) => op.action === "compact" ? [op.submissionId] : []);
+  expect(submits()).toHaveLength(1);
+  fireEvent.change(screen.getByLabelText("Compaction instructions (optional)"), { target: { value: "different" } });
+  fireEvent.click(compact);
+  await waitFor(() => expect(compact).toBeEnabled());
+  fireEvent.change(screen.getByLabelText("Compaction instructions (optional)"), { target: { value: "" } });
+  fireEvent.click(compact);
+  await waitFor(() => expect(compact).toBeEnabled());
+  expect(submits()).toHaveLength(3);
+  expect(submits()[1]).not.toBe(submits()[0]);
+  expect(submits()[2]).toBe(submits()[0]);
+});

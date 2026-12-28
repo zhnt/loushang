@@ -46,7 +46,7 @@ Codex 以 GUI 与 Hosted 集成实现者身份审查了 `64e40fa51`、`f1bf06cf0
 React 提供具体业务操作和会话作用域。Native 的 Tauri invoke 和 Rust Web 的 live action 分别核对连接 epoch 与 Host 实例，再交给同一 Rust AppClient。AppClient 从当前 Attachment 的成员映射生成控制请求，AppServer 和 AppService 在访问 Coding Session 前复核成员、控制代际和实例。
 
 - 会话信息和工具清单使用 `session/command_read`。裸 `tools` 是只读形式，活动集合变更仍由标准工具命令处理。工具说明使用现有 ToolDefinition 说明的有界投影。执行许可仍由运行时策略与审批决定。
-- 重命名、工具变更和压缩使用 `session/command_submit`。GUI 生成一次 Submission ID，并在当前窗口内按 Host、Mux 与会话保存未收敛提交。查询使用 `execution/find_submission` 和 `session/command_result`。会话或连接切换后，旧响应随原面板失效。同一 Host 重连后，重新打开面板可以沿原 ID 查询。未确认结果继续保留对应 ID，查询会话操作时不会重发。
+- 重命名、工具变更和压缩使用 `session/command_submit`。GUI 生成一次 Submission ID，并在当前窗口内按 Host、Mux 与会话保存未收敛提交。查询使用 `execution/find_submission` 和 `session/command_result`。会话或连接切换后，旧响应随原面板失效。同一 Host 重连后，重新打开面板可以沿原 ID 查询。查询失败时保留原编号，只允许继续核对。Host 明确返回未找到记录时解除操作锁，用户手动重试同一命令及参数时沿用原编号。不同输入使用新编号，重连不会自动重发。
 - 压缩停止使用 `execution/interrupt` 并指向已对账的 Execution ID。终态以 Registry 为准。GUI 随后读最新会话或工具状态，失败反馈保留结果或执行错误码。
 - 入口依赖带 Hosted Session Command 的 AppHost。Hosted 会话运行时随普通会话输入启动或恢复。尚未启动的会话，以及未提供对应能力的会话，会收到后端的不可用反馈。未确认提交的窗口内状态随窗口关闭结束。
 
@@ -73,7 +73,9 @@ React 提供具体业务操作和会话作用域。Native 的 Tauri invoke 和 R
 
 ## 动态命令入口
 
-GUI 按当前会话的 `session/command_catalog` 展示可用名称与别名。已有面板负责各自的展示。对没有专用面板的命令，GUI 和 Hosted TUI 都按完整参数查询访问模式，读取走 `session/command_read`，变更走 `session/command_submit`。GUI 在提交变更前显示确认。Host 在执行时复核命令归属、访问模式和会话权限。
+GUI 和 Hosted TUI 通过当前会话的 `session/command_catalog` 获取命令、别名和参数候选。GUI 仅查询不超过 512 字节的单行参数前缀，重命名、压缩和本地快捷操作的参数不参与补全。目录加载期间按下回车，GUI 在精确匹配后执行一次。修改输入、切换连接、失焦或按 Esc 都会取消等待。
+
+已有面板负责各自的展示。对没有专用面板的命令，GUI 和 Hosted TUI 都按完整参数查询访问模式，读取走 `session/command_read`，变更走 `session/command_submit`。GUI 在提交变更前显示确认。Host 在执行时复核命令归属、访问模式和会话权限。
 
 ## 后续动态入口
 

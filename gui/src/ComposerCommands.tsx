@@ -1,9 +1,9 @@
 /** Composer-local navigation. Session commands are discovered and admitted by the current Host. */
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import type { ConversationMessage } from "./client/model";
 import type { SessionCommandData, SessionOperationPort, SessionOperationScope } from "./client/sessionOperations";
-import type { SessionPanel } from "./SessionControls";
+import { sessionLabels, type SessionPanel } from "./SessionControls";
 
 export interface CommandActions {
   port: SessionOperationScope & { request: SessionOperationPort };
@@ -24,8 +24,15 @@ export function useComposerCommands(text: string, change: (value: string) => voi
   const match = !fixture && /^\/([\w:-]*)(?:\s+([\s\S]*))?$/.exec(text.trimStart());
   const name = match ? match[1] : "";
   const args = match ? match[2]?.trim() ?? "" : "";
-  // Do not send free-form rename or compaction drafts for completion.
-  const prefix = !match ? "" : text.trimStart().startsWith("/tools ") ? text.trimStart() : "/";
+  // Follow the Hosted TUI completion budget. Keep free-form drafts and
+  // client-only shortcuts local until the user explicitly submits them.
+  const input = text.trimStart();
+  const hasArgs = !!match && match[2] !== undefined;
+  const queryArguments = hasArgs && !["rename", "compact", "permissions", "goal"].includes(name)
+    && !/[\r\n]/.test(input) && input.length <= 512 && new TextEncoder().encode(input).length <= 512;
+  const prefix = !match ? "" : queryArguments ? input.replace(/^(\S+)\s/, "$1 ") : "/";
+  const waitingForEnter = useRef(false);
+  useLayoutEffect(() => { waitingForEnter.current = false; }, [port, text]);
   // Updating a tool argument must not disable Enter while suggestions are in flight.
   const data = result?.port === port ? result?.data : undefined;
   useEffect(() => { select(0); close(false); }, [port, text]);
@@ -55,7 +62,8 @@ export function useComposerCommands(text: string, change: (value: string) => voi
     if (!actions || item.unavailableReason != null || !Array.isArray(item.aliases)) continue;
     const panel: SessionPanel = (item.source === "builtin" ? panels.get(item.name) : undefined)
       ?? { page: "command", name: item.name, args };
-    const label = panel.page === "command" ? item.description ?? "" : t(`sessionControls.${panel.command ?? panel.page}`);
+    const builtIn = panel.command ?? panel.page;
+    const label = builtIn === "command" ? item.description ?? "" : t(sessionLabels[builtIn]);
     for (const key of [item.name, ...item.aliases]) {
       if (key === "permissions" || key === "goal") continue;
       choices.push({ value: "/" + key, label, run: () => actions.open(panel) });
@@ -64,7 +72,6 @@ export function useComposerCommands(text: string, change: (value: string) => voi
   if (permissions) choices.push({ value: "/permissions", ...permissions });
   if (goal) choices.push({ value: "/goal", ...goal });
   const exact = choices.find((item) => item.value === "/" + name);
-  const hasArgs = !!match && match[2] !== undefined;
   const valid = !args || (name === "lsp" ? args === "status" || args.startsWith("stop ")
     : !["permissions", "goal", "session"].includes(name));
   // The root catalog returns command names. Only a matching argument query
@@ -76,20 +83,38 @@ export function useComposerCommands(text: string, change: (value: string) => voi
   const listOpen = !!match && !history.browsing && !closed && !!selected;
   // A missing or late catalog must never turn a slash command into a model prompt.
   const reserved = !!match;
+  const loading = !!port && (result?.port !== port || result.prefix !== prefix);
   function run(item = exact) {
+    if (!item?.run && loading && name && valid) waitingForEnter.current = true;
     if (!item?.run || !valid) return;
+    waitingForEnter.current = false;
     history.record(item.value + (args ? " " + args : ""));
     change("");
     item.run();
+  }
+  // Consume one Enter only for the exact command, never a partial match.
+  // Changing the draft or connection, Escape and blur cancel the intent.
+  useEffect(() => {
+    if (!waitingForEnter.current || loading) return;
+    waitingForEnter.current = false;
+    if (exact) run(exact);
+  });
+  function dismiss() {
+    waitingForEnter.current = false;
+    close(true);
   }
   function complete(item: Choice) {
     change(item.value.trimEnd() + " ");
     select(0);
   }
   function keyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key === "Escape" && waitingForEnter.current) {
+      dismiss();
+      return true;
+    }
     if (!listOpen || event.altKey || event.shiftKey || event.ctrlKey || event.metaKey) return false;
     switch (event.key) {
-      case "Escape": close(true); break;
+      case "Escape": dismiss(); break;
       case "ArrowUp": case "ArrowDown":
         select((index + (event.key === "ArrowDown" ? 1 : -1) + matches.length) % matches.length);
         break;
@@ -108,9 +133,9 @@ export function useComposerCommands(text: string, change: (value: string) => voi
   const active = useRef<HTMLButtonElement>(null);
   useEffect(() => { active.current?.scrollIntoView?.({ block: "nearest" }); }, [index, text]);
   const hint = name === "permissions" && !permissions ? t("permissions.noSession") : !port ? t("sessionControls.noSession")
-    : result?.port !== port || result.prefix !== prefix ? t("sessionControls.loading")
+    : loading ? t("sessionControls.loading")
     : !data ? t("sessionControls.commandUnavailable") : t("sessionControls.noCommands");
-  return { reserved, run, canRun: !!exact && valid, keyDown, dismiss: () => close(true), focus: () => close(false),
+  return { reserved, run, canRun: !!exact && valid, keyDown, dismiss, focus: () => close(false),
     menu: listOpen ? <div className="app-context-menu composer-commands" role="listbox" aria-label={t("sessionControls.commands")}
       onMouseDown={(event) => event.preventDefault()}>
       {matches.map((item) => <button type="button" role="option" tabIndex={-1} key={item.value}

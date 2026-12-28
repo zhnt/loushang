@@ -559,6 +559,7 @@ export default interface Resources {
       "noServers": "No language servers started in this session.",
       "noSession": "Send a message first to use session commands",
       "noTools": "No registered tools.",
+      "notFound": "No submission record was found. You can retry the same command with its original ID.",
       "pending": "{{operation}} in progress…",
       "readFailed": "Could not load session data ({{reason}}).",
       "refresh": "Reload",

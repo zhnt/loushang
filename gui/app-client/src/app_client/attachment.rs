@@ -1218,7 +1218,8 @@ impl ControlAuthority {
         let result = execution_request(channel, "execution/find_submission", request_id, payload)?;
         if result["resultType"] == "not_found" {
             projection::control_bridge("not_found", &result.to_string())?;
-            return Ok(Value::Null);
+            // A verified negative lookup is distinct from an interrupted bridge call.
+            return Ok(json!({"notFound": true}));
         }
         let execution_id =
             match self.record_result(result.clone(), session_id, Some(submission_id))? {

@@ -105,3 +105,30 @@ test("discovers a new admitted command and its alias without a dedicated panel",
   fireEvent.click(await screen.findByRole("option", { name: /count/ }));
   expect(open).toHaveBeenCalledWith(expect.objectContaining({ page: "command", name: "stats" }));
 });
+
+test("Enter immediately after paste runs only the current exact command once discovery finishes", async () => {
+  const change = vi.fn(), open = vi.fn(), submit = vi.fn();
+  const request = vi.fn(async () => ({ data: { catalog: [
+    { name: "extensions", source: "builtin", aliases: [], unavailableReason: null },
+  ], completions: ["example"] } }));
+  const port = { sessionId: "s", serviceInstanceId: "host", connectionEpoch: "1", request };
+  const props = { title: "Live", text: "/extensions ex", onSubmit: submit, onChange: change,
+    commands: { port, open }, buttonDisabled: false };
+  const view = render(<MessageComposer {...props} />);
+  const editor = screen.getByRole("textbox");
+  fireEvent.keyDown(editor, { key: "Enter" });
+  fireEvent.keyDown(editor, { key: "Enter", repeat: true });
+  await vi.waitFor(() => expect(open).toHaveBeenCalledWith({ page: "extensions", args: "ex" }));
+  expect(open).toHaveBeenCalledTimes(1);
+  expect(submit).not.toHaveBeenCalled();
+  view.rerender(<MessageComposer {...props} text="" />);
+  view.rerender(<MessageComposer {...props} />);
+  fireEvent.keyDown(editor, { key: "Enter" });
+  view.rerender(<MessageComposer {...props} text="/extensions e" />);
+  await screen.findByRole("option", { name: "/extensions example" });
+  expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ sessionId: "s" }),
+    { action: "catalog", prefix: "/extensions e" });
+  expect(open).toHaveBeenCalledTimes(1);
+  fireEvent.keyDown(editor, { key: "Tab" });
+  expect(change).toHaveBeenLastCalledWith("/extensions example ");
+});

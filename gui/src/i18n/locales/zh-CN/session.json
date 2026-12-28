@@ -57,6 +57,7 @@
     "pending": "正在执行「{{operation}}」…",
     "checking": "正在查询「{{operation}}」…",
     "unknown": "「{{operation}}」的结果未知。请先查询原提交的结果。",
+    "notFound": "未查到提交记录。可重试相同命令，系统会沿用原提交编号。",
     "check": "查询结果",
     "stop": "停止压缩",
     "failed": "会话操作失败（{{reason}}）。",

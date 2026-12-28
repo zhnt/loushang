@@ -57,6 +57,7 @@
     "pending": "{{operation}} in progress…",
     "checking": "Checking {{operation}}…",
     "unknown": "The result of {{operation}} is unknown. Check the original submission before trying again.",
+    "notFound": "No submission record was found. You can retry the same command with its original ID.",
     "check": "Check result",
     "stop": "Stop compaction",
     "failed": "Session operation failed ({{reason}}).",

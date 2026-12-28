@@ -11,12 +11,22 @@ import type {
 export type SessionControlsPage = "info" | "tools" | "extensions" | "lsp" | "command";
 export type SessionPanel = { page: SessionControlsPage; name?: string; command?: "compact" | "rename"; args?: string };
 
+/** Generic Host commands use their own names and descriptions. */
+export const sessionLabels = {
+  info: "sessionControls.info",
+  tools: "sessionControls.tools",
+  extensions: "sessionControls.extensions",
+  lsp: "sessionControls.lsp",
+  rename: "sessionControls.rename",
+  compact: "sessionControls.compact",
+} as const;
+
 /** The Host parses arguments with shlex. Preserve quotes, spaces and Windows separators. */
 function quoteArgument(value: string) {
   return "'" + value.replace(/'/g, "'\"'\"'") + "'";
 }
 type ExecutionState = NonNullable<NonNullable<SessionOperationReply>["state"]>;
-type Feedback = { kind: "succeeded" | "interrupted" | "failed"; reason?: string; result?: SessionCommandData };
+type Feedback = { kind: "succeeded" | "interrupted" | "failed" | "notFound"; reason?: string; result?: SessionCommandData };
 
 interface Props extends SessionPanel {
   scope: SessionOperationScope;
@@ -39,7 +49,7 @@ export function SessionControls({
   const [read, setRead] = useState<{ revision: number; executionKey?: string; data?: SessionCommandData; error?: string }>();
   const [draftName, setDraftName] = useState<string | undefined>(command === "rename" ? args : undefined);
   const [instructions, setInstructions] = useState(command === "compact" ? args : "");
-  const [confirmation, setConfirmation] = useState((page === "lsp" && args.startsWith("stop ")) || (page === "tools" && !!args));
+  const confirmArgs = (page === "lsp" && args.startsWith("stop ")) || (page === "tools" && !!args);
   const query = page === "extensions" || page === "command" ? args : "";
   const [checking, setChecking] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -80,7 +90,6 @@ export function SessionControls({
       const session = data?.session;
       const tools = data?.available_tools;
       if (page === "command" && data) {
-        setConfirmation(Boolean(data.catalog));
         setRead({ revision, executionKey, data });
         return;
       }
@@ -118,6 +127,14 @@ export function SessionControls({
         if (!active || pending.get(pendingKey) !== operation) return;
         const state = reply?.state;
         setExecution(state);
+        if (reply?.notFound) {
+          // The first request could still arrive. Release the session lock but
+          // retain its identity for an explicit retry of this exact input.
+          pending.delete(pendingKey);
+          pending.set(operation.retryKey, operation);
+          setFeedback({ kind: "notFound" });
+          return;
+        }
         if (!state) return;
         if (state.status === "running" || state.status === "accepted") {
           timer = setTimeout(() => void lookup(), 800);
@@ -143,16 +160,17 @@ export function SessionControls({
 
   async function mutate(mutation: SessionMutation) {
     if (!canMutate || pending.has(pendingKey)) return;
-    const id = randomId();
-    const receipt = { action: mutation.action, id };
+    const retryKey = JSON.stringify([pendingKey, mutation]);
+    const id = pending.get(retryKey)?.id ?? randomId();
+    pending.delete(retryKey);
+    const receipt = { action: mutation.action, id, retryKey };
     pending.set(pendingKey, receipt);
-    setConfirmation(false);
     setSubmitting(true);
     setExecution(undefined);
     setFeedback(undefined);
     try {
       const response = await request(scope, { ...mutation, submissionId: id });
-      if (response?.error && response.error !== "submission_conflict") {
+      if (response?.error) {
         if (pending.get(pendingKey) === receipt) pending.delete(pendingKey);
         if (mounted.current) {
           setFeedback({ kind: "failed", reason: response.error });
@@ -191,8 +209,10 @@ export function SessionControls({
   const estimate = context?.accuracy === "estimated" || context?.accuracy === "projected"
     || ["logical_mismatch", "unavailable"].includes(context?.structural_envelope_status ?? "");
   const canApply = canMutate && !operation && Boolean(data);
-  const commandResult = feedback?.result ?? (!feedback && !data?.catalog ? data : undefined);
-  const title = page === "command" ? "/" + commandName : t(`sessionControls.${page}`);
+  const confirmation = (confirmArgs || (page === "command" && data?.catalog))
+    && !operation && (!feedback || feedback.kind === "notFound");
+  const commandResult = feedback?.result ?? (!data?.catalog ? data : undefined);
+  const title = page === "command" ? "/" + commandName : t(sessionLabels[page]);
   const pendingLabel = operation?.action === "command" ? t("sessionControls.commands") : operation?.action === "compact"
     ? t("sessionControls.compact") : operation?.action === "stopLsp" ? t("sessionControls.stopServer") : operation?.action === "rename" ? t("sessionControls.rename") : t("sessionControls.tools");
   const name = draftName?.trim() ?? "";
@@ -208,7 +228,7 @@ export function SessionControls({
     </header>
     {error ? <p role="alert">{t("sessionControls.readFailed", { reason: error })}</p> : null}
     {!data && !error ? <p role="status">{t("sessionControls.loading")}</p> : null}
-    {confirmation && data && !(page === "command" && feedback) && <div className="session-name">
+    {confirmation && data && <div className="session-name">
       <code>/{page === "command" ? commandName : page} {args}</code>
       <button className="secondary-button" type="button" disabled={!canApply}
         onClick={() => void mutate(page === "lsp" ? { action: "stopLsp", args }
@@ -312,8 +332,7 @@ export function SessionControls({
         ? <button className="secondary-button" type="button" disabled={interrupting || execution.interruptRequested}
           onClick={() => void interrupt(execution.executionId)}>{t("sessionControls.stop")}</button> : null}
     </div> : null}
-    {feedback ? <p role={feedback.kind === "failed" ? "alert" : "status"}>{t(feedback.kind === "failed"
-      ? "sessionControls.failed" : feedback.kind === "interrupted" ? "sessionControls.interrupted" : "sessionControls.succeeded",
+    {feedback ? <p role={feedback.kind === "failed" ? "alert" : "status"}>{t(`sessionControls.${feedback.kind}`,
     { reason: feedback.reason === "nothing_to_compact" ? t("sessionControls.tooShort") : feedback.reason ?? "operation_unavailable" })}</p> : null}
     {error && !operation ? <button className="secondary-button" type="button" onClick={refresh}>{t("sessionControls.refresh")}</button> : null}
   </dialog>;
