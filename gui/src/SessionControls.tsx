@@ -357,7 +357,7 @@ export function SessionControls({
         ? <button className="secondary-button" type="button" disabled={interrupting || execution.interruptRequested}
           onClick={() => void interrupt(execution.executionId)}>{t(operation.action === "compact" ? "sessionControls.stop" : "turn.stop")}</button> : null}
     </div> : null}
-    {feedback?.kind === "failed" && feedback.reason === "operation_unavailable" ? <p role="alert">{t("history.failed")}</p> : feedback ? <p role={feedback.kind === "failed" ? "alert" : "status"}>{t(`sessionControls.${feedback.kind}`,
+    {feedback?.kind === "failed" && feedback.reason === "operation_unavailable" ? <p role="alert">{t("history.failed")}{commandName === "import" && " " + t("history.archive")}</p> : feedback ? <p role={feedback.kind === "failed" ? "alert" : "status"}>{t(`sessionControls.${feedback.kind}`,
     { reason: feedback.reason === "nothing_to_compact" ? t("sessionControls.tooShort") : feedback.reason ?? "operation_unavailable" })}</p> : null}
     {error && !operation ? <button className="secondary-button" type="button" onClick={refresh}>{t("sessionControls.refresh")}</button> : null}
   </dialog>;

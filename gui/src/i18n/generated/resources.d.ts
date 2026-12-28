@@ -421,7 +421,7 @@ export default interface Resources {
       "summary_other": "Fixture playback · {{count, number}} queued events"
     },
     "history": {
-      "archive": "Use HTML for reading or JSONL for records. ZIP includes private session attachments.",
+      "archive": "HTML is for reading. JSONL can restore text-only records. Use ZIP for attachments or stored command output.",
       "asking": "Answering separately from the conversation.",
       "branch": "Choose a user message to start a separate session.",
       "branchTitle": "Create branch",

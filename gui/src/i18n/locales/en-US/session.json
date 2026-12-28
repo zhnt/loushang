@@ -47,7 +47,7 @@
     "resume": "Continue conversation",
     "saved": "Saved",
     "save": "Save locally",
-    "archive": "Use HTML for reading or JSONL for records. ZIP includes private session attachments.",
+    "archive": "HTML is for reading. JSONL can restore text-only records. Use ZIP for attachments or stored command output.",
     "file": "Import JSONL or ZIP",
     "tree": "Choose a message to navigate history. Existing branches are retained.",
     "branch": "Choose a user message to start a separate session.",
