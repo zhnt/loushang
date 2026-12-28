@@ -18,6 +18,7 @@ from .protocol import (
     MuxCloseV1,
     MuxCreateV1,
     MuxDetachV1,
+    MuxListV1,
     MuxMemberCloseV1,
     MuxMemberOpenV1,
     MuxReadV1,
@@ -47,6 +48,9 @@ async def dispatch_request(
         case AppOperationV1.MUX_CREATE:
             return await service_port.create_mux(cast(MuxCreateV1, value))
         case AppOperationV1.MUX_LIST:
+            listing = cast(MuxListV1, value)
+            if listing.query is not None:
+                return await service_port.list_muxes(listing)
             return await service_port.list_muxes()
         case AppOperationV1.SESSIONS_LIST:
             if discovery is None:

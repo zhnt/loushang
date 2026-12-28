@@ -135,7 +135,9 @@ export function useComposerCommands(text: string, change: (value: string) => voi
   useEffect(() => { active.current?.scrollIntoView?.({ block: "nearest" }); }, [index, text]);
   const hint = name === "permissions" && !permissions ? t("permissions.noSession") : !port ? t("sessionControls.noSession")
     : loading ? t("sessionControls.loading")
-    : !data ? t("sessionControls.commandUnavailable") : t("sessionControls.noCommands");
+    : !data ? t("sessionControls.commandUnavailable")
+    : data.catalog?.some((item) => item.name === name && item.unavailableReason === "requires_live_session")
+      ? t("history.detached") : t("sessionControls.noCommands");
   return { reserved, run, canRun: !!exact && valid, keyDown, dismiss, focus: () => close(false),
     menu: listOpen ? <div className="app-context-menu composer-commands" role="listbox" aria-label={t("sessionControls.commands")}
       onMouseDown={(event) => event.preventDefault()}>

@@ -51,6 +51,25 @@ QUEUE_CONTROL = SessionCommandChoiceV1(
 )
 
 
+def history_catalog(prefix: str) -> SessionCommandCatalogV1:
+    """Advertise only history reads until a real prompt activates the Session."""
+    if prefix == "/jobs":
+        return SessionCommandCatalogV1((SessionCommandChoiceV1(
+            "jobs", "Observe workspace commands", "command-control-v1",
+            (), "", "requires_command_control_v1",
+        ),))
+    choices = [
+        SessionCommandChoiceV1("session", "Show session info", "builtin", (), "", None, True),
+        SessionCommandChoiceV1("tree", "View session history", "builtin", (), "", None, True),
+    ]
+    choices.extend(
+        SessionCommandChoiceV1(name, "", "builtin", (), "", "requires_live_session")
+        for name in ("rename", "compact", "extensions", "tools", "lsp", "shell", "shell-context",
+                     "btw", "branch", "fork", "clone", "import", "export")
+    )
+    return SessionCommandCatalogV1(tuple(choices))
+
+
 def _text(value: str, size: int) -> str:
     return (
         value.replace("\x00", "")

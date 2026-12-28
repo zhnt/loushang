@@ -694,6 +694,8 @@ class _HostedExecutionBinding(Protocol):
 
     async def wait_for_title(self) -> None: ...
 
+    def matches_text(self, query: str) -> bool | None: ...
+
     def _command_session(self) -> AgentProductSession | None: ...
 
     def permission_context(self) -> PermissionContext: ...
@@ -1032,6 +1034,7 @@ class _ExecutionSessionServiceAdapter(
         return await super()._select_model(model_id, thinking_level)
 
     def _start_execution_observation(self, source: _HostedBinding[SnapshotT, EventT]) -> None:
+        self._activity: tuple[str, _TurnActivity] | None = None
         self._projection = source.project_snapshot()
         self._guard = ExecutionGuardV1(source_cursor=self._complete_source)
 
@@ -1064,6 +1067,10 @@ class _ExecutionSessionServiceAdapter(
         self._require_open()
         return self._resources().exchange(query)
 
+    def matches_text(self, query: str) -> bool | None:
+        self._require_open()
+        return self._product_binding.matches_text(query)
+
     def _require_session_commands(self) -> HostedSessionCommands[AgentProductSession]:
         self._require_open()
         make_commands = type(self)._session_commands_factory
@@ -1072,13 +1079,13 @@ class _ExecutionSessionServiceAdapter(
             raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
         return make_commands(session)
 
-    def _queue_is_detached(self) -> bool:
-        """History-only bindings have no pending input. Reading must not activate them."""
+    def _commands_are_detached(self) -> bool:
+        """History-only bindings have no live command runtime. Reads must not activate one."""
         self._require_open()
         return type(self)._session_commands_factory is not None and self._product_binding._command_session() is None
 
     async def session_command_catalog(self, prefix: str) -> SessionCommandCatalogV1:
-        if prefix == "/queue" and self._queue_is_detached():
+        if prefix == "/queue" and self._commands_are_detached():
             from ._session_commands import QUEUE_CONTROL
 
             return SessionCommandCatalogV1((QUEUE_CONTROL,))
@@ -1088,6 +1095,10 @@ class _ExecutionSessionServiceAdapter(
                 "permissions", "Manage Session permissions", "command-control-v1",
                 (), "", "requires_command_control_v1",
             ),))
+        if self._commands_are_detached():
+            from ._session_commands import history_catalog
+
+            return history_catalog(prefix)
         return await self._require_session_commands().catalog(prefix)
 
     async def control_permissions(self, action: str) -> SessionCommandResultV1:
@@ -1115,15 +1126,40 @@ class _ExecutionSessionServiceAdapter(
             raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE) from error
 
     def control_command(self, invocation: SessionCommandInvocationV1) -> SessionCommandResultV1:
-        if invocation.name == "queue" and not invocation.args and self._queue_is_detached():
+        if invocation.name == "queue" and not invocation.args and self._commands_are_detached():
             return SessionCommandResultV1.from_data({"version": "detached", "steering": [], "followUp": []})
+        if invocation.name == "jobs" and not invocation.args and self._commands_are_detached():
+            return SessionCommandResultV1.from_data({"commands": []})
         result = self._require_session_commands().control(invocation)
         elapsed = self._guard.elapsed_seconds
-        if elapsed is None or invocation.name != "jobs":
+        state = self._guard.state
+        if elapsed is None or state is None or invocation.name not in {"jobs", "queue"}:
             return result
-        return SessionCommandResultV1.from_data({**result.data, "execution_elapsed": round(elapsed, 1)})
+        # Attach only to unpaged reads. Queue versions and withdrawal receipts stay immutable.
+        if invocation.name == "queue" and (invocation.args or "part" in result.data):
+            return result
+        activity = self._activity
+        phase = activity[1].current if activity and activity[0] == state.execution_id else "running"
+        try:
+            return SessionCommandResultV1.from_data({
+                **result.data, "execution_elapsed": round(elapsed, 1),
+                "activity": phase, "activity_id": state.execution_id,
+            })
+        except ValueError:
+            return result
+
+    def _read_detached_command(self, name: str, args: str) -> dict[str, object]:
+        raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
 
     async def read_session_command(self, invocation: SessionCommandInvocationV1) -> SessionCommandResultV1:
+        if self._commands_are_detached():
+            try:
+                fields = self._read_detached_command(invocation.name, invocation.args)
+                return SessionCommandResultV1.from_data({
+                    "status": "ok", "command": invocation.name, "detached": True, **fields,
+                })
+            except (ValueError, OSError, RuntimeError) as exc:
+                raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE) from exc
         return await self._require_session_commands().read(invocation)
 
     def _admit_session_command(
@@ -1151,13 +1187,12 @@ class _ExecutionSessionServiceAdapter(
         } if request.resource_refs and request.submission_id is not None else None
         images = self._resources().images(request.resource_refs) if request.resource_refs else None
         text = request.text if request.text or images else "Use the attached Session resources."
-        self._guard.start(
-            request,
-            self._product_binding.create_execution_work(
-                text, lambda: self._guard.interrupt_requested, images,
-                metadata
-            ),
+        work = self._product_binding.create_execution_work(
+            text, lambda: self._guard.interrupt_requested, images, metadata
         )
+        self._guard.start(request, work)
+        if isinstance(work, _HostedAgentExecutionWork):
+            self._activity = (request.execution_id, work.activity)
 
     def _observe_method_execution(
         self, runtime: WorkRuntime, execution_id: str,
@@ -1945,6 +1980,37 @@ def _thinking_settings(control: object) -> SessionThinkingV1 | None:
     return SessionThinkingV1(current if current in levels else None, levels)
 
 
+class _TurnActivity:
+    """Per-execution observations. Never expose tool arguments or model reasoning."""
+
+    def __init__(self) -> None:
+        self.phase = "running"
+        self.tools: dict[str, str] = {}
+
+    def observe(self, event: AgentEvent) -> None:
+        if event["type"] == "turn_start":
+            self.phase = "preparing"
+        elif event["type"] == "message_update":
+            self.phase = "generating"
+        elif event["type"] == "tool_execution_start":
+            name = event["tool_name"]
+            self.tools[event["tool_call_id"]] = (
+                name if name in {"read", "edit", "write", "bash", "wait_for_work"} else "tool"
+            )
+        elif event["type"] == "tool_execution_end":
+            self.tools.pop(event["tool_call_id"], None)
+            self.phase = "running"
+        elif event["type"] in {"turn_end", "agent_end"}:
+            self.tools.clear()
+            self.phase = "running"
+
+    @property
+    def current(self) -> str:
+        if len(self.tools) > 1:
+            return "tools"
+        return next(iter(self.tools.values()), self.phase)
+
+
 class _HostedAgentExecutionWork:
     """Same-instance Agent observation and Session dispatch at the AppHost bridge."""
 
@@ -1959,12 +2025,14 @@ class _HostedAgentExecutionWork:
     def __init__(self, cancel_requested: Callable[[], bool]) -> None:
         self._cancel_requested = cancel_requested
         self._interrupted = False
+        self.activity = _TurnActivity()
         self._agent_outcome = None
         self._unsubscribe = None
         self._unbind_turn = None
 
     def _outcome_observer(self) -> Callable[[AgentEvent, AbortSignal], None]:
         def observe(event: AgentEvent, _signal: AbortSignal) -> None:
+            self.activity.observe(event)
             if event["type"] == "agent_end":
                 for message in reversed(event["messages"]):
                     if isinstance(message, AssistantMessage):
@@ -3024,12 +3092,33 @@ class _HostedResumeInputExecutionWork(_HostedAgentExecutionWork):
             self._on_interrupted()
 
 
+def _model_failure_code(message: AssistantMessage) -> str:
+    """Expose only known categories, never provider messages, request IDs or arguments."""
+    info = message.error_info or {}
+    code = info.get("code")
+    if isinstance(code, str) and code in {
+        "authentication", "rate_limit", "timeout", "context_overflow",
+        "request_too_large", "service_unavailable", "configuration", "model_not_found",
+    }:
+        return code if code == "model_not_found" else "model_" + code
+    if info.get("statusCode") in (401, 403):
+        return "model_authentication"
+    details = info.get("details")
+    if isinstance(details, Mapping):
+        kind = details.get("exceptionType")
+        if kind == "APIConnectionError":
+            return "model_connection"
+        if kind == "APITimeoutError":
+            return "model_timeout"
+    return "assistant_response_error"
+
+
 def _assistant_outcome(message: AssistantMessage) -> ExecutionOutcomeV1:
     if message.stop_reason == "aborted":
         return ExecutionOutcomeV1(ExecutionStatusV1.INTERRUPTED)
     if message.stop_reason == "error":
         return ExecutionOutcomeV1(
-            ExecutionStatusV1.FAILED, error_code="assistant_response_error"
+            ExecutionStatusV1.FAILED, error_code=_model_failure_code(message)
         )
     return ExecutionOutcomeV1(ExecutionStatusV1.SUCCEEDED)
 

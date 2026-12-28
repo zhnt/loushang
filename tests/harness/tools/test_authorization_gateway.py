@@ -743,3 +743,51 @@ async def _execute_git_push(
         audit_sink=events.append,
         executor=lambda _action: "executed",
     )
+
+
+def test_review_respects_pending_steering_and_exact_run_denials() -> None:
+    """Review is not execution. A changed action or a new run gets a fresh decision."""
+    from loushang.agent.types import ToolRun, current_tool_run
+
+    class Ask:
+        def evaluate(self, subject):
+            return PolicyDecision.ask("confirm", code="external_effect")
+
+    async def scenario() -> None:
+        policy = Ask()
+        resolver = InteractiveApprovalResolver(fallback=HeadlessApprovalResolver(mode="deny"))
+        answers = iter(["deny", "deny", "allow_once"])
+        reviewed = []
+        steering = False
+
+        async def present(payload):
+            nonlocal steering
+            outcome = next(answers)
+            reviewed.append(outcome)
+            steering = outcome == "allow_once"
+            assert await resolver.handle_result(payload["action_id"], outcome=outcome)
+
+        resolver.set_request_presenter(present)
+
+        async def attempt(path):
+            await execute_workspace_tool_action(
+                policy, tool_name="write", arguments={"path": path}, cwd="/workspace",
+                approval_resolver=resolver, executor=lambda _: pytest.fail("effect started"),
+            )
+
+        token = current_tool_run.set(ToolRun(lambda: steering))
+        try:
+            with pytest.raises(PermissionError):
+                await attempt("a")
+            with pytest.raises(PermissionError, match="Already denied"):
+                await attempt("a")
+            with pytest.raises(PermissionError):
+                await attempt("b")
+            current_tool_run.set(ToolRun(lambda: steering))
+            with pytest.raises(RuntimeError, match="Not executed"):
+                await attempt("a")
+            assert reviewed == ["deny", "deny", "allow_once"]
+        finally:
+            current_tool_run.reset(token)
+
+    asyncio.run(scenario())

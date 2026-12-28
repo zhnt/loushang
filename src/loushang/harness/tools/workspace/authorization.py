@@ -12,6 +12,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Protocol, TypeVar, cast
 
+from loushang.agent.types import current_tool_run
 from loushang.harness.approval import ApprovalResolver, approval_actor_id
 from loushang.harness.authorization import (
     EffectiveExecutionProfile,
@@ -284,6 +285,10 @@ async def _run_authorized_action(
             if inspect.isawaitable(hook_result):
                 await hook_result
         _revalidate_authorized_action(action)
+        # A review may have taken minutes. Its real decision remains in the audit log.
+        run = current_tool_run.get()
+        if run is not None and run.steering_pending():
+            raise RuntimeError("Not executed. Read the new user input before proceeding.")
     except BaseException as error:
         await _emit_audit_event(
             audit_sink,
@@ -363,6 +368,10 @@ async def _execute_authorized_workspace_tool_action(
     """Revalidate one immutable action immediately before invoking its executor."""
 
     _revalidate_authorized_action(action)
+    # The audit sink above may itself have suspended.
+    run = current_tool_run.get()
+    if run is not None and run.steering_pending():
+        raise RuntimeError("Not executed. Read the new user input before proceeding.")
     result = executor(action)
     if inspect.isawaitable(result):
         return await cast(Awaitable[T], result)

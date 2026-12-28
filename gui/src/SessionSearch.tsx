@@ -1,5 +1,5 @@
-/** Search the current Host's admitted directory and previews already available to the client. */
-import { useLayoutEffect, useRef, useState } from "react";
+/** Combine immediate local matches with bounded Host reads of admitted Session history. */
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { projectKey, TEMPORARY_WORKSPACE, workspaceName, type ProjectNavigationProps } from "./client/projectDirectory";
 import type { SessionSnapshot } from "./client/model";
@@ -28,6 +28,31 @@ export function SessionSearch({ navigation, sessions, titles, hidden, select }: 
     })),
     { workspace: TEMPORARY_WORKSPACE, label: t("history.chats"), chats: navigation.directory.temporarySessions },
   ] : [{ workspace: "", label: "", chats: sessions }];
+  const search = navigation?.search;
+  const term = query.trim();
+  const ids = groups.flatMap(({ chats }) => chats.map((chat) => chat.id)).filter((id) => !hidden.has(id));
+  const key = open && term && search && ids.length ? JSON.stringify([navigation.hostKey, term, ids]) : "";
+  const [result, setResult] = useState<{ key: string; hits: Set<string>; complete: boolean }>();
+  // Directory objects are reprojected while streaming. Bind each read to its Host and IDs.
+  useEffect(() => {
+    if (!key || !search) return;
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      const matches = new Set<string>();
+      let complete = term.length <= 128;
+      try {
+        if (complete) for (let offset = 0; offset < ids.length; offset += 8) {
+          const page = await search(term, ids.slice(offset, offset + 8));
+          if (cancelled) return;
+          page.matches.forEach((id) => matches.add(id));
+          complete = complete && page.complete;
+        }
+      } catch { complete = false; }
+      if (!cancelled) setResult({ key, hits: matches, complete });
+    }, 250);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [key]);
+  const page = result?.key === key ? result : undefined;
   const previews = new Map(sessions.map((session) => [session.id, session.messages]));
   const hits = open ? groups.flatMap(({ workspace, label, chats }) => chats.flatMap((chat) => {
     if (hidden.has(chat.id)) return [];
@@ -35,8 +60,8 @@ export function SessionSearch({ navigation, sessions, titles, hidden, select }: 
     const needle = query.toLocaleLowerCase().trim();
     const messages = previews.get(chat.id)?.filter((m) => m.role !== "status");
     const match = needle && messages?.find((m) => m.content.toLocaleLowerCase().includes(needle));
-    if (!match && !(title + " " + label).toLocaleLowerCase().includes(needle)) return [];
-    return [{ workspace, label, id: chat.id, title, preview: (match || messages?.[messages.length - 1])?.content.slice(0, 140) }];
+    if (!match && !page?.hits.has(chat.id) && !(title + " " + label).toLocaleLowerCase().includes(needle)) return [];
+    return [{ workspace, label, id: chat.id, title, preview: (match || (!needle ? messages?.[messages.length - 1] : undefined))?.content.slice(0, 140) }];
   })) : [];
   function choose(hit: typeof hits[number]) {
     dialog.current?.close();
@@ -57,7 +82,9 @@ export function SessionSearch({ navigation, sessions, titles, hidden, select }: 
         <button className="project-chat" type="button" onClick={() => choose(hit)}>{hit.title}</button>
         <div className="session-tool-description">{[hit.label, hit.preview].filter(Boolean).join(" · ")}</div>
       </li>)}</ul>
-      {!hits.length && <p className="session-controls-hint">{t("history.none")}</p>}
+      {key && !page?.complete
+        ? <p className="session-controls-hint">{t(page ? "history.incomplete" : "history.searching")}</p>
+        : !hits.length && <p className="session-controls-hint">{t("history.none")}</p>}
     </dialog>}
   </>;
 }

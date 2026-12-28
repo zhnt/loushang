@@ -679,7 +679,7 @@ class InteractiveApprovalResolver:
         elif outcome == "abort":
             decision = ApprovalDecision.abort(reason)
         else:
-            decision = ApprovalDecision.deny(reason)
+            decision = ApprovalDecision("deny", reason, reviewer_denied=True)
         accepted = self._broker.resolve_request(action_id, decision)
         if not accepted and grant is not None:
             self.grant_store.revoke(grant.grant_id)

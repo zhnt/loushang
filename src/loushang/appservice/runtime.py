@@ -32,6 +32,7 @@ from loushang.appserver.protocol import (
     MuxCreateV1,
     MuxDetachV1,
     MuxListResultV1,
+    MuxListV1,
     MuxMemberCloseV1,
     MuxMemberOpenV1,
     MuxReadV1,
@@ -282,6 +283,17 @@ class _SessionOwner:
         except Exception:
             return fallback
         return title if type(title) is str and len(title) <= MAX_TITLE_CHARS and title.strip() else fallback
+
+    def matches_text(self, query: str) -> bool | None:
+        """Unsupported, changing or unavailable history makes the search incomplete."""
+        if not self._accepting:
+            return None
+        try:
+            search = getattr(self._port, "matches_text", None)
+            value = search(query) if callable(search) else None
+            return value if type(value) is bool else None
+        except Exception:
+            return None
 
     async def snapshot(self) -> SessionSnapshotV1:
         if not self._accepting:
@@ -1088,10 +1100,33 @@ class AppServiceV1:
             raise cancellation
         return projection
 
-    async def list_muxes(self) -> MuxListResultV1:
+    async def list_muxes(self, request: MuxListV1 = MuxListV1()) -> MuxListResultV1:
         async with self._state_lock:
             self._require_open()
             muxes = tuple(sorted(self._mux_by_id.values(), key=lambda item: item.name))
+        if request.query is not None:
+            # Only current members of this client's directory can contribute hits.
+            remaining = set(request.session_ids)
+            matches = []
+            complete = True
+            for mux in muxes:
+                async with mux.lock:
+                    if mux.closed:
+                        continue
+                    for member in mux.members:
+                        session_id = member.session.identity.session_id
+                        if session_id not in remaining:
+                            continue
+                        remaining.remove(session_id)
+                        hit = member.session.matches_text(request.query)
+                        if hit:
+                            matches.append(session_id)
+                        if hit is None:
+                            complete = False
+                if not remaining:
+                    break
+                await asyncio.sleep(0)
+            return MuxListResultV1((), tuple(matches), complete and not remaining)
         projections: list[MuxSpaceV1] = []
         for mux in muxes:
             async with mux.lock:

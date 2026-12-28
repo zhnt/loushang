@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { inspectQueue, type SessionCommandData, type SessionJob, type SessionOperationPort, type SessionOperationScope } from "./client/sessionOperations";
 
 type Port = SessionOperationScope & { request: SessionOperationPort };
-type Queue = { version: string; steering: readonly string[]; followUp: readonly string[] };
+type Queue = { activity?: string; executionId?: string; elapsed?: number; version: string; steering: readonly string[]; followUp: readonly string[] };
 
 /** Read on attachment changes and during execution. Never replay a write on reconnect. */
 export function useTurnQueue(port: Port | undefined, running: boolean, enabled: boolean, text: string,
@@ -27,7 +27,8 @@ export function useTurnQueue(port: Port | undefined, running: boolean, enabled: 
       if (!active) return;
       const value = data?.version && Array.isArray(data.steering) && Array.isArray(data.followUp)
         && data.steering.every((v) => typeof v === "string") && data.followUp.every((v) => typeof v === "string")
-        ? { version: data.version, steering: data.steering, followUp: data.followUp } : undefined;
+        ? { version: data.version, steering: data.steering, followUp: data.followUp,
+            activity: data.activity, executionId: data.activity_id, elapsed: data.execution_elapsed } : undefined;
       setSnapshot({ port: port!, queue: value });
       if (running) timer = window.setTimeout(read, 1000);
     }
@@ -67,6 +68,7 @@ export function useTurnQueue(port: Port | undefined, running: boolean, enabled: 
   const populated = queue && (queue.steering.length || queue.followUp.length);
   const take = ready && populated ? () => void write("takeQueue") : undefined;
   return {
+    activity: running ? queue : undefined,
     busy: pending !== undefined && pending === port,
     onRunningInput: ready && running ? (mode: "steer" | "followUp") => void write(mode) : undefined,
     onTakeQueue: take,

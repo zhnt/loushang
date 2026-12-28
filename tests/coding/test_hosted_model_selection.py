@@ -15,6 +15,7 @@ from loushang.ai.model.selection import model_selection_ref
 from loushang.apphost.integrations._coding_launch import (
     CodingManagedApplicationLaunchV1,
 )
+from loushang.appserver.execution.session_commands import SessionCommandInvocationV1
 from loushang.appserver.protocol import (
     AppErrorCodeV1,
     AppServiceError,
@@ -275,6 +276,18 @@ def test_apphost_models_restore_before_input_and_reject_without_consuming_submis
                 product = owner._port._product_binding
                 assert type(product) is CodingDeferredHostedSessionV1
                 assert product._active is None
+                execution = client.execution_client
+                instance = execution.service_instance_id
+                for name in ("session", "tree"):
+                    result = await execution.read_session_command(
+                        first, instance, SessionCommandInvocationV1(name),
+                    )
+                    assert result.data["detached"] and result.data["status"] == "ok"
+                with pytest.raises(AppServiceError):
+                    await execution.read_session_command(
+                        first, instance, SessionCommandInvocationV1("tree", "switch-leaf"),
+                    )
+                assert product._active is None and transcript(session_a).records == before.records
                 assert not hasattr(product, "create_interactive_goal")
                 entered, release = asyncio.Event(), asyncio.Event()
                 current_plan = CodingDeferredHostedSessionV1._current_plan

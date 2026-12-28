@@ -412,8 +412,8 @@ class RemoteAppClientV1:
     async def workspace_models(self, request: WorkspaceModelsRequestV1) -> SessionModelsV1:
         return await self._call(AppOperationV1.WORKSPACE_MODELS, request, SessionModelsV1)
 
-    async def list_muxes(self) -> MuxListResultV1:
-        return await self._call(AppOperationV1.MUX_LIST, MuxListV1(), MuxListResultV1)
+    async def list_muxes(self, request: MuxListV1 = MuxListV1()) -> MuxListResultV1:
+        return await self._call(AppOperationV1.MUX_LIST, request, MuxListResultV1)
 
     async def read_mux(self, request: MuxReadV1) -> MuxSpaceV1:
         return await self._call(AppOperationV1.MUX_READ, request, MuxSpaceV1)

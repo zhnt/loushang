@@ -85,9 +85,9 @@ export function SessionCommandView({ data, name, args, request, scope, enabled, 
       }} />
       <button type="button" className="secondary-button" disabled={disabled} onClick={() => picker.current?.click()}>{t("history.file")}</button>
     </div> : data?.nodes ? <>
-      <p className="session-controls-hint">{t(name === "tree" ? "history.tree" : "history.branch")}</p>
+      <p className="session-controls-hint">{t(data.detached ? "history.detached" : name === "tree" ? "history.tree" : "history.branch")}</p>
       <ul className="session-tool-list">{nodes.map((node) => <li key={node.id}>
-        <button className="project-chat" disabled={disabled} onClick={() => submit(node.id)}>{node.text}</button>
+        <button className="project-chat" disabled={disabled || data.detached} onClick={() => submit(node.id)}>{node.text}</button>
         <div className="session-tool-description">{node.active && t("history.current")} {node.parent && node.parent.slice(0, 8) + " → "}{node.id.slice(0, 8)}</div>
       </li>)}</ul>
       {next != null && <div className="session-name"><button className="secondary-button" disabled={busy} onClick={() => void run(async () => {

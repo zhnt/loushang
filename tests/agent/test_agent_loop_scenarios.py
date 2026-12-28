@@ -478,6 +478,25 @@ SCENARIOS = [
         ],
     ),
     Scenario(
+        name="steer_during_model_call_skips_unstarted_tool",
+        steps=[
+            StartPrompt("before"),
+            WaitFor(ModelCall(1)),
+            Steer("updated"),
+            ModelToolCall(),
+            WaitFor(UserConsumed("updated")),
+            WaitFor(ModelCall(2)),
+            ModelText("done"),
+            WaitIdle(),
+            Expect(
+                model_user_inputs=["before", "updated"],
+                consumed_users=["before", "updated"],
+                roles=["user", "assistant", "toolResult", "user", "assistant"],
+                abort_boundaries=0,
+            ),
+        ],
+    ),
+    Scenario(
         name="steer_after_tool_call_preserves_tool_result",
         steps=[
             StartPrompt("use tool then steer"),

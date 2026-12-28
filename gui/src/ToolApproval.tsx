@@ -13,6 +13,15 @@ import english from "./i18n/locales/en-US/session.json";
 type Risk = keyof typeof english.approval.risk;
 const riskKeys = new Map(Object.entries(english.approval.risk).map(([key, reason]) => [reason, key as Risk]));
 
+/** The Host serializes sorted JSON. Drop only a complete, identical command.
+ * Keep every other byte (including large integer arguments) in the review. */
+function reviewArguments(action: string, args: string) {
+  const command = '"command": ' + JSON.stringify(action);
+  if (args === "{" + command + "}") return "";
+  if (args.startsWith("{" + command + ", ")) return "{" + args.slice(command.length + 3);
+  return args;
+}
+
 const scopes = ["allow_session", "allow_project", "allow_user"] as const;
 
 export function ToolApproval({ approval, enabled, scope, onRespond, anchorId, remaining, port, onRecheck }: {
@@ -75,14 +84,12 @@ export function ToolApproval({ approval, enabled, scope, onRespond, anchorId, re
     function measure() {
       const clip = viewport?.getBoundingClientRect();
       blocks.forEach((block, index) => {
-        if (block.closest("details:not([open])")) return;
         const rect = block.getBoundingClientRect();
         const top = block.scrollTop + Math.max(0, (clip?.top ?? rect.top) - rect.top);
         const bottom = block.scrollTop + block.clientHeight - Math.max(0, rect.bottom - (clip?.bottom ?? rect.bottom));
         if (top <= seen[index] + 1) seen[index] = Math.max(seen[index], bottom);
       });
-      if (blocks.every((block, index) => !block.closest("details:not([open])")
-        && seen[index] + 1 >= block.scrollHeight)) setPresented(true);
+      if (blocks.every((block, index) => seen[index] + 1 >= block.scrollHeight)) setPresented(true);
     }
     measure();
     const targets = viewport ? [...blocks, viewport] : blocks;
@@ -104,6 +111,7 @@ export function ToolApproval({ approval, enabled, scope, onRespond, anchorId, re
   const riskKey = detail?.risk && riskKeys.get(detail.risk);
   const prefix = `${detail?.action}\n${detail?.risk}\n`;
   const args = approval.text.startsWith(prefix) ? approval.text.slice(prefix.length) : approval.text;
+  const parameters = detail?.action ? reviewArguments(detail.action, args) : args;
 
   // Keep the TUI choice order. Hidden persistent choices cannot be activated by typing.
   function handleKey(event: KeyboardEvent<HTMLElement>) {
@@ -146,14 +154,12 @@ export function ToolApproval({ approval, enabled, scope, onRespond, anchorId, re
       {scope ? <p className="approval-scope">{t("approval.scope", { scope })}</p> : null}
       {context && <p className="approval-scope">{context}</p>}
       {detail?.action ? <>
-        <pre tabIndex={0}>{detail.action}</pre>
-        {detail.risk && (detail.risk.length > 2048
-          ? <pre tabIndex={0}>{detail.risk}</pre>
-          : <p className="approval-scope">{riskKey ? t(`approval.risk.${riskKey}`) : detail.risk}</p>)}
-        <details open>
-          <summary>{t(detail.action.length >= 2048 ? "approval.longAction" : "approval.details")}</summary>
-          <pre tabIndex={0}>{args}</pre>
-        </details>
+        {detail.risk && detail.risk.length <= 2048 &&
+          <p className="approval-scope">{riskKey ? t(`approval.risk.${riskKey}`) : detail.risk}</p>}
+        <pre tabIndex={0} aria-label={t("approval.details")}><span>{detail.action}</span>
+          {detail.risk && detail.risk.length > 2048 && <span>{"\n"}{detail.risk}</span>}
+          {parameters && <>{"\n"}<span>{parameters}</span></>}
+        </pre>
       </> : <pre>{approval.text}</pre>}
       {detail?.cwd && <p className="approval-scope">{t("approval.directory", { path: detail.cwd })}</p>}
       <div className="approval-actions">

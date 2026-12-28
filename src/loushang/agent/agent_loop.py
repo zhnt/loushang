@@ -30,6 +30,8 @@ from loushang.agent.types import (
     ModelCallPreparation,
     StreamFn,
     ToolExecutionEndEvent,
+    ToolRun,
+    current_tool_run,
 )
 from loushang.ai.api import stream
 from loushang.ai.event_stream import EventStream
@@ -790,7 +792,7 @@ async def _execute_tool_calls_sequential(
             finalized_messages.append(finalized.message)
             continue
         execution = _create_execution_task(
-            _execute_prepared_tool_call(preparation, emit, signal=signal), signal,
+            _execute_prepared_tool_call(preparation, emit, config.tool_run, signal=signal), signal,
             execution_scope=config.execution_scope,
         )
         executed = await _await_execution_task(execution, signal)
@@ -859,7 +861,7 @@ async def _execute_tool_calls_parallel(
         (
             prepared,
             _create_execution_task(
-                _execute_prepared_tool_call(prepared, emit, signal=signal),
+                _execute_prepared_tool_call(prepared, emit, config.tool_run, signal=signal),
                 signal,
                 execution_scope=config.execution_scope,
             ),
@@ -1172,6 +1174,14 @@ class _ExecutedToolCallOutcome:
     completed_before_abort: bool
 
 
+def _superseded_tool_result() -> AgentToolResult[Any]:
+    """Pair a skipped call with its own result before normal steering delivery."""
+    return AgentToolResult(
+        content=[TextPart(type="text", text="Not executed. Read the new user input before proceeding.")],
+        details={"code": "tool_call_superseded"},
+    )
+
+
 async def _prepare_tool_call(
     current_context: AgentContext,
     assistant_message: AssistantMessage,
@@ -1180,6 +1190,8 @@ async def _prepare_tool_call(
     *,
     signal: object | None,
 ) -> _PreparedToolCall | _ImmediateToolCallOutcome:
+    if config.tool_run is not None and config.tool_run.steering_pending():
+        return _ImmediateToolCallOutcome("immediate", tool_call, _superseded_tool_result(), True)
     tool = _find_tool(current_context, tool_call.name)
     if tool is None:
         _report_tool_problem(
@@ -1340,6 +1352,7 @@ async def _prepare_tool_call(
 async def _execute_prepared_tool_call(
     prepared: _PreparedToolCall,
     emit: AgentEventSink,
+    run: ToolRun | None,
     *,
     signal: object | None,
 ) -> _ExecutedToolCallOutcome:
@@ -1370,12 +1383,19 @@ async def _execute_prepared_tool_call(
             update_events.append(update_event)
             return update_event
 
-        result = await prepared.tool.execute(
-            prepared.tool_call.id,
-            prepared.args,
-            signal,
-            on_update,
-        )
+        # Preparation and parallel task scheduling may both suspend. Recheck at dispatch.
+        if run is not None and run.steering_pending():
+            return _ExecutedToolCallOutcome(_superseded_tool_result(), True, 0, True)
+        token = current_tool_run.set(run)
+        try:
+            result = await prepared.tool.execute(
+                prepared.tool_call.id,
+                prepared.args,
+                signal,
+                on_update,
+            )
+        finally:
+            current_tool_run.reset(token)
         for update in update_events:
             await update
         return _ExecutedToolCallOutcome(
