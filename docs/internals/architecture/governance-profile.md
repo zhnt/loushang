@@ -43,6 +43,7 @@ The initial Loushang Architecture Scope tree is:
 
 ```text
 Loushang
+  -> PPT
   -> Coding
        -> coding.lsp
        -> coding.arch

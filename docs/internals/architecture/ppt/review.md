@@ -15,3 +15,15 @@ apply to all rounds. Independent reviews were collected before synthesis.
 Rechecked apphost session projection truncation, execution guard Ack behavior,
 Coding hosted binding transcript access and workspace operations. All findings
 accepted. Revise the detail and recheck both documents before implementation.
+
+## 35063ec4398f4224471114ea8d7b3487da4ced59
+
+Three new isolated reviewers passed both ARD-037 and the detailed design.
+p2responsibility verified scope and edit settlement. p2dependency checked
+the narrow workspace lease, service subset and host confirmation.
+p2recovery checked rollback, partial writes and independent transcript
+confirmation. Rechecked newline handling and projection limits in source.
+Exercise mixed endings, unavailable dependencies, aggregate projection
+limits, dispatch cancellation and cleanup failures during verification.
+No remaining blockers. Codex root accepts both documents for the parent
+and affected Product, Harness and hosting scopes under delegated authority.

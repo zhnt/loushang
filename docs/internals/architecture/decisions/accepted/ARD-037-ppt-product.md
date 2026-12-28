@@ -1,7 +1,8 @@
 # ARD-037 — PPT as a consumer of optional programming capabilities
 
-- Authority: proposed cross-Product architecture
-- Design status: proposed
+- Authority: normative cross-Product architecture
+- Design status: accepted
+- [Acceptance](../../ppt/review.md)
 - Implementation status: pending
 - Owners: Loushang, PPT, Harness, AppHost and Coding
 

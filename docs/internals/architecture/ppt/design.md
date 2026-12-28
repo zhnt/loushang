@@ -1,7 +1,8 @@
 # PPT document, programming and delegation — 8B–8E
 
-- Authority: proposed component and detailed design under ARD-037
-- Design status: proposed
+- Authority: normative component and detailed design under ARD-037
+- Design status: accepted
+- [Architecture](../decisions/accepted/ARD-037-ppt-product.md) · [Review](review.md)
 - Implementation status: pending
 - Owners: PPT and the composing host
 
