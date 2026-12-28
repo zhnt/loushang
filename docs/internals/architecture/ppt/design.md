@@ -36,12 +36,24 @@ operation admission constrained to that file. Host retains all roots and
 leases. PPT receives the exact edit facet lease (workspace v1) and/or a
 WorkspaceProcessCapabilityConsumer launcher from the existing graph.
 Do not capture the multi-facet Tool requirement for a single edit. Require
-the current facet again before each read and write. Use EditOperations,
-resolve_operation and existing exact text edits. Reject stale expected
-source, ambiguous edits and malformed replacements before writing. Return
-the edited outline before a separate check. A failed check or cancellation
-cannot erase or conceal a committed edit. Resume via fresh leases and a
-fresh read. No new persistence layer or cross-writer atomicity guarantee.
+the current facet again before each read and write. Use EditOperations and resolve_operation. Require exact expected text,
+one literal occurrence (including overlapping matches), and a valid,
+changed candidate. Splice by index. No fuzzy match or normalization of
+untouched text. Reject before writing on any mismatch.
+
+The caller holds a single-use edit attempt with original and candidate
+text in memory. Before the write it is uncommitted. Mark it unknown before
+calling write_text. On normal return record committed. For async writes
+shield and join the write to settlement even on caller cancellation.
+Propagate cancellation after settlement, including if the write failed,
+and keep the status on the attempt. A failed write stays unknown even if
+it raised after changing bytes. Only after settlement may the caller use
+a fresh lease to reconcile by exact readback. Candidate means committed,
+original means unchanged, anything else or denied read remains unknown.
+Never silently retry or overwrite partial text. Caller retains both copies
+for explicit recovery. Process death has no durability guarantee. Checking
+is separate and cannot undo an edit. Resume from a fresh read. No new
+persistence layer or cross-writer atomicity guarantee.
 
 An optional check runs one fixed isolated Python layout preflight using
 an absolute interpreter, -I -S -c, empty supplied environment, bounded
@@ -56,9 +68,11 @@ both. Normal rendering requires neither. No workspace scans or indexes.
 ## Delegation (8D)
 
 The delegation subpackage accepts only the operator's bounded brief and
-a host-supplied dedicated Coding application scope factory. The factory
-is an async context manager supplying a borrowed AppServicePortV1 and
-the authorized CWD scope fingerprint. It owns a fresh foreground AppHost
+a host-supplied dedicated Coding application scope factory. Its async
+context supplies the authorized CWD fingerprint, a borrowed structural
+subset of AppServicePortV1 (create/close mux, open member, attach/detach,
+snapshot, start and interrupt), a synchronous per-dispatch admission guard
+and a host completion verifier. The host owns a fresh foreground AppHost
 application, isolated Coding workspace, storage, settings, grants, model
 and shutdown, including partial opens and cleanup retry. No shared mux,
 ambient Product settings, inherited tools, implicit network or user-supplied
@@ -69,10 +83,23 @@ admission must reject before dispatch.
 Create one unique mux, open exactly one new coding member with fresh
 continuity and no supplied Session id, attach, and validate the empty,
 idle snapshot identity including scope before sending one outline request.
-Use attachment generation and member id throughout. Require matching
-identity and a completed fresh assistant answer after the turn. Reject
+Use attachment generation and member id throughout. The host guard must
+admit the exact identity and prompt immediately before start_turn, with
+no intervening await. The host still owns use-time enforcement.
+After return require identical idle Session identity and exactly the
+requested user message followed by one assistant answer. Reject
 pending interaction, running or empty result, malformed content or scope
-drift. Never run or automatically publish the answer. Return validated
+drift. Ack and transcript projections do not establish completion.
+
+Require explicit positive host confirmation for the exact Session identity,
+prompt and full assistant text. The dedicated single-turn host owns the
+Coding factory binding and checks the authoritative transcript for that
+binding (as in tests/coding/test_hosted_session.py). Require the same
+Session binding, one matching user message, one final assistant message
+with normal stop and full text equality. No tool cycles or additional
+turns. Reject missing evidence, error, length, abort, truncated text,
+and stale or mismatched outcomes even when the projected outline parses.
+Never run or automatically publish the answer. Return validated
 outline and Coding Session id to the caller. No blind retry of a turn.
 On cancellation or failure after submission attempt scoped interrupt.
 Always settle acquired attachment and mux in reverse order and exit the
@@ -89,6 +116,8 @@ no scans, exact read/write and launch counts, single graph setup per
 scope, bounded failures, cleanup after cancellation, resume and repair.
 Generate a real editable artifact and inspect it independently. Exercise a
 real foreground AppHost with Coding catalog and Session factory and a
-synthetic transport, plus refusal, identity drift and cleanup faults.
+synthetic transport, plus refusal, identity drift, length/error with valid text,
+missing confirmation and cleanup faults. Include literal-only edits,
+cancelled writes, partial failure and denied readback.
 Preserve existing hosted resume coverage. Update package dependency facts,
 scope catalog, ledger and delivery evidence. No new merge checks.
