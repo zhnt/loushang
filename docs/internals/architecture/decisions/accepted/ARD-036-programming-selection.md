@@ -1,13 +1,14 @@
 # ARD-036 — Independent selection of programming capabilities
 
-- Authority: proposed cross-scope Target
-- Design status: proposed
+- Authority: normative — cross-scope Target only
+- Design status: accepted
+- [Review and acceptance](../../harness/plugin/programming-selection-review.md)
 - Implementation status: unimplemented
 - Owners: Harness, Coding and Plugin
 
 ## Decision
 
-Replace [ARD-035](../accepted/ARD-035-harness-coding.md) in full on acceptance.
+Replace [ARD-035](../superseded/ARD-035-harness-coding.md) in full on acceptance.
 Retire its use diagram. Reuse across Products needs a one-way dependency,
 but there is no separate distribution or runtime to justify a new top-level
 package. Keeping all adapters in Coding forces other Products to import a

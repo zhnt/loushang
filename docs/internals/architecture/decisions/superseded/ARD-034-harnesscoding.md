@@ -2,7 +2,7 @@
 
 - Authority: historical only
 - Design status: superseded
-- Replaced in full by [ARD-035](../accepted/ARD-035-harness-coding.md)
+- Replaced in full by [ARD-035](../superseded/ARD-035-harness-coding.md)
 - [Independent review and acceptance](../../harness/plugin/harnesscoding-review.md)
 - Implementation status: unimplemented
 - Owners: HarnessCoding, Harness, Coding and Plugin

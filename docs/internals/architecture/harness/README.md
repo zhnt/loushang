@@ -1,6 +1,6 @@
 # Loushang Harness Architecture
 
-[Harness programming adapters Target](../decisions/accepted/ARD-035-harness-coding.md) · [Acceptance](../harness/plugin/harness-coding-review.md)
+[Independent programming capability selection](../decisions/accepted/ARD-036-programming-selection.md) · [Acceptance](../harness/plugin/programming-selection-review.md)
 
 [Team Plugin environments and release tools](../decisions/accepted/ARD-033-plugin-team-adoption.md)
 

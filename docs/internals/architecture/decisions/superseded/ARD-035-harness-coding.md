@@ -1,7 +1,8 @@
 # ARD-035 — Optional programming adapters inside Harness
 
-- Authority: normative — cross-scope Target only
-- Design status: accepted
+- Authority: historical only
+- Design status: superseded
+- Replaced in full by [ARD-036](../accepted/ARD-036-programming-selection.md)
 - [Review and acceptance](../../harness/plugin/harness-coding-review.md)
 - Implementation status: unimplemented
 - Owners: Harness, Coding and Plugin

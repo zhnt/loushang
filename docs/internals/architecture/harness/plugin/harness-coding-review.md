@@ -1,6 +1,6 @@
 # Optional Harness programming adapters review
 
-[ARD-035](../../decisions/accepted/ARD-035-harness-coding.md) candidate
+[ARD-035](../../decisions/superseded/ARD-035-harness-coding.md) candidate
 `8d2347ea65a1c0dfd61170390bff129840f65168` received three isolated reviews
 before synthesis under the [profile](../../governance-profile.md) and local
 master `e3eee9793c5eb572191bbf88a777b464b7eeb649`.
