@@ -2,6 +2,7 @@
 
 [Independent programming capability selection](../decisions/accepted/ARD-036-programming-selection.md) · [Acceptance](../harness/plugin/programming-selection-review.md)
 [7A programming capability inventory](programming-inventory.md)
+[7B detail](programming-selection-detail.md) · [Review](programming-selection-detail-review.md)
 
 [Team Plugin environments and release tools](../decisions/accepted/ARD-033-plugin-team-adoption.md)
 

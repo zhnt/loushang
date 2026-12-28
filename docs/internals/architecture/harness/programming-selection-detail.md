@@ -1,7 +1,7 @@
 # 7B — Resolve programming implementations only for selected areas
 
-- Authority: proposed detail under [ARD-036](../decisions/accepted/ARD-036-programming-selection.md)
-- Design status: proposed
+- Authority: normative detail under [ARD-036](../decisions/accepted/ARD-036-programming-selection.md)
+- Design status: accepted
 - Implementation status: unimplemented
 - Owners: Coding composition, Harness Session
 
