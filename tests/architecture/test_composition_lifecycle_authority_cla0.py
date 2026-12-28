@@ -653,6 +653,7 @@ def test_generated_catalog_distinguishes_source_complete_from_mounted() -> None:
         ("coding.arch", 1): "production-mounted",
         ("coding.lsp", 1): "production-mounted",
         ("coding.worker.query", 1): "production-mounted",
+        ("coding.workflow", 1): "production-mounted",
         ("harness.model_input", 1): "production-mounted",
         ("harness.resources", 1): "production-mounted",
         ("harness.resources", 2): "source-complete",

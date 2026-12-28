@@ -724,7 +724,7 @@ compatibility rather than silently widening the v1 wire union.
 | Settings disable list | `src/loushang/harness/resources/plugins/authority.py::PluginResolutionAuthority.project_package` | Combines `source.enabled` with settings `disabled_plugins` | One-time migration to desired state; delete as runtime-selection input only after replay-safe migration proves explicit disabled/removed state is preserved |
 | Resolver projection veto | `src/loushang/harness/resources/plugins/resolver.py::PluginResolver.project_package` | Computes effective enabled from source and manifest flags | Retain inert descriptor projection only after it stops deciding runtime selection |
 | Preflight selection authority | `src/loushang/harness/resources/plugins/selection.py::PluginSelectionResolver.preflight` | An exact Product selection of a published revision is no longer vetoed by its `source.enabled` availability or `manifest.enabled` author default; package, binding, trust, and Approval checks remain | Preserve the absence of peer enablement vetoes; Source availability governs acquisition/update, and Product Desired State governs runtime selection |
-| Manifest author default | `src/loushang/harness/resources/plugins/manifest.py::PluginManifestParser` | Legacy manifest parsing can carry `enabled`; the new v1 data-Wheel author manifest has exact fields and Product candidate admission rejects an `enabled` field, including `false`, before installation | Legacy `manifest.enabled` may seed install Desired State once after migration; it cannot remain a live veto. Keep the new author schema free of a second enablement writer |
+| Manifest author default | `src/loushang/plugin/artifacts/packages/manifest.py::PluginManifestParser` | Legacy manifest parsing can carry `enabled`; the new v1 data-Wheel author manifest has exact fields and Product candidate admission rejects an `enabled` field, including `false`, before installation | Legacy `manifest.enabled` may seed install Desired State once after migration; it cannot remain a live veto. Keep the new author schema free of a second enablement writer |
 
 The settings manager and Product configuration remain valid owners of settings
 that are not Plugin lifecycle facts. PLC9A changes only Plugin lifecycle routes;
@@ -794,10 +794,8 @@ materializes packages.
 
 PLC9B.0 began with the pre-runtime-migration snapshot at parent `4bd71d63`; A2
 revised the original snapshot. The current accepted source-wide inventories have
-119 ingress/declaration rows with 172 occurrences and 140 effect/capability rows
-with 159 occurrences. The Session composition split moved the three existing
-`PackageMaterializer` annotations into two modules. Each module now has its
-own type-only import, accounting for the extra occurrence. The executable
+119 ingress/declaration rows with 172 occurrences and 142 effect/capability rows
+with 161 occurrences. The executable
 guard parses Python syntax across `src/loushang`, including module/class/function
 scope, imports/renamed imports, names, attributes, and exact dynamic strings.
 Any count or qualified-site change must update this canonical inventory and
@@ -974,6 +972,8 @@ src/loushang/coding/composition/capability_plugins.py::<module>::CodingPackageMa
 src/loushang/coding/composition/continuity.py::<module>::CodingPackageMaterializer = 2
 src/loushang/coding/resources/runtime.py::<module>::CodingPackageMaterializer = 1
 src/loushang/coding/resources/runtime.py::CodingPackageMaterializer::CodingPackageMaterializer = 1
+src/loushang/coding/workflow/policy.py::<module>::PackageMaterializer = 1
+src/loushang/coding/workflow/policy.py::_publish::PackageMaterializer = 1
 src/loushang/harness/package_product/_legacy_runtime.py::<module>::PackageMaterializer = 2
 src/loushang/harness/package_product/_legacy_runtime.py::LegacyPluginLifecycleLayout.matches_package_materializer::PackageMaterializer = 1
 src/loushang/harness/package_product/_legacy_runtime.py::LegacyPluginLifecycleLayout.open_package_materializer::GitPackageMaterializerBackend = 2
@@ -1117,10 +1117,12 @@ capability in a new scope cannot pass silently.
 
 ## Execution And Containment Seams
 
+The compatibility module `src/loushang/plugin/protocol/declarations.py` re-exports the source, reservation and document types. See [declaration internals](protocol-d.md).
+
 | Current seam | Exact source owner or symbol | Current fact | PLC9 disposition and gate |
 | --- | --- | --- | --- |
-| Declaration source union | `src/loushang/harness/resources/plugins/declarations.py::PluginDeclarationSourceKind` | Exactly `document` or `in_process`; this describes how the inert declaration is acquired | Retain as an independent axis; a document may declare Worker execution, so PLC9 does not invent a Worker source kind |
-| Contribution execution model | `src/loushang/harness/resources/plugins/contribution_types.py::PluginContributionExecutionModel`; `src/loushang/harness/resources/plugins/declarations.py::PluginLocalWorkerConfiguration`, `PluginContributionIndex`, and `PluginDeclarationDocument`; `src/loushang/harness/resources/plugins/selection.py::PluginSelectionResolver._finalize` | Exactly `data_only`, `in_process`, or `local_worker`; legacy index v2/IR v2/document v1 retain exact meaning, while v3/v3/v2 carry an explicit versioned Worker configuration and reject downgrade/partial records; final selection rejoins the IR version/topology/configuration to its indexed reservation | Retain as the inert execution-topology axis; `remote_service` remains separately deferred and decoding/selection mint no runtime authority |
+| Declaration source union | `src/loushang/plugin/protocol/declaration/sources.py::PluginDeclarationSourceKind` | Exactly `document` or `in_process`; this describes how the inert declaration is acquired | Retain as an independent axis; a document may declare Worker execution, so PLC9 does not invent a Worker source kind |
+| Contribution execution model | `src/loushang/plugin/protocol/contribution_types.py::PluginContributionExecutionModel`; `src/loushang/plugin/protocol/declaration/sources.py::PluginLocalWorkerConfiguration`, `PluginContributionIndex`, and `PluginDeclarationDocument`; `src/loushang/harness/resources/plugins/selection.py::PluginSelectionResolver._finalize` | Exactly `data_only`, `in_process`, or `local_worker`; legacy index v2/IR v2/document v1 retain exact meaning, while v3/v3/v2 carry an explicit versioned Worker configuration and reject downgrade/partial records; final selection rejoins the IR version/topology/configuration to its indexed reservation | Retain as the inert execution-topology axis; `remote_service` remains separately deferred and decoding/selection mint no runtime authority |
 | Author SDK | `src/loushang/plugin/__init__.py` | Exposes declarative authoring/validation and the narrow Provider runtime ABI; no management, Worker, Process Host, or Sandbox owner objects | Preserve the authority firewall; any future Worker authoring surface is data-only and versioned |
 | Raw process owner | `src/loushang/harness/workspace/process/host.py::ProcessHost` | Owns bounded child count, I/O limits, process lifetime, termination, and an optional containment-planner hook | Reuse only behind the authorized launcher; raw construction/start is not Worker admission |
 | Generic authorized process launcher | `src/loushang/harness/tools/process_hosting.py::ScopeBoundProcessLauncher.start` | Runs Policy/Approval/Authorization and permits the configured best-effort or required containment mode; it rejects private managed requests | Retain for general process Tools, but explicitly forbid this generic public method for managed Worker admission |

@@ -67,10 +67,14 @@ from loushang.harness.workspace.paths import (
 )
 
 if TYPE_CHECKING:
+    from loushang.harness.cli._discovery.contracts import BindProject, PinnedChange
+    from loushang.harness.cli._plugin_center import PackageChange, Recovery
+    from loushang.harness.cli._plugin_diagnostics import InspectWheel
     from loushang.harness.cli.package_lifecycle import (
         _PackageRepairOperatorClient,
         _PackageRepairOperatorResult,
     )
+    from loushang.harness.cli.plugin_listing import PluginBrowser
     from loushang.harness.package_product._application_runtime import (
         FencedProductManagementApplication,
     )
@@ -786,7 +790,7 @@ _TerminalResult = TypeVar("_TerminalResult")
 
 class _TerminalPluginReadClient(Protocol):
     def management_snapshot(
-        self, *, correlation_id: str, settings_manager: object | None,
+        self, *, correlation_id: str, settings_manager: object | None, plugin_ids: tuple[str, ...] = (),
     ) -> dict[str, object]: ...
 
     def preview_current(self, *, correlation_id: str) -> dict[str, object]: ...
@@ -814,6 +818,12 @@ def bind_workspace_plugin_terminal_dispatch(
     execute_command: Callable[[Path, str], HostActionResult],
     open_package_repair_client: Callable[[str | Path], _PackageRepairOperatorClient],
     package_repair_result: type[_PackageRepairOperatorResult],
+    change_package: PackageChange | None = None,
+    present_plugins: PluginBrowser | None = None,
+    inspect_wheel: InspectWheel | None = None,
+    pinned_change: PinnedChange | None = None,
+    recovery: Recovery | None = None,
+    bind_project: BindProject | None = None,
 ) -> Callable[[str, bool], Awaitable[HostActionResult]]:
     """Keep default terminal operations on the Session and workspace that admitted them."""
     from loushang.harness.cli.package_lifecycle import (
@@ -826,17 +836,17 @@ def bind_workspace_plugin_terminal_dispatch(
     )
 
 
-    def scope() -> tuple[object, Path]:
+    def scope(*, absolute: bool = False) -> tuple[object, Path]:
         session = current_session()
         manager = getattr(session, "session_manager", None)
         get_cwd = getattr(manager, "get_cwd", None)
         value = get_cwd() if callable(get_cwd) else fallback_workspace
-        if value is None:
+        if value is None or (absolute and (session is None or not Path(value).is_absolute())):
             raise RuntimeError("Plugin workspace is unavailable")
         return session, Path(value).resolve(strict=True)
 
-    def require_scope(session: object, workspace: Path) -> None:
-        current, current_workspace = scope()
+    def require_scope(session: object, workspace: Path, *, absolute: bool = False) -> None:
+        current, current_workspace = scope(absolute=absolute)
         if current is not session or current_workspace != workspace:
             raise RuntimeError("Plugin Session workspace changed")
 
@@ -856,11 +866,7 @@ def bind_workspace_plugin_terminal_dispatch(
 
     def read_workspace(workspace: Path, *, route: str) -> dict[str, object]:
         if route == "/plugins list":
-            session = current_session()
-            return open_read_client(workspace).management_snapshot(
-                correlation_id=f"{correlation_prefix}:list",
-                settings_manager=getattr(session, "settings_manager", None),
-            )
+            return read_detail(current_session(), workspace, None)
         client = open_read_client(workspace)
         if route == "/plugins":
             return client.preview_current(correlation_id=correlation_prefix)
@@ -888,6 +894,27 @@ def bind_workspace_plugin_terminal_dispatch(
         ),
     )
 
+    def read_detail(session: object, workspace: Path, plugin_id: str | None) -> dict[str, object]:
+        if inventory is not None:
+            return inventory()
+        route = "detail" if plugin_id is not None else "list"
+        return open_read_client(workspace).management_snapshot(
+            correlation_id=f"{correlation_prefix}:{route}",
+            settings_manager=getattr(session, "settings_manager", None),
+            plugin_ids=(plugin_id,) if plugin_id is not None else (),
+        )
+
+    async def center(text: str) -> HostActionResult:
+        from loushang.harness.cli._plugin_center import dispatch_center
+
+        return await dispatch_center(
+            text, scope=partial(scope, absolute=True),
+            require_scope=partial(require_scope, absolute=True),
+            read=read_detail, change=change_package, present=present_plugins,
+            render_list=queries["/plugins list"][1], inspect_wheel=inspect_wheel, pinned_change=pinned_change, recovery=recovery,
+            bind_project=bind_project,
+        )
+
     async def dispatch(text: str, has_attachments: bool) -> HostActionResult:
         return await dispatch_plugin_terminal_command(
             text,
@@ -897,6 +924,7 @@ def bind_workspace_plugin_terminal_dispatch(
             explain=explain_default,
             command=command_default,
             repair_package=repair_default,
+            center=center if fallback_workspace is not None else None,
         )
 
     return dispatch
@@ -911,6 +939,7 @@ async def dispatch_plugin_terminal_command(
     explain: Callable[[str], dict[str, object]] | None,
     command: _TerminalCommand | None,
     repair_package: _TerminalCommand | None,
+    center: Callable[[str], Awaitable[HostActionResult]] | None = None,
 ) -> HostActionResult:
     """Route a reserved Plugin command to the selected workspace binding."""
     if has_attachments:
@@ -923,10 +952,19 @@ async def dispatch_plugin_terminal_command(
             error_message="/plugins conflicts with a selected Session command."
         )
 
+    if center is not None and text in {"/plugins list", "/plugins manage"}:
+        return await center(text)
     if text in queries:
         query, render = queries[text]
-        return await _run_terminal_query(query, render, "Plugin preview is unavailable.")
+        result = await _run_terminal_query(query, render, "Plugin preview is unavailable.")
+        if text == "/plugins" and center is not None and result.status_message:
+            return HostActionResult(status_message=result.status_message + "\nSee /plugins help.")
+        return result
     words = text.split()
+    from loushang.harness.cli._discovery import ACTIONS
+
+    if center is not None and len(words) >= 2 and words[1] in ACTIONS | {"manage", "rollbacks", "rollback", "help", "info", "versions", "install", "update", "doctor", "inspect"}:
+        return await center(text)
     if len(words) == 3 and words[1] == "explain":
         operation_id = words[2]
         if not valid_plugin_terminal_identifier(operation_id):
@@ -1051,6 +1089,13 @@ def _submit_terminal_operation(
         return HostActionResult(status_message=f"Plugin already {current}: {plugin_id}")
     if current not in {"installed_enabled", "installed_disabled"}:
         return HostActionResult(error_message=f"Plugin is not installed: {plugin_id}")
+    return submit_observed_desired(client, action, plugin_id, revision, product_id=product_id)
+
+
+def submit_observed_desired(
+    client: PluginTerminalCommandClient, action: str, plugin_id: str, revision: int, *, product_id: str,
+    started: Callable[[str], None] | None = None, require_terminal: bool = False,
+) -> HostActionResult:
     scope_id = getattr(client.layout, "scope_id", None)
     if not isinstance(scope_id, str) or not scope_id:
         raise ValueError("Plugin management scope is invalid")
@@ -1068,6 +1113,8 @@ def _submit_terminal_operation(
         ).encode("utf-8")
     ).hexdigest()
     operation_id = f"tui-plugin-desired:{identity}"
+    if started is not None:
+        started(operation_id)
     document = client.submit_desired(
         plugin_id=plugin_id,
         action=cast(PluginDesiredActionV1, action),
@@ -1075,7 +1122,9 @@ def _submit_terminal_operation(
         operation_id=operation_id,
         correlation_id=f"{product_id}:tui:plugins:{action}:submit",
     )
-    return _format_terminal_operation(document, operation_id=operation_id, action=action)
+    return _format_terminal_operation(
+        document, operation_id=operation_id, action=action, require_terminal=require_terminal,
+    )
 
 
 def _repair_terminal_operation(
@@ -1102,7 +1151,7 @@ def _repair_terminal_operation(
 
 
 def _format_terminal_operation(
-    document: dict[str, object], *, operation_id: str, action: str
+    document: dict[str, object], *, operation_id: str, action: str, require_terminal: bool = False,
 ) -> HostActionResult:
     event = document.get("operation")
     if not isinstance(event, dict):
@@ -1113,6 +1162,8 @@ def _format_terminal_operation(
         raise ValueError("Plugin operation changed identity")
     status = event.get("status")
     if status in {"accepted", "running"}:
+        if require_terminal:
+            return HostActionResult(error_message=f"Pending operation. Check /plugins explain {operation_id}.")
         return HostActionResult(
             status_message=f"Plugin {action} pending: {operation_id}; "
             f"use /plugins repair {operation_id}."

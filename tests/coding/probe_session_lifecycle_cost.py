@@ -3675,7 +3675,7 @@ def test_continuous_instance_import_rechecks_management_sources(
     pages = []
     original = runtime._load_sources
     read_page = _lookup.JournalIndex.source_page
-    prepare = runtime._prepare_index_page
+    prepare = runtime._index_projection.prepare_index_page
 
     def load():
         nonlocal loaded
@@ -3701,7 +3701,7 @@ def test_continuous_instance_import_rechecks_management_sources(
 
     with monkeypatch.context() as patch:
         patch.setattr(runtime, "_load_sources", load)
-        patch.setattr(runtime, "_prepare_index_page", step)
+        patch.setattr(runtime._index_projection, "prepare_index_page", step)
         patch.setattr(_lookup.JournalIndex, "source_page", tiny)
         assert runtime.prepare_session_index() == expected.journal_revision
     assert pages.count(0) == (2 if changed else 1)
@@ -8799,7 +8799,9 @@ def test_foreground_import_yields_between_instance_pages(
     from contextlib import contextmanager
 
     from loushang.harness.journal import DURABLE_LOCKED_JOURNAL
-    from loushang.harness.plugin_management import instance_runtime as runtime_module
+    from loushang.harness.plugin_management import (
+        instance_index_projection as projection_module,
+    )
     from loushang.harness.plugin_management.instance_records import (
         PluginInstanceRevocationV1,
     )
@@ -8812,7 +8814,7 @@ def test_foreground_import_yields_between_instance_pages(
     with runtime._session_index() as index:
         index.seal.unlink()
     source_page = _lookup.JournalIndex.source_page
-    lock = runtime_module.journal_file_lock
+    lock = projection_module.journal_file_lock
     positions = []
     spans = []
     competing = []
@@ -8863,7 +8865,7 @@ def test_foreground_import_yields_between_instance_pages(
             competing.append(acquire(managed, 23))
 
     with monkeypatch.context() as patch:
-        patch.setattr(runtime_module, "journal_file_lock", observed)
+        patch.setattr(projection_module, "journal_file_lock", observed)
         patch.setattr(_lookup.JournalIndex, "source_page", tiny)
         if interleave == "revoke":
             with pytest.raises(RuntimeError, match="security acceptance"):
@@ -8920,7 +8922,7 @@ def test_foreground_import_controls_follow_sealed_cursor(managed, monkeypatch, r
         index.seal.unlink()
     calls = []
     resumes = []
-    step = runtime._prepare_index_page
+    step = runtime._index_projection.prepare_index_page
     controls = runtime._controls
 
     def restore(index):
@@ -8942,7 +8944,7 @@ def test_foreground_import_controls_follow_sealed_cursor(managed, monkeypatch, r
 
     with monkeypatch.context() as patch:
         patch.setattr(runtime, "_controls", restore)
-        patch.setattr(runtime, "_prepare_index_page", intervene)
+        patch.setattr(runtime._index_projection, "prepare_index_page", intervene)
         if race == "switch":
             with pytest.raises(RuntimeError, match="selection changed|not ACTIVE"):
                 acquire(managed, 2)
@@ -9024,8 +9026,8 @@ def test_foreground_import_reuses_open_index_for_stable_sources(managed, monkeyp
     with runtime._session_index() as index:
         index.seal.unlink()
     reads = []
-    page = runtime._prepare_index_page
-    open_index = runtime._session_index
+    page = runtime._index_projection.prepare_index_page
+    open_index = runtime._index_projection.session_index
 
     def observed(*args, **kwargs):
         reads[-1] += 1
@@ -9036,8 +9038,8 @@ def test_foreground_import_reuses_open_index_for_stable_sources(managed, monkeyp
         return page(1, progress)
 
     with monkeypatch.context() as patch:
-        patch.setattr(runtime, "_prepare_index_page", tiny)
-        patch.setattr(runtime, "_session_index", observed)
+        patch.setattr(runtime._index_projection, "prepare_index_page", tiny)
+        patch.setattr(runtime._index_projection, "session_index", observed)
         assert runtime.prepare_session_index() == 3
     assert reads == [2, 1, 1]
 

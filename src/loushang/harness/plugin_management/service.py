@@ -56,6 +56,7 @@ from loushang.harness.plugin_management.records import (
     PluginDesiredStateMutationV1,
     PluginDesiredStateTransitionV1,
     PluginInstallationKeyV1,
+    PluginPackageRevisionRefV1,
 )
 from loushang.harness.plugin_management.retirement import (
     PluginRetirementError,
@@ -173,11 +174,13 @@ class PluginManagementService:
         retirement_intents: PluginRetirementIntentLedgerPort | None = None,
         retirement_sets: PluginRetirementSetLedgerPort | None = None,
         load_policy: JournalLoadPolicy | None = None,
+        admit_revision: Callable[[PluginPackageRevisionRefV1], None] | None = None,
         advance_instances: Callable[
             [JournalAppends, PluginRetirementIntentV1 | None], None
         ]
         | None = None,
     ) -> None:
+        self._admit_revision = admit_revision
         self._advance_instances = advance_instances
         self._desired_state = desired_state
         self._path = Path(operation_journal_path)
@@ -259,6 +262,18 @@ class PluginManagementService:
                 )
 
             self._reject_busy_installation(replayed, _installation_key(command))
+            if self._admit_revision is not None:
+                target: PluginPackageRevisionRefV1 | None = None
+                if isinstance(command, PluginManagementUpdateCommandV2):
+                    target = command.staged_package_revision
+                elif command.action == "install":
+                    target = command.mutation.package_revision
+                elif command.action == "enable":
+                    snapshot = self._desired_state.snapshot()
+                    if snapshot.inventory_revision == command.mutation.expected_inventory_revision:
+                        target = snapshot.installation(command.mutation.installation_key).selection.package_revision
+                if target is not None:
+                    self._admit_revision(target)
             if isinstance(command, PluginManagementCommandV1):
                 accepted: PluginManagementOperationEvent = (
                     PluginManagementOperationEventV1.accepted(

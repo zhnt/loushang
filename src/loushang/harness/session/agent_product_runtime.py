@@ -1690,6 +1690,53 @@ class _ApplicationAgentRuntime(AgentProductSessionRuntime[SessionT, TranscriptT]
     if TYPE_CHECKING:
         def _start_application_resume_planning(self) -> None: ...
 
+    @property
+    def session_reload_in_progress(self) -> bool:
+        return self.lifecycle.retiring_for_reload
+
+    async def reload_current_session(self, expected: object) -> SessionT | None:
+        """Reopen only this active application-owned transcript under current policy."""
+        from loushang.harness.session._reload import ReloadTarget
+
+        current = self.current_session
+        if (
+            current is None or current is not expected or not self.persist
+            or self._owned_transcript_factory is None or self._resume_history_closed
+        ):
+            return None
+        try:
+            manager = getattr(current, "session_manager")
+            admission = getattr(current, "runtime").execution_admission
+            target = ReloadTarget.capture(manager)
+            if not self.is_authority_session_file(target.path):
+                return None
+        except (AttributeError, OSError, ValueError, RuntimeError):
+            return None
+
+        def require_idle(retiring: bool) -> None:
+            admission.require_reload_idle(retiring=retiring)
+            if (
+                self._resume_history_closed or getattr(current, "session_manager") is not manager
+                or any(getattr(current, attr) for attr in (
+                    "is_streaming", "is_retrying", "is_compacting", "is_command_running",
+                    "has_pending_command_messages", "pending_message_count",
+                ))
+            ):
+                raise RuntimeError("Session cannot reload while busy")
+            target.validate(manager)
+
+        async def reopen(transition: SessionLifecycleTransition) -> SessionT:
+            target.require_paths()
+            return await self._transcript_construction_store.restore(
+                None, transition, target.path, validate_opened=target.validate,
+            )
+
+        return await self.lifecycle.reload_current(
+            current, reference=str(target.path), require_idle=require_idle,
+            close_input=admission.close_admission, reopen=reopen,
+            validate=lambda session: target.validate(getattr(session, "session_manager")),
+        )
+
     async def dispose_session_runtime(
         self, *, metadata: dict[str, object] | None = None,
     ) -> None:

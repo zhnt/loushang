@@ -160,6 +160,7 @@ class SessionTransitionHost(Generic[S]):
         self,
         *,
         before_release: SessionCallback[S] | None = None,
+        validate_release: Callable[[S], None] | None = None,
     ) -> None:
         self._reject_reentrant_after_invalidate_transition()
         async with self.transition():
@@ -168,6 +169,8 @@ class SessionTransitionHost(Generic[S]):
             if current is None:
                 return
             await self._prepare_release(current, before_release=before_release)
+            if validate_release is not None:
+                validate_release(current)
             self._current = None
             try:
                 await self._dispose_or_retain(current)

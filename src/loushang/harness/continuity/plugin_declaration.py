@@ -35,6 +35,7 @@ from loushang.harness.resources.plugins.selection import (
     PluginEffectiveConfigurationEntry,
     PluginSelection,
 )
+from loushang.plugin.protocol.declarations import matches_reservation
 
 CONTINUITY_PROVIDER_CONTRIBUTION_KIND = "continuity_provider"
 CONTINUITY_PROVIDER_COMPONENT_KIND = "continuity.provider"
@@ -222,14 +223,7 @@ def _selected_candidate_facts(
     if (
         contribution.kind != CONTINUITY_PROVIDER_CONTRIBUTION_KIND
         or contribution.owner != CONTINUITY_PROVIDER_DECLARATION_OWNER
-        or declaration.plugin_id != plugin_id
-        or declaration.contribution_id != contribution.contribution_id
-        or declaration.kind != contribution.kind
-        or declaration.owner != contribution.owner
-        or declaration.reservation_fingerprint != contribution.fingerprint
-        or declaration.source_descriptor_fingerprint
-        != contribution.source_descriptor_fingerprint
-        or declaration.source_kind != contribution.declaration_source.kind
+        or not matches_reservation(declaration, plugin_id, contribution)
         or contribution.contribution_execution_model != "in_process"
     ):
         raise ValueError("Continuity Provider declaration changed its reservation")

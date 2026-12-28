@@ -1,5 +1,13 @@
 # Loushang Harness TUI
 
+[Local Plugin diagnostics](../decisions/accepted/ARD-030-plugin-diagnostics.md)
+
+[Plugin selection and browser](../decisions/accepted/ARD-029-plugin-session-awareness.md)
+
+[Local Session reload](../decisions/accepted/ARD-028-local-session-reload.md)
+
+[Local Plugin management](../decisions/accepted/ARD-027-plugin-management-center.md)
+
 `loushang.harnesstui` is the product-neutral composition layer between Harness
 conversation contracts and the generic terminal UI framework. Its dependency
 direction is:

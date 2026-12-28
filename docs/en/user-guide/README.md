@@ -110,6 +110,46 @@ and upgrade forward before continuing it.
 
 Inside the interactive surface, built-in slash commands include `/session`, `/resume`, `/fork`, `/clone`, `/branch`, `/tree`, `/tools`, `/extensions`, `/export`, `/compact`, `/reload`, and `/quit`. `/fork` duplicates the current chat into a new session, `/clone` is a compatibility alias, and `/branch` opens a prompt picker for branching from an earlier user message.
 
+In the local Coding terminal, `/reload` refreshes the current extensions
+and resources. After updating a Plugin, wait for work and queued inputs
+to finish, then enter `/reload session`. This closes the current runtime
+and reopens the saved conversation in the same workspace. It keeps the
+conversation ID, history and current branch. The new runtime selects
+enabled Plugins under current policy. Invoke the Skill again to use its
+updated content. In-memory preferences may reset.
+
+Reload requires a saved local conversation with an application-owned
+writer. If reopening fails after shutdown starts, the terminal exits.
+Use `loushang --resume <session-id-or-path>` to recover that conversation.
+
+Use `/plugins list` to compare the workspace selection with this Session.
+For one Plugin, try `/plugins info reviewpack`. A line such as
+`Workspace 2 · Session 1 · Update pending` means the Session still holds
+the earlier package. A rebuild can change the package even if both
+version labels match. `Unknown` means evidence is incomplete. Checking
+the selection never activates a deferred Plugin or grants permission.
+
+In full-screen mode, enter `/plugins manage`, type to filter, then use
+the arrow keys and Enter to inspect a Plugin and choose an action.
+Left returns to the list and Esc closes it. An action fills the input
+line. Add a local Wheel path for install or update, review the command
+and submit it to proceed. Reopen the browser to refresh the list.
+In plain mode the command prints the selections and available commands.
+
+Use `/plugins doctor` for a short workspace report or `/plugins doctor reviewpack`
+to focus on one Plugin. Look for pending operations, cleanup debt and missing
+evidence. Both doctor and info show declarations held by the Session when
+available. A declared Skill may still be unavailable. Neither command
+checks invocation history.
+
+Before installing or updating, run `/plugins inspect ./reviewpack-2-py3-none-any.whl`.
+Quote paths containing spaces. This read-only check accepts local Skill
+and Prompt data Wheels without distribution dependencies or extras. It
+compares declarations with the current Session and warns about potential
+name conflicts within the observed set. It cannot establish source trust,
+workspace compatibility or permission to install. Installation checks
+the file again. The full-screen menu can draft both commands.
+
 While a command runs, use `/jobs` to inspect command IDs, origin, state, elapsed time, deadline and output activity in this session. Use `/jobs output ID [cursor]` to read bounded recent output or `/jobs stop ID` to stop one command. The state `stopping` acknowledges the request. Check `/jobs` again to verify the outcome. Quiet commands may still be computing. Hosted sessions require a server with command control support. After reconnecting, check the original command before running it again.
 
 ## Tools
@@ -261,7 +301,20 @@ An extension may include an adjacent `loushang-extension.toml` manifest to decla
 
 ## Packages And Plugins
 
-Packages and plugins can contribute reusable coding assets. Common lifecycle commands:
+To verify a reusable Skill, create a project and edit
+`reviewpack/skills/review/SKILL.md` before running the second command.
+
+```sh
+loushang-plugin init ./reviewpack --template skill --resource-name review
+loushang-plugin check ./reviewpack --output-dir ./dist
+```
+
+For a Prompt, use `--template prompt` and edit `prompts/review.md` in
+the new project. On POSIX, check builds once, validates the Wheel and
+confirms that the selected resource reached prepared model input in a
+disposable offline Coding workspace. It does not install the plugin in your workspace.
+Omit `--output-dir` for a temporary build. Existing Wheels are never
+replaced. Use `--json` for stage results and recovery hints.
 
 For a reusable document-only Skill or Prompt Wheel, `loushang-plugin
 init-coding-skill ./reviewpack --resource-name review` (or

@@ -251,7 +251,7 @@ class ProductDataResourcePolicy(Generic[_BodyT]):
         """Capture typed declarations before compiling or binding their owners."""
         import loushang.harness.session.product_composition_assembly as assembly
         from loushang.harness.package_product._selected_plugin_revisions import (
-            capture_external_data_declaration,
+            capture_external_data_declarations,
             fingerprint_external_data_selection,
         )
 
@@ -262,18 +262,16 @@ class ProductDataResourcePolicy(Generic[_BodyT]):
         )
         trust_classes = frozenset(self.trust_classes)
         declarations = tuple(
-            (
-                item,
-                *capture_external_data_declaration(
-                    item,
-                    trust_classes=trust_classes,
-                    resource_owners=self.resource_owners,
-                    permits_owner=self.permits_owner,
-                    invalid=invalid,
-                    standalone=standalone,
-                ),
-            )
+            (item, reservation, declaration)
             for item in external
+            for reservation, declaration in capture_external_data_declarations(
+                item,
+                trust_classes=trust_classes,
+                resource_owners=self.resource_owners,
+                permits_owner=self.permits_owner,
+                invalid=invalid,
+                standalone=standalone,
+            )
         )
         base: ProductDataBaseSelection | None = None
         if standalone:

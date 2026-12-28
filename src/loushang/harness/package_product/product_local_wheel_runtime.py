@@ -25,6 +25,7 @@ from packaging.markers import default_environment
 from packaging.tags import sys_tags
 
 from loushang.harness.journal import JournalLoadPolicy
+from loushang.harness.package_product import release_trust
 from loushang.harness.package_product.product_local_wheel_inventory import (
     PackageProductLocalWheelInventory,
 )
@@ -54,10 +55,14 @@ from loushang.harness.package_product.product_staging_adoption import (
 from loushang.harness.package_product.product_worker_wheel_admission import (
     admit_explicit_local_worker_wheel_candidate,
 )
+from loushang.harness.package_product.release_trust.bindings import ReleaseBindings
+from loushang.harness.package_product.release_trust.statement import TrustError
 from loushang.harness.plugin_authoring.resource_item import (
     ResourceItemDeclarationPayload,
     data_wheel_required_files,
     read_data_wheel_resource_declaration,
+    read_document_group,
+    require_data_wheel_body,
 )
 from loushang.harness.plugin_management.assembly import (
     PluginDesiredStateBindings,
@@ -343,7 +348,8 @@ class PackageProductSelectedPluginManifestV1:
     ) -> tuple[tuple[PluginContributionReservation, PluginDeclaration], ...]:
         root = manifest.root_relative_path.as_posix()
         prefix = "" if root == "." else f"{root}/"
-        documents = dict(self.declaration_documents)
+        documents = {path: {item.contribution_id: item for item in doc.declarations}
+                     for path, doc in self.declaration_documents}
         pairs: list[tuple[PluginContributionReservation, PluginDeclaration]] = []
         for reservation in manifest.contribution_index.items:
             if (
@@ -352,11 +358,7 @@ class PackageProductSelectedPluginManifestV1:
             ):
                 raise ValueError("Selected Plugin contribution is not data-only")
             path = f"{prefix}{reservation.declaration_source.relative_path.as_posix()}"
-            declaration = next(
-                item
-                for item in documents[path].declarations
-                if item.contribution_id == reservation.contribution_id
-            )
+            declaration = documents[path][reservation.contribution_id]
             pairs.append((reservation, declaration))
         return tuple(pairs)
 
@@ -381,6 +383,10 @@ def _admit_external_data_only_candidate(
 
     if len(closure.candidates) != 1 or binding.plugin_manifest_path is None:
         reject()
+    try:
+        ReleaseBindings(policy.bindings).require(binding)
+    except TrustError as error:
+        raise PackageProductCandidateRejected(str(error)) from error
     wheel = closure.candidates[0]
     tree = wheel.transfer_manifest
     legacy_kind = LEGACY_DATA_RESOURCE_KIND_BY_TRUST_CLASS.get(binding.source_trust_class or "")
@@ -441,6 +447,16 @@ def _admit_external_data_only_candidate(
     if not fixed_paths <= files.keys():
         reject()
     try:
+        if len(files) > len(fixed_paths) + 1:
+            if binding.source_trust_class != LOCAL_DATA_WHEEL_TRUST_CLASS or legacy or wheel.has_non_document_entries:
+                reject()
+            from loushang.harness.resources._descriptor_parsing import (
+                require_bundle_document,
+            )
+
+            for item in read_document_group(files, plugin_id=root, version=tree.version, reject=reject):
+                require_bundle_document(item.kind, item.name, Path(item.member), files[f"{root}/{item.member}"])
+            return
         _, document = read_data_wheel_resource_declaration(
             files, root=root, plugin_id=binding.plugin_id, version=tree.version,
             reject=reject,
@@ -449,7 +465,8 @@ def _admit_external_data_only_candidate(
         payload = ResourceItemDeclarationPayload.from_dict(dict(declaration.payload))
         if legacy and payload.resource_kind != legacy_kind:
             reject()
-        expected_body = payload.require_data_wheel_body(
+        expected_body = require_data_wheel_body(
+            payload,
             root, files.keys() - fixed_paths, reject=reject,
         )
         if payload.resource_kind == "theme":
@@ -515,6 +532,11 @@ class _LocalWheelSelectedManifestReader:
     root_reader: PackageProductSelectedRootReader
     read_only: bool = False
 
+    _releases: ReleaseBindings = field(init=False, compare=False, repr=False)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "_releases", ReleaseBindings(self.policy.bindings))
+
     def capture_plugin_desired_selection_for(
         self, plugin_id: str
     ) -> PackageProductPluginDesiredSelectionV1:
@@ -558,28 +580,28 @@ class _LocalWheelSelectedManifestReader:
             selected = desired.session_selection(keys).installations
         else:
             selected = desired.snapshot().installations
-        return tuple(
-            sorted(
-                item.installation_key.plugin_id
-                for item in selected
-                if item.installation_key.product_id == self.policy.product_id
-                and item.installation_key.installation_scope
-                == self.root_reader.installation_scope
-                and item.installation_key.scope_id == self.policy.project_scope_id
-                and item.selection.desired_state == "installed_enabled"
-                and item.selection.package_revision is not None
-                and any(
-                    binding.plugin_id == item.installation_key.plugin_id
-                    and binding.source_trust_class
-                    in EXTERNAL_DATA_TRUST_CLASSES
-                    and binding.source_identity
-                    == item.selection.package_revision.package_source_identity
-                    and binding.artifact_digest
-                    == item.selection.package_revision.package_content_digest
-                    for binding in self.policy.bindings
-                )
-            )
-        )
+        decisions = None
+        result = []
+        for item in selected:
+            key = item.installation_key
+            revision = item.selection.package_revision
+            if (key.product_id != self.policy.product_id or key.installation_scope != self.root_reader.installation_scope
+                    or key.scope_id != self.policy.project_scope_id or item.selection.desired_state != "installed_enabled"
+                    or revision is None):
+                continue
+            binding = self._releases.sources.get(revision.package_source_identity)
+            if (binding is None or binding.plugin_id != key.plugin_id
+                    or binding.artifact_digest != revision.package_content_digest
+                    or binding.source_trust_class not in EXTERNAL_DATA_TRUST_CLASSES):
+                continue
+            if binding.source_trust_class == LOCAL_DATA_WHEEL_TRUST_CLASS:
+                decisions = decisions or release_trust.observe(self._releases.reader)
+                try:
+                    self._releases.require(binding, decisions)
+                except TrustError:
+                    continue
+            result.append(key.plugin_id)
+        return tuple(sorted(result))
 
     def assert_selected_manifest_current(
         self, selected: PackageProductSelectedPluginManifestV1
@@ -670,21 +692,21 @@ class _LocalWheelSelectedManifestReader:
             snapshot = self.root_reader.capture_selected_root(
                 installation_key, max_files=max_files, max_total_bytes=max_total_bytes,
             )
-        matches = tuple(
-            binding
-            for binding in self.policy.bindings
-            if binding.plugin_id == installation_key.plugin_id
-            and binding.source_identity
-            == snapshot.package_revision.package_source_identity
-            and binding.artifact_digest == snapshot.root_ref.artifact_digest
-            and binding.plugin_manifest_path is not None
-        )
-        if len(matches) != 1:
+        selected = self._releases.sources.get(snapshot.package_revision.package_source_identity)
+        if (selected is None or selected.plugin_id != installation_key.plugin_id
+                or selected.artifact_digest != snapshot.root_ref.artifact_digest or selected.plugin_manifest_path is None):
             raise PackageProductRuntimeReadError(
                 "Selected Plugin manifest has no exact Product policy binding",
                 code="package_product_manifest_unbound",
             )
-        manifest_path = matches[0].plugin_manifest_path
+        if pinned is None:
+            try:
+                self._releases.require(selected)
+            except TrustError as error:
+                raise PackageProductRuntimeReadError(
+                    str(error), code="package_release_trust_refused",
+                ) from error
+        manifest_path = selected.plugin_manifest_path
         assert manifest_path is not None
         try:
             manifest = PluginManifestParser().parse_file_set(
@@ -734,12 +756,12 @@ class _LocalWheelSelectedManifestReader:
             source_trust_snapshot=(
                 PluginSourceTrustSnapshotV1(
                     plugin_id=manifest.name,
-                    package_source_identity=matches[0].source_identity,
-                    source_trust_class=matches[0].source_trust_class,
+                    package_source_identity=selected.source_identity,
+                    source_trust_class=selected.source_trust_class,
                     source_trust_policy_revision=self.policy.authority_revision,
                     trusted=True,
                 )
-                if matches[0].source_trust_class is not None
+                if selected.source_trust_class is not None
                 else None
             ),
         )

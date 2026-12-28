@@ -28,10 +28,12 @@ from loushang.harness.resources.plugins.types import (
 )
 
 if TYPE_CHECKING:
-    from loushang.harness.session.product_composition_assembly import (
-        ProductContributionOwnerBinding,
+    from loushang.harness.session._product_composition.data import (
         ProductDataBaseSelection,
         ProductDataResourcePolicy,
+    )
+    from loushang.harness.session.product_composition_assembly import (
+        ProductContributionOwnerBinding,
         _PluginSessionLease,
     )
 

@@ -1,5 +1,17 @@
 # Loushang Coding Architecture
 
+[Team Plugin environments and release tools](../decisions/accepted/ARD-033-plugin-team-adoption.md)
+
+[Plugin developer verification](../decisions/accepted/ARD-031-plugin-developer-verification.md)
+
+[Local Plugin diagnostics](../decisions/accepted/ARD-030-plugin-diagnostics.md)
+
+[Plugin selection and browser](../decisions/accepted/ARD-029-plugin-session-awareness.md)
+
+[Local Session reload](../decisions/accepted/ARD-028-local-session-reload.md)
+
+[Local Plugin management](../decisions/accepted/ARD-027-plugin-management-center.md)
+
 ## Status
 
 - Scope: `coding`
@@ -10,6 +22,12 @@
 - Owner: Coding Product
 
 ## Accepted Resume Contract
+
+[ARD-026](../decisions/accepted/ARD-026-optional-revision-isolation.md) governs optional provider loss on ordinary interactive admission.
+
+For legacy Plugin recovery on ordinary open and direct restore, see
+[ARD-025](../decisions/accepted/ARD-025-plugin-upgrade-admission.md) and
+[review and delivery](../harness/plugin/lifecycle-upgrade.md).
 
 Coding owns historical intent, Product compatibility, current execution admission, and same-ID continuation. Binding and resource evidence use the original Transcript commit owner.
 
@@ -92,6 +110,29 @@ tracks the explicit installed `loushang-hosted` command, verified native
 Linux/macOS/Windows behavior and integration status. Existing
 Coding CLI/TUI defaults are unchanged; these optional edges do not become
 mandatory UI dependencies.
+
+## Workflow pilot
+
+Coding implements [ARD-024](../decisions/accepted/ARD-024-workflow-provider-boundary.md)
+for two shipped examples. Save this as `case.json` in the workspace.
+
+```json
+{"backend":"plugin","steps":[{"prompt":"hello","expect":{"assistant_contains_any":["hello","HELLO"]}}]}
+```
+
+```sh
+loushang --workflow-provider=echo --prompt-steps case.json --mode json
+loushang --workflow-provider=upper --prompt-steps case.json --mode json
+```
+
+The first command returns `hello` and the second returns `HELLO`. The leading
+option authorizes the named trusted package for one run, including its
+declaration and activation. Both execute in process with host privileges.
+Only the path and optional trailing `--mode json` are accepted after the
+selector and `--prompt-steps`. The path may be an ordered workflow directory.
+Use only ordinary prompts and [text expectations](../harness/plugin/workflow-provider-design.md#invocation-and-input)
+in plugin files. Only omitted-backend files need a usable Session model.
+The selector is never saved. Omit it to return to built-in workflows.
 
 ## Target
 

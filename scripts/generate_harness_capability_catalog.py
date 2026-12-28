@@ -135,6 +135,17 @@ SOURCE_BACKED_SEAMS = (
         ),
     ),
     CapabilitySeam(
+        definition="loushang.coding.workflow.policy:DEFINITION",
+        providers=("loushang.coding.workflow.policy:expected_provider",),
+        consumers=(
+            (
+                "loushang.coding.workflow.consumer:WorkflowConsumer",
+                ("loushang.coding.workflow.policy:REQUIREMENT",),
+            ),
+        ),
+        production_mounts=("loushang.coding.workflow.composition:join",),
+    ),
+    CapabilitySeam(
         definition=(
             "loushang.harness.capabilities.resources_contracts:"
             "RESOURCES_CAPABILITY_DEFINITION"
@@ -490,6 +501,10 @@ def render_catalog() -> str:
             "Profile slots and individual Tools,",
             "hooks, resources, and Extension contributions do not become top-level",
             "Capability nodes.",
+            "",
+            "`coding.workflow` requires an explicit Coding CLI selection and a "
+            "captured plugin workflow. The two trusted examples are absent from "
+            "ordinary startup. See [ARD-024](../decisions/accepted/ARD-024-workflow-provider-boundary.md).",
             "",
             "`coding.worker.query` has a Product mount only through the explicit "
             "`loushang-worker-native query` operator path against an existing "

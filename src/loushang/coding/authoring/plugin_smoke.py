@@ -26,7 +26,7 @@ if TYPE_CHECKING:
     from loushang.ai import Model
     from loushang.coding.session.agent_session import AgentSession
 
-CodingDataSmokeKind = Literal["skill", "prompt", "theme"]
+CodingDataSmokeKind = Literal["skill", "prompt", "theme", "bundle"]
 
 _ID = re.compile(r"[a-z][a-z0-9]*\Z")
 _NAME = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*\Z")

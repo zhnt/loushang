@@ -196,12 +196,17 @@ class PluginInstanceIndexProjection:
                 and batch.position == (index.offset, index.revision)
             ):
                 replayed = batch.controls
+                continued = True
             else:
                 replayed = ledger._controls(index) if index.offset else _empty_replay()
+                continued = False
+            if batch is not None:
+                # Applying a page mutates controls even if sealing later fails.
+                batch.controls = batch.position = None
             update_index(
                 index,
                 lambda target: ledger._stage_page(
-                    target, sources, replayed, budget_bytes
+                    target, sources, replayed, budget_bytes, continued=continued
                 ),
             )
             if batch is not None and index.offset:

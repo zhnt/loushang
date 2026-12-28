@@ -17,10 +17,12 @@ from typing import (
 )
 
 if TYPE_CHECKING:
+    from loushang.harness.capabilities.contracts import CapabilityDefinition
     from loushang.harness.capabilities.deferred_slot import (
         DeferredCapabilitySlot,
         PreparedDeferredCapability,
     )
+    from loushang.harness.capabilities.providers import CapabilityBundleProvider
     from loushang.harness.sandbox import SandboxExecutionRuntime
     from loushang.harness.session.bootstrap_construction import (
         PreparedSessionPluginTypes,

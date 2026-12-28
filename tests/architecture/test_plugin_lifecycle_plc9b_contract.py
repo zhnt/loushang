@@ -836,10 +836,10 @@ def test_plc9b_effect_inventory_freezes_owner_and_bypass_capabilities() -> None:
     documented = _documented_effect_counts()
     actual = _package_effect_scope_counts()
 
-    assert len(documented) == 140
-    assert sum(documented.values()) == 159
+    assert len(documented) == 142
+    assert sum(documented.values()) == 161
     assert actual == documented
-    assert "140 effect/capability rows\nwith 159 occurrences" in inventory
+    assert "142 effect/capability rows\nwith 161 occurrences" in inventory
     for required in (
         (
             PACKAGE_OPERATIONS,
@@ -2514,11 +2514,14 @@ def test_plc9b3b_durable_closure_inputs_are_ordered_dark_and_unpromoted() -> Non
     assert runtime.index("evidence=source_evidence") < runtime.index(
         "acquire_authorized("
     )
-    assert "metadata_claims = _verify_wheel_metadata(" in wheel
+    inspection = _source(Path("src/loushang/plugin/artifacts/wheels/inspection.py"))
+    assert "metadata_claims = inspect_archive_stream(" in wheel and (
+        "claims = _verify_wheel_metadata(" in inspection
+    )
     assert "self.requires_dist = requires_dist" in wheel
     assert "self.requires_python = requires_python" in wheel
     assert "self.provides_extra = provides_extra" in wheel
-    assert 'package.get_all("Requires-Dist", [])' in wheel
+    assert 'package.get_all("Requires-Dist", [])' in inspection
     for forbidden_export in (
         "PackageAuthenticatedSourceEvidenceV1",
         "_AuthorizedPackageSource",

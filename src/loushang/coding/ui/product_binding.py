@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 from functools import partial
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from loushang.coding import _CODING_PRODUCT_ID
 from loushang.coding.diagnostics.debug_status import debug_status_text
@@ -35,6 +35,11 @@ from loushang.harnesstui.conversation.controller import (
 )
 from loushang.harnesstui.conversation.debug_action import ScreenDebugActions
 
+if TYPE_CHECKING:
+    from loushang.harness.cli._discovery.project import Product
+    from loushang.harness.cli._plugin_diagnostics import WheelCandidate
+    from loushang.harness.cli.plugin_listing import PluginBrowser
+
 _LOG = get_log(__name__).bind(component="CodingUiController")
 execute_coding_plugin_management_ui_command = partial(
     execute_plugin_management_terminal_command,
@@ -43,12 +48,57 @@ execute_coding_plugin_management_ui_command = partial(
 )
 
 
+def _inspect_wheel(source: Path) -> WheelCandidate | None:
+    from loushang.coding.authoring.wheel import inspect_wheel
+
+    return inspect_wheel(source)
+
+
+def _change_package(
+    workspace: Path, action: Literal["install", "update"], source: Path, check: Callable[[], None],
+    expected_digest: str | None = None,
+) -> HostActionResult:
+    from loushang.coding.package.product_runtime import _FRESH_BOOTSTRAP
+    from loushang.harness.cli.coding_plugin_management import (
+        bind_coding_fenced_package_cli_routes,
+    )
+
+    routes = bind_coding_fenced_package_cli_routes(product_bootstrap=_FRESH_BOOTSTRAP)
+    return routes.change_terminal(workspace, action, source, check, expected_digest=expected_digest)
+
+
+def _bind_project(workspace: Path) -> Product:
+    from loushang.coding.package.product_runtime import _FRESH_BOOTSTRAP
+    from loushang.harness.cli._discovery.project.product import FencedProduct
+    from loushang.harness.cli.coding_plugin_management import (
+        bind_coding_fenced_package_cli_routes,
+    )
+
+    routes = bind_coding_fenced_package_cli_routes(product_bootstrap=_FRESH_BOOTSTRAP)
+    return FencedProduct(workspace, routes, open_coding_plugin_management_tui_command_client)
+
+
+def _recover_package(
+    workspace: Path, plugin_id: str, token: str | None, check: Callable[[], None],
+) -> HostActionResult:
+    from loushang.coding.package.product_runtime import _FRESH_BOOTSTRAP
+    from loushang.harness.cli._plugin_recovery import recover
+    from loushang.harness.cli.coding_plugin_management import (
+        bind_coding_fenced_package_cli_routes,
+    )
+
+    routes = bind_coding_fenced_package_cli_routes(product_bootstrap=_FRESH_BOOTSTRAP)
+    return recover(routes, workspace, plugin_id, token, check)
+
+
 def build_coding_ui_controller(
     *,
     session: Any,
     runtime: Any | None = None,
     verbose: bool = False,
+    restart_plain: Callable[[object], None] | None = None,
     plugin_workspace: str | Path | None = None,
+    present_plugins: PluginBrowser | None = None,
     plugin_preview: Callable[[], dict[str, object]] | None = None,
     plugin_management_snapshot: Callable[[], dict[str, object]] | None = None,
     plugin_support_status: Callable[[], dict[str, object]] | None = None,
@@ -61,9 +111,16 @@ def build_coding_ui_controller(
         cancel_foreground_goal_command,
     )
 
+    local = plugin_workspace is not None and all(
+        handler is None for handler in (
+            plugin_preview, plugin_management_snapshot, plugin_support_status,
+            plugin_operation_explanation, plugin_command, plugin_package_repair_command,
+        )
+    )
     bind_plugins = partial(
         bind_workspace_plugin_terminal_dispatch,
         fallback_workspace=plugin_workspace,
+        present_plugins=present_plugins,
         open_read_client=open_coding_plugin_management_read_client,
         correlation_prefix="coding:tui:plugins",
         preview=plugin_preview,
@@ -73,6 +130,11 @@ def build_coding_ui_controller(
         explain=plugin_operation_explanation,
         command=plugin_command,
         repair_package=plugin_package_repair_command,
+        change_package=_change_package if local else None,
+        inspect_wheel=_inspect_wheel if local else None,
+        pinned_change=_change_package if local else None,
+        recovery=_recover_package if local else None,
+        bind_project=_bind_project if local else None,
         execute_command=execute_coding_plugin_management_ui_command,
         open_package_repair_client=open_coding_package_repair_client,
         package_repair_result=CodingPackageRepairResultV1,
@@ -90,6 +152,8 @@ def build_coding_ui_controller(
         verbose=verbose,
         problem_code_prefix="coding_ui",
         problem_logger=_LOG,
+        allow_session_reload=True,
+        restart_plain=restart_plain,
     )
 
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import secrets
 from collections.abc import Callable, Mapping, Sequence
-from contextlib import AbstractContextManager
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
@@ -18,6 +18,7 @@ from typing import (
     Self,
     TypedDict,
     TypeVar,
+    runtime_checkable,
 )
 
 from loushang.harness.journal import JournalLoadPolicy, journal_file_lock
@@ -43,7 +44,10 @@ from loushang.harness.plugin_management.instance_records import (
 from loushang.harness.plugin_management.instance_runtime import (
     PluginInstanceRuntimeLedger,
 )
-from loushang.harness.plugin_management.ledger import PluginDesiredStateLedger
+from loushang.harness.plugin_management.ledger import (
+    PluginDesiredStateLedger,
+    desired_recovery_reads,
+)
 from loushang.harness.plugin_management.operations import PluginManagementCommandV1
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationJournal,
@@ -630,6 +634,52 @@ class _ManagedPluginLifecycle(Protocol[_ManagedLeaseT]):
     ) -> _ManagedLeaseT: ...
 
 
+@runtime_checkable
+class _RevisionVerifier(Protocol):
+    def confirms_missing_revision(
+        self, key: PluginInstallationKeyV1, ref: PluginInstanceRevisionRef,
+        package: PluginPackageRevisionRefV1,
+    ) -> bool: ...
+
+
+@dataclass(frozen=True, slots=True)
+class _OptionalRevisions:
+    eligible: frozenset[str]
+    record: Callable[[str], None]
+
+    def omit(
+        self,
+        lifecycle: object,
+        key: PluginInstallationKeyV1,
+        ref: PluginInstanceRevisionRef,
+        package: PluginPackageRevisionRefV1,
+        binding: PluginSourceBinding,
+        error: BaseException,
+    ) -> bool:
+        from loushang.harness.resources.plugins.revisions import (
+            _MissingPublishedRevision,
+        )
+
+        if (
+            not isinstance(error, _MissingPublishedRevision)
+            or key.plugin_id not in self.eligible
+            or not binding.plugin_id == key.plugin_id == package.plugin_id
+            or binding.source_identity != package.package_source_identity
+            or binding.content_digest != package.package_content_digest
+            or error.path.name != package.package_content_digest
+            or binding.dependency_lock is None
+            or binding.dependency_lock.digest != package.dependency_lock_digest
+        ):
+            return False
+        verifier = getattr(lifecycle, "instances", None)
+        if not isinstance(verifier, _RevisionVerifier):
+            return False
+        if not verifier.confirms_missing_revision(key, ref, package):
+            return False
+        self.record(key.plugin_id)
+        return True
+
+
 class _ManagedPluginSpec(Protocol):
     @property
     def plugin_id(self) -> str: ...
@@ -668,17 +718,23 @@ def _migrate_managed_plugin_enablement(
     legacy_disabled: bool,
     manifest_enabled_default: bool,
 ) -> None:
-    lifecycle.migrate_legacy_enablement(
-        key,
-        revision,
-        legacy_disabled=legacy_disabled,
-        manifest_enabled_default=manifest_enabled_default,
-        legacy_input_fingerprint=plugin_enablement_legacy_input_fingerprint(
+    desired = lifecycle.desired
+    with (
+        desired_recovery_reads(desired.path)
+        if desired.uses_session_projection()
+        else nullcontext()
+    ):
+        lifecycle.migrate_legacy_enablement(
             key,
+            revision,
             legacy_disabled=legacy_disabled,
             manifest_enabled_default=manifest_enabled_default,
-        ),
-    )
+            legacy_input_fingerprint=plugin_enablement_legacy_input_fingerprint(
+                key,
+                legacy_disabled=legacy_disabled,
+                manifest_enabled_default=manifest_enabled_default,
+            ),
+        )
 
 
 _ResolvedManagedLeaseT = TypeVar("_ResolvedManagedLeaseT", bound=_ManagedPluginLease)
@@ -700,6 +756,7 @@ def _prepare_managed_plugin_runtime(
     errors: _ManagedPluginErrors,
     state_cleanup: Callable[[], None] | None,
     authority: PluginResolutionAuthority | None = None,
+    optional_revisions: _OptionalRevisions | None = None,
     preserve_group_failure: (
         Callable[[PublishedPluginPackage | None, _ResolvedManagedLeaseT | None], None] | None
     ) = None,
@@ -778,6 +835,10 @@ def _prepare_managed_plugin_runtime(
                 package = package_materializer.reopen_plugin_package(replay_binding)
                 acquired_package = package
             except PluginRevisionError as exc:
+                if grouped and optional_revisions is not None and optional_revisions.omit(
+                    lifecycle, key, selected_instance, selected_revision, replay_binding, exc
+                ):
+                    return None
                 if grouped:
                     kind = "revision_replay_failed"
                 elif exc.code == "plugin_revision_unavailable":
@@ -851,6 +912,7 @@ def _resolve_managed_plugin_runtimes(
     legacy_disabled_plugin_ids: frozenset[str],
     owner_contributions: Callable[[_SpecT], tuple[tuple[str, tuple[str, ...]], ...]],
     errors: _ManagedPluginErrors,
+    optional_revisions: _OptionalRevisions | None = None,
     attach_failure: Callable[
         [BaseException, PluginRuntimeResolution, Mapping[str, _ResolvedManagedLeaseT]], None
     ],
@@ -918,6 +980,7 @@ def _resolve_managed_plugin_runtimes(
                 errors=errors,
                 state_cleanup=None,
                 authority=authority,
+                optional_revisions=optional_revisions,
                 preserve_group_failure=preserve_failure,
             )
         return (

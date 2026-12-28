@@ -1391,6 +1391,14 @@ class _PreparedSessionManager(Protocol):
     def get_header(self) -> ConversationHeader: ...
 
 
+class SessionCompositionExtension(Protocol):
+    """Extend the prepared Product inputs inside startup custody."""
+
+    def __call__(
+        self, inputs: SessionCapabilityCompositionInputs, /
+    ) -> tuple[SessionCapabilityCompositionInputs, CapabilityComponentHost]: ...
+
+
 class PreparedAgentSessionOptions(TypedDict, total=False):
     """Optional shared inputs for a Session prepared under startup custody."""
 
@@ -1578,6 +1586,16 @@ def initialize_prepared_agent_session(
             summarize=lambda **options: summary_runtime.compact(**options),
             probe=summary_runtime.single_call_capacity,
         )
+        inputs = select_prepared_session_inputs(
+            worker=worker, capabilities=capabilities, legacy_base=legacy_base, product_base=product_base,
+        )
+        host = capabilities.component_host if capabilities is not None else None
+        if plugins.extend_inputs is not None:
+            if inputs is None:
+                raise ValueError("Additional Provider requires a Product composition")
+            inputs, extra_host = plugins.extend_inputs(inputs)
+            if host is None:
+                host = extra_host
         initialize(
             capability_runtime=runtime,
             side_question_binding=bound_side_question,
@@ -1599,10 +1617,8 @@ def initialize_prepared_agent_session(
                 has_bound_base_session=legacy_base is not None or product_base is not None,
                 sandbox_active=lambda: sandbox is not None and sandbox.status().state != "disabled",
             ),
-            capability_composition_inputs=select_prepared_session_inputs(
-                worker=worker, capabilities=capabilities, legacy_base=legacy_base, product_base=product_base,
-            ),
-            capability_component_host=capabilities.component_host if capabilities is not None else None,
+            capability_composition_inputs=inputs,
+            capability_component_host=host,
             extension_declaration_preflight=(
                 prepare_extensions(runtime.profile) if extension_runner is not None else None
             ),
@@ -1937,6 +1953,7 @@ def prepare_managed_plugin_startup(
     read_materializer_type: Callable[[], type[_MaterializerT]],
     ephemeral_prefix: str,
     primary_plugin_id: str,
+    independent_providers: frozenset[str] = frozenset(),
     prepare_primary: ManagedPrimaryPreparation[_StartupCompositionT, _LifecycleT, _MaterializerT, _PrimaryT],
     session_owner_attribute: str,
     invalid_session_owner: str,
@@ -2048,6 +2065,24 @@ def prepare_managed_plugin_startup(
         if eager_cleanup is None and primary_cleanup is None and ephemeral is not None:
             ephemeral.cleanup()
         raise
+    eligible = (
+        package_startup.optional_providers & independent_providers
+        & frozenset(capability_startup.eager) - frozenset(capability_startup.deferred)
+    )
+    if primary is not None and eligible:
+        from loushang.harness.plugin_management.assembly import _OptionalRevisions
+
+        def warn_missing(plugin_id: str) -> None:
+            diagnostics_service.capture_failure(
+                code="plugin_optional_revision_missing",
+                error="Optional plugin revision directory missing",
+                phase="startup", source="bootstrap", level="warning",
+                session_id=session_id, details={"plugin_id": plugin_id},
+            )
+
+        compile_capability = partial(
+            compile_capability, optional_revisions=_OptionalRevisions(eligible, warn_missing)
+        )
     return ManagedPluginStartup(
         lifecycle, materializer, primary, eager_cleanup, deferred_cleanup,
         partial(
@@ -2350,6 +2385,7 @@ class PackageStartupSelection(Generic[_CatalogPolicyT, _MaterializerT]):
     supplied_materializer: _MaterializerT | None
     supplied_catalog: ProductCompositionAssemblyRequest | None
     admission_pending: bool = False
+    optional_providers: frozenset[str] = frozenset()
 
     def resolve_materializer(
         self, session: _CatalogStartupSession, *, materializer_type: type[_MaterializerT],
@@ -2695,6 +2731,7 @@ class PackageStartupProfile(Generic[_CatalogPolicyT, _StartupCompositionT]):
         elif settings.package_roots or settings.plugin_sources:
             raise self.legacy_conflict()
         admission_pending = False
+        optional_providers: frozenset[str] = frozenset()
         if (
             requested_plugins and composition_choice_from_cli and not composition_explicit
             and factory is None and resume is None and invocation is None
@@ -2702,9 +2739,7 @@ class PackageStartupProfile(Generic[_CatalogPolicyT, _StartupCompositionT]):
             and worker is None and transcript.persist
         ):
             from loushang.harness.session.plugin_lifecycle._admission import (
-                admission_read_scope,
                 interactive_session_start,
-                legacy_admission_pending,
             )
 
             if interactive_session_start():
@@ -2712,43 +2747,34 @@ class PackageStartupProfile(Generic[_CatalogPolicyT, _StartupCompositionT]):
                     coding_fenced_product_exists,
                     resolve_coding_plugin_lifecycle_state_layout,
                 )
+                from loushang.harness.session.plugin_lifecycle._coding_admission import (
+                    coding_admission_pending,
+                )
 
                 layout = resolve_session_plugin_lifecycle_layout(
                     transcript, resolve=resolve_coding_plugin_lifecycle_state_layout,
                 )
-                if not coding_fenced_product_exists(layout) and legacy_admission_pending(layout):
-                    # Upgrade recovery, not a permanent Chat-only downgrade.
-                    # Rebuild the derived admission projection under the shared
-                    # maintenance lock and a non-interactive observation scope.
-                    # Only an unrecoverable or busy source falls back below.
-                    from loushang.harness.session.plugin_lifecycle._coding_admission import (
-                        recover_coding_admission,
+                if coding_admission_pending(layout):
+                    # Keep the original choice in the transcript. Only this
+                    # runtime lacks a verified package and Tool selection.
+                    admission_pending = True
+                    policy = self.empty_product_catalog
+                    requested_plugins = frozenset()
+                    tools_mode = "all"
+                    agent_inputs = agent_inputs.copy()
+                    agent_inputs["no_tools"] = "all"
+                    agent_inputs["allowed_tool_names"] = []
+                    agent_inputs["active_tool_names"] = []
+                elif layout.instance_runtime.is_file() and not coding_fenced_product_exists(layout):
+                    optional_providers = frozenset(
+                        item.plugin_id for item in composition.plugin_requests
+                        if item.plugin_kind == "capability_provider" and not item.required
                     )
-
-                    recovered = False
-                    try:
-                        with admission_read_scope(interactive=False):
-                            report = recover_coding_admission(layout)
-                        recovered = bool(report.get("complete")) and not legacy_admission_pending(
-                            layout
-                        )
-                    except (OSError, RuntimeError, ValueError):
-                        recovered = False
-                    if not recovered:
-                        # Keep the original choice in the transcript. Only this
-                        # runtime lacks a verified package and Tool selection.
-                        admission_pending = True
-                        policy = self.empty_product_catalog
-                        requested_plugins = frozenset()
-                        tools_mode = "all"
-                        agent_inputs = agent_inputs.copy()
-                        agent_inputs["no_tools"] = "all"
-                        agent_inputs["allowed_tool_names"] = []
-                        agent_inputs["active_tool_names"] = []
         packages = PackageStartupSelection(
             policy, self.standard_catalog, self.empty_product_catalog,
             requested_plugins, self.base_plugin_id if with_base else None,
             worker, legacy_disabled, factory, legacy_materializer, custom_composition, admission_pending,
+            optional_providers,
         )
         mounts = WorkspaceCapabilityMounts.read(
             self.capability_bindings, partial(self.read_mount, workspace_services.settings_manager),
@@ -2847,6 +2873,7 @@ class CatalogPreparedSessionPlugins(
 ):
     """Plugin ownership and Package evidence from one Catalog handoff."""
 
+    extend_inputs: SessionCompositionExtension | None = None
     admission_pending: bool = False
     primary: _CatalogSeedSourceT | None = None
     capabilities: _CatalogPluginCapabilityT | None = None
@@ -2917,6 +2944,7 @@ class CatalogWorkspaceSessionProfile(Generic[_StartupSessionT]):
     bind_workspace: _CatalogWorkspaceBinder
     session_type: type[_StartupSessionT]
     composition_argument: str
+    extend_inputs: SessionCompositionExtension | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -3689,6 +3717,7 @@ class SessionStartupCustody(
                     tool_policy_evaluator=authority.policy_evaluator,
                     delegated_execution_profile=authority.delegated_execution_profile,
                     _catalog_plugin_inputs=CatalogPreparedSessionPlugins(
+                        extend_inputs=workspace_profile.extend_inputs,
                         admission_pending=startup.packages.admission_pending,
                         primary=self.base_assembly, capabilities=capability, legacy=legacy,
                         base=base, worker=worker, worker_tool=worker_tool, external=self.external,

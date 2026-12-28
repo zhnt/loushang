@@ -17,6 +17,9 @@ from loushang.harness.workspace.process._sealed_executable import (
     SealedProcessExecutableUnavailable,
     _stable_process_executable_digest,
 )
+from loushang.plugin.protocol.native_executable_format import (
+    WorkerOperationError as WorkerOperationError,
+)
 
 WORKER_LAUNCH_IDENTITY_VERSION = 1
 WORKER_RUNTIME_BINDING_VERSION = 1
@@ -25,14 +28,6 @@ WORKER_LAUNCH_EVIDENCE_VERSION = 1
 _IDENTIFIER = re.compile(r"[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?")
 _OPAQUE_SCOPE = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._:@+-]*[A-Za-z0-9])?")
 _MAX_IDENTIFIER_LENGTH = 128
-
-
-class WorkerOperationError(RuntimeError):
-    """A Worker operation failed with a stable code as its only message."""
-
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
 
 
 class WorkerBindingError(RuntimeError):

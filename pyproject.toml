@@ -13,6 +13,7 @@ dependencies = [
   "authlib>=1.6,<2",
   "cryptography<49; sys_platform == 'darwin' and platform_machine == 'x86_64'",
   "httpx>=0.28,<1",
+  "joserfc>=1.7.4,<2",
   "markdown-it-py>=4.2,<5",
   "openai>=2.30.0",
   "packaging>=24,<27",
@@ -28,7 +29,7 @@ loushang-hosted = "loushang.coding.cli.hosted:main"
 loushang-hosted-tui = "loushang.coding.cli.hosted_client:main"
 loushang-mux = "loushang.coding.cli.mux:main"
 lmux = "loushang.coding.cli.lmux:main"
-loushang-plugin = "loushang.plugin.__main__:main"
+loushang-plugin = "loushang.coding.authoring.plugin_cli:main"
 loushang-coding-plugin-smoke = "loushang.coding.authoring.plugin_smoke:main"
 loushang-coding-extension = "loushang.coding.authoring.extension:main"
 loushang-coding-plugin-status = "loushang.coding.plugin_manager.support_status:main"
@@ -104,6 +105,7 @@ package-dir = {"" = "src"}
 where = ["src"]
 
 [tool.setuptools.package-data]
+"loushang.coding.workflow" = ["packages/*/plugin.json", "packages/*/*.py"]
 "loushang" = ["py.typed"]
 "loushang.coding" = ["*.pyi"]
 "loushang.coding.package" = ["*.pyi"]

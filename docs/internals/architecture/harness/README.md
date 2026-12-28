@@ -1,5 +1,21 @@
 # Loushang Harness Architecture
 
+[Team Plugin environments and release tools](../decisions/accepted/ARD-033-plugin-team-adoption.md)
+
+[Plugin developer verification](../decisions/accepted/ARD-031-plugin-developer-verification.md)
+
+[Local Plugin diagnostics](../decisions/accepted/ARD-030-plugin-diagnostics.md)
+
+[Plugin selection and browser](../decisions/accepted/ARD-029-plugin-session-awareness.md)
+
+[Local Session reload](../decisions/accepted/ARD-028-local-session-reload.md)
+
+[Local Plugin management](../decisions/accepted/ARD-027-plugin-management-center.md)
+
+[Optional Plugin revision isolation](../decisions/accepted/ARD-026-optional-revision-isolation.md)
+
+[Legacy Plugin admission](../decisions/accepted/ARD-025-plugin-upgrade-admission.md) · [Review and delivery](plugin/lifecycle-upgrade.md)
+
 `loushang.harness` is the cross-product substrate that lets product adapters
 prepare and run agent work without depending on another product package.
 
@@ -24,6 +40,9 @@ The [Delta ledger](../current-target-gap-ledger.md) records remaining work;
 acceptance does not establish writable release or performance readiness.
 
 ## Start Here
+
+- [Workflow pilot](e2etesting-runtime-boundary.md#workflow-provider-target)
+  describes the opt-in Coding consumer of Harness scenarios.
 
 - [Coding Convergence Progress](coding-convergence-progress.md) records the user-expanded whole-Coding scope, separate source counts and locally implemented slices.
 - [Coding Responsibility Convergence Goal](coding-responsibility-convergence-goal.md)

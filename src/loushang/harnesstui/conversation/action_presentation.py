@@ -225,7 +225,10 @@ def build_standard_presented_conversation_action_host(
 
     return PresentedConversationActionHost(
         ports=PresentedConversationActionPorts(
-            parse=parse_conversation_intent,
+            parse=lambda text: parse_conversation_intent(
+                text, workspace_command=getattr(controller, "workspace_command", None),
+                allow_session_reload=getattr(controller, "session_reload", None) is not None,
+            ),
             exit_code=lambda intent: 0 if isinstance(intent, QuitIntent) else None,
             attachments=attachments,
             prepare=prepare,

@@ -91,13 +91,21 @@ top-level Harness Capability requires an independently owned lifecycle and a
 demonstrated need that cannot be expressed as a facet or contribution of an
 existing Capability.
 
-The accepted target Coding-specific mountable Capability IDs, already
+The accepted target Coding-specific mountable Capability IDs for
+[ordinary Product composition](shared-capability-boundaries.md#code-enabled-products-and-the-coding-product),
 represented by current Coding constants, are:
 
 | Capability ID | Bundle boundary |
 | --- | --- |
 | `coding.lsp` | Language-server declaration admission, selection, document synchronization, lifecycle, semantic queries, diagnostics, and typed tool-runtime support |
 | `coding.arch` | Repository architecture analyzers, import-graph facts, architecture queries, diagnostics, and typed tool-runtime support |
+
+The [workflow pilot](plugin/workflow-provider-design.md) adds one mount only
+for the authorized invocation. Ordinary startup and the Harness ID budget stay unchanged.
+
+| Additional ID in a pilot invocation | Scope |
+| --- | --- |
+| `coding.workflow` | [ARD-024](../decisions/accepted/ARD-024-workflow-provider-boundary.md) limits this Session-scoped factory to explicit Product opt-in and an authorized plugin workflow plan. |
 
 LSP supervisors, documents, diagnostic inboxes, individual analyzers,
 `interaction.side_question`, and `prompt.sections` do not become top-level
