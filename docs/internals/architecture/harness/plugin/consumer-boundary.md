@@ -1,7 +1,7 @@
 # 8A — Product access to existing Plugin operations
 
 - Authority: component detail under [team adoption](../../decisions/accepted/ARD-033-plugin-team-adoption.md) and [workflow policy](../../decisions/accepted/ARD-024-workflow-provider-boundary.md)
-- Design status: proposed
+- Design status: accepted, see [review](consumer-boundary-review.md)
 - Implementation status: pending
 - Owners: Harness CLI and Approval, Coding UI, authoring and workflow
 
