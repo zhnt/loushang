@@ -2,8 +2,8 @@
 
 | 能力 | Embedded TUI | Hosted TUI | GUI | 后端拥有者与本轮处理 |
 | --- | --- | --- | --- | --- |
-| 命令发现 | 斜杠命令补全 | 会话命令目录与补全 | 输入 `/` 显示已有界面的命令，方向键选择，Tab 补全 | GUI 读取 Hosted 命令目录，未识别的命令不发送给模型 |
-| 输入历史 | ↑、↓ | 终端输入 | ↑ 回看当前会话的用户消息，↓ 返回原草稿 | GUI 从当前可见记录提取最近 100 条文本，不重发附件 |
+| 命令发现 | 斜杠命令补全 | 会话命令目录与补全 | 输入 `/` 查看可用命令，Tab 补全，Enter 保留已输入的参数 | GUI 读取 Hosted 命令目录，未识别的命令不发送给模型 |
+| 输入历史 | ↑、↓ | 终端输入 | 首个可视行按 ↑ 回看输入，↓ 返回原草稿 | 恢复时从会话消息初始化，窗口内按会话保留最近 100 条输入及斜杠命令，连续去重，不重发附件 |
 | 模型与推理档位 | `/model`、`/models` | `/model`、`/models`，包括 `--thinking` | 输入框的 ModelPicker | Hosted 与 GUI 均走 `session/models`、`session/model/select`，由当前 Session 的模型选择能力生效 |
 | 新建 | `/new` | `/new <scope>` 打开 Mux 成员 | 侧栏新会话，草稿首次发送时提交 | AppService 和 Coding 生命周期管理当前实例。GUI 还处理已注册工作区和临时会话 |
 | 删除 | `/delete` | `/close --yes` 关闭 Mux 成员 | 侧栏会话菜单「删除会话」 | GUI 走工作区会话删除，包含记录清理。Hosted 的关闭成员具有独立语义 |
@@ -71,11 +71,14 @@ React 提供具体业务操作和会话作用域。Native 的 Tauri invoke 和 R
 
 请求头包含 `Content-Type: application/json` 和 `X-Loushang-Client: 1`。名称去除首尾空白后须为 1 至 256 个字符，不能包含控制字符。收到 `executionId` 表示已受理。将 `input.operation` 换为 `{"action":"lookup","submissionId":"<submissionId>"}` 查询终态。成功后用 `{"action":"info"}` 回读 `result.data.session.session_name`。标题变化不会替换会话或使当前连接失效。
 
+## 动态命令入口
+
+GUI 按当前会话的 `session/command_catalog` 展示可用名称与别名。已有面板负责各自的展示。对没有专用面板的命令，GUI 和 Hosted TUI 都按完整参数查询访问模式，读取走 `session/command_read`，变更走 `session/command_submit`。GUI 在提交变更前显示确认。Host 在执行时复核命令归属、访问模式和会话权限。
+
 ## 后续动态入口
 
-1. 在输入框动态入口中从当前会话查询 `session/command_catalog`，使用服务器返回的有效名称、来源、可用性及补全。会话切换或资源刷新时重新获取，保留同名冲突和 Hosted 保留名称的当前规则。
-2. Prompt 模板与 Skill 属于普通输入的资源解析。选择条目后保留用户可编辑的参数，最终由其普通 turn 路由和 Prompt preflight 解析。先验证 Hosted 输入路径对模板展开、Skill 正文授权及恢复会话的资源代际行为，再开放条目。Skill 正文由授权的 Host 目录加载。
-3. Extension 命令描述来自已加载的 Extension Runtime。开放某一命令的执行前，核对 Host 是否有对应的命令上下文、权限、参数补全和阻塞交互能力，以及 Execution 生命周期能否完整接管其结果。继续将只有 Embedded UI 上下文的操作标为当前不可用。
+1. Prompt 模板与 Skill 属于普通输入的资源解析。选择条目后保留用户可编辑的参数，最终由其普通 turn 路由和 Prompt preflight 解析。先验证 Hosted 输入路径对模板展开、Skill 正文授权及恢复会话的资源代际行为，再开放条目。Skill 正文由授权的 Host 目录加载。
+2. Extension 命令描述来自已加载的 Extension Runtime。开放某一命令的执行前，核对 Host 是否有对应的命令上下文、权限、参数补全和阻塞交互能力，以及 Execution 生命周期能否完整接管其结果。继续将只有 Embedded UI 上下文的操作标为当前不可用。
 
 ## 技术验收记录
 

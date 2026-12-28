@@ -8,15 +8,15 @@ import type {
   SessionOperationReply, SessionOperationScope,
 } from "./client/sessionOperations";
 
-export type SessionControlsPage = "info" | "tools" | "extensions" | "lsp";
-export type SessionPanel = { page: SessionControlsPage; command?: "compact" | "rename"; args?: string };
+export type SessionControlsPage = "info" | "tools" | "extensions" | "lsp" | "command";
+export type SessionPanel = { page: SessionControlsPage; name?: string; command?: "compact" | "rename"; args?: string };
 
 /** The Host parses arguments with shlex. Preserve quotes, spaces and Windows separators. */
 function quoteArgument(value: string) {
   return "'" + value.replace(/'/g, "'\"'\"'") + "'";
 }
 type ExecutionState = NonNullable<NonNullable<SessionOperationReply>["state"]>;
-type Feedback = { kind: "succeeded" | "interrupted" | "failed"; reason?: string };
+type Feedback = { kind: "succeeded" | "interrupted" | "failed"; reason?: string; result?: SessionCommandData };
 
 interface Props extends SessionPanel {
   scope: SessionOperationScope;
@@ -29,7 +29,7 @@ interface Props extends SessionPanel {
 }
 
 export function SessionControls({
-  page, command, args = "", scope, request, pending, pendingKey, executionKey, canMutate, onClose,
+  page, name: commandName = "", command, args = "", scope, request, pending, pendingKey, executionKey, canMutate, onClose,
 }: Props) {
   const { t, i18n } = useTranslation("session");
   const dialog = useRef<HTMLDialogElement>(null);
@@ -40,7 +40,7 @@ export function SessionControls({
   const [draftName, setDraftName] = useState<string | undefined>(command === "rename" ? args : undefined);
   const [instructions, setInstructions] = useState(command === "compact" ? args : "");
   const [confirmation, setConfirmation] = useState((page === "lsp" && args.startsWith("stop ")) || (page === "tools" && !!args));
-  const query = page === "extensions" ? args : "";
+  const query = page === "extensions" || page === "command" ? args : "";
   const [checking, setChecking] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [interrupting, setInterrupting] = useState(false);
@@ -58,11 +58,32 @@ export function SessionControls({
 
   useEffect(() => {
     let active = true;
-    void request({ sessionId, serviceInstanceId, connectionEpoch }, page === "extensions" ? { action: page, query } : { action: page }).then((result) => {
+    const address = { sessionId, serviceInstanceId, connectionEpoch };
+    async function readPanel(): Promise<SessionOperationReply> {
+      if (page === "extensions") return request(address, { action: "command", name: page, args: query });
+      if (page !== "command") return request(address, { action: page });
+      // Like Hosted TUI, resolve access for the full invocation. A command
+      // may be read-only without arguments but require a guarded submission with them.
+      const catalog = await request(address, { action: "catalog", prefix: `/${commandName} ${query}` });
+      const entry = catalog?.data?.catalog?.find((item) => item.name === commandName);
+      if (!active || !entry || entry.unavailableReason != null || typeof entry.readOnly !== "boolean") {
+        return { error: catalog?.error ?? "operation_unavailable" };
+      }
+      if (entry.readOnly) return request(address, { action: "command", name: commandName, args: query });
+      // The catalog is sufficient to offer confirmation. Only a submit
+      // receipt can supply the result of a mutating command.
+      return catalog;
+    }
+    void readPanel().then((result) => {
       if (!active) return;
       const data = result?.data;
       const session = data?.session;
       const tools = data?.available_tools;
+      if (page === "command" && data) {
+        setConfirmation(Boolean(data.catalog));
+        setRead({ revision, executionKey, data });
+        return;
+      }
       const valid = data?.status === "ok" && (page === "info"
         ? session?.session_id === sessionId
           && (session.session_name == null || typeof session.session_name === "string")
@@ -82,7 +103,7 @@ export function SessionControls({
       if (active) setRead({ revision, executionKey, error: "connection_failed" });
     });
     return () => { active = false; };
-  }, [request, page, query, sessionId, serviceInstanceId, connectionEpoch, revision, executionKey]);
+  }, [request, page, commandName, query, sessionId, serviceInstanceId, connectionEpoch, revision, executionKey]);
 
   useEffect(() => {
     if (!operation || submitting) return;
@@ -108,7 +129,7 @@ export function SessionControls({
           : undefined;
         if (operation.action === "rename" && state.status === "succeeded") setDraftName(undefined);
         if (operation.action === "compact" && state.status === "succeeded") setInstructions("");
-        setFeedback({ kind: state.status, reason });
+        setFeedback({ kind: state.status, reason, result: operation.action === "command" ? reply?.data : undefined });
         setRevision((value) => value + 1);
       } catch {
         if (active) setExecution(undefined);
@@ -170,8 +191,9 @@ export function SessionControls({
   const estimate = context?.accuracy === "estimated" || context?.accuracy === "projected"
     || ["logical_mismatch", "unavailable"].includes(context?.structural_envelope_status ?? "");
   const canApply = canMutate && !operation && Boolean(data);
-  const title = t(`sessionControls.${page}`);
-  const pendingLabel = operation?.action === "compact"
+  const commandResult = feedback?.result ?? (!feedback && !data?.catalog ? data : undefined);
+  const title = page === "command" ? "/" + commandName : t(`sessionControls.${page}`);
+  const pendingLabel = operation?.action === "command" ? t("sessionControls.commands") : operation?.action === "compact"
     ? t("sessionControls.compact") : operation?.action === "stopLsp" ? t("sessionControls.stopServer") : operation?.action === "rename" ? t("sessionControls.rename") : t("sessionControls.tools");
   const name = draftName?.trim() ?? "";
   const canRename = canApply && name !== "" && name !== info?.session_name && [...name].length <= 256;
@@ -186,13 +208,16 @@ export function SessionControls({
     </header>
     {error ? <p role="alert">{t("sessionControls.readFailed", { reason: error })}</p> : null}
     {!data && !error ? <p role="status">{t("sessionControls.loading")}</p> : null}
-    {confirmation && data && <div className="session-name">
-      <code>/{page} {args}</code>
+    {confirmation && data && !(page === "command" && feedback) && <div className="session-name">
+      <code>/{page === "command" ? commandName : page} {args}</code>
       <button className="secondary-button" type="button" disabled={!canApply}
-        onClick={() => void mutate({ action: page === "lsp" ? "stopLsp" : "configureTools", args })}>
+        onClick={() => void mutate(page === "lsp" ? { action: "stopLsp", args }
+          : { action: "command", name: page === "command" ? commandName : page, args })}>
         {t("sessionControls.apply")}
       </button>
     </div>}
+    {page === "command" && !operation && commandResult &&
+      <pre>{JSON.stringify(commandResult, null, 2)}</pre>}
     {page === "extensions" && data && <ul className="session-tool-list">
       {(data.extension ? [data.extension] : data.extensions)?.map((item) => <li key={item.id}>
         <strong>{item.name || item.id}</strong>

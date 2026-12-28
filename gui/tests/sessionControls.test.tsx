@@ -292,5 +292,26 @@ test("shows the selected extension and diagnostics through a read-only command",
     pendingKey="host-a" canMutate onClose={vi.fn()} />);
   expect(await screen.findByText("Lint")).toBeVisible();
   expect(screen.getByText(/missing_tool/)).toBeVisible();
-  expect(request).toHaveBeenCalledWith(scope, { action: "extensions", query: "lint" });
+  expect(request).toHaveBeenCalledWith(scope, { action: "command", name: "extensions", args: "lint" });
+});
+
+test("uses the full Host invocation to choose read or confirmed submit for new commands", async () => {
+  const request = vi.fn<SessionOperationPort>(async (_, op) => {
+    if (op.action === "catalog") return { data: { catalog: [{ name: "stats", source: "builtin",
+      aliases: [], unavailableReason: null, readOnly: op.prefix === "/stats show" }] } };
+    if (op.action === "lookup") return { state: { status: "succeeded", interruptRequested: false,
+      executionId: "op", outcome: null }, data: { message: "Cleared" } };
+    return "submissionId" in op ? { executionId: "op" } : { data: { message: "Read result" } };
+  });
+  const props = { scope, request, pending: new Map(), pendingKey: "host-a", onClose: vi.fn(), canMutate: true,
+    page: "command" as const, name: "stats" };
+  const view = render(<SessionControls key="show" {...props} args="show" />);
+  expect(await screen.findByText(/Read result/)).toBeVisible();
+  expect(request).toHaveBeenLastCalledWith(scope, { action: "command", name: "stats", args: "show" });
+  view.rerender(<SessionControls key="clear" {...props} args="clear" />);
+  const confirm = await screen.findByRole("button", { name: "Confirm command" });
+  expect(request).toHaveBeenLastCalledWith(scope, { action: "catalog", prefix: "/stats clear" });
+  fireEvent.click(confirm);
+  expect(await screen.findByText(/Cleared/)).toBeVisible();
+  expect(request).toHaveBeenCalledWith(scope, { action: "command", name: "stats", args: "clear", submissionId: expect.any(String) });
 });

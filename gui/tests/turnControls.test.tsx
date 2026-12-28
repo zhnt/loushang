@@ -48,8 +48,60 @@ test("completes only available Host commands and keeps recalled user text separa
   expect(submit).not.toHaveBeenCalled();
   view.rerender(<MessageComposer {...props} text="unfinished" />);
   fireEvent.keyDown(editor, { key: "ArrowUp" });
+  expect(change).toHaveBeenLastCalledWith("/extensions demo");
+  view.rerender(<MessageComposer {...props} text="/extensions demo" />);
+  fireEvent.keyDown(editor, { key: "ArrowUp" });
   expect(change).toHaveBeenLastCalledWith("previous");
   view.rerender(<MessageComposer {...props} text="previous" />);
   fireEvent.keyDown(editor, { key: "ArrowDown" });
+  expect(change).toHaveBeenLastCalledWith("/extensions demo");
+  view.rerender(<MessageComposer {...props} text="/extensions demo" />);
+  fireEvent.keyDown(editor, { key: "ArrowDown" });
   expect(change).toHaveBeenLastCalledWith("unfinished");
+});
+
+test("typed arguments survive Enter, command history restores the draft and stays scoped", async () => {
+  const change = vi.fn(), open = vi.fn();
+  const port = { sessionId: "s", serviceInstanceId: "host", connectionEpoch: "1",
+    request: vi.fn(async () => ({ data: { completions: ["on read grep"], catalog: [
+      { name: "tools", source: "builtin", aliases: [], unavailableReason: null, readOnly: false },
+    ] } })),
+  };
+  const props = { title: "Live", onSubmit: vi.fn(), onChange: change, commands: { port, open },
+    attachmentScope: "s", buttonDisabled: false, messages: [] };
+  const view = render(<MessageComposer {...props} text="/tools on read " />);
+  const editor = screen.getByRole("textbox");
+  await screen.findByRole("option");
+  fireEvent.keyDown(editor, { key: "Tab" });
+  expect(change).toHaveBeenLastCalledWith("/tools on read grep ");
+  fireEvent.keyDown(editor, { key: "Enter" });
+  expect(open).toHaveBeenCalledWith({ page: "tools", args: "on read" });
+  view.rerender(<MessageComposer {...props} text={"line one\nline two"} />);
+  change.mockClear();
+  fireEvent.keyDown(editor, { key: "ArrowUp" });
+  expect(change).not.toHaveBeenCalled();
+  view.rerender(<MessageComposer {...props} text="draft" />);
+  fireEvent.keyDown(editor, { key: "ArrowUp" });
+  expect(change).toHaveBeenLastCalledWith("/tools on read");
+  view.rerender(<MessageComposer {...props} text="/tools on read" />);
+  expect(screen.queryByRole("option")).toBeNull();
+  fireEvent.keyDown(editor, { key: "ArrowDown" });
+  expect(change).toHaveBeenLastCalledWith("draft");
+  change.mockClear();
+  view.rerender(<MessageComposer {...props} attachmentScope="another" text="" />);
+  fireEvent.keyDown(editor, { key: "ArrowUp" });
+  expect(change).not.toHaveBeenCalled();
+});
+
+test("discovers a new admitted command and its alias without a dedicated panel", async () => {
+  const open = vi.fn();
+  const port = { sessionId: "s", serviceInstanceId: "host", connectionEpoch: "1",
+    request: vi.fn(async () => ({ data: { catalog: [
+      { name: "stats", description: "Statistics", source: "builtin", aliases: ["count"], unavailableReason: null, readOnly: true },
+    ] } })),
+  };
+  render(<MessageComposer title="Live" text="/count" onSubmit={vi.fn()} onChange={vi.fn()}
+    commands={{ port, open }} buttonDisabled={false} />);
+  fireEvent.click(await screen.findByRole("option", { name: /count/ }));
+  expect(open).toHaveBeenCalledWith(expect.objectContaining({ page: "command", name: "stats" }));
 });

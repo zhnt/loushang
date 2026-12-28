@@ -49,13 +49,19 @@ export function MessageComposer({ title, text, onChange, onSubmit, onInterrupt, 
   const [attachmentError, setAttachmentError] = useState(false);
   const canAttach = Boolean(onImagesChange && !disabled);
   const hasActions = canAttach || Boolean(goalAction || permissionAction || commands);
-  const slash = useComposerCommands(text, onChange, commands, permissionAction, goalAction, fixture);
   const history = useInputHistory(attachmentScope, messages, onChange);
+  const slash = useComposerCommands(text, onChange, history, commands, permissionAction, goalAction, fixture);
   // Commands must never create a session, upload attachments or enter the running input queue.
   function send() {
     history.reset();
     if (slash.reserved) return slash.run();
+    history.record(text);
     onSubmit();
+  }
+  function sendRunning(mode: "steer" | "followUp") {
+    if (!onRunningInput || images.length || !text.trim()) return;
+    history.record(text);
+    onRunningInput(mode);
   }
   const [clientDirectoryError, setClientDirectoryError] = useState(false);
   const picking = useRef(false);
@@ -196,7 +202,7 @@ export function MessageComposer({ title, text, onChange, onSubmit, onInterrupt, 
             onChange(input.value);
           } else if (onInterrupt && !slash.reserved && !event.shiftKey && !event.metaKey && !event.ctrlKey) {
             event.preventDefault();
-            if (!event.repeat && text.trim() && !images.length) onRunningInput?.(event.altKey ? "followUp" : "steer");
+            if (!event.repeat) sendRunning(event.altKey ? "followUp" : "steer");
           } else if (!event.shiftKey && !event.altKey && !event.metaKey) {
             event.preventDefault();
             if (!event.repeat && (slash.reserved || (!buttonDisabled && !onInterrupt))) send();
@@ -206,8 +212,8 @@ export function MessageComposer({ title, text, onChange, onSubmit, onInterrupt, 
       {onRunningInput && !slash.reserved && (images.length
         ? <p className="composer-goal-hint">{t("turn.textOnly")}</p>
         : text.trim() && <div className="execution-actions composer-goal-hint">
-          <button type="button" className="secondary-button" onClick={() => onRunningInput("steer")}>{t("turn.steer")}</button>
-          <button type="button" className="secondary-button" onClick={() => onRunningInput("followUp")}>{t("turn.followUp")}</button>
+          <button type="button" className="secondary-button" onClick={() => sendRunning("steer")}>{t("turn.steer")}</button>
+          <button type="button" className="secondary-button" onClick={() => sendRunning("followUp")}>{t("turn.followUp")}</button>
         </div>)}
       <div className="composer-actions">
         <div className="composer-permissions">

@@ -116,17 +116,15 @@ pub enum SessionOperation {
     Catalog {
         prefix: String,
     },
+    Command {
+        name: String,
+        args: String,
+        submission_id: Option<String>,
+    },
     Info,
     Tools,
-    Extensions {
-        query: String,
-    },
     Lsp,
     StopLsp {
-        submission_id: String,
-        args: String,
-    },
-    ConfigureTools {
         submission_id: String,
         args: String,
     },

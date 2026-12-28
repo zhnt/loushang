@@ -47,14 +47,22 @@ export interface SessionOperationScope {
   readonly connectionEpoch: string;
 }
 
+interface CatalogCommand {
+  readonly action: "command";
+  readonly name: string;
+  readonly args: string;
+}
+
 export type SessionMutation =
+  | CatalogCommand
   | { readonly action: "rename"; readonly name: string }
   | { readonly action: "setTool"; readonly name: string; readonly active: boolean }
   | { readonly action: "resetTools" }
   | { readonly action: "compact"; readonly instructions?: string }
-  | { readonly action: "stopLsp" | "configureTools"; readonly args: string };
+  | { readonly action: "stopLsp"; readonly args: string };
 
 export type SessionOperation =
+  | CatalogCommand
   | { readonly action: "steer" | "followUp"; readonly text: string }
   | { readonly action: "queue"; readonly page: number }
   | { readonly action: "takeQueue"; readonly version: string }
@@ -62,7 +70,6 @@ export type SessionOperation =
   | { readonly action: "jobOutput" | "stopJob"; readonly id: string }
   | { readonly action: "permissions"; readonly command: string }
   | { readonly action: "catalog"; readonly prefix: string }
-  | { readonly action: "extensions"; readonly query: string }
   | { readonly action: "info" | "tools" | "lsp" }
   | (SessionMutation & { readonly submissionId: string })
   | { readonly action: "lookup"; readonly submissionId: string }
@@ -109,6 +116,8 @@ interface LanguageServer {
 
 export interface SessionCommandChoice {
   readonly name: string;
+  readonly description?: string;
+  readonly readOnly?: boolean;
   readonly aliases: readonly string[];
   readonly unavailableReason: string | null;
   readonly source: string;

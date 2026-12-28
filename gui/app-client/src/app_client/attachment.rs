@@ -1020,7 +1020,25 @@ impl ControlAuthority {
             }
             Ok(json!({"data": session_command_data(&result)?}))
         };
+        // New catalog entries use the same read and guarded submit paths as
+        // dedicated panels. The Host rechecks availability and access mode.
+        let command_name;
         let (name, args, submission_id) = match operation {
+            SessionOperation::Command {
+                name,
+                args,
+                submission_id,
+            } => {
+                if name.is_empty()
+                    || name.len() > 256
+                    || name.starts_with('/')
+                    || name.chars().any(|c| c.is_control() || c.is_whitespace())
+                {
+                    return Ok(json!({"error":"invalid_request"}));
+                }
+                command_name = name;
+                (command_name.as_str(), args, submission_id)
+            }
             SessionOperation::Steer { ref text } | SessionOperation::FollowUp { ref text } => {
                 if text.trim().is_empty() || text.contains('\0') || text.chars().count() > 262_144 {
                     return Ok(json!({"error": "invalid_request"}));
@@ -1095,7 +1113,6 @@ impl ControlAuthority {
                     json!({"data":{"catalog":data["commands"],"completions":data["completions"]}}),
                 );
             }
-            SessionOperation::Extensions { query } => ("extensions", query, None),
             SessionOperation::Lsp => ("lsp", "status".into(), None),
             // Use the same guarded submission path as Hosted TUI for mutations.
             SessionOperation::StopLsp {
@@ -1107,10 +1124,6 @@ impl ControlAuthority {
                 }
                 ("lsp", args, Some(submission_id))
             }
-            SessionOperation::ConfigureTools {
-                submission_id,
-                args,
-            } => ("tools", args, Some(submission_id)),
             SessionOperation::Info => ("session", String::new(), None),
             SessionOperation::Tools => ("tools", String::new(), None),
             SessionOperation::Rename {

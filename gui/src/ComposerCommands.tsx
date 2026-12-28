@@ -13,9 +13,9 @@ export interface CommandActions {
 type Shortcut = { label: string; run: () => void };
 type Choice = { value: string; label: string; run?: () => void };
 
-/** Only expose commands with a GUI surface. Never dispatch slash input as arbitrary Host calls. */
+/** The catalog controls availability. Known commands can opt into richer presentation. */
 export function useComposerCommands(text: string, change: (value: string) => void,
-  actions?: CommandActions, permissions?: Shortcut, goal?: Shortcut, fixture?: boolean) {
+  history: ReturnType<typeof useInputHistory>, actions?: CommandActions, permissions?: Shortcut, goal?: Shortcut, fixture?: boolean) {
   const { t } = useTranslation("session");
   const port = actions?.port;
   const [index, select] = useState(0);
@@ -26,7 +26,8 @@ export function useComposerCommands(text: string, change: (value: string) => voi
   const args = match ? match[2]?.trim() ?? "" : "";
   // Do not send free-form rename or compaction drafts for completion.
   const prefix = !match ? "" : text.trimStart().startsWith("/tools ") ? text.trimStart() : "/";
-  const data = result?.port === port && result?.prefix === prefix ? result.data : undefined;
+  // Updating a tool argument must not disable Enter while suggestions are in flight.
+  const data = result?.port === port ? result?.data : undefined;
   useEffect(() => { select(0); close(false); }, [port, text]);
   useEffect(() => {
     if (!prefix || !port) {
@@ -44,17 +45,17 @@ export function useComposerCommands(text: string, change: (value: string) => voi
   }, [port, prefix]);
 
   const choices: Choice[] = [];
-  const panels: Record<string, SessionPanel> = {
-    session: { page: "info" }, tools: { page: "tools", args },
-    compact: { page: "info", command: "compact", args },
-    rename: { page: "info", command: "rename", args },
-    extensions: { page: "extensions", args }, lsp: { page: "lsp", args },
-  };
+  const panels = new Map<string, SessionPanel>([
+    ["session", { page: "info" }], ["tools", { page: "tools", args }],
+    ["compact", { page: "info", command: "compact", args }],
+    ["rename", { page: "info", command: "rename", args }],
+    ["extensions", { page: "extensions", args }], ["lsp", { page: "lsp", args }],
+  ]);
   for (const item of data?.catalog ?? []) {
-    if (!actions || item.source !== "builtin" || item.unavailableReason != null
-      || !Object.prototype.hasOwnProperty.call(panels, item.name)) continue;
-    const panel = panels[item.name];
-    const label = t(`sessionControls.${panel.command ?? panel.page}`);
+    if (!actions || item.unavailableReason != null || !Array.isArray(item.aliases)) continue;
+    const panel: SessionPanel = (item.source === "builtin" ? panels.get(item.name) : undefined)
+      ?? { page: "command", name: item.name, args };
+    const label = panel.page === "command" ? item.description ?? "" : t(`sessionControls.${panel.command ?? panel.page}`);
     for (const key of [item.name, ...item.aliases]) {
       if (key === "permissions" || key === "goal") continue;
       choices.push({ value: "/" + key, label, run: () => actions.open(panel) });
@@ -68,20 +69,21 @@ export function useComposerCommands(text: string, change: (value: string) => voi
     : !["permissions", "goal", "session"].includes(name));
   // The root catalog returns command names. Only a matching argument query
   // may populate the argument list, otherwise Tab could turn /lsp into /lsp /rename.
-  const matches: Choice[] = hasArgs ? (prefix !== "/" && exact ? data?.completions ?? [] : [])
+  const matches: Choice[] = hasArgs ? (prefix !== "/" && result?.prefix === prefix && exact ? data?.completions ?? [] : [])
     .filter((value) => value !== args).map((value) => ({ value: "/" + name + " " + value, label: "" }))
     : choices.filter((item) => item.value.startsWith(text.trimStart()));
   const selected = matches[index] ?? matches[0];
-  const listOpen = !!match && !closed && !!selected;
+  const listOpen = !!match && !history.browsing && !closed && !!selected;
   // A missing or late catalog must never turn a slash command into a model prompt.
   const reserved = !!match;
   function run(item = exact) {
     if (!item?.run || !valid) return;
+    history.record(item.value + (args ? " " + args : ""));
     change("");
     item.run();
   }
   function complete(item: Choice) {
-    change(item.value + " ");
+    change(item.value.trimEnd() + " ");
     select(0);
   }
   function keyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
@@ -94,8 +96,10 @@ export function useComposerCommands(text: string, change: (value: string) => voi
       case "Tab": complete(selected); break;
       case "Enter":
         if (event.repeat) break;
-        if (hasArgs || !exact) complete(selected);
-        else run(selected);
+        // Like Hosted TUI, Enter preserves a typed command even when
+        // further arguments are suggested. Only Tab inserts a suggestion.
+        if (exact) run(exact);
+        else complete(selected);
         break;
       default: return false;
     }
@@ -118,12 +122,57 @@ export function useComposerCommands(text: string, change: (value: string) => voi
   };
 }
 
-/** Freeze the visible user messages while browsing so incoming events cannot move the cursor. */
+/** Native textareas have no caret rectangle API. Let the browser lay out the
+ * first paragraph at the same width, including word wrap and full-width text. */
+function onFirstRow(editor: HTMLTextAreaElement) {
+  const offset = editor.selectionStart;
+  if (!offset) return true;
+  if (editor.value.slice(0, offset).includes("\n")) return false;
+  if (!editor.clientWidth) return true;
+  const style = getComputedStyle(editor);
+  const mirror = document.createElement("div");
+  Object.assign(mirror.style, {
+    position: "fixed", visibility: "hidden", pointerEvents: "none", whiteSpace: "pre-wrap",
+    overflowWrap: "break-word", font: style.font, letterSpacing: style.letterSpacing,
+    wordBreak: style.wordBreak, tabSize: style.tabSize, lineHeight: style.lineHeight,
+    boxSizing: "content-box",
+    width: (editor.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)) + "px",
+  });
+  const line = document.createTextNode(editor.value.split("\n", 1)[0]);
+  mirror.append(line);
+  editor.ownerDocument.body.append(mirror);
+  try {
+    const range = document.createRange();
+    range.setStart(line, 0);
+    range.setEnd(line, offset);
+    const rects = range.getClientRects();
+    return !rects.length || rects[rects.length - 1].top < rects[0].top + parseFloat(style.lineHeight) / 2;
+  } finally {
+    mirror.remove();
+  }
+}
+
+/** Seed from restored messages once. Later inputs include local commands
+ * that never enter the transcript. Never persist drafts or attachment data. */
 export function useInputHistory(scope: string | undefined, messages: readonly ConversationMessage[] | undefined,
   change: (value: string) => void) {
+  const sessions = useRef(new Map<string, string[]>());
   const history = useRef<{ entries: string[]; index: number; draft: string } | null>(null);
   const reset = () => { history.current = null; };
   useEffect(() => reset(), [scope]);
+  function entriesForSession() {
+    const saved = scope && sessions.current.get(scope);
+    if (saved) return saved;
+    return (messages ?? []).filter((m) => m.role === "user" && m.content.trim()).map((m) => m.content.trim())
+      .reverse().filter((value, i, all) => value !== all[i - 1]).slice(0, 100);
+  }
+  function record(text: string) {
+    reset();
+    const value = text.trim();
+    if (!scope || !value) return;
+    const entries = entriesForSession();
+    if (entries[0] !== value) sessions.current.set(scope, [value, ...entries.slice(0, 99)]);
+  }
   function keyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (!messages || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey
       || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return false;
@@ -131,10 +180,8 @@ export function useInputHistory(scope: string | undefined, messages: readonly Co
     const up = event.key === "ArrowUp";
     if (editor.selectionStart !== editor.selectionEnd) return false;
     if (!history.current) {
-      if (!up || editor.value.slice(0, editor.selectionStart).includes("\n")
-        || (editor.value && editor.scrollHeight > editor.clientHeight && editor.selectionStart > 0)) return false;
-      const entries = messages.filter((m) => m.role === "user" && m.content.trim()).map((m) => m.content.trim())
-        .reverse().filter((value, i, all) => value !== all[i - 1]).slice(0, 100);
+      if (!up || !onFirstRow(editor)) return false;
+      const entries = entriesForSession();
       if (!entries.length) return false;
       history.current = { entries, index: -1, draft: editor.value };
     }
@@ -144,5 +191,5 @@ export function useInputHistory(scope: string | undefined, messages: readonly Co
     if (current.index < 0) reset();
     return true;
   }
-  return { keyDown, reset };
+  return { keyDown, reset, record, browsing: history.current !== null };
 }

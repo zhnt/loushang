@@ -1339,7 +1339,7 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
         </section>
         {openSessionControls && sessionControlSource && sessionControlKey && selected && client.sessionOperation
           ? <SessionControls key={openSessionControls.scope} page={openSessionControls.page}
-            command={openSessionControls.command} args={openSessionControls.args}
+            name={openSessionControls.name} command={openSessionControls.command} args={openSessionControls.args}
             onClose={() => setSessionControls(null)}
             request={client.sessionOperation}
             scope={{ sessionId: selected.id, serviceInstanceId: sessionControlSource.serviceInstanceId,
