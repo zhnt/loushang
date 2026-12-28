@@ -2,7 +2,7 @@
 
 - Authority: normative detail under [ARD-036](../decisions/accepted/ARD-036-programming-selection.md)
 - Design status: accepted
-- Implementation status: partial — isolation probe passed, broader verification pending
+- Implementation status: local candidate, see [verification](programming-verification-review.md)
 - Owners: Coding composition, Harness Session
 
 ## Boundary

@@ -2,7 +2,7 @@
 
 - Authority: normative detail under [ARD-036](../decisions/accepted/ARD-036-programming-selection.md)
 - Design status: accepted
-- Implementation status: unimplemented
+- Implementation status: local candidate, see [verification](programming-verification-review.md)
 - Owners: Harness programming adapters and Coding
 
 ## Shared boundary

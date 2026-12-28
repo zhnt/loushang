@@ -1,6 +1,7 @@
 """Run via the managed wrapper in a fresh interpreter, outside PR routes."""
 
 import ast
+import asyncio
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -74,7 +75,7 @@ def test_analysis_client(tmp_path):
     ]
 
 
-def test_injected_refusal_never_constructs_local_runtime(monkeypatch):
+def test_injected_refusal_never_constructs_local_runtime(monkeypatch, tmp_path):
     from loushang.coding.arch import tool
 
     class Refused:
@@ -88,4 +89,15 @@ def test_injected_refusal_never_constructs_local_runtime(monkeypatch):
         pytest.fail("local fallback")
 
     monkeypatch.setattr(tool, "ImportGraphToolRuntime", unexpected)
-    tool.create_inspect_import_graph_tool_definition(runtime=Refused())
+    from loushang.harness.tools import ToolContext
+    from loushang.harness.tools.workspace.wrapper import wrap_tool_definition
+
+    definition = tool.create_inspect_import_graph_tool_definition(runtime=Refused())
+    wrapped = wrap_tool_definition(
+        definition,
+        context_provider=lambda *, tool_call_id: ToolContext(
+            cwd=str(tmp_path), tool_call_id=tool_call_id
+        ),
+    )
+    with pytest.raises(PermissionError, match="denied"):
+        asyncio.run(wrapped.execute("refusal", {"root": "."}))

@@ -22,8 +22,8 @@ from loushang.harness.workspace.semantic_names import (
     INSPECT_SYMBOL_TOOL_NAME,
 )
 
-CODING_LSP_EXACT_OWNER_TOOL_NAMES = (DOCUMENT_OUTLINE_TOOL_NAME, INSPECT_SYMBOL_TOOL_NAME)
-CODING_ARCH_EXACT_OWNER_TOOL_NAMES = (INSPECT_IMPORT_GRAPH_TOOL_NAME,)
+CODING_LSP_EXACT_OWNER_TOOL_NAMES: tuple[str, ...] = (DOCUMENT_OUTLINE_TOOL_NAME, INSPECT_SYMBOL_TOOL_NAME)
+CODING_ARCH_EXACT_OWNER_TOOL_NAMES: tuple[str, ...] = (INSPECT_IMPORT_GRAPH_TOOL_NAME,)
 _SESSION_COMMAND_NAME = "lsp"
 _SESSION_DISABLED_MESSAGE = "Coding LSP is disabled for this session."
 
@@ -36,7 +36,7 @@ CODING_ARCH_WORKSPACE_REQUIREMENT = CapabilityRequirement(
     facets=(WORKSPACE_READ_FACET, WORKSPACE_LIST_FACET, WORKSPACE_SEARCH_FACET),
     compatible_contract=CapabilityContractRange.exact(1),
 )
-CODING_ARCH_CAPABILITY_DEFINITION = CapabilityDefinition(
+CODING_ARCH_CAPABILITY_DEFINITION: CapabilityDefinition = CapabilityDefinition(
     capability_id=CODING_ARCH_CAPABILITY,
     owner_id="coding",
     contract_version=1,
@@ -71,7 +71,7 @@ CODING_LSP_WORKSPACE_REQUIREMENT = CapabilityRequirement(
     compatible_contract=CapabilityContractRange.exact(1),
 )
 
-CODING_LSP_CAPABILITY_DEFINITION = CapabilityDefinition(
+CODING_LSP_CAPABILITY_DEFINITION: CapabilityDefinition = CapabilityDefinition(
     capability_id=CODING_LSP_CAPABILITY,
     owner_id="coding",
     contract_version=1,

@@ -24,6 +24,7 @@ particular, Harness must not depend on `loushang.coding`,
 
 | Owner | Owns | Does not own |
 | --- | --- | --- |
+| `coding.arch`, `coding.lsp` | [Optional programming adapters](programming-adapters-detail.md) for local graph inspection and generation-bound semantic tools | Product selection, exact grants, server ownership or independent state |
 | `runtime` | cancellation, retry/scheduling primitives, owner-scoped exact registration lifecycle, runtime-profile declarations, admission, resolution, binding, refresh, disposal | live registry conflict policy, Product capability selection policy, or provider behavior |
 | `config` | layered/scoped configuration mechanics and optional Agent settings types, patch commands, schema codec, and manager lifecycle | Product-only fields, paths, activation effects, credentials, or presentation |
 | `session` | optional Agent-session profile, Product-neutral assembly, turn/lifecycle coordination, command and maintenance bindings, Session facade and inspection | Product prompt content, domain operations, UI state, Work persistence |

@@ -2,7 +2,7 @@
 
 - Authority: normative verification under [ARD-036](../decisions/accepted/ARD-036-programming-selection.md)
 - Design status: accepted
-- Implementation status: pending
+- Implementation status: local checks, see [evidence](programming-verification-review.md)
 - Owners: Harness and Coding
 
 Verify the combined revision manually with the managed non-live wrapper.

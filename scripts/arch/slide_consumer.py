@@ -111,7 +111,7 @@ async def _check(launcher: AuthorizedProcessLauncher, request, *, cancel=False):
             await handle.close()
 
 
-async def _exercise(root):
+async def _exercise(root, mode):
     policy = _Slides(root)
     host = ProcessHost(max_processes=1)
     binder = RuntimeCapabilityGraphBinder()
@@ -144,6 +144,34 @@ async def _exercise(root):
         )
         await binder.bind(runtime, plan, (binding,))
         try:
+            path = root / "slide.py"
+            path.write_text(_DRAFT, encoding="utf-8")
+
+            if mode == "none":
+                return
+            if mode == "edit":
+                operations = (
+                    WorkspaceToolCapabilityConsumer(
+                        runtime.capture(WORKSPACE_TOOL_REQUIREMENT)
+                    )
+                    .apply()
+                    .edit_operations
+                )
+                assert await _edit(operations, path) == _FINAL
+                assert (
+                    path.read_text(encoding="utf-8") == _FINAL and policy.launches == 0
+                )
+                return
+            launcher = WorkspaceProcessCapabilityConsumer(
+                runtime.capture(WORKSPACE_PROCESS_REQUIREMENT)
+            ).launcher
+            if mode == "check":
+                policy.allowed = True
+                before = path.stat().st_mtime_ns
+                request = _request(root, path.read_text(encoding="utf-8"))
+                assert await _check(launcher, request) == "Draft"
+                assert policy.launches == 1 and path.stat().st_mtime_ns == before
+                return
             edit = (
                 WorkspaceToolCapabilityConsumer(
                     runtime.capture(WORKSPACE_TOOL_REQUIREMENT)
@@ -151,11 +179,6 @@ async def _exercise(root):
                 .apply()
                 .edit_operations
             )
-            launcher = WorkspaceProcessCapabilityConsumer(
-                runtime.capture(WORKSPACE_PROCESS_REQUIREMENT)
-            ).launcher
-            path = root / "slide.py"
-            path.write_text(_DRAFT, encoding="utf-8")
 
             async def current():
                 return _request(root, await resolve_operation(edit.read_text(path)))
@@ -188,7 +211,17 @@ async def _exercise(root):
         await host.close()
 
 
-def test_slide_consumer(tmp_path):
+@pytest.mark.parametrize("mode", ["none", "edit", "check", "combined"])
+def test_slide_consumer(tmp_path, mode, monkeypatch):
+    class BlockAdapters:
+        def find_spec(self, fullname, path, target=None):
+            if fullname == "loushang.harness.coding" or fullname.startswith(
+                "loushang.harness.coding."
+            ):
+                raise AssertionError("optional adapters unavailable")
+            return None
+
+    monkeypatch.setattr(sys, "meta_path", [BlockAdapters(), *sys.meta_path])
     excluded = (
         "loushang.coding",
         "loushang.harness.coding",
@@ -196,5 +229,5 @@ def test_slide_consumer(tmp_path):
         "loushang.harness.workspace.process._lsp_runtime",
     )
     assert not [name for name in sys.modules if name.startswith(excluded)]
-    asyncio.run(_exercise(tmp_path))
+    asyncio.run(_exercise(tmp_path, mode))
     assert not [name for name in sys.modules if name.startswith(excluded)]

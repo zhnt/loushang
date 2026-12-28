@@ -1,6 +1,7 @@
 # Loushang Plugin Architecture
 
 [Independent programming capability selection](../../decisions/accepted/ARD-036-programming-selection.md) · [Acceptance](../../harness/plugin/programming-selection-review.md)
+[Optional programming bindings](../programming-verification-review.md)
 
 [Team center](team-center.md) · [Acceptance](adoption-evidence.md#6e)
 

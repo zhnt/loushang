@@ -3,7 +3,7 @@
 - Authority: normative — cross-scope Target only
 - Design status: accepted
 - [Review and acceptance](../../harness/plugin/programming-selection-review.md)
-- Implementation status: unimplemented
+- Implementation status: local candidate, see [verification](../../harness/programming-verification-review.md)
 - Owners: Harness, Coding and Plugin
 
 ## Decision
