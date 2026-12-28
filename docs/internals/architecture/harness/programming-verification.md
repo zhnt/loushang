@@ -1,7 +1,7 @@
 # 7F — Verification of optional programming capabilities
 
-- Authority: proposed verification under [ARD-036](../decisions/accepted/ARD-036-programming-selection.md)
-- Design status: proposed
+- Authority: normative verification under [ARD-036](../decisions/accepted/ARD-036-programming-selection.md)
+- Design status: accepted
 - Implementation status: pending
 - Owners: Harness and Coding
 
