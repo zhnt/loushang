@@ -46,7 +46,7 @@ class CapabilitySeam:
 SOURCE_BACKED_SEAMS = (
     CapabilitySeam(
         definition=(
-            "loushang.coding.arch._provider_api:"
+            "loushang.coding.composition.capability_metadata:"
             "CODING_ARCH_CAPABILITY_DEFINITION"
         ),
         providers=(
@@ -58,7 +58,7 @@ SOURCE_BACKED_SEAMS = (
                 "loushang.coding.arch._provider_api:"
                 "CodingArchAnalysisCapabilityConsumer",
                 (
-                    "loushang.coding.arch._provider_api:"
+                    "loushang.coding.composition.capability_metadata:"
                     "CODING_ARCH_ANALYSIS_REQUIREMENT",
                 ),
             ),
@@ -66,7 +66,7 @@ SOURCE_BACKED_SEAMS = (
                 "loushang.coding.arch._provider_api:"
                 "CodingArchToolRuntimeCapabilityConsumer",
                 (
-                    "loushang.coding.arch._provider_api:"
+                    "loushang.coding.composition.capability_metadata:"
                     "CODING_ARCH_TOOL_RUNTIME_REQUIREMENT",
                 ),
             ),
@@ -77,7 +77,7 @@ SOURCE_BACKED_SEAMS = (
     ),
     CapabilitySeam(
         definition=(
-            "loushang.coding.lsp._provider_api:"
+            "loushang.coding.composition.capability_metadata:"
             "CODING_LSP_CAPABILITY_DEFINITION"
         ),
         providers=(
@@ -89,7 +89,7 @@ SOURCE_BACKED_SEAMS = (
                 "loushang.coding.lsp._provider_api:"
                 "CodingLspSessionCapabilityConsumer",
                 (
-                    "loushang.coding.lsp._provider_api:"
+                    "loushang.coding.composition.capability_metadata:"
                     "CODING_LSP_SESSION_REQUIREMENT",
                 ),
             ),
@@ -97,7 +97,7 @@ SOURCE_BACKED_SEAMS = (
                 "loushang.coding.lsp._provider_api:"
                 "CodingLspToolRuntimeCapabilityConsumer",
                 (
-                    "loushang.coding.lsp._provider_api:"
+                    "loushang.coding.composition.capability_metadata:"
                     "CODING_LSP_TOOL_RUNTIME_REQUIREMENT",
                 ),
             ),
