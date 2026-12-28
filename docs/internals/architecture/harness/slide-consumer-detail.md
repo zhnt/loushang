@@ -2,7 +2,7 @@
 
 - Authority: normative validation detail under [ARD-036](../decisions/accepted/ARD-036-programming-selection.md)
 - Design status: accepted
-- Implementation status: unimplemented
+- Implementation status: local fixture verified, see [evidence](slide-consumer-review.md)
 - Owner: Harness capability verification
 
 ## Scope and flow
