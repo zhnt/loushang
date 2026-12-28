@@ -26,3 +26,9 @@ plus execution and activation journal tests passed 57 cases with three skips.
 A fresh interpreter verified shared class and callback identity and no
 project implementation, recovery or team catalog module on public binding
 import. Ruff and mypy passed for nine files. Nine documentation checks passed.
+
+Manual non-live release, project, team, rollback and workflow probes passed
+41 cases. The separate cross-version reversal passed with the required
+6526701ad baseline after the initial invocation omitted PLUGIN_BASELINE_SRC.
+The installed-command probe was excluded because it drops PYTHONPATH and
+would execute the shared installation rather than the candidate.
