@@ -238,3 +238,62 @@ def test_exact(tmp_path):
             assert work.writes == 0
 
     asyncio.run(stale())
+
+
+@pytest.mark.parametrize("mode", ["cancel", "oversized", "wrong-count"])
+def test_process_fault(tmp_path, mode):
+    async def exercise():
+        work = Workspace(tmp_path)
+        work.admitted = True
+        entered = asyncio.Event()
+        disposed = []
+
+        class Probe:
+            async def start(self, request, *, correlation_id):
+                self.handle = await launcher.start(
+                    request, correlation_id=correlation_id
+                )
+                return self
+
+            async def write_stdin(self, data):
+                assert data == b"5"
+                if mode == "cancel":
+                    entered.set()
+                    await asyncio.Future()
+                await self.handle.write_stdin(data)
+
+            async def close_stdin(self):
+                await self.handle.close_stdin()
+
+            async def read_stdout(self, n):
+                if mode == "oversized":
+                    return b"!" * n
+                return (await self.handle.read_stdout(n)).replace(b"3", b"4")
+
+            async def wait(self):
+                return await self.handle.wait()
+
+            async def close(self):
+                await self.handle.close()
+                disposed.append(True)
+
+        async with graph(work) as runtime:
+            launcher = WorkspaceProcessCapabilityConsumer(
+                runtime.capture(WORKSPACE_PROCESS_REQUIREMENT)
+            ).launcher
+            doc = parse_outline(SOURCE)
+            task = asyncio.create_task(check_pages(doc, tmp_path, Probe()))
+            if mode == "cancel":
+                await asyncio.wait_for(entered.wait(), 5)
+                task.cancel()
+                with pytest.raises(asyncio.CancelledError):
+                    await task
+            else:
+                with pytest.raises(ValueError, match="Preflight"):
+                    await task
+            assert disposed == [True] and work.launches == 1
+            # A fresh explicit request must fit the original one-process budget.
+            assert await check_pages(doc, tmp_path, launcher) == 3
+            assert work.launches == 2
+
+    asyncio.run(exercise())

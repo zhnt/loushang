@@ -30,5 +30,6 @@ import. Ruff and mypy passed for nine files. Nine documentation checks passed.
 Manual non-live release, project, team, rollback and workflow probes passed
 41 cases. The separate cross-version reversal passed with the required
 6526701ad baseline after the initial invocation omitted PLUGIN_BASELINE_SRC.
-The installed-command probe was excluded because it drops PYTHONPATH and
-would execute the shared installation rather than the candidate.
+The installed-command probe drops PYTHONPATH. It passed separately with
+the candidate Wheel installed in an isolated environment using project
+dependencies. The shared installation was not changed.

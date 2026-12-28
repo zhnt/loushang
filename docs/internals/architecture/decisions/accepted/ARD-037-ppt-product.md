@@ -3,7 +3,7 @@
 - Authority: normative cross-Product architecture
 - Design status: accepted
 - [Acceptance](../../ppt/review.md)
-- Implementation status: pending
+- Implementation status: local prototype, see [verification](../../ppt/verification.md)
 - Owners: Loushang, PPT, Harness, AppHost and Coding
 
 ## Context and choice

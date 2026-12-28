@@ -26,6 +26,7 @@
 - `loushang.harness`
 - `loushang.harnesstui`
 - `loushang.coding`
+- [`loushang.ppt`](ppt/README.md)（可编辑演示文稿原型，可选工作区能力及显式委托）
 - `loushang.method`
 - `loushang.tui`
 - `loushang.harnesswork`
@@ -54,7 +55,6 @@ MuxSpace 与逻辑 attachment 协调，不负责 AppServer transport、AppHost �
 
 - `loushang.design`
 - `loushang.research`
-- `loushang.ppt`
 - `loushang.cowork`
 
 `loushang.channel` 已有对应 Python package implementation。Product command
@@ -554,7 +554,8 @@ operation/event 边界，不是 Product runtime 的统一入口。Product 本身
 - `coding` 提供 coding 产品装配；feature-local adapter 解释 Coding 语义，
   `loushang.coding.ui` 只保留最终 UI composition、具体 surface 和 terminal
   binding
-- `design`、`research`、`ppt`、`cowork` 是目标产品线概念，和 `coding` 并列，而不是
+- `ppt` 负责演示文稿内容、布局和检查。宿主按需提供编程能力或独立 Coding 会话。
+- `design`、`research`、`cowork` 是目标产品线概念，和 `coding` 并列，而不是
   `work` 或 `agent` 的子层
 
 ## Dependency Governance

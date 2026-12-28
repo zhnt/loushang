@@ -3,7 +3,7 @@
 - Authority: normative component and detailed design under ARD-037
 - Design status: accepted
 - [Architecture](../decisions/accepted/ARD-037-ppt-product.md) · [Review](review.md)
-- Implementation status: pending
+- Implementation status: local prototype, see [verification](verification.md)
 - Owners: PPT and the composing host
 
 ## Document path (8C)
