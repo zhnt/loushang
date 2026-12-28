@@ -18,3 +18,11 @@ and its existing composition callers against source. The two historical
 assertions failed before changes as expected. No blockers or revisions.
 Codex root accepts the reviewed detail for Harness and Coding under delegated
 architecture responsibility. Implementation evidence follows separately.
+
+## Implementation
+
+Both original failures now pass. The private-import and subsystem suites
+plus execution and activation journal tests passed 57 cases with three skips.
+A fresh interpreter verified shared class and callback identity and no
+project implementation, recovery or team catalog module on public binding
+import. Ruff and mypy passed for nine files. Nine documentation checks passed.

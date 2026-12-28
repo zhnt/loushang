@@ -2,7 +2,7 @@
 
 - Authority: normative detail under [ARD-036](../decisions/accepted/ARD-036-programming-selection.md)
 - Design status: accepted
-- Implementation status: local candidate, see [verification](programming-verification-review.md)
+- Implementation status: delivered in [#1135](https://github.com/zhnt/loushang/pull/1135), see [verification](programming-verification-review.md)
 - Owners: Coding composition, Harness Session
 
 ## Boundary

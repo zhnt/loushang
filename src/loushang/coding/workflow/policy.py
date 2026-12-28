@@ -8,11 +8,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import time_ns
 
-from loushang.harness.approval._plugin_issuance import PluginApprovalWindow
 from loushang.harness.approval.plugin_execution import (
     PluginApprovalAuthorizationV1,
     PluginExecutionDecisionJournal,
 )
+from loushang.harness.approval.plugin_window import PluginApprovalWindow
 from loushang.harness.capabilities.consumer_requirements import (
     ProductCompositionAuthorityContext,
 )

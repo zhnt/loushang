@@ -36,8 +36,8 @@ from loushang.harnesstui.conversation.controller import (
 from loushang.harnesstui.conversation.debug_action import ScreenDebugActions
 
 if TYPE_CHECKING:
-    from loushang.harness.cli._discovery.project import Product
-    from loushang.harness.cli._plugin_diagnostics import WheelCandidate
+    from loushang.harness.cli.coding_plugin_management import ProjectProduct
+    from loushang.harness.cli.plugin_distribution import WheelCandidate
     from loushang.harness.cli.plugin_listing import PluginBrowser
 
 _LOG = get_log(__name__).bind(component="CodingUiController")
@@ -67,28 +67,28 @@ def _change_package(
     return routes.change_terminal(workspace, action, source, check, expected_digest=expected_digest)
 
 
-def _bind_project(workspace: Path) -> Product:
+def _bind_project(workspace: Path) -> ProjectProduct:
     from loushang.coding.package.product_runtime import _FRESH_BOOTSTRAP
-    from loushang.harness.cli._discovery.project.product import FencedProduct
     from loushang.harness.cli.coding_plugin_management import (
         bind_coding_fenced_package_cli_routes,
+        bind_project_product,
     )
 
     routes = bind_coding_fenced_package_cli_routes(product_bootstrap=_FRESH_BOOTSTRAP)
-    return FencedProduct(workspace, routes, open_coding_plugin_management_tui_command_client)
+    return bind_project_product(workspace, routes, open_coding_plugin_management_tui_command_client)
 
 
 def _recover_package(
     workspace: Path, plugin_id: str, token: str | None, check: Callable[[], None],
 ) -> HostActionResult:
     from loushang.coding.package.product_runtime import _FRESH_BOOTSTRAP
-    from loushang.harness.cli._plugin_recovery import recover
     from loushang.harness.cli.coding_plugin_management import (
         bind_coding_fenced_package_cli_routes,
+        recover_package,
     )
 
     routes = bind_coding_fenced_package_cli_routes(product_bootstrap=_FRESH_BOOTSTRAP)
-    return recover(routes, workspace, plugin_id, token, check)
+    return recover_package(routes, workspace, plugin_id, token, check)
 
 
 def build_coding_ui_controller(
