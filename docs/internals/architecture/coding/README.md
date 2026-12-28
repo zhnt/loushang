@@ -1,5 +1,7 @@
 # Loushang Coding Architecture
 
+[HarnessCoding Target](../decisions/accepted/ARD-034-harnesscoding.md) · [Acceptance](../harness/plugin/harnesscoding-review.md)
+
 [Team Plugin environments and release tools](../decisions/accepted/ARD-033-plugin-team-adoption.md)
 
 [Plugin developer verification](../decisions/accepted/ARD-031-plugin-developer-verification.md)

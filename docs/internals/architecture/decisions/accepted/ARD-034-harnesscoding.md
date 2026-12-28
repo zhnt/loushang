@@ -1,6 +1,8 @@
 # ARD-034 — Optional programming capabilities across Products
 
-- Authority: cross-scope Target only, effective on recorded acceptance
+- Authority: normative — cross-scope Target only
+- Design status: accepted
+- [Independent review and acceptance](../../harness/plugin/harnesscoding-review.md)
 - Implementation status: unimplemented
 - Owners: HarnessCoding, Harness, Coding and Plugin
 

@@ -1,5 +1,7 @@
 # Loushang Plugin Architecture
 
+[HarnessCoding Target](../../decisions/accepted/ARD-034-harnesscoding.md) · [Acceptance](../../harness/plugin/harnesscoding-review.md)
+
 [Team center](team-center.md) · [Acceptance](adoption-evidence.md#6e)
 
 [Project environment](project-environment.md) · [Acceptance](adoption-evidence.md#6c)

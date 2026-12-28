@@ -190,6 +190,8 @@ or default activation. Those extensions require their own accepted contracts.
 
 Accepted Target directions include:
 
+- [ARD-034](decisions/accepted/ARD-034-harnesscoding.md) defines optional programming adapters for Products using Harness.
+
 - [ARD-023](decisions/accepted/ARD-023-plugin-sdk-independence.md) separates offline Plugin authoring from Harness. The [Phase 1 delivery record](harness/plugin/phase1-progress.md) covers V2 contracts, host-owned activation and workspace rollback.
 
 - Resume separates readable historical facts from current execution authority;
