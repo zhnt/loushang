@@ -1,7 +1,7 @@
 # 7C — Local slide consumer of workspace capabilities
 
-- Authority: proposed validation detail under [ARD-036](../decisions/accepted/ARD-036-programming-selection.md)
-- Design status: proposed
+- Authority: normative validation detail under [ARD-036](../decisions/accepted/ARD-036-programming-selection.md)
+- Design status: accepted
 - Implementation status: unimplemented
 - Owner: Harness capability verification
 
