@@ -782,6 +782,10 @@ class _ReservedToolPackOwner(Generic[_ToolRuntimeT]):
             for definition in cls._definitions_for_runtime(runtime)
         ]
 
+    def _definitions_for_capture(self, facets: CapabilityFacetSet) -> tuple[ToolDefinition, ...]:
+        runtime = cast(_ToolRuntimeT, facets.require(self._tool_runtime_facet))
+        return self._definitions_for_runtime(runtime)
+
     def _definitions_from_captures(
         self,
         captures: tuple[SessionCapabilityConsumerCapture, ...],
@@ -789,8 +793,7 @@ class _ReservedToolPackOwner(Generic[_ToolRuntimeT]):
         capture = _require_tool_consumer(
             captures, self.admission, self._requirement, label=self._label
         )
-        runtime = cast(_ToolRuntimeT, capture.facets.require(self._tool_runtime_facet))
-        definitions = self._definitions_for_runtime(runtime)
+        definitions = self._definitions_for_capture(capture.facets)
         if tuple(item.name for item in definitions) != self._tool_names:
             raise RuntimeError(f"{self._label} factories changed admitted identities")
         return definitions
