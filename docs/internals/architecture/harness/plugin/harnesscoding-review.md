@@ -1,6 +1,6 @@
 # HarnessCoding overall design review
 
-[ARD-034](../../decisions/accepted/ARD-034-harnesscoding.md) was reviewed at
+[ARD-034](../../decisions/superseded/ARD-034-harnesscoding.md) was reviewed at
 `e8dd54c5cde23026386bbd38f47af597dcaf6215` using local master
 `e3eee9793c5eb572191bbf88a777b464b7eeb649` and the [profile](../../governance-profile.md).
 Three isolated agents reported independently before synthesis. All passed.

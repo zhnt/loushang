@@ -1,13 +1,14 @@
 # ARD-035 — Optional programming adapters inside Harness
 
-- Authority: proposed cross-scope Target
-- Design status: proposed
+- Authority: normative — cross-scope Target only
+- Design status: accepted
+- [Review and acceptance](../../harness/plugin/harness-coding-review.md)
 - Implementation status: unimplemented
 - Owners: Harness, Coding and Plugin
 
 ## Decision
 
-Replace [ARD-034](../accepted/ARD-034-harnesscoding.md) in full on acceptance,
+Replace [ARD-034](../superseded/ARD-034-harnesscoding.md) in full on acceptance,
 including its sibling diagram. Reuse across Products needs a one-way dependency,
 but there is no separate distribution or runtime to justify a new top-level
 package. Keeping all adapters in Coding forces other Products to import a
