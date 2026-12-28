@@ -632,6 +632,15 @@ def test_phase_two_model_rename_and_extension_commands(tmp_path):
                     ).title == "Saved title"
                     shell.handle(InputEvent(kind="key", key="esc"))
 
+                    for prefix, expected in (
+                        ("/extensions exec", "execution-test"),
+                        ("/lsp sta", "status"),
+                    ):
+                        choices = await remote.execution_client.session_command_catalog(
+                            control, "instance", prefix
+                        )
+                        assert expected in choices.completions
+
                     await _submit(shell, "/extensions execution-test")
                     assert "execution-test" in _screen(shell)
                     assert str(tmp_path) not in _screen(shell)
