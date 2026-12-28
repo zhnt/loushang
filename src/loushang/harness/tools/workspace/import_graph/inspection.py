@@ -15,6 +15,9 @@ from loushang.harness.tools.authoring import (
 )
 from loushang.harness.tools.core import ToolDefinition, tool
 from loushang.harness.workspace.paths import resolve_path_inside_workspace
+from loushang.harness.workspace.semantic_names import (
+    INSPECT_IMPORT_GRAPH_TOOL_NAME as INSPECT_IMPORT_GRAPH_TOOL_NAME,
+)
 
 from ..runtime import raise_if_tool_aborted
 from .analysis import (
@@ -135,7 +138,6 @@ class _LocalImportGraphInspection:
         )
 
 
-INSPECT_IMPORT_GRAPH_TOOL_NAME = "inspect_import_graph"
 
 
 def build_import_graph_inspection_tool(

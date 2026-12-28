@@ -188,10 +188,11 @@ def select_prepared_capability_tool_packs(
     selected: dict[str, tuple[_ReservedToolPackOwner, type[DeferredToolRegistrationSlot]]] = {}
     if assembly is None:
         return selected
-    for plugin_id, pack in packs.items():
+    for plugin_id in packs:
         owner = assembly.tool_owner_for(plugin_id)
         if owner is None:
             continue
+        pack = packs[plugin_id]
         if not isinstance(owner, pack.owner_type):
             raise TypeError(f"{pack.plugin_label} Plugin selected an invalid Tool owner")
         selected[plugin_id] = (owner, pack.slot_type)

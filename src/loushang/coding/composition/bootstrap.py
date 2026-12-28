@@ -5,13 +5,11 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 from loushang.agent import Agent, StreamFn, ThinkingLevel
 from loushang.ai.model import Model, ModelSelection
 from loushang.ai.model.registry import ModelRegistry as AiModelRegistry
-from loushang.coding.arch._provider_api import (
-    CodingArchPluginConfigV1,
-)
 from loushang.coding.composition import capability_plugins, product_capability_plugins
 from loushang.coding.composition.base_plugin import (
     CodingBasePluginAssemblyError as CodingBasePluginAssemblyError,
@@ -55,11 +53,6 @@ from loushang.coding.control.sandbox import (
 )
 from loushang.coding.control.settings_store import open_coding_workspace_settings
 from loushang.coding.diagnostics.profile import coding_runtime_identity
-from loushang.coding.lsp._deferred_generation import CodingDeferredLspGeneration
-from loushang.coding.lsp._provider_api import (
-    CodingLspPluginConfigV1,
-)
-from loushang.coding.lsp.discovery import bind_coding_lsp_discovery
 from loushang.coding.package.product_runtime import (
     CodingFencedProductApplicationSelection,
 )
@@ -162,10 +155,47 @@ from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
 from loushang.harness.transcript.resume_contracts import CodingActivationAttemptV1
 from loushang.harness.workspace.exec import ExecService
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
-from loushang.harness.workspace.process.lsp_contracts import (
-    LspServerDefinition,
-    WorkspaceTextReader,
-)
+
+if TYPE_CHECKING:
+    from loushang.coding.arch._provider_api import CodingArchPluginConfigV1
+    from loushang.coding.lsp._deferred_generation import CodingDeferredLspGeneration
+    from loushang.coding.lsp._provider_api import CodingLspPluginConfigV1
+    from loushang.harness.workspace.process.language_server_discovery import (
+        LspCatalogSnapshot,
+        WorkspaceLanguageServerDiscovery,
+    )
+    from loushang.harness.workspace.process.lsp_contracts import (
+        LspServerDefinition,
+        WorkspaceTextReader,
+    )
+
+
+def bind_coding_lsp_discovery(**inputs: Any) -> WorkspaceLanguageServerDiscovery[LspServerDefinition, LspCatalogSnapshot]:
+    from loushang.coding.lsp.discovery import bind_coding_lsp_discovery as bind
+
+    return bind(**inputs)
+
+
+def _configure_lsp(*, workspace_root: str | Path, definitions: Iterable[LspServerDefinition],
+                   baseline_environment: Mapping[str, str]) -> CodingLspPluginConfigV1:
+    from loushang.coding.lsp._provider_api import CodingLspPluginConfigV1
+
+    return CodingLspPluginConfigV1.from_runtime_inputs(
+        workspace_root=workspace_root, definitions=definitions, baseline_environment=baseline_environment,
+    )
+
+
+def _configure_arch(cwd: str | Path, root: Path) -> CodingArchPluginConfigV1:
+    from loushang.coding.arch._provider_api import CodingArchPluginConfigV1
+
+    return CodingArchPluginConfigV1.from_runtime_inputs(workspace_root=cwd, private_data_root=root)
+
+
+def _lsp_generation() -> type[CodingDeferredLspGeneration]:
+    from loushang.coding.lsp._deferred_generation import CodingDeferredLspGeneration
+
+    return CodingDeferredLspGeneration
+
 
 AgentFactory = Callable[..., Agent]
 _CODING_AGENT = partial(Agent, deferred_tool_results=True, deferred_tool_timeout=1800.0)
@@ -471,7 +501,7 @@ _construct_admitted = partial(
     construction=_CODING_AGENT_PRODUCT_CONSTRUCTION,
     workspace=_WORKSPACE_SESSION,
     bind_language_servers=lambda *args, **kwargs: bind_coding_lsp_discovery(*args, **kwargs),
-    configure_language_servers=CodingLspPluginConfigV1.from_runtime_inputs,
+    configure_language_servers=_configure_lsp,
     workspace_reader_error="Coding LSP reads only through harness.workspace",
     product_id=CODING_PRODUCT_ID,
     product_label="Coding",
@@ -501,13 +531,11 @@ _construct_admitted = partial(
         private_plugin_id="coding.arch.default",
         private_directory="arch-private",
         private_capability_label="Arch",
-        configure_private=lambda cwd, root: CodingArchPluginConfigV1.from_runtime_inputs(
-            workspace_root=cwd, private_data_root=root,
-        ),
+        configure_private=_configure_arch,
         legacy_private_path=Path("private-data", "coding-arch-default"),
     ),
     deferred=DeferredCatalogPlugin(
-        generation=CodingDeferredLspGeneration,
+        resolve_generation=_lsp_generation,
         state_directory="deferred-lsp", capability_label="LSP",
         duplicate_owner="Coding LSP already has an owner",
         invalid_declaration="deferred slot does not declare Coding LSP",

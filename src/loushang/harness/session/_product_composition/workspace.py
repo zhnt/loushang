@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -103,6 +103,22 @@ class _SelectedPluginConfiguration(Protocol):
     def to_dict(self) -> Mapping[str, object]: ...
 
 
+class _SessionToolPacks(Mapping[str, "SessionCapabilityToolPack[_ReservedToolPackOwner]"]):
+    """Preserve declaration order without importing unselected owners."""
+
+    def __init__(self, specs: tuple[_WorkspaceCapabilitySpec, ...]) -> None:
+        self._specs = {spec.plugin_id: spec for spec in specs}
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._specs)
+
+    def __len__(self) -> int:
+        return len(self._specs)
+
+    def __getitem__(self, key: str) -> SessionCapabilityToolPack[_ReservedToolPackOwner]:
+        return self._specs[key].tool_pack
+
+
 @dataclass(frozen=True, slots=True)
 class CapabilityWorkspacePolicy(Generic[_CapabilityAssemblyT]):
     """Product inputs to activation and Tool binding for one prepared workspace."""
@@ -130,10 +146,10 @@ class CapabilityWorkspacePolicy(Generic[_CapabilityAssemblyT]):
     def session_tool_packs(
         self,
     ) -> Mapping[str, SessionCapabilityToolPack[_ReservedToolPackOwner]]:
-        return {spec.plugin_id: spec.tool_pack for spec in self.specs}
+        return _SessionToolPacks(self.specs)
 
     def tool_specs(
-        self,
+        self, selected: frozenset[str],
     ) -> Iterable[tuple[str, str, str, Callable[..., _ReservedToolPackOwner]]]:
         return (
             (
@@ -142,7 +158,7 @@ class CapabilityWorkspacePolicy(Generic[_CapabilityAssemblyT]):
                 spec.capability.capability_id,
                 spec.tool_pack.owner_type,
             )
-            for spec in self.specs
+            for spec in self.specs if spec.plugin_id in selected
         )
 
     def resolve_definitions(
@@ -300,7 +316,7 @@ class CapabilityWorkspacePlanPolicy(
         return (
             spec.capability
             for spec in self.select_specs(
-                selected_ids & self.configuration_types.keys()
+                selected_ids.intersection(spec.plugin_id for spec in self.specs)
             )
         )
 
@@ -435,17 +451,16 @@ class CapabilityWorkspacePlanPolicy(
         if not published and not configurations:
             raise ValueError(invalid)
         plugin_ids = frozenset(configurations)
-        configuration_types = self.configuration_types
-        unknown = plugin_ids - configuration_types.keys()
+        unknown = plugin_ids.difference(spec.plugin_id for spec in self.specs)
         if published and (not plugin_ids or unknown):
             raise ValueError(invalid)
-        ordered_ids = self.select_plugin_ids(plugin_ids)
+        selected = self.select_specs(plugin_ids)
         if any(
-            not isinstance(configurations[item], configuration_types[item])
-            for item in ordered_ids
+            not isinstance(configurations[spec.plugin_id], spec.configuration_type)
+            for spec in selected
         ):
             raise TypeError(f"{label} configuration type is invalid")
-        return ordered_ids
+        return tuple(spec.plugin_id for spec in selected)
 
     def prepare_managed(
         self,
