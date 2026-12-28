@@ -2,6 +2,7 @@
 
 [Independent programming capability selection](../decisions/accepted/ARD-036-programming-selection.md) · [Acceptance](../harness/plugin/programming-selection-review.md)
 [7A programming capability inventory](programming-inventory.md)
+[7D and 7E detail](programming-adapters-detail.md) · [Review](programming-adapters-review.md)
 [7B detail](programming-selection-detail.md) · [Review](programming-selection-detail-review.md)
 [7C slide consumer](slide-consumer-detail.md) · [Review](slide-consumer-review.md)
 

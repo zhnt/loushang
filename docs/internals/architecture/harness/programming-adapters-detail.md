@@ -1,7 +1,7 @@
 # 7D and 7E — Independent Arch and LSP consumers
 
-- Authority: proposed detail under [ARD-036](../decisions/accepted/ARD-036-programming-selection.md)
-- Design status: proposed
+- Authority: normative detail under [ARD-036](../decisions/accepted/ARD-036-programming-selection.md)
+- Design status: accepted
 - Implementation status: unimplemented
 - Owners: Harness programming adapters and Coding
 
