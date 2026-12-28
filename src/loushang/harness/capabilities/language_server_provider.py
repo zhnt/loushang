@@ -8,6 +8,9 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import ClassVar, Generic, Protocol, Self, TypeVar, cast
 
+from loushang.harness.capabilities.workspace_contracts import (
+    LANGUAGE_SERVER_SEMANTIC_FACET as LANGUAGE_SERVER_SEMANTIC_FACET,
+)
 from loushang.harness.workspace.operations import OperationResult, resolve_operation
 from loushang.harness.workspace.process import AuthorizedProcessLauncher
 from loushang.harness.workspace.process._lsp_binding import _CodingLspQueries
@@ -46,7 +49,6 @@ from .workspace_contracts import WORKSPACE_PROCESS_LAUNCH_FACET, WORKSPACE_READ_
 _CONFIG_FIELDS = frozenset(
     {"baselineEnvironment", "configVersion", "servers", "workspaceRoot"}
 )
-LANGUAGE_SERVER_SEMANTIC_FACET = "semantic"
 
 _DefinitionT = TypeVar("_DefinitionT", bound=LanguageServerDefinition)
 _ConfigT = TypeVar("_ConfigT")

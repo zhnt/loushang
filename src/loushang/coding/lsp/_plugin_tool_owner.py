@@ -8,21 +8,19 @@ from typing import ClassVar
 from loushang.coding.lsp._provider_api import (
     CODING_LSP_TOOL_RUNTIME_FACET,
     CODING_LSP_TOOL_RUNTIME_REQUIREMENT,
+    CodingLspToolRuntimeCapabilityConsumer,
 )
-from loushang.coding.lsp.tools import (
-    DOCUMENT_OUTLINE_TOOL_NAME,
-    INSPECT_SYMBOL_TOOL_NAME,
-    InspectSymbolRuntime,
-    create_document_outline_tool_definition,
-    create_inspect_symbol_tool_definition,
-)
+from loushang.coding.lsp.tools import InspectSymbolRuntime
+from loushang.harness.capabilities.graph_runtime import CapabilityFacetSet
+from loushang.harness.coding.lsp import semantic_tool_pack
 from loushang.harness.session.tool_owner_binding import (
     DeferredToolRegistrationSlot,
     ReservedToolPackDisposalError,
     _ReservedToolPackOwner,
 )
+from loushang.harness.tools.core import ToolDefinition
 
-_TOOL_NAMES = (DOCUMENT_OUTLINE_TOOL_NAME, INSPECT_SYMBOL_TOOL_NAME)
+_PACK = semantic_tool_pack(workspace_label="Coding workspace")
 
 
 @dataclass(slots=True)
@@ -41,17 +39,21 @@ class CodingLspToolOwner(_ReservedToolPackOwner[InspectSymbolRuntime]):
     _plugin_id = "coding.lsp.default"
     _contribution_id = "coding-lsp-tools"
     _catalog_id = "coding.lsp.tools"
-    _tool_names = _TOOL_NAMES
+    _tool_names = _PACK.names
     _requirement = CODING_LSP_TOOL_RUNTIME_REQUIREMENT
     _label = "Coding LSP Tool"
     _tool_runtime_facet = CODING_LSP_TOOL_RUNTIME_FACET
     _disposal_error_type = CodingLspToolOwnerError
     _disposal_error_code = "coding_lsp_tool_generation_disposal_failed"
 
-    _definition_factories = (
-        create_document_outline_tool_definition,
-        create_inspect_symbol_tool_definition,
-    )
+    @classmethod
+    def _definitions_for_runtime(cls, runtime: InspectSymbolRuntime) -> tuple[ToolDefinition, ...]:
+        return _PACK.definitions(runtime)
+
+    def _definitions_for_capture(self, facets: CapabilityFacetSet) -> tuple[ToolDefinition, ...]:
+        consumer = CodingLspToolRuntimeCapabilityConsumer(facets)
+        facets.require(self._tool_runtime_facet)
+        return _PACK.bind(lambda: consumer.runtime)
 
 
 __all__ = [

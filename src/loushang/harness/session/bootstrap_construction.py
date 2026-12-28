@@ -2949,7 +2949,7 @@ class CatalogWorkspaceSessionProfile(Generic[_StartupSessionT]):
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class DeferredCatalogPlugin(Generic[_DeferredGenerationT]):
-    generation: type[_DeferredGenerationT]
+    resolve_generation: Callable[[], type[_DeferredGenerationT]]
     state_directory: str
     capability_label: str
     duplicate_owner: str
@@ -3110,10 +3110,6 @@ class SessionStartupCustody(
         packages = admission.packages
         configuration_plugin_id = admission.configuration_plugin_id
         session, resume = admission.session_manager, admission.resume
-        discovery = bind_language_servers(
-            workspace=session.get_cwd, settings_manager=admission.services.settings_manager,
-            baseline_environment=lsp_baseline_environment, explicit_definitions=lsp_definitions,
-        )
         hosted_workspace = session._hosted_workspace
         has_workspace_tools = hosted_workspace is None or bool(hosted_workspace.roots)
         history = session.get_entries()
@@ -3132,12 +3128,22 @@ class SessionStartupCustody(
                 worker_selected=packages.worker is not None,
                 changed=admission_failure,
             )
-        configure_initial, configure_deferred = discovery.bind_configurations(
-            configure_language_servers, read_definitions=lambda catalog: catalog.definitions,
-            eager=configuration_plugin_id in capabilities.eager,
-            enabled=configuration_plugin_id in capabilities.enabled,
-            reader_override=lsp_reader_override, workspace_reader_error=workspace_reader_error,
-        )
+        if configuration_plugin_id in capabilities.enabled:
+            discovery = bind_language_servers(
+                workspace=session.get_cwd, settings_manager=admission.services.settings_manager,
+                baseline_environment=lsp_baseline_environment, explicit_definitions=lsp_definitions,
+            )
+            configure_initial, configure_deferred = discovery.bind_configurations(
+                configure_language_servers, read_definitions=lambda catalog: catalog.definitions,
+                eager=configuration_plugin_id in capabilities.eager,
+                enabled=True,
+                reader_override=lsp_reader_override, workspace_reader_error=workspace_reader_error,
+            )
+        else:
+            def disabled_configuration() -> _StartupConfigurationT:
+                raise RuntimeError("Disabled workspace capability cannot configure a provider")
+
+            configure_initial = configure_deferred = disabled_configuration
         startup_tools = prepare_root_session_startup_tools(
             registry=registry, tools=tools, allowed_tools=admission.agent_inputs["allowed_tool_names"],
             no_tools=admission.no_tools,
@@ -3881,10 +3887,10 @@ class SessionStartupCustody(
         deferred: DeferredCatalogPlugin[_DeferredGenerationT],
     ) -> None:
         """Connect the admitted Catalog to one dormant workspace capability."""
-        generation = deferred.generation
         startup = self.workspace_startup
-        if generation._plugin_id not in startup.capabilities.deferred:
+        if startup.configuration_plugin_id not in startup.capabilities.deferred:
             return
+        generation = deferred.resolve_generation()
         if generation._plugin_id != startup.configuration_plugin_id:
             raise RuntimeError("Deferred Plugin differs from the admitted workspace configuration")
         runtime = self.catalog_selection.runtime

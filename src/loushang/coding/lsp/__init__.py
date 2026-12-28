@@ -1,5 +1,11 @@
 """Language-extensible semantic code intelligence for the Coding product."""
 
+from loushang.coding.composition.capability_metadata import (
+    _SESSION_COMMAND_NAME as _SESSION_COMMAND_NAME,
+)
+from loushang.coding.composition.capability_metadata import (
+    _SESSION_DISABLED_MESSAGE as _SESSION_DISABLED_MESSAGE,
+)
 from loushang.coding.lsp.discovery import (
     LspAdmissionRecord,
     LspCatalogSnapshot,
@@ -60,9 +66,6 @@ from loushang.harness.workspace.process.lsp_contracts import (
     bind_coding_lsp_runtime,
     disabled_lsp_session_status,
 )
-
-_SESSION_COMMAND_NAME = "lsp"
-_SESSION_DISABLED_MESSAGE = "Coding LSP is disabled for this session."
 
 __all__ = [
     "AuthorizedProcessLauncher",

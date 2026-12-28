@@ -831,6 +831,14 @@
       "target": "workspace"
     },
     {
+      "source": "coding",
+      "target": "tools"
+    },
+    {
+      "source": "coding",
+      "target": "workspace"
+    },
+    {
       "source": "commands",
       "target": "resources"
     },
@@ -1544,11 +1552,11 @@
     }
   ],
   "metadata": {
-    "generated": "2026-12-23",
+    "generated": "2026-12-28",
     "granularity": "subsystem",
     "package_prefix": "loushang.harness",
     "tool": "scripts/arch/analyze_import_graph.py",
-    "total_edges": 221,
-    "total_subpackages": 45
+    "total_edges": 223,
+    "total_subpackages": 46
   }
 }
