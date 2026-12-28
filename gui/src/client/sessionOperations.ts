@@ -148,6 +148,9 @@ export interface SessionCommandData {
   readonly extension?: SessionExtension;
   readonly servers?: readonly LanguageServer[];
   readonly enabled?: boolean;
+  readonly activity?: string;
+  readonly activity_id?: string;
+  readonly execution_elapsed?: number;
   readonly steering?: readonly string[];
   readonly followUp?: readonly string[];
   readonly taken?: boolean;

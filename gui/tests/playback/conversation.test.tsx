@@ -1231,10 +1231,20 @@ it("localizes built-in approval risks without translating arguments", async () =
   }
 });
 
+it("reviews a matching command once while retaining its exact arguments", async () => {
+  render(<ToolApproval enabled remaining={1} onRespond={vi.fn()}
+    approval={{ sessionId: "s", interactionId: "one", status: "pending",
+      text: 'run me\nrisk\n{"command": "run me", "timeout": 123}' }}
+    port={{ sessionId: "s", serviceInstanceId: "host", connectionEpoch: "1",
+      request: async () => ({ data: { approval: { action: "run me", risk: "risk", choices: {} } } }) }} />);
+  const block = (await screen.findByText("run me")).closest("pre")!;
+  expect(block.textContent).toBe('run me\n{"timeout": 123}');
+});
+
 it("requires contiguous review of long approval arguments before allowing", async () => {
   const respond = vi.fn();
   const height = vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(function (this: Element) {
-    return this.textContent === "long arguments" ? 300 : 0;
+    return this.textContent?.includes("long arguments") ? 300 : 0;
   });
   try {
     render(<ToolApproval enabled remaining={1} onRespond={respond}
@@ -1244,7 +1254,7 @@ it("requires contiguous review of long approval arguments before allowing", asyn
           ? { part: '{"approval":{"action":"Read ', version: "one", more: true }
           : { part: 'file","choices":{}}}', version: "one", more: false } }) }} />);
     await screen.findByText("Read file");
-    const args = screen.getByText("long arguments");
+    const args = screen.getByText("long arguments").closest("pre")!;
     Object.defineProperty(args, "clientHeight", { value: 100 });
     const allow = screen.getByRole("button", { name: "Allow once" });
     fireEvent.scroll(args, { target: { scrollTop: 200 } });

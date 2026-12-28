@@ -15,7 +15,7 @@ import { MessageComposer } from "./MessageComposer";
 import { SessionResources, StoredResource, useSessionResources } from "./SessionResources";
 import { uploadAttachments, type AttachmentDraft } from "./client/sessionResources";
 import { SessionPermissions, useSessionPermissions } from "./SessionPermissions";
-import { ExecutionPanel } from "./ExecutionPanel";
+import { ExecutionPanel, useExecutionLabel } from "./ExecutionPanel";
 import { GoalProgress } from "./GoalProgress";
 import { InteractiveGoalRecovery } from "./InteractiveGoalRecovery";
 import { InteractiveGoal } from "./InteractiveGoal";
@@ -1057,6 +1057,7 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
     (sessionId, action, value) => dispatch(action === "sent"
       ? { type: "draft.submitted", sessionId, expected: value }
       : { type: "draft.restored", sessionId, value }));
+  const executionLabel = useExecutionLabel(selected?.execution, turn.activity, !!pendingApproval);
   const composer = draft ? {
     text: draftPending ? "" : draft.text,
     onChange: draftCreation.change,
@@ -1230,7 +1231,7 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
                       onChange={updateAnswer} onConfirm={(text, answer) => void submit(text, answer)} /> : null}
                     {selected.execution || (fixture && tasksAvailable && selected.run) || goalStart.start || goalStart.attempt ? <button
                       className="execution-summary" type="button" onClick={openTasks}>
-                      {selected.execution ? t(!fixture && !connected ? "panels:execution.lastKnownStatus" : "panels:execution.status",
+                      {selected.execution ? (connected && executionLabel) || t(!fixture && !connected ? "panels:execution.lastKnownStatus" : "panels:execution.status",
                         { status: valueLabel(selected.execution.status) })
                         : runSummary ?? t("panels:dock.tasks")}
                       <span aria-hidden="true">›</span>
@@ -1371,6 +1372,7 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
             inspectWorkspace={inspectWorkspace} openWorkspacePath={openWorkspacePath}
             resourceClient={connected && selectionReady && client.sessionResource ? client : undefined}
             executionPanel={{
+              activityLabel: executionLabel,
               jobs: permissionsVisible && permissionPort && <SessionJobs key={`jobs-${modelScope}`} port={permissionPort}
                 running={selected.status === "running"} enabled={controlsAllowed} />,
               permissions: permissionsVisible && permissionPort && <SessionPermissions key={modelScope}
