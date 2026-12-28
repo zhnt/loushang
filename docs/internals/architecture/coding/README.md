@@ -1,6 +1,7 @@
 # Loushang Coding Architecture
 
 [Independent programming capability selection](../decisions/accepted/ARD-036-programming-selection.md) · [Acceptance](../harness/plugin/programming-selection-review.md)
+[7A programming capability inventory](../harness/programming-inventory.md)
 
 [Team Plugin environments and release tools](../decisions/accepted/ARD-033-plugin-team-adoption.md)
 
