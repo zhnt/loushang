@@ -12,12 +12,15 @@ from functools import partial
 from pathlib import Path
 from typing import cast
 
-from loushang.coding import _CODING_ARCH_CAPABILITY as CODING_ARCH_CAPABILITY
 from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
-from loushang.harness.capabilities.contracts import (
-    CapabilityContractRange,
-    CapabilityDefinition,
-    CapabilityRequirement,
+from loushang.coding.composition.capability_metadata import (
+    CODING_ARCH_ANALYSIS_FACET,
+    CODING_ARCH_ANALYSIS_REQUIREMENT,
+    CODING_ARCH_CAPABILITY_DEFINITION,
+    CODING_ARCH_DIAGNOSTICS_FACET,
+    CODING_ARCH_TOOL_RUNTIME_FACET,
+    CODING_ARCH_TOOL_RUNTIME_REQUIREMENT,
+    CODING_ARCH_WORKSPACE_REQUIREMENT,
 )
 from loushang.harness.capabilities.graph_runtime import ExactCapabilityConsumerView
 from loushang.harness.capabilities.import_graph_provider import (
@@ -27,11 +30,6 @@ from loushang.harness.capabilities.import_graph_provider import (
     dispose_import_graph_provider_bundle,
 )
 from loushang.harness.capabilities.providers import CapabilityBundleProvider
-from loushang.harness.capabilities.workspace_contracts import (
-    WORKSPACE_LIST_FACET,
-    WORKSPACE_READ_FACET,
-    WORKSPACE_SEARCH_FACET,
-)
 from loushang.harness.plugin_authoring.capability_provider import (
     describe_plugin_capability_provider,
 )
@@ -43,41 +41,6 @@ CODING_ARCH_PLUGIN_CONFIG_VERSION = 1
 CODING_ARCH_PRIVATE_STATE_SCHEMA_VERSION = 1
 CODING_ARCH_DEFAULT_PRIVATE_STATE_QUOTA_BYTES = 64 * 1024 * 1024
 CODING_ARCH_MAX_PRIVATE_STATE_QUOTA_BYTES = 1024 * 1024 * 1024
-
-CODING_ARCH_ANALYSIS_FACET = "analysis"
-CODING_ARCH_TOOL_RUNTIME_FACET = "tool-runtime"
-CODING_ARCH_DIAGNOSTICS_FACET = "diagnostics"
-
-CODING_ARCH_WORKSPACE_REQUIREMENT = CapabilityRequirement(
-    capability="harness.workspace",
-    facets=(WORKSPACE_READ_FACET, WORKSPACE_LIST_FACET, WORKSPACE_SEARCH_FACET),
-    compatible_contract=CapabilityContractRange.exact(1),
-)
-CODING_ARCH_CAPABILITY_DEFINITION = CapabilityDefinition(
-    capability_id=CODING_ARCH_CAPABILITY,
-    owner_id="coding",
-    contract_version=1,
-    facets=(
-        CODING_ARCH_ANALYSIS_FACET,
-        CODING_ARCH_TOOL_RUNTIME_FACET,
-        CODING_ARCH_DIAGNOSTICS_FACET,
-    ),
-    scope="session",
-    refresh_boundary="sealed",
-    phase="final",
-    authority_ceiling=frozenset({"filesystem"}),
-)
-CODING_ARCH_TOOL_RUNTIME_REQUIREMENT: CapabilityRequirement = CapabilityRequirement(
-    capability=CODING_ARCH_CAPABILITY,
-    facets=(CODING_ARCH_TOOL_RUNTIME_FACET,),
-    compatible_contract=CapabilityContractRange.exact(1),
-)
-CODING_ARCH_ANALYSIS_REQUIREMENT = CapabilityRequirement(
-    capability=CODING_ARCH_CAPABILITY,
-    facets=(CODING_ARCH_ANALYSIS_FACET, CODING_ARCH_DIAGNOSTICS_FACET),
-    compatible_contract=CapabilityContractRange.exact(1),
-)
-
 
 class CodingArchPluginConfigError(ValueError):
     """Stable rejection for malformed private Provider binding inputs."""

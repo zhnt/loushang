@@ -1,6 +1,8 @@
 # Coding LSP Architecture
 
 [Coding Architecture](../README.md)
+[Programming capability evidence](../../harness/programming-verification-review.md)
+
 
 ## Status
 

@@ -12,12 +12,14 @@ from functools import partial
 from pathlib import Path
 from typing import cast
 
-from loushang.coding import _CODING_LSP_CAPABILITY as CODING_LSP_CAPABILITY
 from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
-from loushang.harness.capabilities.contracts import (
-    CapabilityContractRange,
-    CapabilityDefinition,
-    CapabilityRequirement,
+from loushang.coding.composition.capability_metadata import (
+    CODING_LSP_CAPABILITY_DEFINITION,
+    CODING_LSP_DIAGNOSTICS_FACET,
+    CODING_LSP_SESSION_REQUIREMENT,
+    CODING_LSP_TOOL_RUNTIME_FACET,
+    CODING_LSP_TOOL_RUNTIME_REQUIREMENT,
+    CODING_LSP_WORKSPACE_REQUIREMENT,
 )
 from loushang.harness.capabilities.graph_runtime import ExactCapabilityConsumerView
 from loushang.harness.capabilities.language_server_provider import (
@@ -31,10 +33,6 @@ from loushang.harness.capabilities.language_server_provider import (
     dispose_language_server_provider_bundle,
 )
 from loushang.harness.capabilities.providers import CapabilityBundleProvider
-from loushang.harness.capabilities.workspace_contracts import (
-    WORKSPACE_PROCESS_LAUNCH_FACET,
-    WORKSPACE_READ_FACET,
-)
 from loushang.harness.plugin_authoring.capability_provider import (
     describe_plugin_capability_provider,
 )
@@ -46,43 +44,6 @@ from loushang.harness.workspace.process.lsp_contracts import (
 )
 
 CODING_LSP_PLUGIN_CONFIG_VERSION = 1
-CODING_LSP_TOOL_RUNTIME_FACET = "tool-runtime"
-CODING_LSP_DIAGNOSTICS_FACET = "diagnostics"
-
-CODING_LSP_WORKSPACE_REQUIREMENT = CapabilityRequirement(
-    capability="harness.workspace",
-    facets=(WORKSPACE_READ_FACET, WORKSPACE_PROCESS_LAUNCH_FACET),
-    compatible_contract=CapabilityContractRange.exact(1),
-)
-
-CODING_LSP_CAPABILITY_DEFINITION = CapabilityDefinition(
-    capability_id=CODING_LSP_CAPABILITY,
-    owner_id="coding",
-    contract_version=1,
-    facets=(
-        CODING_LSP_SEMANTIC_FACET,
-        CODING_LSP_TOOL_RUNTIME_FACET,
-        CODING_LSP_DIAGNOSTICS_FACET,
-    ),
-    scope="session",
-    refresh_boundary="sealed",
-    phase="final",
-    authority_ceiling=frozenset({"filesystem", "process"}),
-)
-CODING_LSP_TOOL_RUNTIME_REQUIREMENT: CapabilityRequirement = CapabilityRequirement(
-    capability=CODING_LSP_CAPABILITY_DEFINITION.capability_id,
-    facets=(CODING_LSP_TOOL_RUNTIME_FACET,),
-    compatible_contract=CapabilityContractRange.exact(
-        CODING_LSP_CAPABILITY_DEFINITION.contract_version
-    ),
-)
-CODING_LSP_SESSION_REQUIREMENT = CapabilityRequirement(
-    capability=CODING_LSP_CAPABILITY_DEFINITION.capability_id,
-    facets=(CODING_LSP_SEMANTIC_FACET,),
-    compatible_contract=CapabilityContractRange.exact(
-        CODING_LSP_CAPABILITY_DEFINITION.contract_version
-    ),
-)
 
 
 @dataclass(frozen=True, slots=True)

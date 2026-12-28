@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from functools import partial
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.coding.composition.base_plugin import CodingBasePluginAssembly
@@ -13,7 +13,6 @@ from loushang.coding.composition.capability_specs import (
     CODING_CAPABILITY_PLUGIN_IDS,
     CODING_CAPABILITY_PLUGIN_SPEC_BY_ID,
     CODING_CAPABILITY_PLUGIN_SPECS,
-    CodingCapabilityToolOwner,
 )
 from loushang.coding.composition.dependency_grants import (
     coding_plugin_distribution_evidence_resolver,
@@ -100,6 +99,12 @@ _DEFAULT_APPROVAL_SOURCE = "coding-capability-plugin-product-policy"
 _DEFAULT_APPROVAL_TTL_MS = 300_000
 _DEFAULT_DEFINITION_ENTRYPOINT = "definition.py:declare"
 _RESUME_PLUGIN_LABEL = "Coding Resume Plugin"
+
+
+if TYPE_CHECKING:
+    from loushang.coding.composition.capability_specs import (
+        CodingCapabilityToolOwner as CodingCapabilityToolOwner,
+    )
 
 
 class CodingCapabilityPluginApprovalOwner(
@@ -211,7 +216,7 @@ def create_coding_capability_plugin_composition_request(
 
 @dataclass(slots=True)
 class CodingCapabilityPluginCompositionAssembly(
-    _PublishedCapabilityComposition[CodingCapabilityToolOwner, CodingPluginSessionLease],
+    _PublishedCapabilityComposition["CodingCapabilityToolOwner", CodingPluginSessionLease],
 ):
     """Approved Product closure awaiting bootstrap and Graph ownership transfer."""
 

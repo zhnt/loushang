@@ -98,6 +98,13 @@ draft/proposed and superseded groups only when they contain records.
 | [ARD-031: Plugin developer verification](accepted/ARD-031-plugin-developer-verification.md) | Accepted | Plugin, Coding and Harness | Check a single project in a disposable Product. [Review](../harness/plugin/developer-check-evidence.md) |
 | [ARD-032: Plugin distribution](accepted/ARD-032-plugin-distribution.md) | Accepted | Plugin, Harness and Coding | Explicit distribution and recovery. [Review](../harness/plugin/distribution-evidence.md) |
 | [ARD-033: Plugin team adoption](accepted/ARD-033-plugin-team-adoption.md) | Accepted | Plugin, Harness and Coding | Project environments, author tooling and the local center. [Review](../harness/plugin/adoption-evidence.md) |
+| [ARD-036: Programming capability selection](accepted/ARD-036-programming-selection.md) | Accepted | Harness, Coding and Plugin | Independent selection including none. [Review](../harness/plugin/programming-selection-review.md) |
+
+### Superseded
+
+[ARD-035](superseded/ARD-035-harness-coding.md) was replaced in full by [ARD-036](accepted/ARD-036-programming-selection.md).
+
+[ARD-034](superseded/ARD-034-harnesscoding.md) was replaced in full by [ARD-035](superseded/ARD-035-harness-coding.md).
 
 ### Draft
 
