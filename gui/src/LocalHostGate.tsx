@@ -514,6 +514,7 @@ export default function LocalHostGate() {
       register: registerWorkspace,
       editWorkspace,
       hostKey: selectedId,
+      search: (query, sessionIds) => webRequest({ operation: "workspace", action: "search", query, sessionIds }, requestConnection),
       inspectWorkspace: async (path, fingerprint, sessionId) => {
         const result = await webRequest<{ workspaces: { scopeFingerprint: string; inspection?: import("./WorkspaceInspection").Inspection }[] }>(
           { operation: "workspace", action: "inspect", path, fingerprint, sessionId }, requestConnection,

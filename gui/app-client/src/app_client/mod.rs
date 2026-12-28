@@ -692,6 +692,36 @@ impl AppClient {
         })
     }
 
+    /// Match one bounded directory page without attaching or changing the active Mux.
+    #[cfg(feature = "frontend")]
+    pub fn search_sessions(
+        &self,
+        target: AppTarget<'_>,
+        timeout: Duration,
+        query: &str,
+        ids: &[serde_json::Value],
+    ) -> Result<serde_json::Value, ()> {
+        if !(1..=8).contains(&ids.len()) || query.chars().count() > 128 || query.trim().is_empty() {
+            return Err(());
+        }
+        self.request_once(target, timeout, false, |channel, _| {
+            let page = serde_json::json!({"query": query, "sessionIds": ids});
+            let response = attachment::request(channel, "mux/list", "1", page)?;
+            if response.result_type != "muxList" {
+                return Err(());
+            }
+            let result: serde_json::Value =
+                serde_json::from_str(response.result.get()).map_err(|_| ())?;
+            let hits = result["matches"].as_array().ok_or(())?;
+            if !result["complete"].is_boolean()
+                || hits.iter().any(|id| !id.is_string() || !ids.contains(id))
+            {
+                return Err(());
+            }
+            Ok(result)
+        })
+    }
+
     pub fn muxes(
         &self,
         target: AppTarget<'_>,

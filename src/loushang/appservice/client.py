@@ -12,6 +12,7 @@ from loushang.appserver.protocol import (
     MuxCreateV1,
     MuxDetachV1,
     MuxListResultV1,
+    MuxListV1,
     MuxMemberCloseV1,
     MuxMemberOpenV1,
     MuxReadV1,
@@ -54,8 +55,8 @@ class InProcessAppClientV1:
     async def create_mux(self, request: MuxCreateV1) -> MuxSpaceV1:
         return await self._service.create_mux(request)
 
-    async def list_muxes(self) -> MuxListResultV1:
-        return await self._service.list_muxes()
+    async def list_muxes(self, request: MuxListV1 = MuxListV1()) -> MuxListResultV1:
+        return await self._service.list_muxes(request)
 
     async def read_mux(self, request: MuxReadV1) -> MuxSpaceV1:
         return await self._service.read_mux(request)

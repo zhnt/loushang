@@ -218,7 +218,8 @@ def encode_response(response: AppResponseV1) -> bytes:
     elif type(result) is MuxListResultV1:
         result_type, value = (
             "muxList",
-            {"muxSpaces": [_encode_mux(item) for item in result.mux_spaces]},
+            {"muxSpaces": [_encode_mux(item) for item in result.mux_spaces]}
+            if result.complete is None else {"matches": list(result.matches), "complete": result.complete},
         )
     elif type(result) is MuxAttachmentV1:
         result_type, value = "attachment", _encode_attachment(result)
@@ -301,6 +302,15 @@ def decode_response(payload: bytes) -> AppResponseV1:
         )
     elif result_type == "mux":
         result = _decode_mux(raw)
+    elif result_type == "muxList" and type(raw) is dict and "matches" in raw:
+        value = _object(raw, {"matches", "complete"})
+        matches = value["matches"]
+        if type(matches) is not list:
+            raise InvalidAppMessageError()
+        result = _construct(
+            MuxListResultV1, mux_spaces=(), matches=tuple(_string(item) for item in matches),
+            complete=_boolean(value["complete"]),
+        )
     elif result_type == "muxList":
         value = _object(raw, {"muxSpaces"})
         muxes = value["muxSpaces"]
@@ -473,7 +483,8 @@ def _encode_request_payload(request: AppRequestV1) -> _Object:
     if operation is AppOperationV1.MUX_CREATE:
         return {"name": cast(MuxCreateV1, payload).name}
     if operation is AppOperationV1.MUX_LIST:
-        return {}
+        page = cast(MuxListV1, payload)
+        return {} if page.query is None else {"query": page.query, "sessionIds": list(page.session_ids)}
     if operation is AppOperationV1.SESSIONS_LIST:
         query = cast(SessionListV1, payload)
         return {
@@ -574,8 +585,14 @@ def _decode_request_payload(operation: AppOperationV1, raw: object) -> object:
         value = _object(raw, {"name"})
         return _construct(MuxCreateV1, name=_string(value["name"]))
     if operation is AppOperationV1.MUX_LIST:
-        _object(raw, set())
-        return MuxListV1()
+        if raw == {}:
+            return MuxListV1()
+        value = _object(raw, {"query", "sessionIds"})
+        ids = value["sessionIds"]
+        if type(ids) is not list:
+            raise InvalidAppMessageError()
+        return _construct(MuxListV1, query=_string(value["query"]),
+                          session_ids=tuple(_string(item) for item in ids))
     if operation is AppOperationV1.SESSIONS_LIST:
         value = _object(raw, {
             "productId", "scope", "scopeFingerprint", "limit", "continuation"

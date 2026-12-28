@@ -540,7 +540,22 @@ class MuxCreateV1:
 
 @dataclass(frozen=True, slots=True)
 class MuxListV1:
-    pass
+    """Optionally match a bounded page of existing directory members by visible text."""
+
+    query: str | None = None
+    session_ids: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if self.query is None and self.session_ids == ():
+            return
+        if self.query is None:
+            raise ValueError("missing search query")
+        _require_text(self.query, field="query", maximum=128, empty=False)
+        if type(self.session_ids) is not tuple or not 1 <= len(self.session_ids) <= 8:
+            raise ValueError("invalid search page")
+        for session_id in self.session_ids:
+            _require_opaque_id(session_id, field="session_id")
+
 
 
 @dataclass(frozen=True, slots=True)
@@ -990,8 +1005,17 @@ class AckV1:
 @dataclass(frozen=True, slots=True)
 class MuxListResultV1:
     mux_spaces: tuple[MuxSpaceV1, ...]
+    matches: tuple[str, ...] = ()
+    complete: bool | None = None
 
     def __post_init__(self) -> None:
+        if self.complete is not None:
+            if type(self.complete) is not bool or self.mux_spaces or len(self.matches) > 8:
+                raise ValueError("invalid search result")
+            for session_id in self.matches:
+                _require_opaque_id(session_id, field="session_id")
+        elif self.matches:
+            raise ValueError("missing search status")
         if (
             not isinstance(self.mux_spaces, tuple)
             or len(self.mux_spaces) > MAX_MUX_SPACES

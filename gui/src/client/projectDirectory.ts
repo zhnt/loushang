@@ -48,6 +48,7 @@ export interface ProjectDirectory {
 
 export interface ProjectNavigationProps {
   readonly directory: ProjectDirectory;
+  readonly search?: (query: string, sessionIds: string[]) => Promise<{ matches: string[]; complete: boolean }>;
   readonly available: boolean;
   readonly pending: boolean;
   readonly error: boolean;

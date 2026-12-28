@@ -694,6 +694,8 @@ class _HostedExecutionBinding(Protocol):
 
     async def wait_for_title(self) -> None: ...
 
+    def matches_text(self, query: str) -> bool | None: ...
+
     def _command_session(self) -> AgentProductSession | None: ...
 
     def permission_context(self) -> PermissionContext: ...
@@ -1065,6 +1067,10 @@ class _ExecutionSessionServiceAdapter(
         self._require_open()
         return self._resources().exchange(query)
 
+    def matches_text(self, query: str) -> bool | None:
+        self._require_open()
+        return self._product_binding.matches_text(query)
+
     def _require_session_commands(self) -> HostedSessionCommands[AgentProductSession]:
         self._require_open()
         make_commands = type(self)._session_commands_factory
@@ -1073,13 +1079,13 @@ class _ExecutionSessionServiceAdapter(
             raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
         return make_commands(session)
 
-    def _queue_is_detached(self) -> bool:
-        """History-only bindings have no pending input. Reading must not activate them."""
+    def _commands_are_detached(self) -> bool:
+        """History-only bindings have no live command runtime. Reads must not activate one."""
         self._require_open()
         return type(self)._session_commands_factory is not None and self._product_binding._command_session() is None
 
     async def session_command_catalog(self, prefix: str) -> SessionCommandCatalogV1:
-        if prefix == "/queue" and self._queue_is_detached():
+        if prefix == "/queue" and self._commands_are_detached():
             from ._session_commands import QUEUE_CONTROL
 
             return SessionCommandCatalogV1((QUEUE_CONTROL,))
@@ -1089,6 +1095,10 @@ class _ExecutionSessionServiceAdapter(
                 "permissions", "Manage Session permissions", "command-control-v1",
                 (), "", "requires_command_control_v1",
             ),))
+        if self._commands_are_detached():
+            from ._session_commands import history_catalog
+
+            return history_catalog(prefix)
         return await self._require_session_commands().catalog(prefix)
 
     async def control_permissions(self, action: str) -> SessionCommandResultV1:
@@ -1116,8 +1126,10 @@ class _ExecutionSessionServiceAdapter(
             raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE) from error
 
     def control_command(self, invocation: SessionCommandInvocationV1) -> SessionCommandResultV1:
-        if invocation.name == "queue" and not invocation.args and self._queue_is_detached():
+        if invocation.name == "queue" and not invocation.args and self._commands_are_detached():
             return SessionCommandResultV1.from_data({"version": "detached", "steering": [], "followUp": []})
+        if invocation.name == "jobs" and not invocation.args and self._commands_are_detached():
+            return SessionCommandResultV1.from_data({"commands": []})
         result = self._require_session_commands().control(invocation)
         elapsed = self._guard.elapsed_seconds
         state = self._guard.state
@@ -1136,7 +1148,18 @@ class _ExecutionSessionServiceAdapter(
         except ValueError:
             return result
 
+    def _read_detached_command(self, name: str, args: str) -> dict[str, object]:
+        raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
+
     async def read_session_command(self, invocation: SessionCommandInvocationV1) -> SessionCommandResultV1:
+        if self._commands_are_detached():
+            try:
+                fields = self._read_detached_command(invocation.name, invocation.args)
+                return SessionCommandResultV1.from_data({
+                    "status": "ok", "command": invocation.name, "detached": True, **fields,
+                })
+            except (ValueError, OSError, RuntimeError) as exc:
+                raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE) from exc
         return await self._require_session_commands().read(invocation)
 
     def _admit_session_command(

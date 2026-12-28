@@ -400,6 +400,16 @@ impl Backend {
         let action = field(request, "action")?;
         let operation = match action {
             "navigation" => return self.navigation(target),
+            "search" => {
+                return AppClient::default()
+                    .search_sessions(
+                        target,
+                        TIMEOUT,
+                        field(request, "query")?,
+                        request["sessionIds"].as_array().ok_or("invalid_request")?,
+                    )
+                    .map_err(|_| "search_unavailable".into());
+            }
             "create-chat" => return create_chat(self, target, request),
             "delete-chat" => return delete_chat(self, target, request),
             "models" => {

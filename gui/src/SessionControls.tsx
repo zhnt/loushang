@@ -314,8 +314,8 @@ export function SessionControls({
         <dt>{t("sessionControls.name")}</dt>
         <dd>{draftName === undefined ? <div className="session-name">
           <span>{info.session_name}</span>
-          <button type="button" className="secondary-button" disabled={!canApply}
-            onClick={() => setDraftName(info.session_name ?? "")}>{t("sessionControls.rename")}</button>
+          {!data?.detached && <button type="button" className="secondary-button" disabled={!canApply}
+            onClick={() => setDraftName(info.session_name ?? "")}>{t("sessionControls.rename")}</button>}
         </div> : <form className="session-name" onSubmit={(event) => {
           event.preventDefault();
           if (canRename) void mutate({ action: "rename", name });
@@ -338,14 +338,15 @@ export function SessionControls({
           ? <><dt>{t("sessionControls.lastCompaction")}</dt>
             <dd>{formattedTokens(compaction.last_tokens_before)} → {formattedTokens(compaction.last_tokens_after)}</dd></> : null}
       </dl>
-      <form className="session-name" onSubmit={(event) => {
+      {data?.detached ? <p className="session-controls-hint">{t("history.detached")}</p>
+        : <form className="session-name" onSubmit={(event) => {
         event.preventDefault();
         if (canApply) void mutate({ action: "compact", instructions: instructions.trim() });
       }}>
         <input aria-label={t("sessionControls.compactHint")} placeholder={t("sessionControls.compactHint")}
           value={instructions} disabled={!canApply} onChange={(event) => setInstructions(event.target.value)} />
         <button className="secondary-button" type="submit" disabled={!canApply}>{t("sessionControls.compact")}</button>
-      </form>
+      </form>}
     </> : null}
     {operation ? <div className="session-controls-progress">
       <p role="status">{t(submitting ? "sessionControls.submitting" : execution

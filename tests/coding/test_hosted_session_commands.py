@@ -23,6 +23,7 @@ from loushang.appserver.protocol import (
     AppServiceError,
     MuxAttachV1,
     MuxCreateV1,
+    MuxListV1,
     MuxMemberOpenV1,
     MuxReadV1,
     MuxSelectorV1,
@@ -148,6 +149,24 @@ def _tool(name):
         parameters={"type": "object"},
         execution=direct_execution(invoke),
     )
+
+
+def test_directory_search_matches_only_admitted_session_text(tmp_path):
+    """The search path uses the same directory and never opens a new Session."""
+    async def scenario():
+        binding, session = await _binding(tmp_path, persist=True)
+        await session.prompt("A receipt for cashier Q789")
+        async with _service(binding) as (_, scope, _, _):
+            async with _remote(scope) as remote:
+                original = await remote.list_muxes()
+                page = await remote.list_muxes(MuxListV1("q789", (session.session_id, "missing")))
+                assert page.matches == (session.session_id,)
+                assert page.complete is False
+                miss = await remote.list_muxes(MuxListV1("absent", (session.session_id,)))
+                assert not miss.matches and miss.complete
+                assert await remote.list_muxes() == original
+
+    asyncio.run(scenario())
 
 
 def test_permission_control_uses_current_session_without_submitting_a_turn(tmp_path):

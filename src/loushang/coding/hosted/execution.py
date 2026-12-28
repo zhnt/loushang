@@ -25,7 +25,7 @@ from loushang.coding.lsp import _SESSION_COMMAND_NAME, _SESSION_DISABLED_MESSAGE
 from .catalog import _OwnedHostedTranscript
 from .resume import CodingDeferredHostedSessionV1
 from .session import CodingRealHostedSessionV1
-from .session_actions import CodingSessionActions
+from .session_actions import CodingSessionActions, history_page
 
 
 class CodingHostedExecutionSessionV1(
@@ -60,6 +60,24 @@ class CodingHostedExecutionSessionV1(
         super().__init__(binding, owner=owner)
 
         self._commands: HostedLanguageServerCommands | None = None
+
+    def _read_detached_command(self, name: str, args: str) -> dict[str, object]:
+        """Read admitted history without acquiring a writer or creating a model turn."""
+        binding = self._product_binding
+        if not isinstance(binding, CodingDeferredHostedSessionV1):
+            raise ValueError("no detached history")
+        binding._source.require_current_source()
+        history = binding._source.history
+        if name == "session" and not args:
+            return {"session": {
+                "session_id": self.identity.session_id, "session_name": binding.project_title(),
+                "entry_count": len(history.records), "active_tool_count": 0, "is_compacting": False,
+            }}
+        if name == "tree":
+            return history_page(
+                history.records, {row.record_id for row in history.selected_records}, name, args,
+            )
+        raise ValueError("runtime required")
 
     def _require_session_commands(self) -> HostedLanguageServerCommands:
         """Keep transient operations across polls, never across Session replacement."""

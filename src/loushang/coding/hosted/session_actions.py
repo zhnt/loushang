@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import secrets
+from collections.abc import Iterable
 from typing import Literal
 
 from loushang.harness.commands import CommandCatalog, CommandDescriptor
 from loushang.harness.session.agent_product import AgentProductSession
 from loushang.harness.transcript.interaction import readonly_transcript_history_text
+from loushang.harness.transcript.types import AgentTranscriptRecord
 
 from .catalog import _OwnedHostedTranscript
 from .session_files import SessionFiles
@@ -20,6 +22,38 @@ def _preview(text: str, limit: int) -> str:
     raw = clean.encode()
     return clean if len(raw) <= limit else raw[:limit - 3].decode(errors="ignore") + "…"
 
+
+def history_page(
+    records: Iterable[AgentTranscriptRecord], active: set[str], name: str, args: str,
+) -> dict[str, object]:
+    """Use the same record IDs and paging for live and detached history."""
+    if args and (not args.startswith("page:") or not args[5:].isdecimal()):
+        raise ValueError("expected a page offset")
+    offset = int(args[5:]) if args else 0
+    if offset < 0:
+        raise ValueError("invalid offset")
+    parents: dict[str, str | None] = {}
+    rows = []
+    for record in records:
+        parent = parents.get(record.parent_id) if record.parent_id else None
+        text = readonly_transcript_history_text([record])
+        if not text or (
+            name == "branch" and getattr(record.payload, "role", None) != "user"
+        ):
+            parents[record.record_id] = parent
+            continue
+        parents[record.record_id] = record.record_id
+        rows.append(
+            {
+                "id": record.record_id,
+                "parent": parent,
+                "text": _preview(text, 200),
+                "active": record.record_id in active,
+            }
+        )
+    rows.reverse()
+    end = offset + 12
+    return {"nodes": rows[offset:end], "next": end if end < len(rows) else None}
 
 class CodingSessionActions:
     """Keep transfer and transient-answer handles local to a single live Session."""
@@ -102,31 +136,7 @@ class CodingSessionActions:
         """Use canonical record IDs, retaining parent links across hidden system records."""
         manager = self._session.session_manager
         active = {row.record_id for row in manager.get_branch()}
-        offset = int(args[5:]) if args else 0
-        if offset < 0:
-            raise ValueError("invalid offset")
-        parents: dict[str, str | None] = {}
-        rows = []
-        for record in manager.get_entries():
-            parent = parents.get(record.parent_id) if record.parent_id else None
-            text = readonly_transcript_history_text([record])
-            if not text or (
-                name == "branch" and getattr(record.payload, "role", None) != "user"
-            ):
-                parents[record.record_id] = parent
-                continue
-            parents[record.record_id] = record.record_id
-            rows.append(
-                {
-                    "id": record.record_id,
-                    "parent": parent,
-                    "text": _preview(text, 200),
-                    "active": record.record_id in active,
-                }
-            )
-        rows.reverse()
-        end = offset + 12
-        return {"nodes": rows[offset:end], "next": end if end < len(rows) else None}
+        return history_page(manager.get_entries(), active, name, args)
 
     async def dispatch(self, name: str, args: str) -> dict[str, object]:
         try:

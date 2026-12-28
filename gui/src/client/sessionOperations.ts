@@ -124,6 +124,7 @@ export interface SessionCommandChoice {
 }
 
 export interface SessionCommandData {
+  readonly detached?: boolean;
   readonly nodes?: readonly { id: string; parent?: string; text: string; active: boolean }[];
   readonly next?: number;
   readonly createdSessionId?: string;

@@ -663,6 +663,23 @@ def _transcript_record(
     return record, len(text) > _TEXT_LIMIT
 
 
+def _matches_text(messages: Iterable[object], query: str) -> bool | None:
+    """Search selected transcript text only. A budget cut is never an exhaustive miss."""
+    needle = query.casefold()
+    remaining = 2_000_000
+    for index, message in enumerate(messages):
+        if index >= 8192:
+            return None
+        if isinstance(message, UserMessage | AssistantMessage):
+            text = _message_text(message)
+            if needle in text[:remaining].casefold():
+                return True
+            remaining -= len(text)
+            if remaining < 0:
+                return None
+    return False
+
+
 def _message_text(message: UserMessage | AssistantMessage) -> str:
     if isinstance(message.content, str):
         return message.content
@@ -835,6 +852,12 @@ class _HostedLivePresentation(
                 self.canonical_records, manager._hosted_workspace,
             )
         return self._resource_access
+
+    def matches_text(self, query: str) -> bool | None:
+        manager = self._session.session_manager
+        if isinstance(manager, self._transcript_manager_type) and manager.persist:
+            return _matches_text((e.payload for e in reversed(manager.get_active_entries())), query)
+        return _matches_text(reversed(self._session.messages), query)
 
     def canonical_records(self) -> list[AgentTranscriptRecord]:
         return self._session.session_manager.entries
@@ -1032,6 +1055,14 @@ class _HostedDeferredPresentation(
     @property
     def _active(self) -> _HostedLivePresentation[Any, _SnapshotT, _LiveEventT] | None:
         raise NotImplementedError
+
+    def matches_text(self, query: str) -> bool | None:
+        self._require_snapshot_open()
+        active = self._active
+        if active is not None:
+            return active.matches_text(query)
+        history = self._history_presentation().resume_history
+        return _matches_text((e.payload for e in reversed(history.selected_records)), query)
 
     def _command_session(self) -> AgentProductSession | None:
         active = self._active
