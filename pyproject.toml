@@ -41,6 +41,7 @@ loushang-worker-native = "loushang.coding.cli.package_worker_native:main"
 loushang-worker-windows-candidate = "loushang.coding.cli.package_worker_windows_candidate:main"
 
 [project.optional-dependencies]
+ppt = ["python-pptx>=1.0.2,<2"]
 dev = [
   "pytest>=8,<9",
   "pytest-cov>=7,<8",

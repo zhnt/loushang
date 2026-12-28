@@ -88,6 +88,7 @@ The top-level scopes are:
 - [Agent](agent/README.md)
 - [Channel](channel/README.md)
 - [Coding](coding/README.md)
+- [PPT](ppt/README.md)
 - [Harness](harness/README.md)
 - [Harness TUI](harnesstui/README.md)
 - [HarnessWork](harnesswork/README.md)

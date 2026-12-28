@@ -38,6 +38,9 @@ flowchart TD
     APPHOST["loushang.apphost\nA0.4 default-dark runtime"]
     APPSERVER["loushang.appserver\nstructural ports only"]
 
+    PPT["loushang.ppt\neditable presentations"]
+    PPT -. optional workspace leases .-> HARNESS
+    PPT -. explicit hosted operation values .-> APPSERVER
     CODING -->|composes| HARNESS
     HARNESS -->|executes one prepared run through| AGENT
     AGENT -->|streams through| AI
@@ -111,7 +114,10 @@ This is a descriptive projection of policy, not its normative source or an
 exhaustive allowlist. Exact forbidden and exception edges are executable under
 `tests/architecture/` and explained by canonical scope boundaries.
 
-Future Product scopes such as Design, Research, PPT, or Cowork remain peers of
+[PPT](ppt/README.md) runs independently and can request a separate Coding
+Session through the composing host.
+
+Future Product scopes such as Design, Research or Cowork remain peers of
 Coding when accepted and implemented. They are not children of Agent, Work, or
 Method merely because they consume those capabilities.
 

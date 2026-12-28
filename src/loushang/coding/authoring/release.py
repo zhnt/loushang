@@ -9,8 +9,7 @@ from tempfile import TemporaryDirectory
 
 from loushang.coding.authoring.plugin_sign import generate_key, sign_release
 from loushang.coding.authoring.wheel import inspect_wheel
-from loushang.harness.cli._discovery.team import catalog
-from loushang.harness.cli._plugin_diagnostics import WheelCandidate
+from loushang.harness.cli.plugin_distribution import WheelCandidate, publish_signed
 from loushang.harness.package_product import release_trust
 from loushang.harness.package_product.release_trust.files import read_proof
 from loushang.plugin.authoring.cli.product_check import check_disposable_product
@@ -42,7 +41,7 @@ def _publish(directory: Path, wheels: list[Path], expected: dict[str, str] | Non
         artifacts.append(_identity(item))
         return item
 
-    catalog.publish(directory, wheels, inspect_copy, lambda: None, signed_author=True)
+    publish_signed(directory, wheels, inspect_copy, lambda: None)
     return artifacts
 
 

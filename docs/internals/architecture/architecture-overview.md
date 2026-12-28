@@ -87,6 +87,7 @@ presentation, domain language, and composition.
 | `loushang.work` | migration-period compatibility/integration namespace over HarnessWork |
 | `loushang.channel` | Work/runtime-view boundary values and narrow JSONL framing/delivery adapters |
 | `loushang.coding` | Coding Product semantics, LSP/Arch capabilities, prompts, product tools, CLI and final UI composition |
+| `loushang.ppt` | [PPT Product](ppt/README.md) owns outline editing, layout, editable presentations and explicit requests for Coding suggestions |
 | `loushang.ontology` | versioned semantic schema, immutable facts/provenance, projections and typed queries |
 | `loushang.hosting` | H0--H6.4 Product-neutral process, endpoint, child-session, and private managed-preparation mechanisms with Linux/Windows evidence; Harness consumption remains default-dark |
 | `loushang.apphost` | Product catalog/router, canonical live-binding runtime, and embedded, foreground hosted, and explicit managed application lifecycles |
@@ -105,6 +106,7 @@ is not the exact physical import graph.
 ```mermaid
 flowchart TD
     CODING["Coding Product"]
+    PPT["PPT Product"]
     HARNESS["Harness"]
     AGENT["Agent"]
     AI["AI"]
@@ -122,6 +124,8 @@ flowchart TD
     FOUNDATION["Foundation"]
 
     CODING -->|composes| HARNESS
+    PPT -. optional workspace leases .-> HARNESS
+    PPT -. explicit hosted request .-> APPSERVER
     HARNESS -->|prepared run| AGENT
     AGENT -->|model calls| AI
     CODING -->|conversation UI composition| HTUI
@@ -191,6 +195,7 @@ or default activation. Those extensions require their own accepted contracts.
 Accepted Target directions include:
 
 - [ARD-036](decisions/accepted/ARD-036-programming-selection.md) allows a Harness Session with no programming adapters or an independent selection of them.
+- [ARD-037](decisions/accepted/ARD-037-ppt-product.md) defines PPT with optional workspace operations and explicit Coding delegation.
 
 - [ARD-023](decisions/accepted/ARD-023-plugin-sdk-independence.md) separates offline Plugin authoring from Harness. The [Phase 1 delivery record](harness/plugin/phase1-progress.md) covers V2 contracts, host-owned activation and workspace rollback.
 

@@ -345,10 +345,6 @@
       "resume_effects"
     ],
     [
-      "plugin_authoring",
-      "worker"
-    ],
-    [
       "plugin_management",
       "journal"
     ],
@@ -1103,10 +1099,6 @@
       "target": "resume_effects"
     },
     {
-      "source": "plugin_authoring",
-      "target": "worker"
-    },
-    {
       "source": "plugin_management",
       "target": "continuity"
     },
@@ -1556,7 +1548,7 @@
     "granularity": "subsystem",
     "package_prefix": "loushang.harness",
     "tool": "scripts/arch/analyze_import_graph.py",
-    "total_edges": 223,
+    "total_edges": 222,
     "total_subpackages": 46
   }
 }
