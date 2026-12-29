@@ -1,8 +1,9 @@
 # 10C — Management records and owner inputs
 
-Proposed component and detailed design, edition 1, under
+Accepted component and detailed design, edition 1, under
 [management consolidation](management-consolidation.md).
 Owner — Harness Plugin management. Baseline 86e9f8be7.
+[Acceptance and delivery](management-consolidation-evidence.md#10c)
 
 ## Physical owners and dependencies
 

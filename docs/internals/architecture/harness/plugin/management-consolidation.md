@@ -1,5 +1,7 @@
 # Plugin Management consolidation, 10C–10G
 
+[10C model, state and fencing](management-10c.md)
+
 Accepted overall architecture, edition 1. Owner — Harness Plugin management.
 Baseline 86e9f8be7. Scope — internal composition of loushang.harness.plugin_management.
 [Review, stage status and gaps](management-consolidation-evidence.md)

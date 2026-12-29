@@ -34,8 +34,26 @@ stage into lane/plugin, then verify and submit the combined change to main.
 
 | Stage | Remaining scope | Status |
 | --- | --- | --- |
-| 10C | Model, state, fencing and instance inputs | Pending |
+| 10C | Model, state, fencing and instance inputs | Accepted, implementation pending |
 | 10D | Instance lifecycle, replay and indexing | Pending |
 | 10E | Package obligations and GC | Pending |
 | 10F | Private data and platform proofs | Pending |
 | 10G | Read/write boundary, adapters, assembly, final acceptance | Pending |
+
+## 10C
+
+[Component and detailed design](management-10c.md) reviewed independently at
+03f9228ffb810d0f65fd9a353012393fdead27c5. Each reviewer verified the same
+clean local method revision as the overall review. All reports collected
+before synthesis. Codex accepted edition 1 for Harness Plugin management
+on 2026-12-29. No blockers or semantic changes.
+
+- pm_c_owner traced desired recovery context cleanup, intent sharing and
+  writable-only recovery through ledger, service and assembly. Preserve
+  existing conditional admission and retry order.
+- pm_c_edges simulated 257 pairs including forwarders, with no cycles.
+  Rechecked the read-only source view and exact ledger binding. Verify
+  delayed annotations in legacy module namespaces and source assertions.
+- pm_c_recovery checked mixed V1/V2 repair, post-commit failure and denial.
+  Preserve global lookup of the four codec callbacks, exercise both import
+  orders, actual patch sites and cross-version reopen.
