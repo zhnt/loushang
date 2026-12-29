@@ -24,7 +24,7 @@ from loushang.harness.package_product._coding_posix_private_deletion_journal imp
 from loushang.harness.package_product._coding_private_snapshot import (
     CodingArchPrivateDataTargetSnapshotV1 as Target,
 )
-from loushang.harness.plugin_management import _private_data_deletion_windows as history
+from loushang.harness.plugin_management.private_data import deletion_windows as history
 from loushang.harness.plugin_management.private_data_deletion import (
     PluginPrivateDataDeletionConfirmationV1 as Confirmation,
 )
@@ -37,6 +37,7 @@ from loushang.harness.plugin_management.private_data_deletion import (
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1 as Key
 from loushang.harness.resources.packages import _file_consumption
 from loushang.harness.resources.packages import _private_receipts_windows as native
+from loushang.plugin.artifacts.files import streams as descriptor_streams
 from tests.coding.probe_native_release_readers_compatibility import error_graph
 
 CASES = tuple(
@@ -198,8 +199,8 @@ def observe(name, base, patch):
         lambda _: NS(control_root=VirtualPath(str(virtual_base))),
     )
     if hasattr(code, "_windows_root_lineage"):
-        from loushang.harness.plugin_management import (
-            _installation_root_windows as effects,
+        from loushang.harness.plugin_management.private_data import (
+            root_windows as effects,
         )
     else:
         effects = code
@@ -526,6 +527,7 @@ def observe(name, base, patch):
     }.items():
         patch.setattr(native, field, value)
     patch.setattr(_file_consumption, "os", OsView())
+    patch.setattr(descriptor_streams, "os", OsView())
     patch.setattr(receipts, "windows_rename_at", rename)
 
     @contextmanager
@@ -610,6 +612,7 @@ def observe(name, base, patch):
         if name.rsplit(".", 1)[-1] in {
             "package_private_data_windows_deletion_journal",
             "private_data_windows_deletion_journal",
+            "_coding_windows_private_deletion_journal",
         }:
             trace.append(["class-resolve"])
             if case == "getter-error":

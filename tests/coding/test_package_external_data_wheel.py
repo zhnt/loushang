@@ -6519,7 +6519,7 @@ def test_management_command_sdk_does_not_recover_pending_after_workspace_replace
 def test_management_recovery_refuses_workspace_swap_before_gc_tail_repair(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import loushang.harness.plugin_management.package_gc_reservation as gc_module
+    import loushang.harness.plugin_management.gc.reservation as gc_module
 
     workspace, layout, _settings = _p2_workspace(tmp_path, monkeypatch)
     client = open_coding_plugin_management_command_client(workspace)

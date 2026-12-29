@@ -49,10 +49,10 @@ def observe(kind, case, patch):
         "loushang.coding.package_private_data_windows_" + suffix
     )
     core = importlib.import_module(
-        "loushang.harness.plugin_management._private_data_backup_windows"
+        "loushang.harness.plugin_management.private_data.backup_windows"
     )
     restore_core = importlib.import_module(
-        "loushang.harness.plugin_management._private_data_restore_windows"
+        "loushang.harness.plugin_management.private_data.restore_windows"
     )
     native = importlib.import_module(
         "loushang.harness.resources.packages._private_tree_windows"
@@ -262,7 +262,7 @@ def observe(kind, case, patch):
     shared_restore = kind == "restore" and shared_archive
     if shared_restore:
         history = importlib.import_module(
-            "loushang.harness.plugin_management.private_data_backup"
+            "loushang.harness.plugin_management.private_data.archive"
         )
         patch.setattr(history, "latest_deleted_target_receipt", latest)
         patch.setattr(
@@ -275,6 +275,10 @@ def observe(kind, case, patch):
             plan_owner = restore_core
         else:
             plan_owner = importlib.import_module(expiry_type._preview_plan.__module__)
+        if plan_owner.__name__ == "loushang.harness.plugin_management._private_data_expiry_windows":
+            from loushang.harness.plugin_management.private_data import (
+                expiry_windows as plan_owner,
+            )
         patch.setattr(plan_owner, "latest_deleted_target_receipt", latest)
         restore_type = bindings.CodingWindowsArchPrivateDataRestoreTransaction
         Transaction._plan_type = restore_type._plan_type

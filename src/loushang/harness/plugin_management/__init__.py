@@ -225,6 +225,18 @@ from loushang.harness.plugin_management.updates import (
     PluginUpdateRestartRequirementV1,
 )
 
+# Preserve the original module namespaces used by postponed annotations.
+from . import _instance_page as _instance_page
+from . import _private_data_journal as _private_data_journal
+from . import _private_data_records as _private_data_records
+from . import gc_fence as gc_fence
+from . import gc_writer_epoch as gc_writer_epoch
+from . import instance_guards as instance_guards
+from . import instance_index_projection as instance_index_projection
+from . import journal_codecs as journal_codecs
+from . import package_gc_binding as package_gc_binding
+from . import package_gc_reservation as package_gc_reservation
+
 __all__ = [
     "PRIVATE_DATA_CONFIRMATION_RECORD_VERSION",
     "PluginPrivateDataConfirmationJournal",

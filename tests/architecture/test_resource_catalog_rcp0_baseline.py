@@ -160,15 +160,15 @@ EXPECTED_SKILLS_ATTRIBUTE_LOAD_SITES = {
     ),
     # Base startup reads a boolean contribution selector, never Skill bodies.
     (
-        Path("src/loushang/harness/session/product_composition_assembly.py"),
+        Path("src/loushang/harness/session/_product_composition/base_plugin.py"),
         "BasePluginContributionSelection.owner_contributions",
     ),
     (
-        Path("src/loushang/harness/session/product_composition_assembly.py"),
+        Path("src/loushang/harness/session/_product_composition/base_plugin.py"),
         "BasePluginContributionSelection.policy_revision",
     ),
     (
-        Path("src/loushang/harness/session/product_composition_assembly.py"),
+        Path("src/loushang/harness/session/_product_composition/base_plugin.py"),
         "_PreparedBasePluginComposition.prepare_managed_base",
     ),
     # Hashes configured enable/disable facts, without reading Skill bodies.
@@ -372,7 +372,7 @@ EXPECTED_LEGACY_LOADER_IMPORT_EDGES = {
 } | {
     # Plugin Management delegates legacy fallback metadata reads to the filesystem owner.
     (
-        Path("src/loushang/harness/plugin_management/current_preview.py"),
+        Path("src/loushang/harness/plugin_management/queries/current_preview.py"),
         "_loader_discovery_filesystem",
     ),
 }
@@ -625,7 +625,7 @@ def test_rcp0_skill_fallback_is_deleted_and_eager_body_sinks_are_exact() -> None
     skill_sites = _attribute_load_sites(sources, "skills")
     expected_skill_sites = EXPECTED_SKILLS_ATTRIBUTE_LOAD_SITES
     projection_site = (
-        Path("src/loushang/harness/plugin_management/current_preview.py"),
+        Path("src/loushang/harness/plugin_management/queries/current_preview.py"),
         "project_current_product_resource_facts",
     )
     if projection_site in skill_sites:

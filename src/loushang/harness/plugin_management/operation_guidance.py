@@ -1,17 +1,8 @@
-"""Public Plugin operation repair guidance and support evidence."""
+"""Compatibility exports for queries.operation_guidance."""
 
-from __future__ import annotations
+from .queries import operation_guidance as _owner
 
-from loushang.harness.plugin_management.operation_explanation import (
-    render_desired_operation_repair,
-    resolve_plugin_operation_repair_command,
-)
-from loushang.harness.plugin_management.support_evidence import (
-    project_plugin_support_evidence,
-)
-
-__all__ = [
-    "project_plugin_support_evidence",
-    "render_desired_operation_repair",
-    "resolve_plugin_operation_repair_command",
-]
+project_plugin_support_evidence = _owner.project_plugin_support_evidence
+render_desired_operation_repair = _owner.render_desired_operation_repair
+resolve_plugin_operation_repair_command = _owner.resolve_plugin_operation_repair_command
+__all__ = _owner.__all__

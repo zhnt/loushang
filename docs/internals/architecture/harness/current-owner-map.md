@@ -44,7 +44,7 @@ particular, Harness must not depend on `loushang.coding`,
 PackageProduct is the Harness-side owner for Package-level orchestration over
 Worker and Resource primitives: POSIX payload quiescence/GC/root scopes,
 planning, materialization, binding, recovery, receipt freshness, and candidate
-proof. `plugin_management` owns Desired State, Operation, and Instance ledgers;
+proof. [Plugin Management](plugin/management-consolidation.md) owns Desired State, Operation, and Instance ledgers;
 `resources/packages/plugin_lifecycle` owns physical materialization, epoch
 cutover, and platform-native file/ACL adapters.
 

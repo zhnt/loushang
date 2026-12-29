@@ -1,10 +1,9 @@
-"""Local Plugin discovery filters shared by the grammar and read owner."""
+"""Compatibility exports for queries.discovery_options."""
 
-from typing import Literal, get_args
+from .queries import discovery_options as _owner
 
-LocalKind = Literal["all", "plugin", "skill", "prompt", "theme"]
-LocalSource = Literal["all", "project_local", "user_global", "local", "builtin"]
-
-LOCAL_DISCOVERY_KINDS = get_args(LocalKind)
-LOCAL_DISCOVERY_SOURCES = get_args(LocalSource)
-DEFAULT_LOCAL_DISCOVERY_LIMIT = 200
+DEFAULT_LOCAL_DISCOVERY_LIMIT = _owner.DEFAULT_LOCAL_DISCOVERY_LIMIT
+LOCAL_DISCOVERY_KINDS = _owner.LOCAL_DISCOVERY_KINDS
+LOCAL_DISCOVERY_SOURCES = _owner.LOCAL_DISCOVERY_SOURCES
+LocalKind = _owner.LocalKind
+LocalSource = _owner.LocalSource

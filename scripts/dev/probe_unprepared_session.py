@@ -17,7 +17,7 @@ def capture_admission(screen):
     """Observe a disposable child, after publication and before local input."""
     from loushang.coding.session.agent_session import AgentSession
     from loushang.harness.journal._lookup import requires_prepared_journal
-    from loushang.harness.plugin_management import instance_runtime
+    from loushang.harness.plugin_management._instance import runtime as instance_runtime
 
     guarded = 0
     open_index = instance_runtime.journal_index
@@ -124,7 +124,7 @@ def check_product_lease_access(paths):
 
 def seed_product_gc(owner, count, *, prepared, project):
     """Simulate a previous writer with closed reservations and one unrelated hold."""
-    from loushang.harness.plugin_management import package_gc_reservation as gc
+    from loushang.harness.plugin_management.gc import reservation as gc
     from loushang.harness.plugin_management.package_lifecycle import (
         PluginPackageGcCandidateV1,
     )

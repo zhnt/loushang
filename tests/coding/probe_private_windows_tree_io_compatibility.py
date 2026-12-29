@@ -23,6 +23,7 @@ from loushang.harness.package_product._coding_private_snapshot import (
     _identity,
 )
 from loushang.harness.resources.packages import _file_consumption
+from loushang.plugin.artifacts.files import streams as descriptor_streams
 
 CASES = (
     "write:new",
@@ -375,9 +376,9 @@ def run_probe(
                     or (name == "_MAX_FILE_BYTES" and fault == "read_limit")
                 ):
                     stack.enter_context(patch.object(preview, name, limit))
-        for module in (*native_modules, _file_consumption):
+        for module in (*native_modules, _file_consumption, descriptor_streams):
             for name, value in primitives.items():
-                if module is _file_consumption and name != "os":
+                if module in (_file_consumption, descriptor_streams) and name != "os":
                     continue
                 stack.enter_context(patch.object(module, name, value, create=True))
         try:

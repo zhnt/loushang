@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-import loushang.harness.plugin_management.private_data_backup as expiry_module
+import loushang.harness.plugin_management.private_data.expiry_posix as expiry_module
 from loushang.coding.package.product_runtime import (
     _FRESH_BOOTSTRAP,
     open_coding_fenced_product_application_owner,

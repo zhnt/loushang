@@ -27,11 +27,11 @@ from loushang.harness.package_product._coding_private_snapshot import (
     CodingArchPrivateDataTargetSnapshotV1,
     _identity,
 )
-from loushang.harness.plugin_management import (
-    _installation_root_windows as lineage,
+from loushang.harness.plugin_management.private_data import (
+    deletion_windows as action,
 )
-from loushang.harness.plugin_management import (
-    _private_data_deletion_windows as action,
+from loushang.harness.plugin_management.private_data import (
+    root_windows as lineage,
 )
 from loushang.harness.plugin_management.private_data_deletion import (
     PluginPrivateDataDeletionConfirmationV1,
@@ -39,6 +39,7 @@ from loushang.harness.plugin_management.private_data_deletion import (
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 from loushang.harness.resources.packages import _file_consumption, _private_tree_windows
+from loushang.plugin.artifacts.files import streams as descriptor_streams
 
 pytestmark = pytest.mark.skipif(
     sys.platform != "linux", reason="Real POSIX FD proof; not native Windows evidence"
@@ -339,6 +340,7 @@ def observe(case, directory, monkeypatch):
                 lineage,
                 _private_tree_windows,
                 _file_consumption,
+                descriptor_streams,
             ):
                 patch = stack.enter_context(monkeypatch.context())
                 if hasattr(module, "os"):

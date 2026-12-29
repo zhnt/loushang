@@ -1499,10 +1499,10 @@ def session_projection(tmp_path, monkeypatch):
     from loushang.harness.package_product._coding_package_layout import (
         resolve_coding_plugin_lifecycle_state_layout,
     )
-    from loushang.harness.plugin_management import _enablement_capture as capture
     from loushang.harness.plugin_management.enablement_migration import (
         plugin_enablement_legacy_input_fingerprint,
     )
+    from loushang.harness.plugin_management.execution import capture as capture
 
     if not capture._supports_descriptor_relative_private_state_io():
         pytest.skip("POSIX indexed compatibility capture")
@@ -4840,7 +4840,7 @@ def test_first_session_after_switch_avoids_control_and_holder_scans(
 
 
 def test_retirement_progress_interrupted_after_first_batch(managed, monkeypatch):
-    from loushang.harness.plugin_management import retirement_sets
+    from loushang.harness.plugin_management.state import retirement_sets
 
     lease = acquire(managed, 1)
     group = tuple(receipts(i)[0] for i in range(129))
@@ -5199,10 +5199,10 @@ def test_offline_retirement_yields_between_exact_batches(managed, monkeypatch, a
         JournalLockUnavailable,
         journal_file_lock,
     )
-    from loushang.harness.plugin_management import retirement_sets
     from loushang.harness.plugin_management.instance_records import (
         PluginInstanceRevocationV1,
     )
+    from loushang.harness.plugin_management.state import retirement_sets
 
     old = acquire(managed, 1)
     group = tuple(receipts(i)[0] for i in range(257))
@@ -6274,10 +6274,10 @@ def test_offline_retirement_page_limits_one_large_plan(
     )
     import maintain_session_lifecycle as maintenance
 
-    from loushang.harness.plugin_management import retirement_sets
     from loushang.harness.plugin_management.retirement import (
         PluginRetirementIntentLedger,
     )
+    from loushang.harness.plugin_management.state import retirement_sets
 
     old = acquire(managed, 1)
     group = tuple(receipts(i)[0] for i in range(257))
@@ -8296,7 +8296,7 @@ def test_management_rejection_requires_exact_previous_checkpoint(
 
 
 def _gc_history(managed, count, *, blocked=False):
-    from loushang.harness.plugin_management import package_gc_reservation as gc
+    from loushang.harness.plugin_management.gc import reservation as gc
     from loushang.harness.plugin_management.package_lifecycle import (
         PluginPackageGcCandidateV1,
     )
@@ -8707,11 +8707,11 @@ def test_import_copies_instance_event_once_and_checks_nested_records(
 ):
     from copy import deepcopy
 
-    from loushang.harness.plugin_management import records
     from loushang.harness.plugin_management.instance_records import (
         PluginInstanceRuntimeEventV1,
         PluginInstanceRuntimeRecordCodecError,
     )
+    from loushang.harness.plugin_management.model import records
 
     cycle(managed, 1)
     _, opened, closed = managed.instances.events()
@@ -8799,8 +8799,8 @@ def test_foreground_import_yields_between_instance_pages(
     from contextlib import contextmanager
 
     from loushang.harness.journal import DURABLE_LOCKED_JOURNAL
-    from loushang.harness.plugin_management import (
-        instance_index_projection as projection_module,
+    from loushang.harness.plugin_management._instance import (
+        projection as projection_module,
     )
     from loushang.harness.plugin_management.instance_records import (
         PluginInstanceRevocationV1,
@@ -9405,7 +9405,9 @@ def test_workspace_admission_prepare_without_owner_import(tmp_path, monkeypatch)
 def test_workspace_admission_rechecks_old_writer_revocation(tmp_path, monkeypatch, authority):
     from contextlib import nullcontext
 
-    from loushang.harness.plugin_management import security_acceptance
+    from loushang.harness.plugin_management._instance import (
+        security as security_acceptance,
+    )
     from loushang.harness.plugin_management.instance_records import (
         PluginInstanceRevocationV1,
     )
@@ -9975,7 +9977,9 @@ def test_interactive_admission_old_writer_after_preflight(tmp_path, monkeypatch,
     from contextlib import nullcontext
     from contextvars import Context
 
-    from loushang.harness.plugin_management import security_acceptance
+    from loushang.harness.plugin_management._instance import (
+        security as security_acceptance,
+    )
     from loushang.harness.plugin_management.instance_records import (
         PluginInstanceRevocationV1,
     )
@@ -10566,7 +10570,7 @@ def test_product_session_installation_tracks_origin_and_selection(managed, monke
 
 
 def test_product_session_installation_rechecks_old_writer(managed, monkeypatch):
-    from loushang.harness.plugin_management import ledger
+    from loushang.harness.plugin_management.state import ledger
 
     desired = managed.desired
     key = managed.installation_key("coding.base")
@@ -10682,7 +10686,7 @@ def test_product_gc_guard_rejects_unverified_history(managed, monkeypatch):
 def test_product_gc_blocks_selected_package_before_store_access(managed, monkeypatch):
     from unittest.mock import Mock
 
-    from loushang.harness.plugin_management import package_product as product
+    from loushang.harness.plugin_management.adapters import package_product as product
     from loushang.harness.plugin_management.package_gc_reservation import (
         PluginPackageGcReservationJournal,
     )

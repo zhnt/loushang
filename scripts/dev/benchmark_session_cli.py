@@ -22,9 +22,11 @@ def trace_lifecycle() -> None:
     from loushang.foundation.observability import identity
     from loushang.harness.conversation.indexes.json_file import JsonConversationIndex
     from loushang.harness.package_product import _legacy_runtime
-    from loushang.harness.plugin_management import _enablement_capture
     from loushang.harness.plugin_management.enablement_migration import (
         PluginEnablementMigrationJournal,
+    )
+    from loushang.harness.plugin_management.execution import (
+        capture as _enablement_capture,
     )
     from loushang.harness.plugin_management.instance_runtime import (
         PluginInstanceRuntimeLedger,

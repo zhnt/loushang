@@ -38,7 +38,7 @@ def observe(case, patch):
         "loushang.harness.package_product._coding_windows_private_restore_journal"
     )
     code = importlib.import_module(
-        "loushang.harness.plugin_management._private_data_expiry_windows"
+        "loushang.harness.plugin_management.private_data.expiry_windows"
     )
     key = PluginInstallationKeyV1("coding", "workspace", "scope", "coding.arch.default")
     foreign = PluginInstallationKeyV1(
@@ -199,7 +199,7 @@ def observe(case, patch):
     patch.setattr(native, "WindowsPrivateDirectoryAcl", ACL)
     parent_owner = (
         importlib.import_module(
-            "loushang.harness.plugin_management._private_data_restore_windows"
+            "loushang.harness.plugin_management.private_data.restore_windows"
         )
         if bound_recovery or hasattr(code, "require_windows_expiry_restored_target")
         or hasattr(code, "require_windows_expiry_recovery_authority")

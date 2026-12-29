@@ -24,12 +24,13 @@ from loushang.harness.package_product._coding_private_backup_records import (
 from loushang.harness.package_product._coding_private_snapshot import (
     CodingArchPrivateDataTargetSnapshotV1,
 )
-from loushang.harness.plugin_management import _private_data_backup_windows as action
+from loushang.harness.plugin_management.private_data import backup_windows as action
 from loushang.harness.resources.packages import _file_consumption
 from loushang.harness.resources.packages import _private_tree_windows as native
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
+from loushang.plugin.artifacts.files import streams as descriptor_streams
 
 CASES = (
     "fresh",
@@ -389,9 +390,9 @@ def observe(case):
         inspect_windows_product_private_directory_identity=inspect,
     )
     with ExitStack() as stack:
-        for module in (coding, action, native, _file_consumption):
+        for module in (coding, action, native, _file_consumption, descriptor_streams):
             for name, value in primitives.items():
-                if module is _file_consumption and name != "os":
+                if module in (_file_consumption, descriptor_streams) and name != "os":
                     continue
                 stack.enter_context(patch.object(module, name, value, create=True))
         def resolve_epoch(_layout):
@@ -570,12 +571,12 @@ def observe_read_fds(root, case, reader_module=None):
 
     try:
         with ExitStack() as stack:
-            for target in (module, action, native, _file_consumption):
+            for target in (module, action, native, _file_consumption, descriptor_streams):
                 # The current Code reader delegates OS work; archived readers
                 # and the actual native owners still receive the same port.
                 if target is not module or hasattr(target, "os"):
                     stack.enter_context(patch.object(target, "os", OS()))
-                if target is _file_consumption:
+                if target in (_file_consumption, descriptor_streams):
                     continue
                 stack.enter_context(
                     patch.object(

@@ -1,5 +1,17 @@
 # Loushang Plugin Architecture
 
+[10G application and composition](management-10g.md) · [Review and verification](management-consolidation-evidence.md#10g)
+
+[10F private data custody and recovery](management-10f.md) · [Review and verification](management-consolidation-evidence.md#10f)
+
+[10E package obligations and GC](management-10e.md) · [Review and verification](management-consolidation-evidence.md#10e)
+
+[10D instance lifecycle](management-10d.md) · [Review and verification](management-consolidation-evidence.md#10d)
+
+[10C model, state and fencing](management-10c.md) · [Review and verification](management-consolidation-evidence.md#10c)
+
+[Management consolidation 10C–10G](management-consolidation.md) · [Reviews and delivery](management-consolidation-evidence.md)
+
 [10A preflight reuse](preflight-reuse.md) · [Review and delivery](preflight-reuse-evidence.md)
 
 [Management boundaries](management-boundaries.md) · [Review and verification](management-boundaries-evidence.md)

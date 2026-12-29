@@ -1,5 +1,9 @@
 # D1 首切片：Plugin 管理账本装配共享设计 R2
 
+[10G application and composition](management-10g.md)
+
+[10C–10G placement and surviving behavior](management-consolidation.md#decision-and-scope)
+
 [Management dependency refinement](management-boundaries.md)
 
 ## 状态与范围
@@ -15,11 +19,13 @@
 
 ## 当前实现
 
-2026-11-22，旧版工作区的生命周期、管理命令和只读查询共用 [Harness Plugin Management 装配](../../../../../src/loushang/harness/plugin_management/assembly.py)。同一操作按原顺序绑定 GC 和 Desired State，检查兼容版本，在可写路径恢复管理操作，再绑定实例和包账本。生命周期路径在恢复后沿用第二次版本查询及迁移协调器。
+10G 沿用 `86e9f8be7` 的调用顺序。旧版工作区的生命周期、管理命令和只读查询共用 [Harness Plugin Management 装配](../../../../../src/loushang/harness/plugin_management/composition/binding.py)。按顺序绑定 GC、期望状态、退役意图与集合、安全来源和实例账本，再创建管理服务。仅可写路径传入实例索引推进回调。检查兼容版本后，仅可写路径恢复管理操作。生命周期路径随后再次查询版本并创建迁移协调器，最后绑定包账本。
 
 [Harness Package Product](../../../../../src/loushang/harness/package_product/_legacy_runtime.py) 持有启动租约的装配范围。装配失败时释放本次取得的租约，已有进程租约继续由原持有者管理。只读入口使用严格加载策略，无目录准备、租约取得或恢复步骤。Coding 提供布局、产品策略、版本来源和名义生命周期对象。Fenced B 继续使用自己的 epoch 与准入流程。
 
 以 `c4def04e8` 为迁移前基线，311 个模拟平台和持久化边界的调用轨迹一致，覆盖三个入口、版本查询顺序、账本构造故障和租约释放。本机复测覆盖注册、只读尾部、管理失败和 Continuity 恢复。
+
+[生命周期](../../../../../src/loushang/harness/plugin_management/composition/lifecycle.py)负责默认启用和直接宿主退役策略。[运行时准备](../../../../../src/loushang/harness/plugin_management/composition/preparation.py)负责版本核验、运行时解析及失败清理。旧装配模块保留原有导入。
 
 以下章节记录 2026-11-04 首切片及其验收。首切片中的两段绑定函数和中间引用组已并入当前内部装配入口。
 
@@ -33,7 +39,7 @@
 | `package_product_runtime.py::open_coding_package_product_state` | fenced B 路线有 epoch/parent identity、current admission、backup type 与 before_recovery 检查；service 可选择自己的默认 retirement 路径 | 不接入首切片，不为了更多调用者把该差异塞成 factory 的 mode |
 | Continuity | 通过原 `build_coding_plugin_lifecycle` 传入专用 security journal | 保留原覆盖对象和委托入口，不新建 Continuity 装配路线 |
 
-源码：[Coding lifecycle](../../../../../src/loushang/harness/session/plugin_lifecycle/_coding_lifecycle.py)、[CLI 路由](../../../../../src/loushang/harness/cli/_coding_plugin_management.py)、[fenced Product](../../../../../src/loushang/coding/package/product_runtime.py)、[原应用端口](../../../../../src/loushang/harness/plugin_management/application.py)。函数范围、源码 SHA 与调用信息在产品树外 `architecture-analysis/plugin-harness-audit-20261104/d1-ledger-assembly/source-evidence.json`。
+源码：[Coding lifecycle](../../../../../src/loushang/harness/session/plugin_lifecycle/_coding_lifecycle.py)、[CLI 路由](../../../../../src/loushang/harness/cli/_coding_plugin_management.py)、[fenced Product](../../../../../src/loushang/coding/package/product_runtime.py)、[原应用端口](../../../../../src/loushang/harness/plugin_management/boundary/application.py)。函数范围、源码 SHA 与调用信息在产品树外 `architecture-analysis/plugin-harness-audit-20261104/d1-ledger-assembly/source-evidence.json`。
 
 上述位置与顺序对应实施前基线。重复的是依赖图构造，不是出现了两套不同的账本权威。当时两个 builder 均复用原 Harness 类，未定位到可直接替代它们的 Harness 装配函数。构造器含 Path.resolve、路径不同性检查、GC gate 的共享锁状态取得等原行为，不能称为严格无 I/O/无副作用的纯函数。
 

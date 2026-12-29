@@ -189,11 +189,11 @@ def run_probe(kind: str, case: str, documents: dict) -> dict:
             )
         else:
             native = importlib.import_module(
-                "loushang.harness.plugin_management._private_data_deletion_windows"
+                "loushang.harness.plugin_management.private_data.deletion_windows"
                 if kind == "deletion"
-                else "loushang.harness.plugin_management._private_data_expiry_windows"
+                else "loushang.harness.plugin_management.private_data.expiry_windows"
                 if kind == "expiry"
-                else "loushang.harness.plugin_management._private_data_restore_windows"
+                else "loushang.harness.plugin_management.private_data.restore_windows"
             )
             from loushang.harness.resources.packages.plugin_lifecycle._windows_product_receipt import (
                 write_windows_private_receipt,

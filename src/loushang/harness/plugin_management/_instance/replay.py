@@ -7,26 +7,26 @@ from functools import cached_property
 
 from loushang.harness.journal._lookup import GrowthVerification, JournalIndex
 from loushang.harness.plugin_management._instance.identity import _ref_key
-from loushang.harness.plugin_management._instance_page import (
+from loushang.harness.plugin_management._instance.page import (
     _MutableFamily,
     _MutableInstance,
 )
-from loushang.harness.plugin_management.instance_records import (
+from loushang.harness.plugin_management._instance.records import (
     PluginInstanceActivationV1,
     PluginInstanceRetirementCompletionV1,
     PluginInstanceRevocationV1,
     PluginInstanceRuntimeEventV1,
 )
-from loushang.harness.plugin_management.journal_codecs import (
+from loushang.harness.plugin_management.model.journal_codecs import (
     PluginDesiredStateJournalTransition,
 )
-from loushang.harness.plugin_management.ledger import PluginDesiredStateSnapshotV1
-from loushang.harness.plugin_management.records import PluginInstallationKeyV1
-from loushang.harness.plugin_management.retirement import (
+from loushang.harness.plugin_management.model.records import PluginInstallationKeyV1
+from loushang.harness.plugin_management.state.ledger import PluginDesiredStateSnapshotV1
+from loushang.harness.plugin_management.state.retirement import (
     PluginRetirementIntentSnapshotV1,
     PluginRetirementIntentV1,
 )
-from loushang.harness.plugin_management.retirement_sets import (
+from loushang.harness.plugin_management.state.retirement_sets import (
     PluginRetirementSetInventorySnapshotV1,
     PluginRetirementSetSnapshotV1,
 )

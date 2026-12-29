@@ -21,7 +21,7 @@ from loushang.harness.package_product._coding_private_snapshot import (
 from loushang.harness.package_product._coding_windows_private_restore_journal import (
     CodingWindowsArchPrivateDataRestoreTransaction,
 )
-from loushang.harness.plugin_management import _installation_root_windows as lineage
+from loushang.harness.plugin_management.private_data import root_windows as lineage
 from loushang.harness.plugin_management.private_data_deletion import (
     PluginPrivateDataDeletionConfirmationV1,
     PluginPrivateDataDeletionPlanV1,

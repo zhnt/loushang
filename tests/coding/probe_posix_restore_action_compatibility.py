@@ -12,7 +12,7 @@ from types import SimpleNamespace as NS
 import pytest
 
 import loushang.harness.package_product._coding_posix_private_restore as code
-import loushang.harness.plugin_management.private_data_backup as archive
+from loushang.harness.plugin_management.private_data import archive, restore_posix
 from loushang.harness.plugin_management.private_data_restore_journal import (
     PrivateDataRestoreJournal,
 )
@@ -257,7 +257,7 @@ def observe(case, patch):
         patch.setattr(code, "_backup_parent", lambda *a: base / "backups")
     patch.setattr(archive, "read_private_archive", lambda *a, **kw: (receipt, source))
     patch.setattr(code, "_private_io", io)
-    patch.setattr(archive, "verify_private_archive", verify_archive)
+    patch.setattr(restore_posix, "verify_private_archive", verify_archive)
     patch.setattr(code, "CodingArchPrivateDataRestoreJournal", Journal)
     patch.setattr(code, "restore_id_for", identity)
     owner_type = code.CodingArchPrivateDataRestoreOwner
@@ -270,7 +270,8 @@ def observe(case, patch):
     native = NS(stat=stat, fstat=fstat)
     if hasattr(code, "os"):
         patch.setattr(code, "os", native)
-    patch.setattr(archive, "os", native)
+    patch.setattr(restore_posix, "os", native)
+    patch.setattr(restore_posix, "closing_descriptor", closing)
     patch.setattr(archive, "closing_descriptor", closing)
     owner = object.__new__(owner_type)
     object.__setattr__(owner, "layout", NS(private_data_base=base))

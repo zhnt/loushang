@@ -94,3 +94,131 @@ def test_sealed_source_and_import_eligibility(tmp_path, monkeypatch):
 
     monkeypatch.setattr(ledger, "_desired_state", DerivedDesired(context.desired.path))
     assert not ledger._can_reuse_import()
+
+
+@pytest.mark.parametrize(
+    ("legacy", "owner"),
+    [
+        ("records", "model.records"),
+        ("operations", "model.operations"),
+        ("updates", "model.updates"),
+        ("journal_codecs", "model.journal_codecs"),
+        ("gc_fence", "fencing.gate"),
+        ("gc_writer_epoch", "fencing.epoch"),
+        ("ledger", "state.ledger"),
+        ("retirement", "state.retirement"),
+        ("retirement_sets", "state.retirement_sets"),
+        ("instance_records", "_instance.records"),
+        ("_instance_page", "_instance.page"),
+        ("instance_runtime", "_instance.runtime"),
+        ("instance_guards", "_instance.guards"),
+        ("instance_index_projection", "_instance.projection"),
+        ("security_acceptance", "_instance.security"),
+        ("package_lifecycle", "packages.lifecycle"),
+        ("package_records", "packages.records"),
+        ("package_gc", "gc.projection"),
+        ("package_gc_binding", "gc.binding"),
+        ("package_gc_claim_audit", "gc.claim_audit"),
+        ("package_gc_dependencies", "gc.dependencies"),
+        ("package_gc_dependency_journal", "gc.dependency_journal"),
+        ("package_gc_dependency_review", "gc.dependency_review"),
+        ("package_gc_dependency_repair", "gc.dependency_repair"),
+        ("package_gc_reservation", "gc.reservation"),
+        ("package_gc_results", "gc.results"),
+        ("package_gc_target", "gc.target"),
+        ("_arch_private_data_records", "private_data.arch_records"),
+        ("_installation_root_windows", "private_data.root_windows"),
+        ("_private_data_backup_windows", "private_data.backup_windows"),
+        ("_private_data_deletion_windows", "private_data.deletion_windows"),
+        ("_private_data_expiry", "private_data.expiry"),
+        ("_private_data_expiry_windows", "private_data.expiry_windows"),
+        ("_private_data_journal", "private_data.journal"),
+        ("_private_data_records", "private_data.records"),
+        ("_private_data_restore_windows", "private_data.restore_windows"),
+        ("private_data_backup", "private_data.archive"),
+        ("private_data_confirmation", "private_data.confirmation"),
+        ("private_data_deletion", "private_data.deletion"),
+        ("private_data_deletion_journal", "private_data.deletion_journal"),
+        ("private_data_restore_journal", "private_data.restore_journal"),
+        ("application", "boundary.application"),
+        ("configured_sources", "boundary.configured_sources"),
+        ("desired_command", "boundary.desired_command"),
+        ("read_binding", "boundary.read_binding"),
+        ("service", "execution.service"),
+        ("enablement_migration", "execution.migration"),
+        ("_enablement_capture", "execution.capture"),
+        ("package_product", "adapters.package_product"),
+        ("continuity_adapter", "adapters.continuity_adapter"),
+        ("continuity_mutation", "adapters.continuity_mutation"),
+        ("discovery_options", "queries.discovery_options"),
+        ("current_preview", "queries.current_preview"),
+        ("explanation", "queries.explanation"),
+        ("operation_explanation", "queries.operation_explanation"),
+        ("package_operation_explanation", "queries.package_operation_explanation"),
+        ("operation_guidance", "queries.operation_guidance"),
+        ("support_evidence", "queries.support_evidence"),
+        ("assembly", "composition.binding"),
+    ],
+)
+def test_legacy_module_uses_owner_objects(legacy, owner):
+    from importlib import import_module
+
+    original = import_module(f"{plugin_management.__name__}.{legacy}")
+    component = import_module(f"{plugin_management.__name__}.{owner}")
+    additional = {
+        "private_data_backup": ("private_data.restore_posix", "private_data.expiry_posix"),
+        "application": ("boundary.projection",),
+        "service": ("execution.history",),
+        "assembly": ("composition.lifecycle", "composition.preparation"),
+    }
+    owners = [component] + [
+        import_module(f"{plugin_management.__name__}.{path}")
+        for path in additional.get(legacy, ())
+    ]
+    if legacy not in {"application", "service"}:
+        assert getattr(original, "__all__", None) == getattr(component, "__all__", None)
+    for name in getattr(original, "__all__", ()):
+        assert any(
+            name in vars(module) and getattr(original, name) is getattr(module, name)
+            for module in owners
+        )
+    for name, value in vars(original).items():
+        if not name.startswith("__") and name != "_owner":
+            if legacy in additional:
+                assert any(
+                    name in vars(module) and getattr(module, name) is value
+                    for module in owners
+                )
+            elif legacy == "instance_runtime" and name in {
+                "_empty_replay",
+                "_desired_selection_at",
+            }:
+                assert value is getattr(component.history, name)
+            elif legacy == "instance_runtime" and name == "PluginInstanceRuntimeState":
+                assert (
+                    value
+                    is import_module(
+                        f"{plugin_management.__name__}._instance.records"
+                    ).PluginInstanceRuntimeState
+                )
+            else:
+                assert value is getattr(component, name)
+
+
+def test_legacy_annotation_and_recovery_context(tmp_path):
+    from typing import get_type_hints
+
+    from loushang.harness.plugin_management import gc_writer_epoch, ledger
+    from loushang.harness.plugin_management.state import ledger as owner
+
+    hints = get_type_hints(plugin_management.PluginDesiredStateSnapshotV1)
+    assert (
+        hints["installations"]
+        == tuple[plugin_management.PluginInstallationStateV1, ...]
+    )
+    assert get_type_hints(gc_writer_epoch.PluginGcWriterEpochRecords)
+    assert ledger._recovery is owner._recovery
+    with ledger.desired_recovery_reads(tmp_path / "desired.jsonl"):
+        reads = owner._recovery.get()
+        assert reads is not None and reads.active
+    assert not reads.active and owner._recovery.get() is None

@@ -637,25 +637,25 @@ PLC9_CLOSURE_BOUNDARY_SINKS = (
         {"json_decode": 1},
     ),
     (
-        "plugin_management/instance_runtime.py",
+        "plugin_management/_instance/runtime.py",
         "decode_plugin_instance_runtime_capture",
         "PluginInstanceRuntimeLedger",
         {"json_decode": 1},
     ),
     (
-        "plugin_management/retirement.py",
+        "plugin_management/state/retirement.py",
         "decode_plugin_retirement_intent_capture",
         "PluginRetirementIntentLedger",
         {"json_decode": 1},
     ),
     (
-        "plugin_management/retirement_sets.py",
+        "plugin_management/state/retirement_sets.py",
         "decode_plugin_retirement_set_capture",
         "PluginRetirementSetLedger",
         {"json_decode": 1},
     ),
     (
-        "plugin_management/service.py",
+        "plugin_management/execution/history.py",
         "decode_plugin_management_operation_capture",
         "PluginManagementService",
         {"json_decode": 1},
@@ -854,7 +854,7 @@ PLC9_CLOSURE_BOUNDARY_SINKS = (
     ),
     # Current accepted owner locations; A79 adds only the final two sinks.
     (
-        "plugin_management/_installation_root_windows.py",
+        "plugin_management/private_data/root_windows.py",
         "_WindowsInstallationRootLineage._read_generation",
         "_WindowsInstallationRootLineage",
         {"json_decode": 1},
@@ -926,7 +926,7 @@ PLC9_CLOSURE_BOUNDARY_SINKS = (
         {"path_read": 1},
     ),
     (
-        "plugin_management/private_data_backup.py",
+        "plugin_management/private_data/archive.py",
         "PrivateArchiveManifestCodec.decode",
         "PrivateArchiveManifestCodec",
         {"json_decode": 1},
@@ -4087,19 +4087,19 @@ def test_plc2_management_service_is_the_only_desired_state_mutation_caller() -> 
 
     assert _call_sites(sources, "commit") == {
         (
-            Path("src/loushang/harness/plugin_management/service.py"),
+            Path("src/loushang/harness/plugin_management/execution/service.py"),
             "PluginManagementService._execute_unlocked",
         )
     }
     assert _call_sites(sources, "commit_update") == {
         (
-            Path("src/loushang/harness/plugin_management/service.py"),
+            Path("src/loushang/harness/plugin_management/execution/service.py"),
             "PluginManagementService._execute_update_unlocked",
         )
     }
     assert _call_sites(sources, "request_for") == {
         (
-            Path("src/loushang/harness/plugin_management/service.py"),
+            Path("src/loushang/harness/plugin_management/execution/service.py"),
             "PluginManagementService._handoff_retirement",
         ),
     }
@@ -4107,7 +4107,7 @@ def test_plc2_management_service_is_the_only_desired_state_mutation_caller() -> 
 
 def test_plc2_staged_update_contract_is_versioned_inert_and_conservative() -> None:
     contract = PLC2_CONTRACT_PATH.read_text(encoding="utf-8")
-    operations = Path("src/loushang/harness/plugin_management/operations.py").read_text(
+    operations = Path("src/loushang/harness/plugin_management/model/operations.py").read_text(
         encoding="utf-8"
     )
 
@@ -4126,7 +4126,7 @@ def test_plc2_staged_update_contract_is_versioned_inert_and_conservative() -> No
 
 def test_plc2_retirement_intent_is_handoff_not_effective_state() -> None:
     contract = PLC2_CONTRACT_PATH.read_text(encoding="utf-8")
-    retirement = Path("src/loushang/harness/plugin_management/retirement.py").read_text(
+    retirement = Path("src/loushang/harness/plugin_management/state/retirement.py").read_text(
         encoding="utf-8"
     )
 
@@ -4151,7 +4151,7 @@ def test_plc2_retirement_intent_is_handoff_not_effective_state() -> None:
 def test_plc2_retirement_set_is_exact_inert_and_opened_by_one_authority() -> None:
     contract = PLC2_CONTRACT_PATH.read_text(encoding="utf-8")
     retirement_sets_path = Path(
-        "src/loushang/harness/plugin_management/retirement_sets.py"
+        "src/loushang/harness/plugin_management/state/retirement_sets.py"
     )
     retirement_sets = retirement_sets_path.read_text(encoding="utf-8")
     management_root = Path("src/loushang/harness/plugin_management")
@@ -4165,7 +4165,7 @@ def test_plc2_retirement_set_is_exact_inert_and_opened_by_one_authority() -> Non
     assert "PLC2-4D must separately own cleanup/package-lease release" in contract
     assert _call_sites(management_sources, "open_set") == {
         (
-            Path("src/loushang/harness/plugin_management/service.py"),
+            Path("src/loushang/harness/plugin_management/execution/service.py"),
             "PluginManagementService._handoff_retirement",
         ),
     }
@@ -4190,9 +4190,10 @@ def test_plc2_instance_runtime_is_host_gated_and_not_package_cleanup() -> None:
     management_sources = {
         path: path.read_text(encoding="utf-8") for path in management_root.rglob("*.py")
     }
-    instance_runtime = Path(
-        "src/loushang/harness/plugin_management/instance_runtime.py"
-    ).read_text(encoding="utf-8")
+    instance_runtime = "\n".join(
+        management_sources[management_root / "_instance" / name]
+        for name in ("runtime.py", "history.py", "snapshots.py")
+    )
 
     assert "## PLC2-4C Instance Lease And State Gate" in contract
     assert "ACTIVE --graceful--> DRAINING --> RETIRED" in contract
@@ -4211,14 +4212,14 @@ def test_plc2_instance_runtime_is_host_gated_and_not_package_cleanup() -> None:
         expected_callers = (
             {
                 (
-                    Path("src/loushang/harness/plugin_management/package_lifecycle.py"),
+                    Path("src/loushang/harness/plugin_management/packages/lifecycle.py"),
                     "PluginPackageLifecycleLedger.handoff_cleanup_and_release",
                 )
             }
             if host_only_call == "release_family"
             else {
                 (
-                    Path("src/loushang/harness/plugin_management/assembly.py"),
+                    Path("src/loushang/harness/plugin_management/composition/lifecycle.py"),
                     "_complete_settled_host_retirement",
                 )
             }
@@ -4245,10 +4246,10 @@ def test_plc2_package_cleanup_is_write_ahead_inert_and_gc_rechecked() -> None:
         path: path.read_text(encoding="utf-8") for path in management_root.rglob("*.py")
     }
     package_lifecycle = Path(
-        "src/loushang/harness/plugin_management/package_lifecycle.py"
+        "src/loushang/harness/plugin_management/packages/lifecycle.py"
     ).read_text(encoding="utf-8")
     package_records = Path(
-        "src/loushang/harness/plugin_management/package_records.py"
+        "src/loushang/harness/plugin_management/packages/records.py"
     ).read_text(encoding="utf-8")
 
     assert "## PLC2-4D Package Cleanup Lease And Recovery Gate" in contract
@@ -4261,7 +4262,7 @@ def test_plc2_package_cleanup_is_write_ahead_inert_and_gc_rechecked() -> None:
     assert "recheck_gc_candidate" in package_lifecycle
     assert _call_sites(management_sources, "handoff_cleanup_and_release") == {
         (
-            Path("src/loushang/harness/plugin_management/assembly.py"),
+            Path("src/loushang/harness/plugin_management/composition/lifecycle.py"),
             "_complete_settled_host_retirement",
         )
     }

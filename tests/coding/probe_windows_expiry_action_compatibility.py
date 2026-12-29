@@ -86,13 +86,13 @@ def _observe(case, base, monkeypatch):
         "loushang.harness.resources.packages._private_tree_windows"
     )
     archive_io = importlib.import_module(
-        "loushang.harness.plugin_management._private_data_backup_windows"
+        "loushang.harness.plugin_management.private_data.backup_windows"
     )
     cls = journal.CodingWindowsArchBackupExpiryTransaction
     migrated = hasattr(cls, "execute_expiry")
     core = (
         importlib.import_module(
-            "loushang.harness.plugin_management._private_data_expiry_windows"
+            "loushang.harness.plugin_management.private_data.expiry_windows"
         )
         if migrated
         else owner

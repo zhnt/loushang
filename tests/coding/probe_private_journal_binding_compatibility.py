@@ -45,7 +45,12 @@ FIXTURE = Path(__file__).with_name("fixtures") / "private_journal_binding_v1.jso
 
 
 def observe(stem, case, read_only, v2, monkeypatch):
-    module = importlib.import_module("loushang.coding.package_product_worker_" + stem)
+    module = importlib.import_module({
+        "native_approval": "loushang.coding.package_product_worker_native_approval",
+        "opt_in": "loushang.harness.worker.history._opt_in_store",
+        "receipt": "loushang.coding.package.product_worker_session_composition",
+        "start_gate_journal": "loushang.harness.package_product._posix_worker_journals",
+    }[stem])
     native = importlib.import_module("loushang.harness.journal._rooted_io")
     trace = []
 
@@ -153,7 +158,8 @@ def observe(stem, case, read_only, v2, monkeypatch):
     if stem != "native_approval":
         owner._v2_owner_exists = lambda rooted: v2
         owner._error_type = getattr(
-            module,
+            importlib.import_module("loushang.harness.worker.history._receipts")
+            if stem == "receipt" else module,
             {
                 "opt_in": "CodingWorkerOptInJournalError",
                 "receipt": "CodingWorkerReceiptError",

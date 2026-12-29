@@ -62,7 +62,7 @@ def observe(case, base, monkeypatch):
     )
     core = (
         importlib.import_module(
-            "loushang.harness.plugin_management.private_data_backup"
+            "loushang.harness.plugin_management.private_data.expiry_posix"
         )
         if restored_through_harness
         else code

@@ -28,9 +28,9 @@ import pytest
 
 import loushang.harness.package_product._coding_backup_topology as backup_types_module
 import loushang.harness.package_product._coding_windows_private_archive as windows_backup_module
-import loushang.harness.plugin_management._installation_root_windows as windows_root_lineage
-import loushang.harness.plugin_management._private_data_backup_windows as windows_archive_action
-import loushang.harness.plugin_management._private_data_expiry_windows as windows_expiry_action
+import loushang.harness.plugin_management.private_data.backup_windows as windows_archive_action
+import loushang.harness.plugin_management.private_data.expiry_windows as windows_expiry_action
+import loushang.harness.plugin_management.private_data.root_windows as windows_root_lineage
 import loushang.harness.resources.packages._private_tree_windows as windows_deletion_module
 import loushang.harness.resources.packages._private_tree_windows as windows_restore_tree_module
 import loushang.harness.resources.packages.plugin_lifecycle._windows_product_receipt as windows_receipt_module

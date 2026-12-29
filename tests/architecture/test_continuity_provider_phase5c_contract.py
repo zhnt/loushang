@@ -19,13 +19,13 @@ CONTINUITY_RUNTIME_PATH = Path(
     "src/loushang/harness/continuity/plugin_runtime.py"
 )
 CONTINUITY_ADAPTER_PATH = Path(
-    "src/loushang/harness/plugin_management/continuity_adapter.py"
+    "src/loushang/harness/plugin_management/adapters/continuity_adapter.py"
 )
 INSTANCE_RUNTIME_PATH = Path(
-    "src/loushang/harness/plugin_management/instance_runtime.py"
+    "src/loushang/harness/plugin_management/_instance/runtime.py"
 )
 PACKAGE_LIFECYCLE_PATH = Path(
-    "src/loushang/harness/plugin_management/package_lifecycle.py"
+    "src/loushang/harness/plugin_management/packages/lifecycle.py"
 )
 CONTINUITY_WIRE_PATH = Path(
     "src/loushang/harness/resources/plugins/continuity_provider.py"

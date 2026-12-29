@@ -12,7 +12,7 @@ from types import SimpleNamespace
 import pytest
 
 import loushang.harness.package_product._coding_windows_private_expiry_journal as journal
-import loushang.harness.plugin_management._private_data_expiry_windows as core
+import loushang.harness.plugin_management.private_data.expiry_windows as core
 from loushang.harness.package_product._coding_private_retention import (
     CodingArchPrivateDataBackupExpiryConfirmationV1,
     CodingArchPrivateDataBackupExpiryPlanV1,

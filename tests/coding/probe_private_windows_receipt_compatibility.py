@@ -13,6 +13,7 @@ import pytest
 
 import loushang.harness.resources.packages.plugin_lifecycle._windows_product_receipt as legacy
 from loushang.harness.resources.packages import _file_consumption
+from loushang.plugin.artifacts.files import streams as descriptor_streams
 
 CASES = (
     "read",
@@ -145,6 +146,7 @@ def run_probe(native, case: str, root: Path) -> dict[str, object]:
     with (
         patch.object(native, "os", OsView()),
         patch.object(_file_consumption, "os", OsView()),
+        patch.object(descriptor_streams, "os", OsView()),
         patch.object(native, "WindowsPrivateDirectoryAcl", Acl),
         patch.object(native, "open_windows_directory", open_directory),
         patch.object(native, "open_windows_regular_file_at", open_file),

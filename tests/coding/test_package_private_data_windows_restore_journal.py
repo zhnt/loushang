@@ -42,7 +42,7 @@ def _receipt_ports(
     )
     native = (
         importlib.import_module(
-            "loushang.harness.plugin_management._private_data_restore_windows"
+            "loushang.harness.plugin_management.private_data.restore_windows"
         )
         if profile
         else module
