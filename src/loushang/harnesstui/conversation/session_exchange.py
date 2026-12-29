@@ -1,4 +1,4 @@
-"""Client-side files for Hosted TUI transcript exchange. Paths never leave this machine."""
+"""Hosted TUI file and side-question exchange bound to the originating view."""
 
 from __future__ import annotations
 
@@ -130,9 +130,22 @@ class SessionExchange:
         return str(self.destination) + ("" if cleaned else " (saved, cleanup incomplete)")
 
     async def answer(self, token: str) -> str:
-        while self.current():
-            reply = await self.request("aside", f"get {token}")
-            if not reply.get("pending"):
-                return str(reply.get("answer") or "Question failed")
-            await asyncio.sleep(0.25)
-        return ""
+        """Release the original Host question if its view or polling task goes away."""
+        finished = False
+        try:
+            while self.current():
+                reply = await self.request("aside", f"get {token}")
+                if not reply.get("pending"):
+                    finished = True
+                    return str(reply.get("answer") or "Question failed")
+                if self.current():
+                    await asyncio.sleep(0.25)
+            return ""
+        finally:
+            if not finished:
+                try:
+                    async with asyncio.timeout(1):
+                        await self.request("aside", f"cancel {token}")
+                except Exception:
+                    # Expiry or disconnect must not mask the original error/cancellation.
+                    pass

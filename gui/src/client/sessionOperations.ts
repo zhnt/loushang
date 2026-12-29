@@ -247,6 +247,8 @@ export interface PendingSessionMutation {
   /** A pending receipt locks its Session, but only its originating panel may show the result. */
   readonly panelKey: string;
   readonly action: SessionMutation["action"];
+  /** Retained even when the Host confirms execution before returning the result. */
+  readonly commandName?: string;
   readonly id: string;
 }
 

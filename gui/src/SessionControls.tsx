@@ -29,6 +29,16 @@ function quoteArgument(value: string) {
 type ExecutionState = NonNullable<NonNullable<SessionOperationReply>["state"]>;
 type Feedback = { kind: "succeeded" | "interrupted" | "failed" | "notFound"; reason?: string; result?: SessionCommandData };
 
+/** Each history command has its own unconsumed result in the originating Host and Session. */
+function historyKey(scope: string, name?: string) {
+  return name && ["tree", "branch", "clone", "fork", "import"].includes(name)
+    ? JSON.stringify([scope, name]) : undefined;
+}
+
+function completeHistory(data?: SessionCommandData) {
+  return data && !data.truncated && (data.selected || data.createdSessionId);
+}
+
 interface Props extends SessionPanel {
   scope: SessionOperationScope;
   side?: SideQuestion;
@@ -40,7 +50,7 @@ interface Props extends SessionPanel {
   canMutate: boolean;
   onClose: () => void;
   approvalPending?: boolean;
-  onHistoryChange?: (id?: string, draft?: string, continuityId?: string) => Promise<void>;
+  onHistoryChange?: (id: string | undefined, draft: string | undefined, continuityId: string | undefined, acknowledge: () => void) => Promise<void>;
 }
 
 export function SessionControls({
@@ -65,7 +75,11 @@ export function SessionControls({
   const [feedback, setFeedback] = useState<Feedback>();
   const panelKey = JSON.stringify([page, commandName, command, args]);
   const operation = pending.get(pendingKey);
-  const previousTree = commandName === "tree" && !operation && !feedback && historyReceipts?.get(pendingKey);
+  const receiptKey = historyKey(pendingKey, commandName);
+  const receipt = !operation && receiptKey ? historyReceipts?.get(receiptKey) : undefined;
+  function acknowledge() {
+    if (receiptKey && receipt && historyReceipts?.get(receiptKey) === receipt) historyReceipts.delete(receiptKey);
+  }
   const refresh = () => setRevision((value) => value + 1);
 
   useLayoutEffect(() => {
@@ -85,10 +99,11 @@ export function SessionControls({
     let active = true;
     const address = { sessionId, serviceInstanceId, connectionEpoch };
     async function readPanel(): Promise<SessionOperationReply> {
-      if (previousTree) {
-        const prior = await request(address, { action: "lookup", submissionId: previousTree });
-        if (prior?.state?.status === "succeeded" && prior.data) return prior;
-        return { data: { command: "tree", truncated: true } };
+      if (receipt) {
+        if (feedback?.result) return { data: feedback.result };
+        const prior = await request(address, { action: "lookup", submissionId: receipt });
+        if (prior?.state?.status === "succeeded" && completeHistory(prior.data)) return prior;
+        return { error: "incomplete_receipt" };
       }
       if (commandName === "btw") return side?.receipt ?? { error: "operation_unavailable" };
       if (page === "extensions") return request(address, { action: "command", name: page, args: query });
@@ -133,7 +148,7 @@ export function SessionControls({
       if (active) setRead({ revision, executionKey, error: "connection_failed" });
     });
     return () => { active = false; };
-  }, [request, side, previousTree, page, commandName, query, sessionId, serviceInstanceId, connectionEpoch, revision, executionKey]);
+  }, [request, side, receipt, feedback?.result, page, commandName, query, sessionId, serviceInstanceId, connectionEpoch, revision, executionKey]);
 
   useEffect(() => {
     if (!operation || submitting) return;
@@ -161,12 +176,19 @@ export function SessionControls({
           timer = setTimeout(() => void lookup(), 800);
           return;
         }
-        if (historyReceipts && state.status === "succeeded" && reply?.data?.command === "tree") {
-          // Keep a bounded lookup identity even when another panel observed completion.
-          historyReceipts.delete(pendingKey);
+        const key = historyKey(pendingKey, operation.commandName);
+        if (key && state.status === "succeeded" && historyReceipts) {
+          // A terminal state releases the Session lock. A missing result only retries the read.
+          historyReceipts.delete(key);
           const oldest = historyReceipts.keys().next().value;
           if (historyReceipts.size >= 64 && oldest) historyReceipts.delete(oldest);
-          historyReceipts.set(pendingKey, operation.id);
+          historyReceipts.set(key, operation.id);
+          if (!completeHistory(reply?.data)) {
+            pending.delete(pendingKey);
+            setExecution(undefined);
+            refresh();
+            return;
+          }
         }
         pending.delete(pendingKey);
         if (operation.panelKey !== panelKey) {
@@ -199,7 +221,8 @@ export function SessionControls({
     const retryKey = JSON.stringify([pendingKey, mutation]);
     const id = pending.get(retryKey)?.id ?? randomId();
     pending.delete(retryKey);
-    const receipt = { action: mutation.action, id, retryKey, panelKey };
+    const receipt = { action: mutation.action, id, retryKey, panelKey,
+      commandName: mutation.action === "command" ? mutation.name : undefined };
     pending.set(pendingKey, receipt);
     setSubmitting(true);
     setExecution(undefined);
@@ -269,7 +292,7 @@ export function SessionControls({
         <UiIcon name="close" />
       </button>
     </header>
-    {error ? <p role="alert">{t("sessionControls.readFailed", { reason: error })}</p> : null}
+    {error ? <p role="alert">{receipt ? t("history.incompleteReceipt") : t("sessionControls.readFailed", { reason: error })}</p> : null}
     {!data && !error ? <p role="status">{t("sessionControls.loading")}</p> : null}
     {confirmation && data && <div className="session-name">
       <code>{commandName === "shell" ? "!" : commandName === "shell-context" ? "!!"
@@ -280,18 +303,17 @@ export function SessionControls({
         {t("sessionControls.apply")}
       </button>
     </div>}
-    {previousTree && data && <button className="secondary-button" onClick={() => {
-      historyReceipts?.delete(pendingKey);
+    {receipt && (data || error) && <button className="secondary-button" onClick={() => {
+      acknowledge();
+      setFeedback(undefined);
       refresh();
-    }}>{t("history.treeTitle")}</button>}
+    }}>{commandName === "tree" ? t("history.treeTitle") : t("sessionControls.cancel")}</button>}
     {page === "command" && !operation && data && <SessionCommandView name={commandResult?.command ?? commandName}
       data={commandResult} side={side} args={args} request={request} scope={scope} enabled={canApply}
       submit={(value) => void mutate({ action: "command", name: commandName, args: value })}
       open={async (...values) => {
-        const saved = historyReceipts?.get(pendingKey);
-        if (onHistoryChange) await onHistoryChange(...values);
+        if (onHistoryChange) await onHistoryChange(values[0], values[1], values[2], acknowledge);
         else onClose();
-        if (saved && saved === historyReceipts?.get(pendingKey)) historyReceipts.delete(pendingKey);
       }} />}
     {page === "extensions" && data && <ul className="session-tool-list">
       {(data.extension ? [data.extension] : data.extensions)?.map((item) => <li key={item.id}>
@@ -394,6 +416,6 @@ export function SessionControls({
     </div> : null}
     {feedback?.kind === "failed" && feedback.reason === "operation_unavailable" ? <p role="alert">{t("history.failed")}{commandName === "import" && " " + t("history.archive")}</p> : feedback ? <p role={feedback.kind === "failed" ? "alert" : "status"}>{t(`sessionControls.${feedback.kind}`,
     { reason: feedback.reason === "nothing_to_compact" ? t("sessionControls.tooShort") : feedback.reason ?? "operation_unavailable" })}</p> : null}
-    {error && !operation ? <button className="secondary-button" type="button" onClick={refresh}>{t("sessionControls.refresh")}</button> : null}
+    {error && !operation ? <button className="secondary-button" type="button" onClick={refresh}>{t(receipt ? "sessionControls.check" : "sessionControls.refresh")}</button> : null}
   </dialog>;
 }
