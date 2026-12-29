@@ -52,7 +52,9 @@ from loushang.harness.capabilities import (
     MODEL_INPUT_CAPABILITY_DEFINITION,
     RESOURCES_CAPABILITY_DEFINITION,
     WORKSPACE_CAPABILITY_DEFINITION,
+    CapabilityBundleProvider,
     CapabilityBundleProviderBinding,
+    CapabilityDefinition,
     CapabilityFacetSet,
     CapabilityGraphExplanation,
     CapabilityGraphPlanRequest,
@@ -671,6 +673,16 @@ class AgentProductSession(AgentSessionAdapterMixin):
             return result
         finally:
             ticket.close()
+
+    async def execute_direct_command(
+        self, command: str, *, exclude_from_context: bool
+    ) -> dict[str, object]:
+        """Run a user command through the bound shell, retaining complete nonzero output."""
+        from .bash import _BashResultSession, _execute_bash_with_complete_error
+
+        return await _execute_bash_with_complete_error(
+            cast(_BashResultSession, self), command, {"exclude_from_context": exclude_from_context}
+        )
 
     async def prepare_execution(self, *, start_extensions: bool = False) -> None:
         """Prepare original owners; failed setup is retired by settle_execution.

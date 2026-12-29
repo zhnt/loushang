@@ -55,7 +55,7 @@ def tool_reply_completed(output: str, *, after: int) -> bool:
 
 def denied_tool_reply_completed(output: str, *, after: int) -> bool:
     lines = _frame_lines(output, after=after)
-    expected = "Tool lmux_evidence requires approval"
+    expected = "Approval denied. The operation was not executed. No tool output is available."
     return (expected in lines or "* " + expected in lines) and _completed_lines(lines)
 
 

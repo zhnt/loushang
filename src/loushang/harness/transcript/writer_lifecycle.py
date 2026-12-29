@@ -29,7 +29,11 @@ from loushang.harness.conversation.stores.file import FileConversationStore
 from loushang.harness.journal._owned_io import settled_io
 from loushang.harness.journal._rooted_io import RootedFileIO
 
-from .jsonl_file import AgentTranscriptFileLayout, load_agent_transcript_header
+from .jsonl_file import (
+    AgentTranscriptFileLayout,
+    load_agent_transcript_header,
+    snapshot_transcript_records,
+)
 from .lifecycle import (
     AgentTranscriptBindingOwner,
     AgentTranscriptLifecycle,
@@ -98,7 +102,7 @@ class TranscriptWriterPreparation(Generic[InputT, ProductT]):
         ) if store_state_root is not None else None)
         self._admission_cleanup_task: asyncio.Task[None] | None = None
         self._context = deepcopy(context)
-        self._input, self._records = deepcopy(binding_input), deepcopy(tuple(records))
+        self._input, self._records = deepcopy(binding_input), snapshot_transcript_records(records)
         self._initial_blobs = deepcopy(tuple((reference, bytes(payload)) for reference, payload in initial_blobs))
         if self._initial_blobs and (not manage_blobs or lifecycle._bind_runtime_owned is None):
             raise TranscriptWriterError("invalid")

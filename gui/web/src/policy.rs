@@ -1,5 +1,5 @@
 use hyper::Request;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 
 pub fn allowed<T>(request: &Request<T>, address: SocketAddr) -> bool {
     let Some(host) = request.headers().get("host").and_then(|v| v.to_str().ok()) else {
@@ -19,10 +19,11 @@ pub fn allowed<T>(request: &Request<T>, address: SocketAddr) -> bool {
     }
 }
 fn valid_target(target: &url::Url, address: SocketAddr) -> bool {
-    (target.host_str() == Some("localhost")
+    let ip = address.ip().to_canonical();
+    ((target.host_str() == Some("localhost") && ip.is_loopback())
         || target.host().is_some_and(|host| match host {
-            url::Host::Ipv4(ip) => address.ip() == std::net::IpAddr::V4(ip),
-            url::Host::Ipv6(ip) => address.ip() == std::net::IpAddr::V6(ip),
+            url::Host::Ipv4(host) => ip == IpAddr::V4(host),
+            url::Host::Ipv6(host) => ip == IpAddr::V6(host).to_canonical(),
             url::Host::Domain(_) => false,
         }))
         && target.port_or_known_default() == Some(address.port())

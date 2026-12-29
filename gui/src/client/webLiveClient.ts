@@ -1,8 +1,10 @@
+import { randomId } from "./randomId";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { platform } from "@tauri-apps/plugin-os";
 import { validateGoalProgress } from "../../contracts/goalProgress";
 import type { ClientSnapshot, ControlReceipt, HarnessClientUiPort, SubmitReceipt } from "./model";
 import { projectNativeInitialSnapshot, validateSessionModels } from "./nativeLiveClient";
+import type { SessionOperationPort } from "./sessionOperations";
 import { ApprovalResponses } from "./approvalResponses";
 import { validateInteractiveGoalRecovery } from "../../contracts/interactiveGoalRecovery";
 import { validateInteractiveGoal, validateInteractiveGoalReview } from "../../contracts/interactiveGoal";
@@ -13,6 +15,7 @@ import type { WorkspacePreview, WorkspacePreviewRequest, WorkspacePreviewScope }
 
 /** Same projection/contracts as desktop; authoritative snapshots arrive from AppHost. */
 export interface WebLiveClient extends HarnessClientUiPort {
+  dispose(): void;
   suspend(): Promise<() => void>;
 }
 
@@ -43,6 +46,9 @@ export function createWebLiveClient(workspace: string, connectionId?: string): W
   let running: Promise<ClientSnapshot> | null = null;
   let viewId: string | undefined;
   let suspended = false;
+  let hasActiveTurn = false;
+  let submissions = 0;
+  let missedPolls = 0;
   let closing: Promise<unknown> | undefined;
   const call = <T,>(action: string, input = {}): Promise<T> =>
     viewId ? webRequest<T>({ operation: "live", workspace, viewId, action, input }, connectionId)
@@ -50,14 +56,21 @@ export function createWebLiveClient(workspace: string, connectionId?: string): W
   const publish = (snapshot: ClientSnapshot) => {
     for (const listener of listeners) listener(snapshot);
   };
-  const approvals = new ApprovalResponses(publish);
+  const sessionOperation: SessionOperationPort = (scope, operation) =>
+    call("session-operation", { ...scope, operation });
+  const approvals = new ApprovalResponses(publish, sessionOperation);
+
+  function invalidate(notify = true) {
+    current = null;
+    approvals.disconnected();
+    if (notify) for (const listener of connections) listener("disconnected");
+  }
 
   function close(notify = true) {
     const released = viewId;
     viewId = undefined;
-    current = null;
-    approvals.disconnected();
-    if (notify) for (const listener of connections) listener("disconnected");
+    hasActiveTurn = false;
+    invalidate(notify);
     if (!released) return closing;
     // Close after an in-flight snapshot so it cannot open an orphaned view.
     closing = Promise.allSettled([closing, running]).then(() =>
@@ -68,33 +81,56 @@ export function createWebLiveClient(workspace: string, connectionId?: string): W
   const refresh = (): Promise<ClientSnapshot> => {
     if (suspended) return Promise.reject(new Error("connection_suspended"));
     const serial = generation;
-    const id = viewId ??= crypto.randomUUID();
+    const id = viewId ??= randomId();
     running ??= Promise.resolve(closing).then(() => {
       if (viewId !== id) throw new Error("connection_changed");
       return call<unknown>("snapshot");
     }).then((value) => {
       const projected = projectNativeInitialSnapshot(value);
       if (serial !== generation || viewId !== id || suspended) throw new Error("connection_changed");
+      hasActiveTurn = projected.sessions.some((session) =>
+        session.status === "running" || Boolean(session.pendingApprovals?.length));
       current = projected.source.kind === "live"
         ? { ...projected, source: { ...projected.source, connectionId } } : projected;
       return approvals.project(current);
     }).finally(() => { running = null; });
     return running;
   };
+  function stopPolling() {
+    generation++;
+    clearTimeout(timer);
+    timer = undefined;
+    window.removeEventListener("pagehide", pageHidden);
+  }
+
+  // Leaving a workspace is navigation, not a controller detach. The Host
+  // denies outstanding approvals on detach, so renew the view until idle.
+  function releaseIfIdle() {
+    if (listeners.size || submissions || (hasActiveTurn && missedPolls < 3)) return;
+    stopPolling();
+    void close();
+  }
+
   const poll = async (serial: number) => {
     try {
       if (!suspended) {
         const snapshot = await refresh();
-        if (serial === generation) publish(snapshot);
+        if (serial === generation) {
+          missedPolls = 0;
+          publish(snapshot);
+        }
       }
     } catch {
       if (serial === generation && !suspended) {
-        // A lost HTTP link invalidates this view even if the worker still
-        // has time remaining on its lease.
-        void close();
+        // A failed poll invalidates the presentation, not the controller.
+        // Only a fresh snapshot on the leased view can restore interaction.
+        missedPolls++;
+        if (hasActiveTurn) invalidate();
+        else void close();
       }
     } finally {
-      if (listeners.size && serial === generation) timer = setTimeout(() => void poll(serial), 500);
+      if (serial === generation) releaseIfIdle();
+      if (serial === generation) timer = setTimeout(() => void poll(serial), listeners.size ? 500 : 1500);
     }
   };
   function previewScope(input: WorkspacePreviewScope) {
@@ -118,8 +154,20 @@ export function createWebLiveClient(workspace: string, connectionId?: string): W
   }
 
   const clientDirectories = clientDirectoryControls(connectionId);
-  const pageHidden = () => { void close(); };
+  const pageHidden = () => {
+    stopPolling();
+    // A native WebView reload can rejoin the same Rust worker within its
+    // existing lease. Never retain the old renderer’s decision capability.
+    if (isTauri() && hasActiveTurn) {
+      viewId = undefined;
+      invalidate();
+    } else void close();
+  };
   return {
+    dispose() {
+      stopPolling();
+      void close(false);
+    },
     snapshot: refresh,
     previewWorkspace,
     async locateWorkspace(input) {
@@ -134,19 +182,15 @@ export function createWebLiveClient(workspace: string, connectionId?: string): W
     subscribe: () => () => {},
     subscribeSnapshots(listener) {
       listeners.add(listener);
-      if (listeners.size === 1) {
+      if (timer === undefined) {
+        missedPolls = 0;
         const serial = ++generation;
         timer = setTimeout(() => void poll(serial), 500);
         window.addEventListener("pagehide", pageHidden);
       }
       return () => {
         listeners.delete(listener);
-        if (!listeners.size) {
-          generation++;
-          clearTimeout(timer);
-          window.removeEventListener("pagehide", pageHidden);
-          void close();
-        }
+        releaseIfIdle();
       };
     },
     subscribeConnection(listener) { connections.add(listener); return () => { connections.delete(listener); }; },
@@ -157,7 +201,8 @@ export function createWebLiveClient(workspace: string, connectionId?: string): W
       return () => { suspended = false; };
     },
     async requestResync() {
-      await close(false);
+      if (hasActiveTurn) invalidate(false);
+      else await close(false);
       publish(await refresh());
     },
     respondInteraction(sessionId, interactionId, outcome) {
@@ -230,9 +275,8 @@ export function createWebLiveClient(workspace: string, connectionId?: string): W
         return resourceResult(await call("client-directory-reference", { sessionId, grantId }));
       },
     } : {}),
-    sessionOperation(scope, operation) {
-      return call("session-operation", { ...scope, operation });
-    },
+    sessionOperation,
+    recheckApproval: approvals.recheck,
     async sessionResource(sessionId, query) {
       return resourceResult(await call("resource", { sessionId, query }));
     },
@@ -244,6 +288,8 @@ export function createWebLiveClient(workspace: string, connectionId?: string): W
     },
     async submitText(input) {
       const serviceInstanceId = current?.source.kind === "live" ? current.source.serviceInstanceId : undefined;
+      const id = viewId;
+      submissions++;
       try {
         return await call("submit", { ...input, serviceInstanceId });
       } catch {
@@ -257,6 +303,10 @@ export function createWebLiveClient(workspace: string, connectionId?: string): W
           }
         }
         return { submissionId: input.submissionId, accepted: false, reason: "submission_outcome_unknown" };
+      } finally {
+        submissions--;
+        // A submission can finish before the first running snapshot.
+        if (serviceInstanceId && id === viewId) hasActiveTurn = true;
       }
     },
     interrupt(sessionId) {

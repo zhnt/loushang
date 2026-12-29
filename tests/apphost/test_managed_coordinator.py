@@ -10,7 +10,10 @@ import pytest
 
 from loushang.apphost.managed import lifecycle
 from loushang.apphost.managed._files import ManagedStorageError
-from loushang.apphost.managed.coordinator import ManagedServiceCoordinatorV1
+from loushang.apphost.managed.coordinator import (
+    ManagedServiceCoordinatorV1,
+    control_managed_service,
+)
 from loushang.appserver.client import AppConnectionClosedError
 from loushang.appserver.local_record import LocalRecordError, LocalRecordErrorCodeV1
 from tests.apphost.test_managed_connection import committed
@@ -383,3 +386,31 @@ def test_failed_connection_close_still_closes_starter_and_retains_original(owner
         assert len(created) == 1 and result.closed and not owner.cleanup_pending
 
     asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("code", [LocalRecordErrorCodeV1.NOT_FOUND, LocalRecordErrorCodeV1.CORRUPT])
+def test_concurrent_start_only_observes_while_connection_record_is_publishing(monkeypatch, code):
+    """The winner can commit its journal before its connection record is readable."""
+    calls = []
+
+    async def control(operation, expected, **kwargs):
+        calls.append(operation)
+        if len(calls) == 1:
+            raise ManagedStorageError("conflict")
+        if len(calls) == 2:
+            raise LocalRecordError(code)
+        return {"state": "running", "instanceId": "winner"}
+
+    monkeypatch.setattr("loushang.apphost.managed.coordinator._control_managed_service_once", control)
+    start = control_managed_service(
+        "start", None, defaults=None, service_alias="test", application_id="test", endpoint="workspace",
+        deadline=monotonic() + 5, select_request_factory=lambda: None,
+        error_factory=RuntimeError, observe_start_contention=True,
+    )
+    if code is LocalRecordErrorCodeV1.CORRUPT:
+        with pytest.raises(LocalRecordError, match=code.value):
+            asyncio.run(start)
+        assert calls == ["start", "status"]
+    else:
+        assert asyncio.run(start)["instanceId"] == "winner"
+        assert calls == ["start", "status", "status"]

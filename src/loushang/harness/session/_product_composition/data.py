@@ -43,6 +43,7 @@ if TYPE_CHECKING:
 
 
 _BodyT = TypeVar("_BodyT", bound="CapturedProductResourceBody")
+_DataCompilationT = TypeVar("_DataCompilationT")
 
 
 @dataclass(frozen=True, slots=True)
@@ -343,6 +344,3 @@ class ProductDataResourcePolicy(Generic[_BodyT]):
             evaluated_at=evaluated_at,
         )
         return plan, compilation, owners
-
-
-_DataCompilationT = TypeVar("_DataCompilationT")

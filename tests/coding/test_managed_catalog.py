@@ -768,3 +768,31 @@ def test_workspace_catalog_starts_with_an_unavailable_registered_project(tmp_pat
             await restored.close()
 
     asyncio.run(scenario())
+
+
+def test_registered_session_follows_workspace_identity_across_host_context_move(tmp_path):
+    async def scenario():
+        root = tmp_path / "sessions"
+        root.mkdir(mode=0o700)
+        old = tmp_path / "old-context"
+        old.mkdir()
+        new = tmp_path / "new-context"
+        new.mkdir()
+        options = {"session_root": root, "workspace_id": "a" * 32}
+        owner = CodingManagedSessionCatalogV1(workspace=old, **options)
+        candidate = await owner.create_candidate(_intent(owner.scopes[0]))
+        identity = candidate.projection.envelope
+        await candidate.close()
+        await owner.close()
+        old.rmdir()
+
+        reopened = CodingManagedSessionCatalogV1(workspace=new, **options)
+        try:
+            rows = await reopened.list_identities((reopened.scopes[0].discovery_scope,), limit=16)
+            assert [row.envelope for row in rows] == [identity]
+            candidate = await reopened.open_history_candidate(rows[0].reference, max_bytes=1024 * 1024)
+            await candidate.close()
+        finally:
+            await reopened.close()
+
+    asyncio.run(scenario())

@@ -91,8 +91,24 @@ def test_workspace_read_prefers_the_session_consumer_without_overriding_explicit
     assert explicit_result.content[0].text == "explicit"
 
 
+def test_command_tools_request_serial_batches_without_serializing_read_only_batches(tmp_path: Path) -> None:
+    """The Agent scheduler must not race the Session's single command slot."""
+    from loushang.harness.tools.workspace.factory import (
+        create_bash_tool,
+        create_read_tool,
+        create_shell_tool,
+    )
+
+    cwd = str(tmp_path)
+    assert [create(cwd).execution_mode for create in (create_bash_tool, create_shell_tool)] == [
+        "sequential", "sequential",
+    ]
+    assert create_read_tool(cwd).execution_mode == "parallel"
+
+
+@pytest.mark.parametrize("cwd", [None, ".", "src"])
 def test_bash_tool_uses_the_live_session_execution_service(
-    tmp_path: Path,
+    tmp_path: Path, cwd: str | None,
 ) -> None:
     from loushang.harness.authorization import EffectiveExecutionProfile
     from loushang.harness.tools.workspace import (
@@ -134,13 +150,14 @@ def test_bash_tool_uses_the_live_session_execution_service(
         ),
     )
 
-    result = asyncio.run(
-        tool.execute("bash-session-1", {"command": ["example", "--version"]})
-    )
+    arguments: dict[str, object] = {"command": ["example", "--version"]}
+    if cwd is not None:
+        arguments["cwd"] = cwd
+    result = asyncio.run(tool.execute("bash-session-1", arguments))
 
     assert result.content[0].text == "session service\n"
     assert len(calls) == 1
-    assert calls[0].cwd == str(tmp_path)
+    assert calls[0].cwd == str(tmp_path / (cwd or "."))
     assert calls[0].execution_profile == execution_profile
 
 

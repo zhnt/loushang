@@ -23,12 +23,17 @@ from loushang.harness.sandbox.authorization import (
     workspace_execution_profile as coding_workspace_execution_profile,
 )
 from loushang.harness.sandbox.runtime import bind_workspace_sandbox_runtime
-from loushang.harness.workspace.git import git_workspace_access_roots
+from loushang.harness.workspace.git import (
+    attached_process_read_roots,
+    git_workspace_access_roots,
+)
 
 
 @compatibility_record
 class CodingExecutionAuthority(WorkspaceExecutionSelection):
     """Live user selection within immutable Product and delegated ceilings."""
+
+    _process_read_roots = staticmethod(attached_process_read_roots)
 
 
 @compatibility_record

@@ -14,6 +14,7 @@ from loushang.appserver.protocol import (
     SessionDiscoveryCandidateV1,
     SessionIdentityV1,
     SessionListResultV1,
+    SessionOpenSpecV1,
     SessionScopeV1,
 )
 from loushang.harnesstui.mux.shell import HostedMuxShellV1
@@ -104,6 +105,13 @@ def test_G17_PICKER_f3_scope_select_and_return_preserve_full_editor():
             _key(shell, "f3")
             await _settle(shell)
             assert "Saved Session" in _render(shell)
+            _text(shell, "/saved sessionx")
+            assert "Saved Session" not in _render(shell)
+            _key(shell, "enter")
+            assert shell.state.active_window.member_id == "member-1"
+            _key(shell, "backspace")
+            assert "Saved Session" in _render(shell)
+            _key(shell, "esc")
             _key(shell, "tab")  # Modal scope switch, not a member switch.
             assert shell.state.active_window.member_id == "member-1"
             await _settle(shell)
@@ -586,6 +594,43 @@ def test_G17_PICKER_text_commands_do_not_depend_on_input_chunk_boundaries(chunks
             await _settle(shell)
             assert len(discovery.requests) == 2  # Pasted text is not a command.
         finally:
+            await shell.close()
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("switched", [False, True])
+def test_open_history_copy_respects_newer_selection(switched):
+    """Even switching away and back supersedes the in-flight open intent."""
+    async def scenario():
+        client = _Client()
+        entered, release = asyncio.Event(), asyncio.Event()
+        original = client.open_member
+
+        async def delayed(request):
+            entered.set()
+            await release.wait()
+            return await original(request)
+
+        client.open_member = delayed
+        shell = _shell(_Discovery(), client)
+        await shell.start()
+        try:
+            target = shell.state.windows[1].identity
+            spec = SessionOpenSpecV1(target.product_id, target.continuity_id, target.scope,
+                                     target.scope_fingerprint, "Copy", target.session_id)
+            shell._resume_selected(spec, "restore me", "draft unavailable")
+            await asyncio.wait_for(entered.wait(), 1)
+            if switched:
+                _key(shell, "tab")
+                _key(shell, "shift+tab")
+            release.set()
+            await _settle(shell)
+            assert shell.state.active_window.session_id == ("session-1" if switched else "session-2")
+            assert shell.state.windows[1].draft == ("" if switched else "restore me")
+            assert shell.screen.composer.value == ("" if switched else "restore me")
+        finally:
+            release.set()
             await shell.close()
 
     asyncio.run(scenario())

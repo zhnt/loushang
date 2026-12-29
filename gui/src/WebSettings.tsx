@@ -56,7 +56,8 @@ export function WebSettings({ onApplied }: { onApplied: () => void }) {
         </div>
       </div>
       <p className="web-settings-hint" id="web-apply-impact">{t("webSettings.warning")}</p>
-      <button type="submit" className="primary-button" disabled={busy} aria-describedby="web-apply-impact">
+      <p className="web-settings-hint" id="web-network-impact">{t("webSettings.networkWarning")}</p>
+      <button type="submit" className="primary-button" disabled={busy} aria-describedby="web-apply-impact web-network-impact">
         {t(busy ? "webSettings.applying" : "webSettings.apply")}
       </button>
     </form>}

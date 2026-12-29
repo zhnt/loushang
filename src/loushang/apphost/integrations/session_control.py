@@ -48,7 +48,7 @@ from loushang.ai.model import (
 )
 from loushang.ai.model.reasoning import available_thinking_levels
 from loushang.ai.model.selection import is_usable_model_selection
-from loushang.ai.types import AssistantMessage, ImagePart
+from loushang.ai.types import AssistantMessage, ImagePart, ToolResultMessage
 from loushang.apphost._ownership import _method_descriptor, _settle_owned_closes
 from loushang.apphost.contracts import (
     AppHostSessionLeaseV1,
@@ -65,6 +65,10 @@ from loushang.apphost.contracts import (
 from loushang.apphost.integrations._canonical_transcript_identity import (
     canonical_discovery_scope,
     session_identity_matches_open,
+)
+from loushang.apphost.integrations._session_permissions import (
+    PermissionContext,
+    PermissionReceipt,
 )
 from loushang.apphost.integrations._session_projection import (
     CodingHostedEventProjectionV1,
@@ -111,6 +115,7 @@ from loushang.appserver.execution.resources import (
 )
 from loushang.appserver.execution.session_commands import (
     SessionCommandCatalogV1,
+    SessionCommandChoiceV1,
     SessionCommandInvocationV1,
     SessionCommandResultV1,
 )
@@ -211,6 +216,7 @@ from loushang.harness.transcript._resume_continuation import (
     _SourcedResumeHistory,
     observe_detached_resume_input,
 )
+from loushang.harness.transcript.profile import RESTORE_RECEIPT
 from loushang.harnesswork.integrations.session import _RetainedSessionPlan
 
 if TYPE_CHECKING:
@@ -446,6 +452,9 @@ class _SessionServiceAdapter(Generic[SnapshotT, EventT]):
             return False
         mapped = {
             InteractionOutcomeV1.APPROVE: "allow_once",
+            InteractionOutcomeV1.ALLOW_SESSION: "allow_session",
+            InteractionOutcomeV1.ALLOW_PROJECT: "allow_project",
+            InteractionOutcomeV1.ALLOW_USER: "allow_user",
             InteractionOutcomeV1.DENY: "deny",
             InteractionOutcomeV1.CANCEL: "abort",
         }[outcome]
@@ -686,7 +695,11 @@ class _HostedExecutionBinding(Protocol):
 
     async def wait_for_title(self) -> None: ...
 
+    def matches_text(self, query: str) -> bool | None: ...
+
     def _command_session(self) -> AgentProductSession | None: ...
+
+    def permission_context(self) -> PermissionContext: ...
 
     def create_resource_access(self) -> HostedResourceAccess: ...
 
@@ -924,6 +937,7 @@ class _ExecutionSessionServiceAdapter(
     _observe_work_run = staticmethod(observe_hosted_work_run)
     _observe_goal_details = staticmethod(observe_hosted_goal_details)
     _detached_goal_type: ClassVar[type[_DetachedHostedGoal] | None] = None
+    _restore_type: ClassVar[type[_HostedDeferredSession[Any, Any, Any, Any, Any, Any]] | None] = None
     _session_commands_factory: ClassVar[
         Callable[[AgentProductSession], HostedSessionCommands[AgentProductSession]] | None
     ] = None
@@ -962,6 +976,9 @@ class _ExecutionSessionServiceAdapter(
             _require_execution_close_owner(source, owner)
         self._product_binding = binding
         self._live_binding = live
+        self._permission_receipt = PermissionReceipt()
+        # Command adapters are per call. Only the binding outlives a lost reply.
+        self._queue_receipts: dict[str, tuple[str, bool]] = {}
         if live is not None:
             live.claim_execution(self._idle_for_interactive_goal)
         try:
@@ -1021,6 +1038,7 @@ class _ExecutionSessionServiceAdapter(
         return await super()._select_model(model_id, thinking_level)
 
     def _start_execution_observation(self, source: _HostedBinding[SnapshotT, EventT]) -> None:
+        self._activity: tuple[str, _TurnActivity] | None = None
         self._projection = source.project_snapshot()
         self._guard = ExecutionGuardV1(source_cursor=self._complete_source)
 
@@ -1053,6 +1071,10 @@ class _ExecutionSessionServiceAdapter(
         self._require_open()
         return self._resources().exchange(query)
 
+    def matches_text(self, query: str) -> bool | None:
+        self._require_open()
+        return self._product_binding.matches_text(query)
+
     def _require_session_commands(self) -> HostedSessionCommands[AgentProductSession]:
         self._require_open()
         make_commands = type(self)._session_commands_factory
@@ -1061,17 +1083,111 @@ class _ExecutionSessionServiceAdapter(
             raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
         return make_commands(session)
 
+    def _commands_are_detached(self) -> bool:
+        """History-only bindings have no live command runtime. Reads must not activate one."""
+        self._require_open()
+        return type(self)._session_commands_factory is not None and self._product_binding._command_session() is None
+
     async def session_command_catalog(self, prefix: str) -> SessionCommandCatalogV1:
-        return await self._require_session_commands().catalog(prefix)
+        if prefix == "/queue" and self._commands_are_detached():
+            from ._session_commands import QUEUE_CONTROL
+
+            return SessionCommandCatalogV1((QUEUE_CONTROL,))
+        if prefix == "/permissions" and type(self)._session_commands_factory is not None:
+            self._require_open()
+            return SessionCommandCatalogV1((SessionCommandChoiceV1(
+                "permissions", "Manage Session permissions", "command-control-v1",
+                (), "", "requires_command_control_v1",
+            ),))
+        if self._commands_are_detached():
+            from ._session_commands import history_catalog
+
+            return history_catalog(prefix, restore=self._restore_type is not None)
+        catalog = await self._require_session_commands().catalog(prefix)
+        if self._failed_turn() is None or prefix in {"/jobs", "/queue"}:
+            return catalog
+        entry = SessionCommandChoiceV1("recovery", "Review failed turn", "builtin", (), "", None, True)
+        rest = tuple(c for c in catalog.commands if c.name != "recovery")
+        return SessionCommandCatalogV1((entry, *rest[:127]), catalog.completions, catalog.truncated or len(rest) > 127)
+
+    def _failed_turn(self) -> tuple[str, _TurnActivity] | None:
+        """A previous prompt's observations never apply to a later command or turn."""
+        state = self._guard.state
+        if (self._activity and state and state.status is ExecutionStatusV1.FAILED
+                and self._activity[0] == state.execution_id and self._activity[1].failed_reply):
+            return self._activity
+        return None
+
+    async def control_permissions(self, action: str) -> SessionCommandResultV1:
+        """Use the attached Session's resolver without creating an Execution."""
+        from ._session_permissions import permission_control
+
+        self._require_open()
+        binding = self._product_binding
+        if type(self)._session_commands_factory is None:
+            raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
+        write = bool(action) and not action.startswith("inspect:")
+        if write:
+            state = self._guard.state
+            if (state is not None and not state.status.terminal) or self._model_lock.locked():
+                raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
+            if self._live_binding is not None and self._live_binding.goal_command_running:
+                raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
+        try:
+            if write:
+                # Share admission with model changes, submissions and interactive goals.
+                async with self._model_lock:
+                    return await permission_control(binding.permission_context(), action, self._permission_receipt)
+            return await permission_control(binding.permission_context(), action, self._permission_receipt)
+        except (OSError, ValueError, RuntimeError, KeyError) as error:
+            raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE) from error
 
     def control_command(self, invocation: SessionCommandInvocationV1) -> SessionCommandResultV1:
-        result = self._require_session_commands().control(invocation)
+        if invocation.name == "queue" and not invocation.args and self._commands_are_detached():
+            return SessionCommandResultV1.from_data({"version": "detached", "steering": [], "followUp": []})
+        if invocation.name == "jobs" and not invocation.args and self._commands_are_detached():
+            return SessionCommandResultV1.from_data({"commands": []})
+        result = self._require_session_commands().control(invocation, self._queue_receipts)
         elapsed = self._guard.elapsed_seconds
-        if elapsed is None:
+        state = self._guard.state
+        if elapsed is None or state is None or invocation.name not in {"jobs", "queue"}:
             return result
-        return SessionCommandResultV1.from_data({**result.data, "execution_elapsed": round(elapsed, 1)})
+        # Attach only to unpaged reads. Queue versions and withdrawal receipts stay immutable.
+        if invocation.name == "queue" and (invocation.args or "part" in result.data):
+            return result
+        activity = self._activity
+        phase = activity[1].current if activity and activity[0] == state.execution_id else "running"
+        try:
+            return SessionCommandResultV1.from_data({
+                **result.data, "execution_elapsed": round(elapsed, 1),
+                "activity": phase, "activity_id": state.execution_id,
+            })
+        except ValueError:
+            return result
+
+    def _read_detached_command(self, name: str, args: str) -> dict[str, object]:
+        raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
 
     async def read_session_command(self, invocation: SessionCommandInvocationV1) -> SessionCommandResultV1:
+        if invocation.name == "recovery":
+            self._require_open()
+            turn = self._failed_turn()
+            if turn is None or invocation.args:
+                raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
+            execution_id, activity = turn
+            return SessionCommandResultV1.from_data({
+                "command": "recovery", "status": "ok", "executionId": execution_id,
+                "canContinue": self._product_binding.execution_available,
+                "results": activity.results,
+            })
+        if self._commands_are_detached():
+            try:
+                fields = self._read_detached_command(invocation.name, invocation.args)
+                return SessionCommandResultV1.from_data({
+                    "status": "ok", "command": invocation.name, "detached": True, **fields,
+                })
+            except (ValueError, OSError, RuntimeError) as exc:
+                raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE) from exc
         return await self._require_session_commands().read(invocation)
 
     def _admit_session_command(
@@ -1084,10 +1200,22 @@ class _ExecutionSessionServiceAdapter(
         return commands
 
     def require_command_ready(self, invocation: SessionCommandInvocationV1) -> None:
+        if invocation.name == "restore" and self._restore_type is not None:
+            self.require_submission_ready()
+            if (invocation.args or not self._commands_are_detached()
+                    or not isinstance(self._product_binding, self._restore_type)):
+                raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
+            return
         self._admit_session_command(invocation)
 
     def start_execution(self, request: ExecutionRequestV1) -> None:
         if request.command is not None:
+            if request.command.name == "restore" and self._restore_type is not None:
+                self.require_command_ready(request.command)
+                binding = self._product_binding
+                assert isinstance(binding, self._restore_type)
+                self._guard.start(request, _RestoreWork(binding))
+                return
             commands = self._admit_session_command(request.command)
             self._guard.start(request, commands.create_work(request.command, self._product_binding.wait_for_title))
             return
@@ -1099,13 +1227,12 @@ class _ExecutionSessionServiceAdapter(
         } if request.resource_refs and request.submission_id is not None else None
         images = self._resources().images(request.resource_refs) if request.resource_refs else None
         text = request.text if request.text or images else "Use the attached Session resources."
-        self._guard.start(
-            request,
-            self._product_binding.create_execution_work(
-                text, lambda: self._guard.interrupt_requested, images,
-                metadata
-            ),
+        work = self._product_binding.create_execution_work(
+            text, lambda: self._guard.interrupt_requested, images, metadata
         )
+        self._guard.start(request, work)
+        if isinstance(work, _HostedAgentExecutionWork):
+            self._activity = (request.execution_id, work.activity)
 
     def _observe_method_execution(
         self, runtime: WorkRuntime, execution_id: str,
@@ -1159,7 +1286,20 @@ class _ExecutionSessionServiceAdapter(
             raise AppServiceError(outcome.legacy_result.code)
 
     def steer_turn(self, text: str) -> None:
+        """An execution-backed Session cannot infer a target from arrival time."""
+        raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
+
+    def steer_observed_turn(self, text: str, observed_cursor: int | None) -> None:
+        """Check the displayed run and enqueue without yielding to another execution."""
         self._require_legacy_turns()
+        state, activity = self._guard.state, self._activity
+        if (
+            state is None or state.status is not ExecutionStatusV1.RUNNING
+            or state.interrupt_requested or activity is None or activity[0] != state.execution_id
+            or activity[1].started_at_cursor is None or observed_cursor is None
+            or not activity[1].started_at_cursor <= observed_cursor <= self._cursor
+        ):
+            raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
         super().steer_turn(text)
 
     def follow_up_turn(self, text: str) -> None:
@@ -1210,6 +1350,13 @@ class _ExecutionSessionServiceAdapter(
     def _observe_projection(
         self, projection: EventT, event: SessionEventV1
     ) -> None:
+        activity, state = self._activity, self._guard.state
+        if activity is not None and state is not None and activity[0] == state.execution_id:
+            if event.kind is SessionEventKindV1.TURN_STARTED:
+                activity[1].started_at_cursor = event.cursor
+            elif event.kind in {SessionEventKindV1.TURN_COMPLETED, SessionEventKindV1.TURN_INTERRUPTED}:
+                # Retire before listeners or automatic recovery can start another run.
+                activity[1].end_turn()
         self._projection = self._binding.project_snapshot()
         if event.kind is SessionEventKindV1.ASSISTANT_DELTA:
             text = self._draft + (event.text or "")
@@ -1893,6 +2040,55 @@ def _thinking_settings(control: object) -> SessionThinkingV1 | None:
     return SessionThinkingV1(current if current in levels else None, levels)
 
 
+class _TurnActivity:
+    """Per-execution observations. Never expose tool arguments or model reasoning."""
+
+    def __init__(self) -> None:
+        self.phase = "running"
+        self.tools: dict[str, str] = {}
+        self.results = {"completed": 0, "skipped": 0, "errors": 0}
+        self.failed_reply = False
+        self.started_at_cursor: int | None = None
+        self.retire_steering: Callable[[], None] | None = None
+
+    def end_turn(self) -> None:
+        """Close admission before a queue notification can trigger more work."""
+        self.started_at_cursor = None
+        if self.retire_steering is not None:
+            self.retire_steering()
+
+    def observe(self, event: AgentEvent) -> None:
+        if event["type"] == "turn_start":
+            self.phase = "preparing"
+        elif event["type"] == "message_end":
+            # Count finalized replies, including immediate calls with no executor start.
+            message = event["message"]
+            if isinstance(message, ToolResultMessage):
+                details = message.details
+                skipped = isinstance(details, Mapping) and details.get("code") == "tool_call_superseded"
+                key = "skipped" if skipped else "errors" if message.is_error else "completed"
+                self.results[key] += 1
+        elif event["type"] == "message_update":
+            self.phase = "generating"
+        elif event["type"] == "tool_execution_start":
+            name = event["tool_name"]
+            self.tools[event["tool_call_id"]] = (
+                name if name in {"read", "edit", "write", "bash", "wait_for_work"} else "tool"
+            )
+        elif event["type"] == "tool_execution_end":
+            self.tools.pop(event["tool_call_id"], None)
+            self.phase = "running"
+        elif event["type"] in {"turn_end", "agent_end"}:
+            self.tools.clear()
+            self.phase = "running"
+
+    @property
+    def current(self) -> str:
+        if len(self.tools) > 1:
+            return "tools"
+        return next(iter(self.tools.values()), self.phase)
+
+
 class _HostedAgentExecutionWork:
     """Same-instance Agent observation and Session dispatch at the AppHost bridge."""
 
@@ -1907,16 +2103,19 @@ class _HostedAgentExecutionWork:
     def __init__(self, cancel_requested: Callable[[], bool]) -> None:
         self._cancel_requested = cancel_requested
         self._interrupted = False
+        self.activity = _TurnActivity()
         self._agent_outcome = None
         self._unsubscribe = None
         self._unbind_turn = None
 
     def _outcome_observer(self) -> Callable[[AgentEvent, AbortSignal], None]:
         def observe(event: AgentEvent, _signal: AbortSignal) -> None:
+            self.activity.observe(event)
             if event["type"] == "agent_end":
                 for message in reversed(event["messages"]):
                     if isinstance(message, AssistantMessage):
                         self._agent_outcome = _assistant_outcome(message)
+                        self.activity.failed_reply = message.stop_reason == "error"
                         break
 
         return observe
@@ -1955,6 +2154,7 @@ class _HostedAgentExecutionWork:
         await session._run_published_resume_input(
             attempt_id=attempt_id,
             input_record_id=input_record_id,
+            interrupt_requested=self._cancel_requested,
         )
         return self._agent_outcome or ExecutionOutcomeV1(
             ExecutionStatusV1.FAILED, error_code="missing_agent_outcome"
@@ -1964,9 +2164,16 @@ class _HostedAgentExecutionWork:
         self, control: ExecutionControlV1, session: AgentProductSession
     ) -> None:
         self._unsubscribe = session.agent.subscribe(self._outcome_observer())
-        self._unbind_turn = control.bind_turn_interrupt(
-            lambda: session.abort() if session.is_streaming else False
-        )
+        self.activity.retire_steering = session.runtime.queue.retire_steering
+
+        def interrupt() -> bool:
+            if not session.is_streaming or not session.abort():
+                return False
+            # A turn-only interrupt does not mark the whole execution interrupted.
+            self.activity.started_at_cursor = None
+            return True
+
+        self._unbind_turn = control.bind_turn_interrupt(interrupt)
 
     async def _settle_session(
         self, session: AgentProductSession | None
@@ -1991,6 +2198,9 @@ class _HostedAgentExecutionWork:
         if self._unbind_turn is not None:
             self._unbind_turn()
             self._unbind_turn = None
+        # Cancellation and exceptional exits can bypass the final Agent event.
+        self.activity.end_turn()
+        self.activity.retire_steering = None
 
     def _checkpoint(self) -> None:
         if self._cancel_requested():
@@ -2889,6 +3099,37 @@ class _HostedFixedMethodExecution:
         self._work = None
 
 
+class _RestoreWork:
+    """Activate one explicitly selected history without a model call or title request."""
+
+    def __init__(self, binding: _HostedDeferredSession[Any, Any, Any, Any, Any, Any]) -> None:
+        self.binding = binding
+        self.subject = ScopedAppServicePortV1.current_resume_subject()
+        self.submission = ScopedAppServicePortV1.current_resume_submission_id()
+        self.claimed = False
+
+    async def run(self, control: ExecutionControlV1) -> ExecutionOutcomeV1:
+        if not self.submission:
+            raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
+        scope, target, digest = self.subject
+        committed = await self.binding.activate(
+            "/restore", scope=scope, subject_control=target, subject_digest=digest,
+            submission_id=self.submission, input_metadata={RESTORE_RECEIPT: True},
+        )
+        committed.session._consume_restore_command(committed.attempt_id, committed.input_record_id)
+        self.claimed = True
+        return ExecutionOutcomeV1(ExecutionStatusV1.SUCCEEDED, command_result=SessionCommandResultV1.from_data({
+            "command": "restore", "status": "ok", "message": "Session restored.",
+        }))
+
+    async def settle(self) -> None:
+        session = self.binding._command_session()
+        if session is not None:
+            await session.settle_execution(interrupted=not self.claimed)
+            if self.claimed:
+                self.binding._control.finish_resume_input()
+
+
 class _HostedResumeInputExecutionWork(_HostedAgentExecutionWork):
     @staticmethod
     def durable_input_ids(identity: SessionIdentityV1, submission_id: str) -> tuple[str, str]:
@@ -2904,8 +3145,10 @@ class _HostedResumeInputExecutionWork(_HostedAgentExecutionWork):
         *,
         activate: Callable[[], Awaitable[_PublishedResumeInput[_ResumeContinuationSession[Any]]]],
         on_success: Callable[[], None],
+        on_interrupted: Callable[[], None] | None = None,
     ) -> None:
         super().__init__(cancel_requested)
+        self._on_interrupted = on_interrupted
         self._activate = activate
         self._on_success = on_success
         self._session: _ResumeContinuationSession[Any] | None = None
@@ -2918,6 +3161,7 @@ class _HostedResumeInputExecutionWork(_HostedAgentExecutionWork):
         *,
         activate: Callable[..., Awaitable[_PublishedResumeInput[_ResumeContinuationSession[Any]]]],
         on_success: Callable[[], None],
+        on_interrupted: Callable[[], None] | None = None,
         images: list[ImagePart] | None,
         input_metadata: Mapping[str, JSONValue] | None,
     ) -> Self:
@@ -2939,6 +3183,7 @@ class _HostedResumeInputExecutionWork(_HostedAgentExecutionWork):
                 input_metadata=input_metadata,
             ),
             on_success=on_success,
+            on_interrupted=on_interrupted,
         )
 
     async def run(self, control: ExecutionControlV1) -> ExecutionOutcomeV1:
@@ -2962,6 +3207,30 @@ class _HostedResumeInputExecutionWork(_HostedAgentExecutionWork):
         await self._settle_session(self._session)
         if self._agent_succeeded():
             self._on_success()
+        elif (self._on_interrupted is not None and self._cancel_requested()
+              and self._session is not None and self._session.execution_available):
+            self._on_interrupted()
+
+
+def _model_failure_code(message: AssistantMessage) -> str:
+    """Expose only known categories, never provider messages, request IDs or arguments."""
+    info = message.error_info or {}
+    code = info.get("code")
+    if isinstance(code, str) and code in {
+        "authentication", "rate_limit", "timeout", "context_overflow",
+        "request_too_large", "service_unavailable", "configuration", "model_not_found",
+    }:
+        return code if code == "model_not_found" else "model_" + code
+    if info.get("statusCode") in (401, 403):
+        return "model_authentication"
+    details = info.get("details")
+    if isinstance(details, Mapping):
+        kind = details.get("exceptionType")
+        if kind == "APIConnectionError":
+            return "model_connection"
+        if kind == "APITimeoutError":
+            return "model_timeout"
+    return "assistant_response_error"
 
 
 def _assistant_outcome(message: AssistantMessage) -> ExecutionOutcomeV1:
@@ -2969,7 +3238,7 @@ def _assistant_outcome(message: AssistantMessage) -> ExecutionOutcomeV1:
         return ExecutionOutcomeV1(ExecutionStatusV1.INTERRUPTED)
     if message.stop_reason == "error":
         return ExecutionOutcomeV1(
-            ExecutionStatusV1.FAILED, error_code="assistant_response_error"
+            ExecutionStatusV1.FAILED, error_code=_model_failure_code(message)
         )
     return ExecutionOutcomeV1(ExecutionStatusV1.SUCCEEDED)
 
@@ -3119,6 +3388,7 @@ class _DeferredSessionControl(Generic[_HostedLiveBindingT, _HostedWriterT]):
         self,
         *,
         source: _HostedDetachedSource[_HostedWriterT, Any],
+        hosted_workspace: HostedWorkspace | None,
         settings_manager: SettingsManager,
         model_catalog: ModelCatalog,
         initial_model: Model | ModelSelection | None,
@@ -3127,6 +3397,7 @@ class _DeferredSessionControl(Generic[_HostedLiveBindingT, _HostedWriterT]):
         invalid_activation: type[RuntimeError],
     ) -> None:
         self._source = source
+        self._hosted_workspace = hosted_workspace
         self._identity = source.record.identity
         self._settings_manager = settings_manager
         self._model_catalog = model_catalog
@@ -3143,6 +3414,7 @@ class _DeferredSessionControl(Generic[_HostedLiveBindingT, _HostedWriterT]):
         self.transition_lock = asyncio.Lock()
         self._session_close_task: asyncio.Task[None] | None = None
         self.resume_binding: _HostedLiveBindingT | None = None
+        self._first_input_subject: Callable[[], None] | None = None
         self._retained_resume_input: _ResumeInputQuery | None = None
 
     def current_model(self) -> Model | None:
@@ -3193,7 +3465,9 @@ class _DeferredSessionControl(Generic[_HostedLiveBindingT, _HostedWriterT]):
 
         plan = await self._read_plan()
         require_current()
-        return await open_detached_resume_writer(self._source, plan)
+        return await open_detached_resume_writer(
+            self._source, plan, hosted_workspace=self._hosted_workspace,
+        )
 
     @property
     def closing(self) -> bool:
@@ -3241,6 +3515,14 @@ class _DeferredSessionControl(Generic[_HostedLiveBindingT, _HostedWriterT]):
         if self.closing:
             raise self._invalid_activation()
 
+    def finish_resume_input(self) -> None:
+        """Release the activating controller after the first reusable turn settles.
+
+        Later submissions are admitted by AppService on the live binding. The
+        publication guard must still fence Session close after a client reconnects.
+        """
+        self._first_input_subject = None
+
     @asynccontextmanager
     async def hold_resume_activation(self) -> AsyncIterator[None]:
         """Serialize the first input with detached settings and Session closing."""
@@ -3268,6 +3550,7 @@ class _DeferredSessionControl(Generic[_HostedLiveBindingT, _HostedWriterT]):
             Callable[..., Awaitable[_HostedCommittedResumeT]],
         ],
         bind: Callable[[_HostedCommittedResumeT], _HostedLiveBindingT],
+        management: bool = False,
     ) -> _HostedCommittedResumeT:
         """Fence preparation and delivery of the original first-input Session."""
         from loushang.harness.session._resume_continuation import (
@@ -3289,9 +3572,11 @@ class _DeferredSessionControl(Generic[_HostedLiveBindingT, _HostedWriterT]):
                 expected_session_id=plan.session_id,
             )
             require_subject()
+            self._first_input_subject = require_subject
 
             def require_current_admission() -> None:
-                require_subject()
+                if self._first_input_subject is not None:
+                    self._first_input_subject()
                 self.require_resume_not_closing()
 
             def identify_attempt() -> tuple[str, str, str]:
@@ -3332,7 +3617,7 @@ class _DeferredSessionControl(Generic[_HostedLiveBindingT, _HostedWriterT]):
                 continuation.session,
                 close_history=lambda: self._source.close(),
                 bind=lambda: bind(continuation),
-                text=text,
+                text=None if management else text,
             )
             return continuation
 
@@ -3400,7 +3685,7 @@ class _DeferredSessionControl(Generic[_HostedLiveBindingT, _HostedWriterT]):
         *,
         close_history: Callable[[], Awaitable[None]],
         bind: Callable[[], _HostedLiveBindingT],
-        text: str,
+        text: str | None,
     ) -> None:
         """Deliver one prepared Session through the original deferred control."""
         try:
@@ -3419,6 +3704,9 @@ class _DeferredSessionControl(Generic[_HostedLiveBindingT, _HostedWriterT]):
                     )
             raise
         self.resume_binding = binding
+        # Management receipts remain durable but never stream as user chat.
+        if text is None:
+            return
         # The live binding owns the Session before readers observe the input.
         await self.emit(cast(RuntimeEvent[object], {
             "type": "hosted_resume_committed_input",
@@ -3622,8 +3910,12 @@ class _HostedDeferredSession(
             self.identity, source.record.scope.session_dir, workspace=hosted_workspace,
             read_history=self._resource_history_records, tools=tools, resource_tools=resource_tools,
         )
+        from loushang.harness.approval import configure_persistent_approval_policy
+
+        configure_persistent_approval_policy(self._approval, services.settings_manager)
         self._control = _DeferredSessionControl(
-            source=source, settings_manager=services.settings_manager, model_catalog=services.model_registry,
+            source=source, hosted_workspace=hosted_workspace,
+            settings_manager=services.settings_manager, model_catalog=services.model_registry,
             initial_model=model,
             read_plan=lambda: self._current_plan(),
             closed_message=self._closed_message, invalid_activation=self._invalid_activation,
@@ -3671,6 +3963,20 @@ class _HostedDeferredSession(
     @property
     def _active(self) -> _HostedLiveBindingT | None:
         return self._control.resume_binding
+
+    def permission_context(self) -> PermissionContext:
+        """Keep restored Sessions manageable before the first new prompt."""
+        if self._active is not None:
+            return self._active.permission_context()
+        from loushang.harness.session.approval_interaction import (
+            _RootResumeApprovalPresentation,
+        )
+
+        owner = _RootResumeApprovalPresentation(self._approval, self._services.settings_manager)
+        return PermissionContext(
+            self._approval, self._interactions, owner.permission_profile_snapshot,
+            owner.apply_permission_action,
+        )
 
     def _history_presentation(self) -> _HostedHistoryDisplay[Any, SnapshotT]:
         return self._source.history_binding
@@ -3723,6 +4029,7 @@ class _HostedDeferredSession(
             prepare_epoch=prepare_epoch,
             read_no_tools=lambda: self._no_tools, read_settings=read_settings,
             bind_continuation=bind_continuation,
+            management=bool(input_metadata and input_metadata.get(RESTORE_RECEIPT) is True),
             bind=lambda committed: activation.project(
                 committed.session, self.identity, self._approval,
                 workspace=self._workspace, resource_access=self._resource_access,
@@ -3780,11 +4087,17 @@ class _HostedDeferredSession(
             return active.create_execution_work(
                 text, cancel_requested, images, input_metadata,
             )
+
+        def finish_activation() -> None:
+            self._control.finish_resume_input()
+            self.start_title_if_unnamed()
+
         return _HostedResumeInputExecutionWork.from_current_subject(
             text,
             cancel_requested,
             activate=self.activate,
-            on_success=self.start_title_if_unnamed,
+            on_success=finish_activation,
+            on_interrupted=self._control.finish_resume_input,
             images=images,
             input_metadata=input_metadata,
         )

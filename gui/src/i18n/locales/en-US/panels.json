@@ -171,7 +171,33 @@
       "failed": "Failed",
       "interrupted": "Interrupted",
       "unknown": "Current state unavailable"
-    }
+    },
+    "failures": {
+      "model_connection": "Could not connect to the model service",
+      "model_authentication": "Model authentication or access failed",
+      "model_rate_limit": "Model rate limit reached",
+      "model_timeout": "Model request timed out",
+      "model_context_overflow": "Model context limit reached",
+      "model_request_too_large": "Model request too large",
+      "model_service_unavailable": "Model service unavailable",
+      "model_configuration": "Check model configuration",
+      "model_not_found": "Selected model not found",
+      "assistant_response_error": "Model response failed"
+    },
+    "phases": {
+      "preparing": "Preparing model request",
+      "generating": "Receiving model response",
+      "read": "Reading file",
+      "write": "Writing file",
+      "edit": "Editing file",
+      "bash": "Processing command",
+      "wait_for_work": "Waiting for background work",
+      "tool": "Processing tool call",
+      "tools": "Processing tool calls",
+      "running": "Running",
+      "approval": "Waiting for approval"
+    },
+    "elapsed": "{{phase}} · {{seconds}}s"
   },
   "header": {
     "actions": "Session actions",

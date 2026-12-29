@@ -337,6 +337,28 @@ class ModelRegistry:
     ) -> "ModelRegistry":
         return cls(providers=providers)
 
+    @classmethod
+    def _from_normalized_providers(
+        cls,
+        providers: dict[str, Provider],
+    ) -> "ModelRegistry":
+        """Build a registry from provider layers that already have effective models."""
+
+        registry = cls.__new__(cls)
+        registry._providers = dict(providers)
+        registry._endpoints = {
+            (provider.id, endpoint.id): endpoint
+            for provider in registry._providers.values()
+            for endpoint in provider.endpoints.values()
+        }
+        registry._models = {
+            (provider.id, endpoint.id, model.id): model
+            for provider in registry._providers.values()
+            for endpoint in provider.endpoints.values()
+            for model in endpoint.models.values()
+        }
+        return registry
+
     def get_provider(self, provider_id: str) -> Provider | None:
         return self._providers.get(provider_id)
 

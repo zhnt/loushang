@@ -218,7 +218,8 @@ def encode_response(response: AppResponseV1) -> bytes:
     elif type(result) is MuxListResultV1:
         result_type, value = (
             "muxList",
-            {"muxSpaces": [_encode_mux(item) for item in result.mux_spaces]},
+            {"muxSpaces": [_encode_mux(item) for item in result.mux_spaces]}
+            if result.complete is None else {"matches": list(result.matches), "complete": result.complete},
         )
     elif type(result) is MuxAttachmentV1:
         result_type, value = "attachment", _encode_attachment(result)
@@ -301,6 +302,15 @@ def decode_response(payload: bytes) -> AppResponseV1:
         )
     elif result_type == "mux":
         result = _decode_mux(raw)
+    elif result_type == "muxList" and type(raw) is dict and "matches" in raw:
+        value = _object(raw, {"matches", "complete"})
+        matches = value["matches"]
+        if type(matches) is not list:
+            raise InvalidAppMessageError()
+        result = _construct(
+            MuxListResultV1, mux_spaces=(), matches=tuple(_string(item) for item in matches),
+            complete=_boolean(value["complete"]),
+        )
     elif result_type == "muxList":
         value = _object(raw, {"muxSpaces"})
         muxes = value["muxSpaces"]
@@ -473,7 +483,8 @@ def _encode_request_payload(request: AppRequestV1) -> _Object:
     if operation is AppOperationV1.MUX_CREATE:
         return {"name": cast(MuxCreateV1, payload).name}
     if operation is AppOperationV1.MUX_LIST:
-        return {}
+        page = cast(MuxListV1, payload)
+        return {} if page.query is None else {"query": page.query, "sessionIds": list(page.session_ids)}
     if operation is AppOperationV1.SESSIONS_LIST:
         query = cast(SessionListV1, payload)
         return {
@@ -528,13 +539,13 @@ def _encode_request_payload(request: AppRequestV1) -> _Object:
         if selection.thinking_level is not None:
             value["thinkingLevel"] = selection.thinking_level
         return value
-    if operation in {
-        AppOperationV1.TURN_START,
-        AppOperationV1.TURN_STEER,
-        AppOperationV1.TURN_FOLLOW_UP,
-    }:
-        text_value = cast(TurnTextV1, payload)
-        return {**_encode_member_operation(text_value), "text": text_value.text}
+    if isinstance(payload, TurnTextV1):
+        value = {**_encode_member_operation(payload), "text": payload.text}
+        if payload.observed_cursor is not None:
+            if operation is not AppOperationV1.TURN_STEER:
+                raise ValueError("observed cursor requires steering")
+            value["observedCursor"] = payload.observed_cursor
+        return value
     if operation is AppOperationV1.TURN_INTERRUPT:
         return _encode_member_operation(cast(TurnInterruptV1, payload))
     if operation is AppOperationV1.INTERACTION_RESPOND:
@@ -574,8 +585,14 @@ def _decode_request_payload(operation: AppOperationV1, raw: object) -> object:
         value = _object(raw, {"name"})
         return _construct(MuxCreateV1, name=_string(value["name"]))
     if operation is AppOperationV1.MUX_LIST:
-        _object(raw, set())
-        return MuxListV1()
+        if raw == {}:
+            return MuxListV1()
+        value = _object(raw, {"query", "sessionIds"})
+        ids = value["sessionIds"]
+        if type(ids) is not list:
+            raise InvalidAppMessageError()
+        return _construct(MuxListV1, query=_string(value["query"]),
+                          session_ids=tuple(_string(item) for item in ids))
     if operation is AppOperationV1.SESSIONS_LIST:
         value = _object(raw, {
             "productId", "scope", "scopeFingerprint", "limit", "continuation"
@@ -645,28 +662,14 @@ def _decode_request_payload(operation: AppOperationV1, raw: object) -> object:
         AppOperationV1.TURN_STEER,
         AppOperationV1.TURN_FOLLOW_UP,
     }:
-        return _decode_member_operation(TurnTextV1, raw, {"text"})
+        fields = {"text"}
+        if operation is AppOperationV1.TURN_STEER and type(raw) is dict and "observedCursor" in raw:
+            fields.add("observedCursor")
+        return _decode_member_operation(TurnTextV1, raw, fields)
     if operation is AppOperationV1.TURN_INTERRUPT:
         return _decode_member_operation(TurnInterruptV1, raw, set())
     if operation is AppOperationV1.INTERACTION_RESPOND:
-        value = _object(
-            raw,
-            {
-                "attachmentId",
-                "controllerGeneration",
-                "interactionId",
-                "memberId",
-                "outcome",
-            },
-        )
-        return _construct(
-            InteractionRespondV1,
-            attachment_id=_string(value["attachmentId"]),
-            controller_generation=_integer(value["controllerGeneration"]),
-            member_id=_string(value["memberId"]),
-            interaction_id=_string(value["interactionId"]),
-            outcome=_enum(InteractionOutcomeV1, value["outcome"]),
-        )
+        return _decode_member_operation(InteractionRespondV1, raw, {"interactionId", "outcome"})
     raise InvalidAppMessageError()
 
 
@@ -686,6 +689,11 @@ def _decode_member_operation(
     }
     if "text" in extra_fields:
         arguments["text"] = _string(value["text"])
+    if "interactionId" in extra_fields:
+        arguments["interaction_id"] = _string(value["interactionId"])
+        arguments["outcome"] = _enum(InteractionOutcomeV1, value["outcome"])
+    if "observedCursor" in extra_fields:
+        arguments["observed_cursor"] = _integer(value["observedCursor"])
     if "modelId" in extra_fields:
         arguments["model_id"] = _string(value["modelId"])
     if "thinkingLevel" in extra_fields:

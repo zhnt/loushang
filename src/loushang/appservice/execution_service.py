@@ -154,8 +154,18 @@ class ScopedExecutionClientV1(_ScopedInteractiveGoal):
         command: SessionCommandInvocationV1,
     ) -> SessionCommandResultV1:
         session, binding = await self._resolve(control, expected_instance_id)
+        if type(command) is SessionCommandInvocationV1 and command.name == "permissions":
+            permissions = getattr(binding.port, "control_permissions", None)
+            if permissions is None:
+                raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
+            self._check(control, session)
+            result = await permissions(command.args)
+            self._check(control, session)
+            if type(result) is not SessionCommandResultV1:
+                raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
+            return result
         perform = getattr(binding.port, "control_command", None)
-        if type(command) is not SessionCommandInvocationV1 or command.name != "jobs" or perform is None:
+        if type(command) is not SessionCommandInvocationV1 or command.name not in {"jobs", "queue", "archive", "aside"} or perform is None:
             raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
         self._check(control, session)
         result = perform(command)
@@ -180,7 +190,8 @@ class ScopedExecutionClientV1(_ScopedInteractiveGoal):
         submission_id: str, command: SessionCommandInvocationV1,
     ) -> ExecutionRecordV1:
         _, binding = await self._resolve(control, expected_instance_id)
-        return self._registry.submit(binding, "", submission_id, command=command)
+        with self._scope.resume_subject_scope(control, submission_id=submission_id):
+            return self._registry.submit(binding, "", submission_id, command=command)
 
     async def session_command_result(
         self, control: SessionSnapshotRequestV1, expected_instance_id: str, execution_id: str,
@@ -194,8 +205,7 @@ class ScopedExecutionClientV1(_ScopedInteractiveGoal):
         submission_id: str, text: str, resource_refs: tuple[ResourceRefV1, ...] = (),
     ) -> ExecutionRecordV1:
         _, binding = await self._resolve(control, expected_instance_id)
-        # Duplicate lookup precedes every capacity check. No communication slot
-        # is reserved and no await separates this authority cut from admission.
+        # Resolve duplicates before capacity checks, without awaiting or reserving a slot.
         with self._scope.resume_subject_scope(control, submission_id=submission_id):
             return self._registry.submit(binding, text, submission_id, resource_refs)
 

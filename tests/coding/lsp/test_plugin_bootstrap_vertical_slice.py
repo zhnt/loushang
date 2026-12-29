@@ -151,6 +151,8 @@ def test_private_plugin_executes_real_lsp_tools_and_retires_exact_generation(
             assert outline.details["server_id"] == "repository-fake-python"
             assert outline.details["count"] == 1
             assert outline.details["items"][0]["name"] == "target"
+            assert outline.details["items"][0]["children"] == []
+            assert outline.details["warnings"] == []
 
             status = session.get_lsp_status()
             assert status.enabled is True

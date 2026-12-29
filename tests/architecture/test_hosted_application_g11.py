@@ -381,7 +381,10 @@ def test_g11_package_budgets_keep_new_owners_reviewable() -> None:
         # Logical Workspace routing and resource errors add 114 lines.
         # Shared foreground launch admission adds 11 lines of client
         # connection-profile validation in the existing protocol owner (d591c49de).
-        "appserver": 2_360 + 126 + 20 + 140 + 9 + 114 + 11,
+        # Three scoped outcomes on InteractionOutcomeV1 (gui-session-capabilities.md).
+        # Bounded mux/list search adds 24 value, 17 codec and 1 client line.
+        # See gui-session-capabilities.md for the exact G11 scope review.
+        "appserver": 2_360 + 126 + 20 + 140 + 9 + 114 + 11 + 3 + 42,
         # LMUX M0 §60 reviewed ManagedCreate adds 170 net lines for the same
         # state lock/atomic continuity authority; all four core files still count.
         # LMUX M0 §72 keeps close coordination on the same state/continuity
@@ -395,7 +398,8 @@ def test_g11_package_budgets_keep_new_owners_reviewable() -> None:
         # across runtime (+33), ports (+11), and the scoped client (+4).
         # Default and explicit Off projection adds two lines to the scoped runtime.
         # Logical Workspace routing adds 66 runtime and 5 port lines.
-        "appservice-core": 1_961 + 5 + 54 + 18 + 48 + 2 + 71,
+        # Search admission on current members adds 35 runtime and 1 client line.
+        "appservice-core": 1_961 + 5 + 54 + 18 + 48 + 2 + 71 + 36,
         # LMUX M0 §71 reviewed v3 close history adds 59 net lines to the
         # same continuity schema/recovery boundary; no owner split or activation.
         # LMUX M0 §73 reviewed recovery stays on the original Attempt/lease;

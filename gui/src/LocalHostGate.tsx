@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import App, { HarnessGui } from "./App";
 import { useOfflineAccount } from "./client/offlineAccount";
 import { nativeLiveAvailable, validateSessionModels } from "./client/nativeLiveClient";
-import type { ConnectionState, HarnessClientUiPort } from "./client/model";
+import type { ConnectionState, DraftBinding, HarnessClientUiPort } from "./client/model";
 import { ownsSystemTray, useSystemTray, type TrayConnection } from "./client/systemTray";
 import { sharedSettings, webRequest } from "./client/hostApi";
 import { clientDirectoryControls, createWebLiveClient, type WebLiveClient } from "./client/webLiveClient";
@@ -175,7 +175,7 @@ export default function LocalHostGate() {
     }
   };
 
-  const createChat: ManagedProjectNavigation["createChat"] = async (path, continuityId, title) => {
+  const createChat = async (path: string | null, continuityId: string, title: string, resumeSessionId?: string): Promise<DraftBinding | null> => {
     const origin = connectionId.current;
     const destination = path ?? TEMPORARY_WORKSPACE;
     const previous = workspaceClients.current.get(destination);
@@ -186,7 +186,7 @@ export default function LocalHostGate() {
     try {
       if (origin !== connectionId.current) return null;
       const result = await webRequest<{ accepted: false } | { workspace: string; sessionId: string }>({
-        operation: "workspace", action: "create-chat", path, continuityId, title,
+        operation: "workspace", action: "create-chat", path, continuityId, title, ...(resumeSessionId && { resumeSessionId }),
       }, origin);
       if ("accepted" in result && result.accepted === false) return null;
       if ("sessionId" in result && typeof result.sessionId === "string" && result.workspace === destination) {
@@ -348,6 +348,7 @@ export default function LocalHostGate() {
     }
     if (serial !== generation.current) return;
     if (id !== previous.id) {
+      for (const client of workspaceClients.current.values()) client.dispose();
       workspaceClients.current.clear();
       setDirectory(emptyDirectory);
       setSelection(null);
@@ -393,6 +394,7 @@ export default function LocalHostGate() {
     })().catch(() => { if (active && initialGeneration === generation.current) setHost({ state: "unknown", errorCode: "management_unavailable" }); });
     return () => {
       active = false;
+      for (const client of workspaceClients.current.values()) client.dispose();
       ++generation.current;
       ++workspaceEpoch.current;
       pending.current = false;
@@ -512,6 +514,7 @@ export default function LocalHostGate() {
       register: registerWorkspace,
       editWorkspace,
       hostKey: selectedId,
+      search: (query, sessionIds) => webRequest({ operation: "workspace", action: "search", query, sessionIds }, requestConnection),
       inspectWorkspace: async (path, fingerprint, sessionId) => {
         const result = await webRequest<{ workspaces: { scopeFingerprint: string; inspection?: import("./WorkspaceInspection").Inspection }[] }>(
           { operation: "workspace", action: "inspect", path, fingerprint, sessionId }, requestConnection,
@@ -529,6 +532,16 @@ export default function LocalHostGate() {
       deleteChat,
       togglePin: (chat) => { void togglePin(chat); },
       select: openConversation,
+      openCreated: async (path, id, continuityId, title) => {
+        const before = latestSelection.current;
+        const binding = await createChat(path === TEMPORARY_WORKSPACE ? null : path, continuityId, title, id);
+        await workspaceClients.current.get(path)?.requestResync?.();
+        const result = await refreshDirectory();
+        const chats = path === TEMPORARY_WORKSPACE ? result?.temporarySessions
+          : result?.projects.find((entry) => projectKey(entry) === path)?.sessions;
+        if (!chats?.some((entry) => entry.id === id)) throw Error("missing_session");
+        if (before !== latestSelection.current || !binding?.show(id)) throw Error("selection_changed");
+      },
     }} />
     <TrayHostDialog details={trayHosts.details} error={trayHosts.error}
       onClose={() => { trayHosts.closeDetails(); trayHosts.clearError(); }} onConfirm={trayHosts.confirmAction} />

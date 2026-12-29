@@ -739,6 +739,7 @@ def test_hosting_apphost_and_appserver_optional_modules_are_exact() -> None:
         "integrations/_resource_client_reference.py",
         "integrations/_resource_host_reference.py",
         "integrations/_session_commands.py",
+        "integrations/_session_permissions.py",
         "integrations/harness_session.py",
         "integrations/resource_access.py",
         "integrations/session_control.py",

@@ -85,7 +85,9 @@ _CapabilityAssemblyT = TypeVar("_CapabilityAssemblyT")
 _WorkspaceRequestT = TypeVar("_WorkspaceRequestT", bound="_WorkspaceApprovalRequest")
 _PlanParentsT = TypeVar("_PlanParentsT", bound="_PluginResumeParentMethods")
 _PreparationT = TypeVar("_PreparationT", bound="_PreparedCapabilityComposition[Any]")
-_StoreApprovalRequestT = TypeVar("_StoreApprovalRequestT", covariant=True)
+_StoreApprovalRequestT = TypeVar(
+    "_StoreApprovalRequestT", bound="_WorkspaceApprovalRequest", covariant=True
+)
 
 
 class _StoreApprovalRequest(Protocol[_StoreApprovalRequestT]):

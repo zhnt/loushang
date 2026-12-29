@@ -32,7 +32,7 @@ from typing import (
 )
 
 from loushang.ai.options import CallOptions, RetryOptions
-from loushang.ai.types import ImagePart, UserMessage
+from loushang.ai.types import AssistantMessage, ImagePart, UserMessage
 from loushang.foundation.file_identity import is_file_status_fingerprint
 from loushang.foundation.json import JSONValue
 from loushang.harness.approval._plugin_resume_parents import (
@@ -916,11 +916,12 @@ async def _open_resume_writer(
 
 async def open_detached_resume_writer(
     source: _DetachedResumeInputSource[_DetachedWriterCo], plan: _RecordedActivationPlan,
+    *, hosted_workspace: HostedWorkspace | None,
 ) -> _DetachedWriterCo:
     """Open the original detached Writer using the same saved Plan and owner inputs."""
     return await _open_resume_writer(
         source.manager_type, source.record.path, plan=plan, current_owner_inputs=plan.owner_inputs,
-        writer_factory=source.writer_factory,
+        writer_factory=source.writer_factory, hosted_workspace=hosted_workspace,
     )
 
 
@@ -2129,8 +2130,31 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
                     self._execution_preparation_failed = True
                     raise
 
+    def _consume_restore_command(self, attempt_id: str, record_id: str) -> None:
+        """Claim a verified management input without entering the model dispatch path."""
+        from loushang.harness.transcript.profile import is_restore_receipt
+
+        publication = self._resume_publication
+        leaf = self.session_manager.get_leaf_entry()
+        if (
+            publication is None or self._resume_dispatch_claimed
+            or publication.candidate.attempt.attempt_id != attempt_id
+            or publication.input_record_id != record_id
+            or leaf is None or leaf.record_id != record_id or not is_restore_receipt(leaf)
+        ):
+            self._execution_preparation_failed = True
+            raise self._resume_recovery_error("input.command_unverified")
+        try:
+            self._require_current_resume_publication(publication)
+            self._resume_dispatch_claimed = True
+            self._refresh_agent_messages()
+        except BaseException:
+            self._execution_preparation_failed = True
+            raise
+
     async def _run_published_resume_input(
-        self, *, attempt_id: str, input_record_id: str
+        self, *, attempt_id: str, input_record_id: str,
+        interrupt_requested: Callable[[], bool] | None = None,
     ) -> None:
         """Consume the published input once through the original Host/Agent loop.
 
@@ -2174,6 +2198,18 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
             )
             self._resume_dispatch_claimed = claimed_here = True
 
+        def confirmed_interrupt() -> bool:
+            # A user stop can end a live turn after publication. Never treat an
+            # unrelated task cancellation or unrecorded outcome as a clean stop.
+            if interrupt_requested is None or not interrupt_requested():
+                return False
+            leaf = self.session_manager.get_leaf_entry()
+            return (
+                leaf is not None and leaf.record_id != input_record_id
+                and isinstance(leaf.payload, AssistantMessage)
+                and leaf.payload.stop_reason == "aborted"
+            )
+
         try:
             await self._composition.session_runtime.run_committed_input(
                 prepare_current_input=prepare_current_input
@@ -2189,8 +2225,12 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
             if claimed_here and (
                 last_assistant is None
                 or getattr(last_assistant, "stop_reason", None) in {"error", "aborted"}
-            ):
+            ) and not confirmed_interrupt():
                 self._execution_preparation_failed = True
+        except asyncio.CancelledError:
+            if claimed_here and not confirmed_interrupt():
+                self._execution_preparation_failed = True
+            raise
         except BaseException:
             if claimed_here:
                 self._execution_preparation_failed = True

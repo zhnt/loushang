@@ -12,7 +12,10 @@ from loushang.harness.authorization import (
 )
 from loushang.harness.authorization.execution_profile import execution_path_is_covered
 from loushang.harness.workspace.exec import ExecRequest
-from loushang.harness.workspace.git import git_workspace_access_roots
+from loushang.harness.workspace.git import (
+    attached_process_read_roots,
+    git_workspace_access_roots,
+)
 from loushang.hosting.filesystem import host_filesystem_roots
 
 from .types import SandboxScopeRequest, SandboxSettings
@@ -52,7 +55,7 @@ def select_session_workspace_profiles(
     """Return the workspace profile, immutable ceiling and enforcing settings."""
     if attached_roots is not None:
         profile = EffectiveExecutionProfile(
-            attached_roots, attached_roots if writable else (), private_roots,
+            attached_process_read_roots(attached_roots), attached_roots if writable else (), private_roots,
         )
         if attached_roots:
             settings = replace(settings, enabled=True, requirement="required")

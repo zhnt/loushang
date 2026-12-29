@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
+import re
 from collections.abc import Awaitable, Callable, Coroutine, Mapping
-from typing import TYPE_CHECKING, Any, Generic, Literal, TypeVar, cast
+from typing import TYPE_CHECKING, Any, Generic, Literal, Protocol, TypeVar, cast
 
 from loushang.ai.model import normalize_model_selection
 from loushang.ai.model.selection import is_usable_model_selection
@@ -27,7 +29,7 @@ from loushang.harness.commands import (
 from loushang.harness.session import CommandExecutionResult
 from loushang.harness.session.commands.catalog import STANDARD_SESSION_COMMANDS
 from loushang.harness.session.commands.execution import language_server_command_mutates
-from loushang.harness.transcript.maintenance import CompactionAborted
+from loushang.harness.transcript.maintenance import CompactionAborted, NothingToCompact
 
 if TYPE_CHECKING:
     from loushang.harness.session.agent_product import AgentProductSession
@@ -42,6 +44,33 @@ _HOSTED = {
     for definition in STANDARD_SESSION_COMMANDS
     if definition.hosted
 }
+
+
+QUEUE_CONTROL = SessionCommandChoiceV1(
+    "queue", "Inspect or withdraw pending user input", "command-control-v1",
+    (), "[take VERSION [NONCE] | receipt VERSION NONCE]", "requires_command_control_v1",
+)
+
+
+def history_catalog(prefix: str, *, restore: bool = False) -> SessionCommandCatalogV1:
+    """History reads stay inert. Only opted-in products can explicitly restore."""
+    if prefix == "/jobs":
+        return SessionCommandCatalogV1((SessionCommandChoiceV1(
+            "jobs", "Observe workspace commands", "command-control-v1",
+            (), "", "requires_command_control_v1",
+        ),))
+    choices = [
+        SessionCommandChoiceV1("session", "Show session info", "builtin", (), "", None, True),
+        SessionCommandChoiceV1("tree", "View session history", "builtin", (), "", None, True),
+    ]
+    if restore:
+        choices.append(SessionCommandChoiceV1("restore", "Restore session controls", "builtin", (), "", None))
+    choices.extend(
+        SessionCommandChoiceV1(name, "", "builtin", (), "", "requires_live_session")
+        for name in ("rename", "compact", "extensions", "tools", "lsp", "shell", "shell-context",
+                     "btw", "branch", "fork", "clone", "import", "export")
+    )
+    return SessionCommandCatalogV1(tuple(choices))
 
 
 def _text(value: str, size: int) -> str:
@@ -99,6 +128,8 @@ class HostedSessionCommands(Generic[SessionT]):
                 "jobs", "Observe or stop a workspace command", "command-control-v1",
                 (), "[output ID | stop ID]", "requires_command_control_v1",
             ))
+        if prefix == "/queue" and catalog.lookup("queue") is None:
+            commands.append(QUEUE_CONTROL)
         for item in catalog.commands():
             name = item.effective_invocation_name
             try:
@@ -157,13 +188,66 @@ class HostedSessionCommands(Generic[SessionT]):
             len(commands) > 128 or len(completions) > 256,
         )
 
-    def control(self, invocation: SessionCommandInvocationV1) -> SessionCommandResultV1:
-        if invocation.name != "jobs" or self._catalog().lookup("jobs") is not None:
+    def control(
+        self, invocation: SessionCommandInvocationV1, receipts: dict[str, tuple[str, bool]],
+    ) -> SessionCommandResultV1:
+        if invocation.name not in {"jobs", "queue"} or self._catalog().lookup(invocation.name) is not None:
             raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
         try:
+            if invocation.name == "queue":
+                return self._queue_control(invocation.args, receipts)
             return SessionCommandResultV1.from_data(self._session.command_jobs(invocation.args))
         except (KeyError, ValueError, RuntimeError) as error:
             raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE) from error
+
+    def _queue_control(
+        self, args: str, receipts: dict[str, tuple[str, bool]],
+    ) -> SessionCommandResultV1:
+        """Read one bounded page or withdraw exactly the queue inspected by the client."""
+        self._session.runtime.execution_admission.require_current()
+        queue = self._session.runtime.queue
+        snapshot = queue.get_queue_snapshot()
+        items = (*snapshot.steering, *snapshot.follow_up)
+        contents = json.dumps([(i.id, i.kind, i.text) for i in items], ensure_ascii=False)
+        version = hashlib.sha256(contents.encode()).hexdigest()
+        operation = re.fullmatch(r"(take|receipt) ([0-9a-f]{64}) ([0-9a-f]{32})", args)
+        if operation:
+            verb, expected, nonce = operation.groups()
+            previous = receipts.get(nonce)
+            if previous is None:
+                # No await between compare-and-take and publication. A lookup that
+                # beats a delayed take seals it as declined, never removes input.
+                taken = verb == "take" and expected == version and bool(items) and queue.take_user_input(snapshot)
+                if len(receipts) >= 128:
+                    del receipts[next(iter(receipts))]
+                receipts[nonce] = (expected, taken)
+            else:
+                taken = previous == (expected, True)
+            return SessionCommandResultV1.from_data({"taken": True} if taken else {"changed": True})
+        if args.startswith("take "):
+            if not items or args != "take " + version or not queue.take_user_input(snapshot):
+                return SessionCommandResultV1.from_data({"changed": True})
+            return SessionCommandResultV1.from_data({"taken": True})
+        data: dict[str, object] = {
+            "version": version, "steering": [i.text for i in snapshot.steering],
+            "followUp": [i.text for i in snapshot.follow_up],
+        }
+        # Large drafts use the same bounded inspection pattern as approval details.
+        if not args:
+            try:
+                return SessionCommandResultV1.from_data(data)
+            except ValueError:
+                offset = 0
+        elif args.startswith("part:") and args.removeprefix("part:").isdecimal():
+            offset = int(args.removeprefix("part:")) * 2048
+        else:
+            raise ValueError("invalid queue operation")
+        text = json.dumps(data, ensure_ascii=False)
+        if offset >= len(text):
+            raise ValueError("invalid queue page")
+        return SessionCommandResultV1.from_data({
+            "version": version, "part": text[offset:offset + 2048], "more": offset + 2048 < len(text),
+        })
 
     def require_ready(self, invocation: SessionCommandInvocationV1) -> str:
         descriptor = self._catalog().lookup(invocation.name)
@@ -249,6 +333,8 @@ class HostedSessionCommands(Generic[SessionT]):
                 raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
             # Dispatch through the same Session runtime and bound pack as the
             # Embedded TUI. Catalog changes are checked again after preparation.
+            if name == "tree":
+                _check_navigation_budget(invocation.args.strip())
             result = await self._dispatch(name, invocation.args)
             if name == "rename" and result.get("status") == "ok":
                 result["persisted"] = session.session_manager.is_persisted()
@@ -267,6 +353,9 @@ class HostedSessionCommands(Generic[SessionT]):
                     ExecutionStatusV1.FAILED, error, command_result=data
                 )
             return ExecutionOutcomeV1(ExecutionStatusV1.SUCCEEDED, command_result=data)
+        except NothingToCompact:
+            # Share one safe reason with both clients, without exposing provider errors.
+            return ExecutionOutcomeV1(ExecutionStatusV1.FAILED, "nothing_to_compact")
         except CompactionAborted:
             return ExecutionOutcomeV1(ExecutionStatusV1.INTERRUPTED)
         finally:
@@ -280,18 +369,63 @@ class HostedSessionCommands(Generic[SessionT]):
         return _CommandWork(self, invocation, wait_for_title)
 
 
+class _SessionActions(Protocol):
+    """Product-provided actions. Protocol envelopes stay at the Hosted boundary."""
+
+    def extend(self, catalog: CommandCatalog) -> CommandCatalog: ...
+    def mode(self, name: str, args: str) -> Literal["read", "session"] | None: ...
+    def control(self, name: str, args: str) -> dict[str, object]: ...
+    async def dispatch(self, name: str, args: str) -> dict[str, object]: ...
+    async def close(self) -> None: ...
+
+
 class HostedLanguageServerCommands(HostedSessionCommands[SessionT]):
     """Opt a product command into hosted language-server admission and projection."""
 
-    def __init__(self, session: SessionT, *, command: str, disabled_message: str) -> None:
+    def __init__(
+        self, session: SessionT, *, command: str, disabled_message: str,
+        actions_factory: Callable[[SessionT], _SessionActions] | None = None,
+    ) -> None:
         super().__init__(session)
         self._language_server_command = command
         self._language_server_disabled_message = disabled_message
+        self._actions = actions_factory(session) if actions_factory else None
+
+    async def close(self) -> None:
+        if self._actions:
+            await self._actions.close()
+
+    def _catalog(self) -> CommandCatalog:
+        catalog = super()._catalog()
+        return self._actions.extend(catalog) if self._actions else catalog
+
+    async def catalog(self, prefix: str) -> SessionCommandCatalogV1:
+        if self._actions and prefix in {"/archive", "/aside"}:
+            return SessionCommandCatalogV1((SessionCommandChoiceV1(
+                prefix[1:], "Session transfer", "command-control-v1", (), "", "requires_command_control_v1",
+            ),))
+        return await super().catalog(prefix)
+
+    def control(
+        self, invocation: SessionCommandInvocationV1, receipts: dict[str, tuple[str, bool]],
+    ) -> SessionCommandResultV1:
+        if not self._actions or invocation.name not in {"archive", "aside"}:
+            return super().control(invocation, receipts)
+        self._session.runtime.execution_admission.require_current()
+        try:
+            return SessionCommandResultV1.from_data(self._actions.control(invocation.name, invocation.args))
+        except (ValueError, OSError, RuntimeError, OverflowError) as exc:
+            raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE) from exc
+
+    async def _dispatch(self, name: str, args: str) -> dict[str, object]:
+        if self._actions and self._actions.mode(name, args):
+            return await self._actions.dispatch(name, args)
+        return await super()._dispatch(name, args)
 
     def _product_command_mode(self, name: str, args: str) -> Literal["read", "session"] | None:
         if name == self._language_server_command:
             return "session" if language_server_command_mutates(args) else "read"
-        return None
+        return self._actions.mode(name, args) if self._actions else None
 
     def _project_product_fields(self, data: dict[str, object]) -> None:
         if data.get("command") != self._language_server_command:
@@ -307,6 +441,23 @@ class HostedLanguageServerCommands(HostedSessionCommands[SessionT]):
             data.setdefault("message", self._language_server_disabled_message)
         elif data.get("servers") == []:
             data.setdefault("message", "No language server has been started in this session.")
+
+
+def _draft_ref(source: str, text: str) -> dict[str, object]:
+    raw = text.encode()
+    return {"version": 1, "source": source, "size": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
+
+
+def _check_navigation_budget(source: str) -> None:
+    """Reject unrepresentable IDs before moving the leaf or publishing a sibling."""
+    try:
+        SessionCommandInvocationV1("tree", f"draft-v1:18446744073709551615:{'0' * 64}:{source}")
+        # Both opaque sibling IDs are bounded to 512 ASCII bytes by the protocol.
+        ref = dict(_draft_ref(source, ""), size=2**64 - 1)
+        for identity in ({"selected": source}, {"createdSessionId": "x" * 512, "createdContinuityId": "y" * 512}):
+            SessionCommandResultV1.from_data({"command": "tree", "source": "builtin", "status": "ok", "draftRef": ref, **identity})
+    except ValueError as exc:
+        raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE) from exc
 
 
 def _project_result(
@@ -377,6 +528,14 @@ def _project_result(
         if isinstance(extension := data.get("extension"), Mapping):
             data["extension"] = _public_extension(extension)
     project_product_fields(data)
+    source = data.pop("draftSource", data.get("selected"))
+    if data.get("command") == "tree" and isinstance(source, str) and isinstance(data.get("draft"), str):
+        try:
+            return SessionCommandResultV1.from_data(data)
+        except ValueError:
+            # Keep the committed navigation receipt, replacing only the large text.
+            ref = _draft_ref(source, str(data.pop("draft")))
+            return SessionCommandResultV1.from_data({**data, "draftRef": ref})
     try:
         return SessionCommandResultV1.from_data(data)
     except (ValueError, TypeError):

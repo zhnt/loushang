@@ -41,7 +41,7 @@ from .conversation_binding import (
 from .model import HarnessWindowState, HostedMuxState
 from .projection import project_capabilities
 from .reducer import select_next, select_previous, select_window, set_active_draft
-from .session_picker import SessionPickerV1
+from .session_picker import MAX_DRAFT_BYTES, SessionPickerV1
 
 _LOCAL_COMMANDS = (
     "help", "question", "refresh", "sessions", "resume", "new", "close",
@@ -49,7 +49,6 @@ _LOCAL_COMMANDS = (
     "commands", "command-result",
     *MODEL_COMMANDS,
 )
-MAX_DRAFT_BYTES = 64 * 1024
 MAX_SHELL_DRAFT_BYTES = 1024 * 1024
 T = TypeVar("T")
 
@@ -86,23 +85,15 @@ class HostedMuxShellV1:
         if len({scope for scope, _ in scopes}) != len(scopes):
             raise ValueError("ambiguous hosted scope")
         self._client, self._selector = client, selector
-        self._execution_client = (
-            execution_client
-            if execution_client is not None
-            else getattr(client, "execution_client", None)
-        )
+        self._execution_client = execution_client if execution_client is not None else getattr(client, "execution_client", None)
         self.exit_ends_application = exit_ends_application
         self._product_id, self._scopes = product_id, dict(scopes)
         self._controller = HostedMuxControllerV1(
-            client,
-            selector=selector,
-            execution_client=self._execution_client,
+            client, selector=selector, execution_client=self._execution_client,
         )
         self._actions = ShellActions(self._failed)
         self._editors: dict[tuple[str, str, str], Composer] = {}
-        self._execution_submissions: dict[
-            ExecutionSubmissionKey, SubmissionRecoveryV1
-        ] = {}
+        self._execution_submissions: dict[ExecutionSubmissionKey, SubmissionRecoveryV1] = {}
         self._completion = SlashCommandCompletionProvider(tuple(SlashCommand(name) for name in _LOCAL_COMMANDS))
         self._session_commands = HostedSessionCommandUI(self, _LOCAL_COMMANDS)
         self._completion_capabilities: ConversationCapabilities | None = None
@@ -222,6 +213,9 @@ class HostedMuxShellV1:
         if key == "ctrl+d" and not self.screen.composer.value:
             self.exit_requested = True
             return
+        if key == "alt+up" and self.state.active_window is not None:
+            self._session_commands.control("queue", "")
+            return
         if key == "ctrl+v":
             self.notice = "image_paste_unavailable"
             return
@@ -275,23 +269,17 @@ class HostedMuxShellV1:
             self.screen.composer.set_text(before)
             raise
         deferred_clear = False
-        if result.kind == "local":
-            self._command(result.text)
+        if result.kind == "local" or result.kind == "shell":
+            deferred_clear = self._command(result.text)
         elif result.kind == "prompt" or result.kind == "steer" or result.kind == "follow_up":
             text = result.text
             deferred_clear = self._turn(
                 text[1:] if text.startswith("//") else text,
-                mode=(
-                    "start"
-                    if result.kind == "prompt"
-                    else "steer"
-                    if result.kind == "steer"
-                    else "followup"
-                ),
+                mode="start" if result.kind == "prompt" else "steer" if result.kind == "steer" else "followup",
             )
         elif result.kind == "abort":
             self._command("/interrupt")
-        if result.kind in {"local", "prompt", "steer", "follow_up"} and not deferred_clear:
+        if result.kind in {"shell", "local", "prompt", "steer", "follow_up"} and not deferred_clear:
             self.screen.composer.add_history(self.screen.composer.value)
             self.screen.composer.clear()
             self._set_draft("")
@@ -308,7 +296,8 @@ class HostedMuxShellV1:
 
     def _set_draft(self, text: str) -> None:
         self._check_draft(text)
-        if self.state.active_window is not None:
+        # Repeated keys without edits must not invalidate the pending acknowledgement.
+        if (window := self.state.active_window) is not None and window.draft != text:
             set_active_draft(self.state, text)
 
     def _select(self, forward: bool) -> None:
@@ -330,11 +319,7 @@ class HostedMuxShellV1:
             key: editor for key, editor in self._editors.items() if key in keys
         }
         window = self.state.active_window
-        key = (
-            (self.state.mux_space_id, window.member_id, window.session_id)
-            if window
-            else None
-        )
+        key = (self.state.mux_space_id, window.member_id, window.session_id) if window else None
         editor = self._editors.get(key) if key else None
         if editor is None:
             editor = Composer(max_undo_depth=16)
@@ -352,19 +337,24 @@ class HostedMuxShellV1:
         editor.clear_completion_items()
         self._router.replace_app(self.screen)
 
-    def _resume_selected(self, spec: SessionOpenSpecV1) -> None:
+    def _resume_selected(self, spec: SessionOpenSpecV1, draft: str = "", hint: str = "") -> None:
         if self.state.snapshot_required:
             raise AppServiceError(AppErrorCodeV1.SNAPSHOT_REQUIRED)
 
         async def resume() -> HostedMuxState:
             state = await self._controller.open_member(spec)
+            # Reattachment preserves a later Tab selection, including A → B → A.
+            if serial != self._request_serial or self._closing:
+                return state
             for index, window in enumerate(state.windows):
                 if window.session_id == spec.session_id:
                     select_window(state, index)
+                    self.picker.restore_created(self, spec, draft, hint)
                     break
             return state
 
         self._membership(resume)
+        serial = self._request_serial
 
     def current_capabilities(self) -> ConversationCapabilities:
         return project_capabilities(self.state, closing=self._closing,
@@ -402,48 +392,41 @@ class HostedMuxShellV1:
 
     def _turn(self, text: str, *, mode: ConversationMode = "start") -> bool:
         state, window = self._target()
+        if mode != "interrupt" and self._actions.steering_pending(window.identity):
+            return True  # Keep the draft; only the original request can clear it.
         request_id = self._request_serial + 1
-        draft_revision = window.draft_revision
+        draft_revision, original = window.draft_revision, window.draft
+
+        def acknowledged(recovery: SubmissionRecoveryV1 | None) -> None:
+            if recovery is not None:
+                key = (window.identity, text)
+                if self._execution_submissions.get(key) is recovery:
+                    del self._execution_submissions[key]
+            self._clear_acknowledged_draft(state, window, original, draft_revision)
+
         deferred_clear = submit_hosted_conversation_action(
             self._client, self._actions, state, window,
             current=lambda: None if self._closing else self.state,
             request_id=request_id, text=text, mode=mode,
             execution_client=self._execution_client,
             execution_submissions=self._execution_submissions,
-            execution_acknowledged=lambda recovery: self._execution_acknowledged(
-                state, window, text, draft_revision, recovery
-            ),
+            acknowledged=acknowledged,
         )
         self._request_serial = request_id
         return deferred_clear
 
-    def _execution_acknowledged(
-        self,
-        state: HostedMuxState,
-        window: HarnessWindowState,
-        text: str,
-        draft_revision: int,
-        recovery: SubmissionRecoveryV1,
+    def _clear_acknowledged_draft(
+        self, state: HostedMuxState, window: HarnessWindowState, text: str, draft_revision: int,
     ) -> None:
-        key: ExecutionSubmissionKey = (window.identity, text)
-        if self._execution_submissions.get(key) is recovery:
-            del self._execution_submissions[key]
+        """An acknowledgement must never clear newer edits or a different window."""
         current = self._controller.state
         if current is None or current.mux_space_id != state.mux_space_id:
             return
-        target = next(
-            (
-                item
-                for item in current.windows
-                if item.member_id == window.member_id and item.identity == window.identity
-            ),
-            None,
-        )
+        target = next((item for item in current.windows
+                       if item.member_id == window.member_id and item.identity == window.identity), None)
         if target is None:
             return
-        editor = self._editors.get(
-            (current.mux_space_id, target.member_id, target.session_id)
-        )
+        editor = self._editors.get((current.mux_space_id, target.member_id, target.session_id))
         if editor is not None:
             editor.add_history(text)
         if target.draft_revision != draft_revision or target.draft != text:
@@ -453,18 +436,23 @@ class HostedMuxShellV1:
         if editor is not None and editor.value == text:
             editor.clear()
 
-    def _command(self, text: str) -> None:
+    def _command(self, text: str) -> bool:
+        """Return true when the caller must wait for acknowledgement to clear input."""
+        if text.startswith("!!"):
+            text = "/shell-context " + text[2:].strip()
+        elif text.startswith("!"):
+            text = "/shell " + text[1:].strip()
         name = command_name(text)
         if name in MODEL_COMMANDS:
             if not self._session_commands.models_available:
                 raise ValueError("unsupported action")
             self._session_commands.submit_model(name, text[len(name) + 1:].strip())
-            return
+            return False
         if name in {"commands", "command-result"} or name not in _LOCAL_COMMANDS:
             if self._session_commands.client is None and name not in _LOCAL_COMMANDS:
                 raise ValueError("unsupported action")
             self._session_commands.submit(text)
-            return
+            return False
         parts = shlex.split(text)
         command, args = parts[0], parts[1:]
         if command in {"/detach", "/exit"} and not args:
@@ -505,7 +493,7 @@ class HostedMuxShellV1:
 
             self._membership(close_member)
         elif command in {"/steer", "/followup"} and args:
-            self._turn(" ".join(args), mode="steer" if command == "/steer" else "followup")
+            return self._turn(" ".join(args), mode="steer" if command == "/steer" else "followup")
         elif command in {"/approve", "/deny", "/interrupt"} and not args:
             state, window = self._target()
             if command == "/interrupt":
@@ -517,7 +505,7 @@ class HostedMuxShellV1:
                 if command == "/approve" and not self.screen.approval_presented():
                     self.screen.show_approval()
                     self.notice = "Present all approval details, Esc, then /approve"
-                    return
+                    return False
                 response = InteractionRespondV1(
                     state.attachment_id,
                     state.controller_generation,
@@ -530,6 +518,7 @@ class HostedMuxShellV1:
                 self._respond_interaction(state, window, response)
         else:
             raise ValueError("unsupported action")
+        return False
 
     def _respond_interaction(
         self, state: HostedMuxState, window: HarnessWindowState, response: InteractionRespondV1,
@@ -575,9 +564,9 @@ class HostedMuxShellV1:
 
         async def apply() -> HostedMuxState:
             try:
+                self.notice = "cwd / user_home; /help"
                 result = await operation()
                 self._sync_editor()
-                self.notice = "cwd / user_home; /help"
                 return result
             finally:
                 self._membership_pending = False

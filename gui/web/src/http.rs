@@ -9,7 +9,6 @@ use std::{convert::Infallible, net::SocketAddr, path::PathBuf, sync::Arc};
 use tokio::sync::watch;
 
 pub struct Service {
-    pub address: SocketAddr,
     pub dist: Option<PathBuf>,
     pub backend: Backend,
     pub stop: watch::Sender<bool>,
@@ -36,19 +35,26 @@ impl Service {
     pub async fn handle(
         self: Arc<Self>,
         request: Request<Incoming>,
+        local: SocketAddr,
+        peer: SocketAddr,
     ) -> Result<Response<Full<Bytes>>, Infallible> {
-        let reply = if !policy::allowed(&request, self.address) {
+        let reply = if !policy::allowed(&request, local) {
             failure(StatusCode::FORBIDDEN, "forbidden")
         } else if request.method() == Method::GET {
             self.asset(request.uri().path()).await
         } else if request.method() == Method::POST && request.uri().path() == "/api/loushang" {
-            self.api(request).await
+            let peer = peer.ip().to_canonical();
+            self.api(
+                request,
+                peer.is_loopback() || peer == local.ip().to_canonical(),
+            )
+            .await
         } else {
             failure(StatusCode::NOT_FOUND, "not_found")
         };
         Ok(reply)
     }
-    async fn api(&self, request: Request<Incoming>) -> Response<Full<Bytes>> {
+    async fn api(&self, request: Request<Incoming>, local_peer: bool) -> Response<Full<Bytes>> {
         if request
             .headers()
             .get("x-loushang-client")
@@ -68,7 +74,20 @@ impl Service {
         let owns = self.management_token.as_deref().is_some_and(|secret| {
             value.get("token").and_then(serde_json::Value::as_str) == Some(secret)
         });
-        match value.get("operation").and_then(serde_json::Value::as_str) {
+        let operation = value.get("operation").and_then(serde_json::Value::as_str);
+        let host_control = operation == Some("manage")
+            && matches!(
+                value.get("action").and_then(serde_json::Value::as_str),
+                Some("start" | "stop" | "restart")
+            );
+        if !local_peer
+            && (host_control
+                || matches!(operation, Some("managed-web-status" | "shutdown-adapter")))
+        {
+            return failure(StatusCode::FORBIDDEN, "forbidden");
+        }
+        let hide_management = !local_peer && matches!(operation, Some("manage" | "environment"));
+        match operation {
             Some("managed-web-status") => {
                 return response(
                     StatusCode::OK,
@@ -90,11 +109,16 @@ impl Service {
             .await
             .unwrap_or_else(|_| Err("host_unavailable".into()));
         match reply {
-            Ok(result) => response(
-                StatusCode::OK,
-                serde_json::json!({"result": result}).to_string(),
-                "application/json",
-            ),
+            Ok(mut result) => {
+                if hide_management && result.get("manageable").is_some() {
+                    result["manageable"] = false.into();
+                }
+                response(
+                    StatusCode::OK,
+                    serde_json::json!({"result": result}).to_string(),
+                    "application/json",
+                )
+            }
             Err(error) => failure(StatusCode::SERVICE_UNAVAILABLE, &error),
         }
     }

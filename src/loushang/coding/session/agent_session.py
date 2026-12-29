@@ -136,6 +136,17 @@ class AgentSession(
     _deferred_tool_denied = "LSP Tool is not allowed in this Session"
     _describe_deferred_tools = staticmethod(_describe_lsp_tools)
 
+    async def get_command_argument_completions(
+        self, invocation_name: str, prefix: str,
+    ) -> list[object] | None:
+        """Offer language server verbs without activating a server or reading a project."""
+        if invocation_name == self._language_server_command_name:
+            return [
+                {"value": verb, "label": verb.strip()}
+                for verb in ("status", "stop ") if verb.startswith(prefix)
+            ]
+        return await super().get_command_argument_completions(invocation_name, prefix)
+
     def __init__(
         self,
         *,

@@ -15,6 +15,7 @@ from loushang.ai.model.selection import model_selection_ref
 from loushang.apphost.integrations._coding_launch import (
     CodingManagedApplicationLaunchV1,
 )
+from loushang.appserver.execution.session_commands import SessionCommandInvocationV1
 from loushang.appserver.protocol import (
     AppErrorCodeV1,
     AppServiceError,
@@ -48,6 +49,10 @@ from loushang.harness.transcript.kinds import (
     MODEL_SELECTION_KIND,
     THINKING_SELECTION_KIND,
 )
+from loushang.harness.transcript.profile import is_restore_receipt
+from loushang.harness.transcript.session_catalog import (
+    build_agent_transcript_session_context,
+)
 
 from .test_hosted_bootstrap import _launch
 from .test_hosted_session import _stream
@@ -60,9 +65,12 @@ def tmp_path(standalone_workspace: Path) -> Path:
     return standalone_workspace
 
 
-@pytest.mark.parametrize("managed", [True, False], ids=["managed", "deferred"])
+@pytest.mark.parametrize(
+    ("managed", "restore_before_send"), [(True, False), (False, False), (False, True)],
+    ids=["managed", "deferred", "restore"],
+)
 def test_apphost_models_restore_before_input_and_reject_without_consuming_submission(
-    tmp_path, monkeypatch, managed,
+    tmp_path, monkeypatch, managed, restore_before_send,
 ):
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "platform"))
     monkeypatch.setenv("LOUSHANG_RUNTIME_DIR", str(tmp_path / "runtime"))
@@ -275,6 +283,18 @@ def test_apphost_models_restore_before_input_and_reject_without_consuming_submis
                 product = owner._port._product_binding
                 assert type(product) is CodingDeferredHostedSessionV1
                 assert product._active is None
+                execution = client.execution_client
+                instance = execution.service_instance_id
+                for name in ("session", "tree"):
+                    result = await execution.read_session_command(
+                        first, instance, SessionCommandInvocationV1(name),
+                    )
+                    assert result.data["detached"] and result.data["status"] == "ok"
+                with pytest.raises(AppServiceError):
+                    await execution.read_session_command(
+                        first, instance, SessionCommandInvocationV1("tree", "switch-leaf"),
+                    )
+                assert product._active is None and transcript(session_a).records == before.records
                 assert not hasattr(product, "create_interactive_goal")
                 entered, release = asyncio.Event(), asyncio.Event()
                 current_plan = CodingDeferredHostedSessionV1._current_plan
@@ -320,6 +340,34 @@ def test_apphost_models_restore_before_input_and_reject_without_consuming_submis
                 assert preview.thinking.current_level == "high"
             execution = client.execution_client
             instance = execution.service_instance_id
+            if restore_before_send:
+                messages = build_agent_transcript_session_context(transcript(session_a).records).messages
+                restore = SessionCommandInvocationV1("restore")
+                catalog = await execution.session_command_catalog(first, instance, "/restore")
+                assert any(item.name == "restore" and not item.read_only for item in catalog.commands)
+                with pytest.raises(AppServiceError):
+                    await execution.submit_session_command(
+                        first, instance, "bad", SessionCommandInvocationV1("restore", "extra"),
+                    )
+                started = await execution.submit_session_command(first, instance, "wake", restore)
+                while True:
+                    restored = await execution.get_execution(first, instance, started.state.execution_id)
+                    if restored.state.status.terminal:
+                        break
+                    await asyncio.sleep(0.01)
+                assert restored.state.status is ExecutionStatusV1.SUCCEEDED, restored
+                same = await execution.submit_session_command(first, instance, "wake", restore)
+                assert same.state.execution_id == started.state.execution_id
+                tools = await execution.read_session_command(
+                    first, instance, SessionCommandInvocationV1("tools"),
+                )
+                assert "available_tools" in tools.data
+                records = transcript(session_a).records
+                assert sum(map(is_restore_receipt, records)) == 1
+                assert build_agent_transcript_session_context(records).messages == messages
+                assert not any(row.text == "/restore" for row in (await client.snapshot_session(first)).records)
+                with pytest.raises(AppServiceError):
+                    await execution.submit_session_command(first, instance, "again", restore)
             submitted = await execution.submit_execution(first, instance, "retry", "Keep this input")
             while True:
                 for envelope in await client.read_events(

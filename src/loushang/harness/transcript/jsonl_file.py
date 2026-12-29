@@ -13,6 +13,7 @@ import os
 import stat as stat_module
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import AbstractContextManager, contextmanager, nullcontext
+from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from functools import partial
@@ -123,6 +124,22 @@ _RECORD_CODEC = cast(
     JournalRecordCodec[AgentTranscriptRecord],
     ConversationJsonlRecordCodec(_PROFILE.payload_codecs),
 )
+
+
+def snapshot_transcript_records(
+    records: Sequence[AgentTranscriptRecord],
+) -> tuple[AgentTranscriptRecord, ...]:
+    """Detach writable payloads while retaining immutable model evidence.
+
+    The canonical codec reconstructs read-only mappings which cannot themselves
+    be deep-copied. Copy only the encoded values before decoding the snapshot.
+    """
+    return tuple(
+        _RECORD_CODEC.decode_record(deepcopy(_RECORD_CODEC.encode_record(record)))
+        for record in records
+    )
+
+
 _READ_LOAD_POLICY = JournalLoadPolicy(
     header="required",
     invalid_record="raise",

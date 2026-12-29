@@ -91,8 +91,53 @@ pub enum InteractiveGoalReviewDecision {
     deny_unknown_fields
 )]
 pub enum SessionOperation {
+    Steer {
+        text: String,
+        observed_cursor: String,
+    },
+    FollowUp {
+        text: String,
+    },
+    Queue {
+        page: u32,
+    },
+    TakeQueue {
+        version: String,
+        nonce: String,
+    },
+    QueueReceipt {
+        version: String,
+        nonce: String,
+    },
+    Jobs,
+    JobOutput {
+        id: String,
+    },
+    StopJob {
+        id: String,
+    },
+    Permissions {
+        command: String,
+    },
+    Catalog {
+        prefix: String,
+    },
+    Command {
+        name: String,
+        args: String,
+        submission_id: Option<String>,
+    },
     Info,
     Tools,
+    Lsp,
+    StopLsp {
+        submission_id: String,
+        args: String,
+    },
+    Rename {
+        submission_id: String,
+        name: String,
+    },
     SetTool {
         submission_id: String,
         name: String,
@@ -103,6 +148,8 @@ pub enum SessionOperation {
     },
     Compact {
         submission_id: String,
+        #[serde(default)]
+        instructions: String,
     },
     Lookup {
         submission_id: String,
@@ -128,7 +175,9 @@ pub enum ControlCommand {
         reply: SyncSender<Result<serde_json::Value, ()>>,
     },
     CreateSession {
+        workspace_scope: Option<(WorkspaceScope, String)>,
         source_session_id: Option<String>,
+        resume_session_id: Option<String>,
         continuity_id: String,
         title: String,
         reply: SyncSender<Result<CreateSessionResult, ()>>,
@@ -354,6 +403,9 @@ fn open_channel(
     client.1.set("connection_failed");
     let stream = TcpStream::connect_timeout(&address, deadline.remaining().map_err(|_| ())?)
         .map_err(|_| ())?;
+    // Frame length and payload are separate writes. Waiting for a delayed ACK
+    // between them stalls each request while draining the attachment mailbox.
+    stream.set_nodelay(true).map_err(|_| ())?;
     let (finish, receiver) = mpsc::channel();
     let worker = if let Some(delay) = cancel {
         let socket = stream.try_clone().map_err(|_| ())?;
@@ -646,6 +698,36 @@ impl AppClient {
         })
     }
 
+    /// Match one bounded directory page without attaching or changing the active Mux.
+    #[cfg(feature = "frontend")]
+    pub fn search_sessions(
+        &self,
+        target: AppTarget<'_>,
+        timeout: Duration,
+        query: &str,
+        ids: &[serde_json::Value],
+    ) -> Result<serde_json::Value, ()> {
+        if !(1..=8).contains(&ids.len()) || query.chars().count() > 128 || query.trim().is_empty() {
+            return Err(());
+        }
+        self.request_once(target, timeout, false, |channel, _| {
+            let page = serde_json::json!({"query": query, "sessionIds": ids});
+            let response = attachment::request(channel, "mux/list", "1", page)?;
+            if response.result_type != "muxList" {
+                return Err(());
+            }
+            let result: serde_json::Value =
+                serde_json::from_str(response.result.get()).map_err(|_| ())?;
+            let hits = result["matches"].as_array().ok_or(())?;
+            if !result["complete"].is_boolean()
+                || hits.iter().any(|id| !id.is_string() || !ids.contains(id))
+            {
+                return Err(());
+            }
+            Ok(result)
+        })
+    }
+
     pub fn muxes(
         &self,
         target: AppTarget<'_>,
@@ -751,7 +833,9 @@ fn process_controls<R: Read, W: Write>(
         let request_id = session.next_control_request_id()?;
         let failed = match command {
             ControlCommand::CreateSession {
+                workspace_scope,
                 source_session_id,
+                resume_session_id,
                 continuity_id,
                 title,
                 reply,
@@ -759,7 +843,8 @@ fn process_controls<R: Read, W: Write>(
                 let result = authority.create_session(
                     channel,
                     source_session_id.as_deref(),
-                    &continuity_id,
+                    workspace_scope.as_ref(),
+                    (&continuity_id, resume_session_id.as_deref()),
                     &title,
                     &request_id,
                 );
@@ -801,6 +886,7 @@ fn process_controls<R: Read, W: Write>(
                 operation,
                 reply,
             } => {
+                let reconcile = matches!(&operation, SessionOperation::Permissions { command } if command.is_empty());
                 let result = authority.session_operation(
                     channel,
                     &session_id,
@@ -808,6 +894,11 @@ fn process_controls<R: Read, W: Write>(
                     &request_id,
                     || session.next_control_request_id(),
                 );
+                if let (true, Ok(value)) = (reconcile, &result) {
+                    if let Some(pending) = value["data"]["permissions"]["pending"].as_array() {
+                        session.reconcile_approvals(channel, authority, &session_id, pending)?;
+                    }
+                }
                 let failed = result.is_err();
                 let _ = reply.send(result);
                 failed

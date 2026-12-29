@@ -44,11 +44,7 @@ impl Config {
         if web.get("certificate").is_some() || web.get("privateKey").is_some() {
             return Err("TLS deployment is outside the local Web interface".into());
         }
-        let config: Self = serde_json::from_value(web)?;
-        if !config.bind.is_loopback() {
-            return Err("the local Web interface requires a loopback bind address".into());
-        }
-        Ok(config)
+        Ok(serde_json::from_value(web)?)
     }
     pub fn address(&self) -> SocketAddr {
         SocketAddr::new(self.bind, self.port)
@@ -130,7 +126,7 @@ pub fn state(root: &Path) -> Result<PathBuf> {
 mod tests {
     use super::*;
     #[test]
-    fn defaults_and_explicit_local_listener_configuration() {
+    fn defaults_and_explicit_listener_configuration() {
         let root = tempfile::tempdir().unwrap();
         assert_eq!(
             Config::read(root.path()).unwrap().address().to_string(),
@@ -145,8 +141,17 @@ mod tests {
             Config::read(root.path()).unwrap().address().to_string(),
             "[::1]:0"
         );
-        for value in [
+        std::fs::write(
+            root.path().join("host.json"),
             r#"{"web":{"bind":"0.0.0.0"}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            Config::read(root.path()).unwrap().address().to_string(),
+            "0.0.0.0:1422"
+        );
+        for value in [
+            r#"{"web":{"bind":"not-an-ip"}}"#,
             r#"{"web":{"port":65536}}"#,
             r#"{"web":{"certificate":"file"}}"#,
             "invalid",

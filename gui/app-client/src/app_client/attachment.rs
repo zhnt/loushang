@@ -10,6 +10,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Write};
 #[path = "projection.rs"]
 mod projection;
+
+const MAILBOX_CAPACITY: usize = 256;
+
 fn identifier(value: &str, max: usize) -> bool {
     !value.is_empty()
         && value.len() <= max
@@ -64,7 +67,7 @@ struct Mux {
     members: Vec<Member>,
 }
 impl Mux {
-    fn matches(&self, current: &Self) -> Result<(), ()> {
+    fn refresh_titles(&mut self, current: Self) -> Result<bool, ()> {
         if self.mux_space_id != current.mux_space_id
             || self.name != current.name
             || self.revision.get() != current.revision.get()
@@ -72,12 +75,23 @@ impl Mux {
         {
             return Err(());
         }
+        let mut changed = false;
         for (before, after) in self.members.iter().zip(&current.members) {
-            if before.value()? != after.value()? {
+            changed |= before.title != after.title;
+            // A Host-projected title can change without changing membership.
+            let before = before.value()?;
+            let after = after.value()?;
+            if before["memberId"] != after["memberId"]
+                || before["position"] != after["position"]
+                || before["session"] != after["session"]
+            {
                 return Err(());
             }
         }
-        Ok(())
+        if changed {
+            *self = current;
+        }
+        Ok(changed)
     }
 
     fn bridge_value(&self) -> Result<Value, ()> {
@@ -215,10 +229,10 @@ fn take_request_id(next: &mut u64) -> Result<String, ()> {
 
 fn membership_barrier<R: Read, W: Write>(
     channel: &mut Channel<R, W>,
-    expected: &Mux,
+    expected: &mut Mux,
     next_id: &mut u64,
     attempt: &super::connection_epoch::Attempt,
-) -> Result<(), ()> {
+) -> Result<bool, ()> {
     let id = take_request_id(next_id)?;
     let response = request(
         channel,
@@ -230,7 +244,7 @@ fn membership_barrier<R: Read, W: Write>(
         return Err(());
     }
     let current: Mux = serde_json::from_str(response.result.get()).map_err(|_| ())?;
-    attempt.apply(|| expected.matches(&current))
+    attempt.apply(|| expected.refresh_titles(current))
 }
 
 /// Owns validated attachment authority and per-member read state, not the socket.
@@ -240,6 +254,7 @@ pub(crate) struct ReadSession {
     instance: String,
     next_id: u64,
     readers: Option<Vec<EventReader>>,
+    refresh_required: bool,
     closed: bool,
     default_template: Option<SessionTemplate>,
 }
@@ -267,6 +282,9 @@ struct SessionTemplate {
 #[serde(rename_all = "snake_case")]
 pub enum InteractionOutcome {
     Approve,
+    AllowSession,
+    AllowProject,
+    AllowUser,
     Deny,
     Cancel,
 }
@@ -323,7 +341,7 @@ impl ReadSession {
             channel,
             "mux/attach",
             "1",
-            json!({"selector":{"muxSpaceId":null,"name":mux_name},"mailboxCapacity":256}),
+            json!({"selector":{"muxSpaceId":null,"name":mux_name},"mailboxCapacity":MAILBOX_CAPACITY}),
         )?;
         if response.result_type != "attachment" {
             return Err(());
@@ -335,16 +353,13 @@ impl ReadSession {
             instance: instance.to_owned(),
             next_id: 2,
             readers: None,
+            refresh_required: false,
             closed: false,
             default_template: workspace_scope
                 .map(|workspace| {
-                    let scope = match workspace.scope {
-                        super::WorkspaceScope::Cwd => "cwd",
-                        super::WorkspaceScope::UserHome => "user_home",
-                    };
                     (
                         record.product_id(),
-                        scope,
+                        workspace.scope.as_str(),
                         workspace.scope_fingerprint.as_str(),
                     )
                 })
@@ -374,7 +389,14 @@ impl ReadSession {
         );
         let authority = self.control_authority()?;
         let request_id = self.next_control_request_id()?;
-        match authority.create_session(channel, None, &continuity_id, "New Session", &request_id)? {
+        match authority.create_session(
+            channel,
+            None,
+            None,
+            (&continuity_id, None),
+            "New Session",
+            &request_id,
+        )? {
             CreateSessionResult::Accepted(_) => (),
             CreateSessionResult::Rejected(_) => return Err(()),
         }
@@ -385,7 +407,7 @@ impl ReadSession {
             channel,
             "mux/attach",
             &request_id,
-            json!({"selector":{"muxSpaceId":null,"name":self.attachment.mux_space.name},"mailboxCapacity":256}),
+            json!({"selector":{"muxSpaceId":null,"name":self.attachment.mux_space.name},"mailboxCapacity":MAILBOX_CAPACITY}),
         )?;
         if response.result_type != "attachment" {
             return Err(());
@@ -421,9 +443,9 @@ impl ReadSession {
                 })
                 .collect::<Result<Vec<_>, _>>()?;
             self.fill_approval_gaps(channel, &mut readers, &attached_cursors)?;
-            membership_barrier(
+            self.refresh_required = membership_barrier(
                 channel,
-                &self.attachment.mux_space,
+                &mut self.attachment.mux_space,
                 &mut self.next_id,
                 attempt,
             )?;
@@ -508,6 +530,7 @@ impl ReadSession {
             attempt.apply(|| Ok(()))?;
             let mut next = self.readers.as_ref().ok_or(())?.clone();
             let mut members = Vec::with_capacity(next.len());
+            let mut refresh = self.refresh_required;
             for (session, reader) in self.attachment.sessions.iter().zip(&mut next) {
                 if stop.map(|s| s.requested()).transpose()?.unwrap_or(false) {
                     return Ok(None);
@@ -530,23 +553,30 @@ impl ReadSession {
                     .map_err(|_| ())?,
                 )?;
                 let bytes = channel.receive()?;
-                let events =
-                    projection::bridge("events", std::str::from_utf8(&bytes).map_err(|_| ())?)?;
-                if events["requestId"] != id {
-                    return Err(());
-                }
-                attempt.apply(|| reader.apply(&events))?;
+                let wire = std::str::from_utf8(&bytes).map_err(|_| ())?;
+                let events = match event_batch(wire, &id)? {
+                    Some(batch) => {
+                        attempt.apply(|| reader.apply(&batch))?;
+                        batch["result"]["events"].as_array().ok_or(())?.clone()
+                    }
+                    None => {
+                        // Keep the old cursor for approval recovery across the new cut.
+                        refresh = true;
+                        Vec::new()
+                    }
+                };
+                refresh |= !events.is_empty();
                 members.push(MemberEvents {
                     member_id: session.member.member_id.clone(),
                     session_id: reader.session_id.as_str().ok_or(())?.to_owned(),
-                    events: events["result"]["events"].as_array().ok_or(())?.clone(),
+                    events,
                 });
             }
             if stop.map(|s| s.requested()).transpose()?.unwrap_or(false) {
                 return Ok(None);
             }
-            let has_events = members.iter().any(|member| !member.events.is_empty());
-            let sessions = if has_events {
+            // Automatic titles can arrive after the last execution event.
+            let sessions = if refresh {
                 let snapshots = self.read_snapshots(channel, attempt)?;
                 if snapshots.len() != next.len() {
                     return Err(());
@@ -563,15 +593,15 @@ impl ReadSession {
             } else {
                 Vec::new()
             };
-            membership_barrier(
+            self.refresh_required = membership_barrier(
                 channel,
-                &self.attachment.mux_space,
+                &mut self.attachment.mux_space,
                 &mut self.next_id,
                 attempt,
             )?;
             attempt.apply(|| {
                 self.readers = Some(next);
-                Ok(has_events.then_some(PollRound { members, sessions }))
+                Ok(refresh.then_some(PollRound { members, sessions }))
             })
         })();
         if result.is_err() {
@@ -595,7 +625,9 @@ impl ReadSession {
         {
             return Ok(());
         }
-        for _ in 0..=256 {
+        // At most one mailbox of events predates the cut. New deltas may keep
+        // arriving throughout recovery, so an empty mailbox is not a barrier.
+        for _ in 0..MAILBOX_CAPACITY {
             let Some(entry) = self.read_attachment_event(channel)? else {
                 return Ok(());
             };
@@ -607,7 +639,7 @@ impl ReadSession {
                 .ok_or(())?;
             readers[index].apply_covered_interaction(entry.event, &previous[index])?;
         }
-        Err(())
+        Ok(())
     }
 
     fn read_attachment_event<R: Read, W: Write>(
@@ -641,10 +673,41 @@ impl ReadSession {
         }
     }
 
+    // Reconcile on the same serialized control channel used for decisions.
+    // Recovered presentations must pass the same has_approval guard as events.
+    pub(crate) fn reconcile_approvals<R: Read, W: Write>(
+        &mut self,
+        channel: &mut Channel<R, W>,
+        authority: &ControlAuthority,
+        session_id: &str,
+        pending: &[Value],
+    ) -> Result<(), ()> {
+        let reader = self
+            .readers
+            .as_mut()
+            .and_then(|readers| {
+                readers
+                    .iter_mut()
+                    .find(|reader| reader.session_id == session_id)
+            })
+            .ok_or(())?;
+        self.refresh_required |= reader.reconcile_approvals(pending, |command| {
+            authority.session_operation(
+                channel,
+                session_id,
+                SessionOperation::Permissions { command },
+                &take_request_id(&mut self.next_id)?,
+                || Err(()),
+            )
+        })?;
+        Ok(())
+    }
+
     pub(crate) fn has_approval(&self, session_id: &str, interaction_id: &str) -> bool {
         self.readers.as_ref().is_some_and(|readers| {
             readers.iter().any(|reader| {
-                reader.session_id == session_id && reader.approvals.contains_key(interaction_id)
+                reader.session_id == session_id
+                    && reader.approvals.iter().any(|(id, _)| id == interaction_id)
             })
         })
     }
@@ -783,10 +846,15 @@ impl ControlAuthority {
         &self,
         channel: &mut Channel<R, W>,
         source_session_id: Option<&str>,
-        continuity_id: &str,
+        workspace_scope: Option<&(super::WorkspaceScope, String)>,
+        identity: (&str, Option<&str>),
         title: &str,
         request_id: &str,
     ) -> Result<CreateSessionResult, ()> {
+        let (continuity_id, resume_session_id) = identity;
+        if resume_session_id.is_some_and(|id| !identifier(id, 512)) {
+            return Err(());
+        }
         if !identifier(continuity_id, 512) || title.trim().is_empty() || title.chars().count() > 256
         {
             return Err(());
@@ -802,6 +870,10 @@ impl ControlAuthority {
                 }
             },
         };
+        let (scope, fingerprint) = match (source_session_id, workspace_scope) {
+            (None, Some((scope, fingerprint))) => (scope.as_str(), fingerprint.as_str()),
+            _ => (template.scope.as_str(), template.scope_fingerprint.as_str()),
+        };
         let response = request(
             channel,
             "mux/member/open",
@@ -811,10 +883,10 @@ impl ControlAuthority {
                 "session": {
                     "productId": template.product_id,
                     "continuityId": continuity_id,
-                    "scope": template.scope,
-                    "scopeFingerprint": template.scope_fingerprint,
+                    "scope": scope,
+                    "scopeFingerprint": fingerprint,
                     "title": title,
-                    "sessionId": null,
+                    "sessionId": resume_session_id,
                 },
             }),
         )?;
@@ -941,9 +1013,168 @@ impl ControlAuthority {
         request_id: &str,
         next_request_id: impl FnOnce() -> Result<String, ()>,
     ) -> Result<Value, ()> {
+        // Controls share the current membership. They never submit another execution.
+        let mut control = |name: &str, args: &str| {
+            let mut payload = self.payload(session_id)?;
+            payload["command"] = json!({"name": name, "args": args});
+            let result =
+                execution_request(channel, "session/command_control", request_id, payload)?;
+            if let Some(code) = rejected_result(&result)? {
+                return Ok(json!({"error": code}));
+            }
+            Ok(json!({"data": session_command_data(&result)?}))
+        };
+        // New catalog entries use the same read and guarded submit paths as
+        // dedicated panels. The Host rechecks availability and access mode.
+        let command_name;
         let (name, args, submission_id) = match operation {
+            SessionOperation::Command {
+                name,
+                args,
+                submission_id,
+            } => {
+                if name.is_empty()
+                    || name.len() > 256
+                    || name.starts_with('/')
+                    || name.chars().any(|c| c.is_control() || c.is_whitespace())
+                {
+                    return Ok(json!({"error":"invalid_request"}));
+                }
+                if matches!(name.as_str(), "archive" | "aside") {
+                    if submission_id.is_some() || args.len() > 8192 || args.contains('\0') {
+                        return Ok(json!({"error":"invalid_request"}));
+                    }
+                    return control(&name, &args);
+                }
+                command_name = name;
+                (command_name.as_str(), args, submission_id)
+            }
+            SessionOperation::Steer { ref text, .. } | SessionOperation::FollowUp { ref text } => {
+                if text.trim().is_empty() || text.contains('\0') || text.chars().count() > 262_144 {
+                    return Ok(json!({"error": "invalid_request"}));
+                }
+                let mut payload = self.app_payload(session_id)?;
+                let route = if let SessionOperation::Steer {
+                    ref observed_cursor,
+                    ..
+                } = operation
+                {
+                    let Ok(cursor) = observed_cursor.parse::<u64>() else {
+                        return Ok(json!({"error":"invalid_request"}));
+                    };
+                    payload["observedCursor"] = json!(cursor);
+                    "turn/steer"
+                } else {
+                    "turn/follow_up"
+                };
+                payload["text"] = json!(text);
+                let response = request(channel, route, request_id, payload)?;
+                if let Some(code) = decode_app_error(&response.result_type, &response.result)? {
+                    return Ok(json!({"error":code}));
+                }
+                if response.result_type != "ack" {
+                    return Err(());
+                }
+                serde_json::from_str::<Ack>(response.result.get()).map_err(|_| ())?;
+                return Ok(json!({"accepted":true}));
+            }
+            SessionOperation::Queue { page: 0 } => return control("queue", ""),
+            SessionOperation::Queue { page } => return control("queue", &format!("part:{page}")),
+            SessionOperation::TakeQueue {
+                ref version,
+                ref nonce,
+            }
+            | SessionOperation::QueueReceipt {
+                ref version,
+                ref nonce,
+            } => {
+                if version.len() != 64
+                    || nonce.len() != 32
+                    || !version
+                        .bytes()
+                        .chain(nonce.bytes())
+                        .all(|c| c.is_ascii_hexdigit())
+                {
+                    return Ok(json!({"error": "invalid_request"}));
+                }
+                let verb = if matches!(operation, SessionOperation::TakeQueue { .. }) {
+                    "take"
+                } else {
+                    "receipt"
+                };
+                return control("queue", &format!("{verb} {version} {nonce}"));
+            }
+            SessionOperation::Jobs => return control("jobs", ""),
+            SessionOperation::JobOutput { ref id } | SessionOperation::StopJob { ref id } => {
+                if !identifier(id, 128) {
+                    return Ok(json!({"error": "invalid_request"}));
+                }
+                let verb = if matches!(operation, SessionOperation::StopJob { .. }) {
+                    "stop"
+                } else {
+                    "output"
+                };
+                return control("jobs", &format!("{verb} {id}"));
+            }
+            SessionOperation::Permissions { command } => {
+                if command.len() > 8192 || command.chars().any(char::is_control) {
+                    return Ok(json!({"error": "invalid_request"}));
+                }
+                return control("permissions", &command);
+            }
+            SessionOperation::Catalog { prefix } => {
+                if prefix.len() > 8450 || !prefix.starts_with('/') || prefix.contains('\0') {
+                    return Ok(json!({"error":"invalid_request"}));
+                }
+                let mut payload = self.payload(session_id)?;
+                payload["commandPrefix"] = json!(prefix);
+                let result =
+                    execution_request(channel, "session/command_catalog", request_id, payload)?;
+                if let Some(code) = rejected_result(&result)? {
+                    return Ok(json!({"error":code}));
+                }
+                let data = &result["result"];
+                if result["protocolVersion"] != "loushang.execution/v1"
+                    || result["resultType"] != "session_command_catalog"
+                    || !data["commands"]
+                        .as_array()
+                        .is_some_and(|items| items.len() <= 128)
+                    || !data["completions"]
+                        .as_array()
+                        .is_some_and(|items| items.len() <= 256)
+                {
+                    return Err(());
+                }
+                return Ok(
+                    json!({"data":{"catalog":data["commands"],"completions":data["completions"]}}),
+                );
+            }
+            SessionOperation::Lsp => ("lsp", "status".into(), None),
+            // Use the same guarded submission path as Hosted TUI for mutations.
+            SessionOperation::StopLsp {
+                submission_id,
+                args,
+            } => {
+                if !args.starts_with("stop ") {
+                    return Ok(json!({"error":"invalid_request"}));
+                }
+                ("lsp", args, Some(submission_id))
+            }
             SessionOperation::Info => ("session", String::new(), None),
             SessionOperation::Tools => ("tools", String::new(), None),
+            SessionOperation::Rename {
+                submission_id,
+                name,
+            } => {
+                let name = name.trim();
+                if name.is_empty()
+                    || name.chars().count() > 256
+                    || name.chars().any(char::is_control)
+                {
+                    return Ok(json!({"error": "invalid_request"}));
+                }
+                ("rename", name.to_owned(), Some(submission_id))
+            }
             SessionOperation::SetTool {
                 submission_id,
                 name,
@@ -967,9 +1198,10 @@ impl ControlAuthority {
             SessionOperation::ResetTools { submission_id } => {
                 ("tools", "reset".into(), Some(submission_id))
             }
-            SessionOperation::Compact { submission_id } => {
-                ("compact", String::new(), Some(submission_id))
-            }
+            SessionOperation::Compact {
+                submission_id,
+                instructions,
+            } => ("compact", instructions, Some(submission_id)),
             SessionOperation::Lookup { submission_id } => {
                 return self.session_operation_result(
                     channel,
@@ -987,6 +1219,9 @@ impl ControlAuthority {
                 };
             }
         };
+        if args.len() > 8192 || args.contains('\0') {
+            return Ok(json!({"error": "invalid_request"}));
+        }
         let invocation = json!({"name": name, "args": args});
         if let Some(submission_id) = submission_id {
             let mut payload = self.submission_payload(session_id, &submission_id)?;
@@ -1019,7 +1254,8 @@ impl ControlAuthority {
         let result = execution_request(channel, "execution/find_submission", request_id, payload)?;
         if result["resultType"] == "not_found" {
             projection::control_bridge("not_found", &result.to_string())?;
-            return Ok(Value::Null);
+            // A verified negative lookup is distinct from an interrupted bridge call.
+            return Ok(json!({"notFound": true}));
         }
         let execution_id =
             match self.record_result(result.clone(), session_id, Some(submission_id))? {
@@ -1581,6 +1817,22 @@ struct SourceEvent {
     text: Option<String>,
 }
 
+// A full execution buffer invalidates the stream, not its controller. Only
+// the matching Host response may request an in-place snapshot refresh.
+fn event_batch(wire: &str, request_id: &str) -> Result<Option<Value>, ()> {
+    if let Ok(batch) = projection::bridge("events", wire) {
+        if batch["requestId"] != request_id {
+            return Err(());
+        }
+        return Ok(Some(batch));
+    }
+    let failure = projection::control_bridge("app_failure", wire)?;
+    if failure["requestId"] == request_id && failure["result"]["code"] == "snapshot_required" {
+        return Ok(None);
+    }
+    Err(())
+}
+
 fn cursor_order(left: &str, right: &str) -> std::cmp::Ordering {
     left.len().cmp(&right.len()).then_with(|| left.cmp(right))
 }
@@ -1609,7 +1861,8 @@ struct EventReader {
     session_id: Value,
     cursor: String,
     revision: u64,
-    approvals: BTreeMap<String, String>,
+    // Interaction IDs are random. Keep arrival order just like the TUI queue.
+    approvals: Vec<(String, String)>,
     valid: bool,
 }
 impl EventReader {
@@ -1621,7 +1874,7 @@ impl EventReader {
             revision: snapshot["result"]["executions"]["revision"]
                 .as_u64()
                 .ok_or(())?,
-            approvals: BTreeMap::new(),
+            approvals: Vec::new(),
             valid: true,
         })
     }
@@ -1701,6 +1954,51 @@ impl EventReader {
         Ok(())
     }
 
+    // A permissions snapshot is authoritative for this attachment. Never
+    // reissue an approval or expose partial text if it expires mid-read.
+    fn reconcile_approvals(
+        &mut self,
+        pending: &[Value],
+        mut inspect: impl FnMut(String) -> Result<Value, ()>,
+    ) -> Result<bool, ()> {
+        if pending.len() > 16 {
+            return Err(());
+        }
+        let mut next = Vec::new();
+        for item in pending {
+            let id = item["id"]
+                .as_str()
+                .filter(|id| identifier(id, 512) && !id.contains(':'))
+                .ok_or(())?;
+            if let Some(known) = self.approvals.iter().find(|(alias, _)| alias == id) {
+                next.push(known.clone());
+                continue;
+            }
+            let mut text = String::new();
+            // Match the event text limit even when the original event was missed.
+            const PAGE_CHARS: usize = 2048;
+            for index in 0..(262_144 / PAGE_CHARS) {
+                let reply = inspect(format!("inspect:{id}:{index}"))?;
+                if reply.get("error").is_some() {
+                    break;
+                }
+                let data = &reply["data"];
+                let page = data["approvalText"]
+                    .as_str()
+                    .filter(|s| !s.is_empty() && s.chars().count() <= PAGE_CHARS)
+                    .ok_or(())?;
+                text.push_str(page);
+                if !data["more"].as_bool().ok_or(())? {
+                    next.push((id.to_owned(), text));
+                    break;
+                }
+            }
+        }
+        let changed = next != self.approvals;
+        self.approvals = next;
+        Ok(changed)
+    }
+
     fn apply_interaction(
         &mut self,
         kind: &str,
@@ -1713,16 +2011,16 @@ impl EventReader {
                 let text = text
                     .filter(|text| !text.trim().is_empty() && text.chars().count() <= 262_144)
                     .ok_or(())?;
-                self.approvals
-                    .entry(id.to_owned())
-                    .or_insert_with(|| text.to_owned());
-                if self.approvals.len() > 16 {
-                    return Err(());
+                if !self.approvals.iter().any(|(key, _)| key == id) {
+                    if self.approvals.len() >= 16 {
+                        return Err(());
+                    }
+                    self.approvals.push((id.to_owned(), text.to_owned()));
                 }
             }
             "interaction_dismissed" => {
                 let id = interaction_id.filter(|id| identifier(id, 512)).ok_or(())?;
-                self.approvals.remove(id);
+                self.approvals.retain(|(key, _)| key != id);
             }
             _ => {}
         }
@@ -1881,9 +2179,21 @@ mod tests {
     }
 
     #[test]
-    fn created_session_is_identified_from_the_validated_mux_result() {
+    fn title_changes_refresh_once_without_allowing_member_replacement() {
+        let raw = sample_mux();
+        let read = || serde_json::from_str::<Mux>(raw.get()).unwrap();
+        let mut mux = read();
+        mux.members[0].title = "Draft".into();
+        assert_eq!(mux.refresh_titles(read()), Ok(true));
+        assert_eq!(mux.refresh_titles(read()), Ok(false));
+        let mut replaced = read();
+        replaced.members[0].member_id = "other".into();
+        assert!(mux.refresh_titles(replaced).is_err());
+    }
+
+    fn sample_mux() -> Box<RawValue> {
         let fingerprint = "a".repeat(64);
-        let raw = RawValue::from_string(
+        RawValue::from_string(
             json!({
                 "muxSpaceId": "mux-1",
                 "name": "gui",
@@ -1903,7 +2213,12 @@ mod tests {
             })
             .to_string(),
         )
-        .unwrap();
+        .unwrap()
+    }
+
+    #[test]
+    fn created_session_is_identified_from_the_validated_mux_result() {
+        let raw = sample_mux();
         match decode_create_result("mux", &raw, "gui", "continuity-1", "coding").unwrap() {
             CreateSessionResult::Accepted(session_id) => assert_eq!(session_id, "session-1"),
             CreateSessionResult::Rejected(code) => panic!("unexpected rejection: {code}"),
@@ -1926,6 +2241,17 @@ mod tests {
     }
     fn validate_events(snapshot: &Value, events: &Value) -> Result<(), ()> {
         EventReader::new(snapshot)?.apply(events)
+    }
+    #[test]
+    fn only_matching_snapshot_required_recovers_the_event_stream() {
+        let mut reply = json!({
+            "protocolVersion":"loushang.execution/v1", "requestId":"7",
+            "resultType":"app_failure", "result":{"code":"snapshot_required"}
+        });
+        assert_eq!(event_batch(&reply.to_string(), "7"), Ok(None));
+        assert!(event_batch(&reply.to_string(), "8").is_err());
+        reply["result"]["code"] = json!("stale_attachment");
+        assert!(event_batch(&reply.to_string(), "7").is_err());
     }
     #[test]
     fn batches_are_atomic_and_failures_fence_the_reader() {
@@ -1975,18 +2301,68 @@ mod tests {
             .apply(&json!({"result":{"events":[
                 event("1", "interaction_requested", "one", Some("Preview")),
                 event("2", "interaction_requested", "one", Some("Preview")),
-                event("3", "interaction_requested", "two", Some("Second")),
-                event("4", "interaction_dismissed", "two", None),
+                event("3", "interaction_requested", "aaa", Some("Second")),
             ]}}))
             .unwrap();
-        assert_eq!(
-            reader.approvals,
-            BTreeMap::from([("one".into(), "Preview".into())])
-        );
+        assert_eq!(reader.approvals[0].0, "one");
+        reader
+            .apply(&json!({"result":{"events":[
+                event("4", "interaction_dismissed", "aaa", None),
+            ]}}))
+            .unwrap();
+        assert_eq!(reader.approvals, vec![("one".into(), "Preview".into())]);
         reader
             .apply(&json!({"result":{"events":[event("5", "interaction_dismissed", "one", None)]}}))
             .unwrap();
         assert!(reader.approvals.is_empty());
+    }
+
+    #[test]
+    fn approval_recovery_keeps_order_and_drops_expired_or_partial_presentations() {
+        let mut reader = EventReader::new(&json!({"result": {
+            "source":{"source":{"identity":{"sessionId":"s"},"cursor":"0"}},
+            "executions":{"revision":0}
+        }}))
+        .unwrap();
+        reader.approvals = vec![
+            ("old".into(), "Expired".into()),
+            ("second".into(), "Known".into()),
+        ];
+        let pending = [
+            json!({"id":"first"}),
+            json!({"id":"second"}),
+            json!({"id":"gone"}),
+        ];
+        assert!(reader
+            .reconcile_approvals(&pending, |command| {
+                Ok(match command.as_str() {
+                    "inspect:first:0" => json!({"data":{"approvalText":"read ", "more":true}}),
+                    "inspect:first:1" => json!({"data":{"approvalText":"file", "more":false}}),
+                    "inspect:gone:0" => json!({"data":{"approvalText":"partial", "more":true}}),
+                    "inspect:gone:1" => json!({"error":"operation_unavailable"}),
+                    _ => panic!("unexpected inspection"),
+                })
+            })
+            .unwrap());
+        assert_eq!(
+            reader.approvals,
+            vec![
+                ("first".into(), "read file".into()),
+                ("second".into(), "Known".into())
+            ]
+        );
+        assert!(!reader
+            .reconcile_approvals(&pending[..2], |_| panic!())
+            .unwrap());
+        reader
+            .reconcile_approvals(&[json!({"id":"long"})], |command| {
+                Ok(json!({"data":{"approvalText":"长".repeat(2048), "more":command != "inspect:long:10"}}))
+            })
+            .unwrap();
+        assert_eq!(
+            reader.approvals,
+            vec![("long".into(), "长".repeat(11 * 2048))]
+        );
     }
 
     #[test]

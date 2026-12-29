@@ -1,5 +1,6 @@
 use crate::{config, Result};
 use std::{
+    net::{IpAddr, UdpSocket},
     path::{Path, PathBuf},
     process::{Command, Stdio},
     time::Duration,
@@ -37,15 +38,9 @@ async fn probe(
         return Ok(None);
     }
     let url = value["url"].as_str().ok_or("invalid endpoint")?;
-    let parsed = url::Url::parse(url)?;
-    let address = parsed.host_str().and_then(|host| {
-        host.trim_matches(['[', ']'])
-            .parse::<std::net::IpAddr>()
-            .ok()
-    });
-    if !address.is_some_and(|bind| bind.is_loopback() && local_endpoint(&parsed, bind)) {
-        return Err("invalid local endpoint".into());
-    }
+    let Some(parsed) = local_endpoint(url)? else {
+        return Ok(None);
+    };
     let result = client
         .post(parsed.join("/api/loushang")?)
         .header("X-Loushang-Client", "1")
@@ -129,31 +124,38 @@ pub async fn ensure(root: PathBuf) -> Result<String> {
     wait_ready(&root, &client, &mut child).await
 }
 
-pub(crate) fn local_endpoint(url: &url::Url, bind: std::net::IpAddr) -> bool {
-    url.host_str().and_then(|host| {
-        host.trim_matches(['[', ']'])
-            .parse::<std::net::IpAddr>()
-            .ok()
-    }) == Some(bind)
-        && url.scheme() == "http"
+pub(crate) fn local_endpoint(value: &str) -> Result<Option<url::Url>> {
+    let url = url::Url::parse(value)?;
+    let ip = match url.host() {
+        Some(url::Host::Ipv4(ip)) => IpAddr::V4(ip),
+        Some(url::Host::Ipv6(ip)) => IpAddr::V6(ip).to_canonical(),
+        _ => return Err("invalid local Web address".into()),
+    };
+    let port = url.port_or_known_default().ok_or("invalid Web port")?;
+    let plain_origin = url.scheme() == "http"
         && url.username().is_empty()
         && url.password().is_none()
         && url.path() == "/"
         && url.query().is_none()
-        && url.fragment().is_none()
+        && url.fragment().is_none();
+    // Check ownership of an advertised interface address before sending a probe
+    // or a management credential. Binding port zero does not contact the network.
+    if !plain_origin || port == 0 || ip.is_unspecified() || ip.is_multicast() {
+        return Err("invalid local Web address".into());
+    }
+    // A saved address can disappear when a local interface changes.
+    Ok((ip.is_loopback() || UdpSocket::bind((ip, 0)).is_ok()).then_some(url))
 }
 #[cfg(test)]
 mod tests {
     use super::*;
     #[test]
     fn discovered_endpoint_is_only_a_plain_local_origin() {
-        let bind = "127.0.0.1".parse().unwrap();
-        assert!(local_endpoint(
-            &url::Url::parse("http://127.0.0.1:1422").unwrap(),
-            bind
-        ));
+        assert!(local_endpoint("http://127.0.0.1:1422").unwrap().is_some());
+        assert!(local_endpoint("http://192.0.2.1:1422").unwrap().is_none());
         for url in [
-            "http://192.0.2.1:1422",
+            "http://0.0.0.0:1422",
+            "http://127.0.0.1:0",
             "https://127.0.0.1:1422",
             "http://name@127.0.0.1:1422",
             "http://name:pass@127.0.0.1:1422",
@@ -161,11 +163,8 @@ mod tests {
             "http://127.0.0.1:1422/?query",
             "http://127.0.0.1:1422/#fragment",
         ] {
-            assert!(!local_endpoint(&url::Url::parse(url).unwrap(), bind));
+            assert!(local_endpoint(url).is_err());
         }
-        assert!(local_endpoint(
-            &url::Url::parse("http://[::1]:1422").unwrap(),
-            "::1".parse().unwrap()
-        ));
+        assert!(local_endpoint("http://[::1]:1422").unwrap().is_some());
     }
 }

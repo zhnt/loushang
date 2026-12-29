@@ -48,6 +48,7 @@ export interface ProjectDirectory {
 
 export interface ProjectNavigationProps {
   readonly directory: ProjectDirectory;
+  readonly search?: (query: string, sessionIds: string[]) => Promise<{ matches: string[]; complete: boolean }>;
   readonly available: boolean;
   readonly pending: boolean;
   readonly error: boolean;
@@ -66,6 +67,7 @@ export interface ProjectNavigationProps {
 }
 
 export interface ManagedProjectNavigation extends Omit<ProjectNavigationProps, "create" | "createDisabled"> {
+  readonly openCreated?: (workspace: string, id: string, continuityId: string, title: string) => Promise<void>;
   readonly inspectWorkspace?: (path: string, fingerprint: string, sessionId?: string) => Promise<import("../WorkspaceInspection").Inspection>;
   readonly openProjectPath?: (path: string, fingerprint: string, file?: string) => Promise<{ fileMissing: boolean }>;
   readonly clientDirectories?: Pick<HarnessClientUiPort, "pickClientDirectory" | "revokeClientDirectory">;

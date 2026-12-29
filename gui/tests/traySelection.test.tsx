@@ -37,7 +37,7 @@ beforeEach(() => {
   backend.invoke.mockReset(); backend.settings.mockReset(); backend.create.mockReset(); backend.listeners.clear();
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   HTMLDialogElement.prototype.close = function () { this.open = false; };
-  backend.create.mockImplementation((workspace, id) => ({ workspace, id }));
+  backend.create.mockImplementation((workspace, id) => ({ workspace, id, dispose: vi.fn() }));
   backend.settings.mockImplementation(async (request) => {
     if (request.operation === "connections/select") selected = request.connectionId;
     if (request.operation === "connections/list" || request.operation === "connections/select") return {

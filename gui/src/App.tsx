@@ -1,3 +1,4 @@
+import { randomId } from "./client/randomId";
 import { i18n } from "./i18n";
 import { appName } from "./branding";
 import { useTranslation } from "react-i18next";
@@ -9,10 +10,12 @@ import { SettingsDialog } from "./SettingsDialog";
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import "./App.css";
 import type { OfflineAccount } from "./client/offlineAccount";
+import { SessionJobs, useFailedTurn, useTurnQueue } from "./TurnControls";
 import { MessageComposer } from "./MessageComposer";
 import { SessionResources, StoredResource, useSessionResources } from "./SessionResources";
 import { uploadAttachments, type AttachmentDraft } from "./client/sessionResources";
-import { ExecutionPanel } from "./ExecutionPanel";
+import { SessionPermissions, useSessionPermissions } from "./SessionPermissions";
+import { ExecutionPanel, useExecutionLabel } from "./ExecutionPanel";
 import { GoalProgress } from "./GoalProgress";
 import { InteractiveGoalRecovery } from "./InteractiveGoalRecovery";
 import { InteractiveGoal } from "./InteractiveGoal";
@@ -26,11 +29,12 @@ import { MessageMarkdown } from "./markdown/MessageMarkdown";
 import type { FileReference } from "./markdown/fileReference";
 import { WorkspacePreviewDialog } from "./WorkspacePreviewDialog";
 import { readMarkdownPreferences } from "./markdown/preferences";
+import { SessionSearch } from "./SessionSearch";
 import { ProjectNavigation } from "./ProjectNavigation";
 import { projectKey, TEMPORARY_WORKSPACE, workspaceName, type ManagedProjectNavigation, type ProjectChat, type ProjectNavigationProps } from "./client/projectDirectory";
 import { UiIcon } from "./UiIcon";
-import { SessionControls, type SessionControlsPage } from "./SessionControls";
-import type { PendingSessionMutation } from "./client/sessionOperations";
+import { SessionControls, type SessionPanel } from "./SessionControls";
+import { askSideQuestion, type SideQuestion, type PendingSessionMutation } from "./client/sessionOperations";
 import { DesktopFrame, PanelIcon } from "./DesktopFrame";
 import { readLayoutPreferences, saveLayoutPreferences } from "./layoutPreferences";
 import { isTauri } from "@tauri-apps/api/core";
@@ -86,6 +90,7 @@ function copyableReplies(messages: readonly ConversationMessage[], waiting: bool
   return copies;
 }
 type Notice =
+  | { key: "history.draftFailed" }
   | { key: Exclude<NoticeKey, "notice.rejected" | "notice.interruptReason" | "notice.playback" | "notice.modelChanged"> }
   | { key: "notice.rejected" | "notice.interruptReason"; params: { reason: string } }
   | { key: "notice.playback"; params: { label: string } }
@@ -178,7 +183,16 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
   const [markdown, setMarkdown] = useState(readMarkdownPreferences);
   const settingsDialog = useRef<HTMLDialogElement>(null);
   const sessionMutations = useRef(new Map<string, PendingSessionMutation>());
-  const [sessionControls, setSessionControls] = useState<{ scope: string; page: SessionControlsPage } | null>(null);
+  const [sessionControls, setSessionControls] = useState<SessionPanel & {
+    scope: string; owner: typeof client; serial: number; side?: SideQuestion;
+  } | null>(null);
+  const panelSerial = useRef(0);
+  const historyReceipts = useRef(new Map<string, string>());
+  const inputVersion = useRef(0);
+  const [restore, setRestore] = useState<{
+    target: string; source: string; host: string; selection: string | null;
+    continuity?: string; text?: string; version: number; serial: number; acknowledge: () => void;
+  } | null>(null);
   function openSettings() {
     const dialog = settingsDialog.current;
     if (dialog && !dialog.open) dialog.showModal();
@@ -248,7 +262,7 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
     setFirstMessages((current) => ({
       ...current, [session.id]: { continuityId: session.context.continuityId, text, executionId: receipt.executionId },
     }));
-    if (select) dispatch({ type: "session.selected", sessionId: session.id });
+    if (select) dispatch({ type: "session.created", sessionId: session.id });
     if (receipt.executionId) setPublications((current) => ({
       ...current,
       [session.id]: { source: snapshot.source, cursor: session.cursor, executionId: receipt.executionId, draftText: text },
@@ -482,6 +496,7 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
   const operationScope = selected ? JSON.stringify([selectionKey, selected.id]) : null;
   const selectedImages = operationScope ? imageDrafts[operationScope] ?? [] : [];
   function changeSelectedImages(images: readonly AttachmentDraft[]) {
+    inputVersion.current++;
     if (operationScope) setImageDrafts((prior) => {
       const { [operationScope]: _, ...other } = prior;
       return images.length ? { ...other, [operationScope]: images } : other;
@@ -601,14 +616,58 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
     (state.remote.source.kind === "fixture" && state.remote.connection === "fixture-offline")
     || (state.remote.source.kind === "live" && connected)
   );
-  const mutationsAllowed = controlsAllowed && !awaitingPublication && !modelPending;
+  const approvals = selected?.pendingApprovals;
+  const serviceInstanceId = state.remote.source.kind === "live" ? state.remote.source.serviceInstanceId : undefined;
+  const connectionEpoch = state.remote.source.kind === "live" ? state.remote.source.connectionEpoch : undefined;
+  const permissionPort = useMemo(() => selectedId && modelScope && serviceInstanceId && connectionEpoch && client.sessionOperation ? {
+    request: client.sessionOperation, sessionId: selectedId, serviceInstanceId, connectionEpoch,
+  } : undefined, [client.sessionOperation, selectedId, modelScope, serviceInstanceId, connectionEpoch]);
+  const permissionsVisible = rightVisible && dockTab === "tasks";
+  const permissionsPanel = useRef<HTMLDetailsElement>(null);
+  const [openPermissionsFor, setOpenPermissionsFor] = useState<string | null>(null);
+  // A live approval client also needs the current mode in the action menu.
+  // The same read reconciles pending requests after an event gap.
+  const permissionControl = useSessionPermissions(
+    permissionsVisible || client.respondInteraction || selected?.status === "running" ? permissionPort : undefined,
+    JSON.stringify([selected?.execution?.id, selected?.execution?.status, approvals?.map((item) => item.interactionId)]),
+  );
+  const mutationsAllowed = controlsAllowed && !awaitingPublication && !modelPending && !permissionControl.writing;
   const sessionControlSource = state.remote.source.kind === "live" && modelScope && controlsAllowed
     ? state.remote.source : null;
   const sessionControlKey = sessionControlSource && selected
     ? JSON.stringify([selectionKey, sessionControlSource.serviceInstanceId, selected.id])
     : null;
-  const openSessionControls = modelScope && sessionControls?.scope === modelScope
+  const openSessionControls = modelScope && sessionControls?.owner === client && sessionControls.scope === modelScope
     ? sessionControls : null;
+  function closeControls() {
+    sessionControls?.side?.close();
+    setSessionControls(null);
+  }
+  // Synchronization can hide the panel without ending the user's question.
+  useEffect(() => {
+    if (sessionControls && (sessionControls.owner !== client || draft || connection === "disconnected"
+      || (modelScope && modelScope !== sessionControls.scope))) closeControls();
+  }, [client, draft, connection, modelScope, sessionControls]);
+
+  useLayoutEffect(() => {
+    if (!restore) return;
+    const { source, target, continuity, text, version, serial } = restore;
+    if (draft || serial !== panelSerial.current || (selectedId && selectedId !== source && selectedId !== target)
+      || (serviceInstanceId && restore.host !== serviceInstanceId) || (selectionKey && restore.selection !== selectionKey)) {
+      setRestore(null);
+      return;
+    }
+    if (!connected || !selectionReady || !selected || selected.id !== target || !controlsAllowed) return;
+    setRestore(null);
+    if ((continuity && selected.context.continuityId !== continuity) || (text && (
+      version !== inputVersion.current || state.local.drafts[target] || selectedImages.length))) {
+      reportFailure({ key: "history.draftFailed" });
+      return;
+    }
+    if (text) dispatch({ type: "draft.changed", sessionId: target, value: text });
+    restore.acknowledge();
+  }, [restore, selected, selectedId, connected, selectionReady, controlsAllowed, draft, serviceInstanceId,
+    selectionKey, selectedImages, state.local.drafts]);
   const goalStart = useGoalStart(client, selected, goalSource, mutationsAllowed && !goalBusy);
   const interruptAllowed = controlsAllowed && !goalBusy && !selected?.execution?.interruptRequested;
   const submitAllowed = mutationsAllowed && !goalBusy && !failure?.pending && (
@@ -650,7 +709,50 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
     && (selected.execution.status === "failed" || selected.execution.status === "interrupted");
 
   const interactionId = useId();
-  const pendingApproval = selected?.pendingApprovals?.find((approval) => approval.status === "pending");
+  // Reopen an existing card by its public alias. Never re-present the broker request.
+  const [review, setReview] = useState<{ scope: string; id: string }>();
+  const reviewed = review && review.scope === modelScope
+    ? approvals?.find((item) => item.interactionId === review.id) : undefined;
+  // Keep a submitting card in place until dismissal so a second click cannot approve the next tool.
+  const pendingApproval = reviewed ?? approvals?.find((item) => item.status !== "unavailable") ?? approvals?.[0];
+  useLayoutEffect(() => {
+    if (!review) return;
+    if (!reviewed) setReview(undefined);
+    else showTranscriptTarget(`${interactionId}-${review.id}`);
+  }, [review, reviewed?.interactionId]);
+  useLayoutEffect(() => {
+    if (!openPermissionsFor) return;
+    const panel = permissionsPanel.current;
+    if (panel && openPermissionsFor === modelScope) {
+      panel.open = true;
+      panel.querySelector("summary")?.focus();
+      panel.scrollIntoView?.({ block: "nearest" });
+    }
+    setOpenPermissionsFor(null);
+  }, [openPermissionsFor, modelScope]);
+  const permissionAction = permissionPort && modelScope ? {
+    label: t("session:permissions.title") + (permissionControl.state
+      ? " · " + t(`session:permissions.${permissionControl.state.current}`) : ""),
+    run: () => { openTasks(); setOpenPermissionsFor(modelScope); },
+  } : undefined;
+
+  const approvalTurn = JSON.stringify([modelScope, selected?.execution?.id]);
+  const [feedback, setFeedback] = useState<{ turn: string; text: string }>();
+  const previousRequest = useRef<{ session: string; id: string } | null>(null);
+  useEffect(() => {
+    if (!connected) return;
+    const previous = previousRequest.current;
+    if (previous && previous.session === selectedId && !approvals?.some((item) => item.interactionId === previous.id)) {
+      setFeedback({ turn: approvalTurn, text: t("session:approval.expired") });
+    }
+    previousRequest.current = pendingApproval && (pendingApproval.status === "pending" || pendingApproval.status === "unavailable")
+      ? { session: pendingApproval.sessionId, id: pendingApproval.interactionId } : null;
+  }, [connected, selectedId, approvalTurn, pendingApproval, approvals, t]);
+  useEffect(() => {
+    if (!feedback) return;
+    const timer = setTimeout(() => setFeedback(undefined), 4500);
+    return () => clearTimeout(timer);
+  }, [feedback]);
   const questionNeedsAnswer = question && (rejectedBeforeInput || !choiceAnswer?.status || choiceAnswer.status === "rejected");
   function showTranscriptTarget(targetId?: string) {
     const transcript = transcriptRef.current;
@@ -677,7 +779,7 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
     }
     const submissionId = fixture
       ? `gui-fixture-submission-${submissionCounter.current++}`
-      : `gui-${crypto.randomUUID()}`;
+      : `gui-${randomId()}`;
     const instanceId = state.remote.source.kind === "live" ? state.remote.source.serviceInstanceId : undefined;
     const pending = { id: submissionId, text, instanceId, hadImages: images.length > 0 };
     controlPendingRef.current = true;
@@ -752,7 +854,7 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
   }
 
   async function selectModel(modelId: string, level?: ThinkingLevel): Promise<SessionModels | null> {
-    if (!selected || !modelScope || !client.selectModel || modelRunning || modelPending || awaitingPublication || controlPendingRef.current) return null;
+    if (!selected || !modelScope || !client.selectModel || modelRunning || modelPending || permissionControl.writing || awaitingPublication || controlPendingRef.current) return null;
     if (level === undefined && sessionModels?.currentId === modelId) return sessionModels;
     const request = ++modelRequest.current;
     setModelPending(true);
@@ -829,8 +931,6 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
     || (logicalWorkspace?.paths?.every((link) => link.status !== "available") ?? (logicalWorkspace?.path === null));
   const readPreview = client.previewWorkspace;
   const previewSource = state.remote.source.kind === "live" ? state.remote.source : null;
-  const serviceInstanceId = previewSource?.serviceInstanceId;
-  const connectionEpoch = previewSource?.connectionEpoch;
   const scopeSessionId = selected?.id;
   const workspaceScope = useMemo(() => connected && selectionReady && serviceInstanceId && connectionEpoch && scopeSessionId && workspaceFingerprint
     ? { sessionId: scopeSessionId, serviceInstanceId, connectionEpoch }
@@ -991,6 +1091,15 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
   }
 
   const draftDirectories = projectNavigation?.clientDirectories ?? client;
+  const turn = useTurnQueue(draft ? undefined : permissionPort, selected?.status === "running",
+    mutationsAllowed && !goalBusy && !failure?.pending && !selected?.execution?.interruptRequested,
+    selected ? state.local.drafts[selected.id] ?? "" : "", selected?.cursor,
+    (sessionId, action, value) => dispatch(action === "sent"
+      ? { type: "draft.submitted", sessionId, expected: value }
+      : { type: "draft.restored", sessionId, value }), serviceInstanceId);
+  const recovery = useFailedTurn(!draft && connected ? permissionPort : undefined,
+    selected?.execution?.status === "failed" ? selected.execution.id : undefined);
+  const executionLabel = useExecutionLabel(selected?.execution, turn.activity, !!pendingApproval);
   const composer = draft ? {
     text: draftPending ? "" : draft.text,
     onChange: draftCreation.change,
@@ -1011,11 +1120,14 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
     pickClientDirectory: client.pickClientDirectory,
     revokeClientDirectory: client.revokeClientDirectory,
     onImagesChange: client.sessionResource && !controlPending && !failure?.pending ? changeSelectedImages : undefined,
-    onChange: (value: string) => dispatch({ type: "draft.changed", sessionId: selected.id, value }),
-    onSubmit: () => void submit(state.local.drafts[selected.id] ?? ""),
+    onChange: (value: string) => { inputVersion.current++; dispatch({ type: "draft.changed", sessionId: selected.id, value }); },
+    queue: turn.queue,
+    onRunningInput: turn.onRunningInput,
+    onTakeQueue: turn.onTakeQueue,
+    onSubmit: () => { if (!turn.busy) void submit(state.local.drafts[selected.id] ?? ""); },
     disabled: installedClient !== client || !selectionReady,
     onInterrupt: selected.status === "running" ? () => void interrupt() : undefined,
-    buttonDisabled: selected.status === "running" ? !interruptAllowed : !submitAllowed || (!(state.local.drafts[selected.id] ?? "").trim() && !selectedImages.length),
+    buttonDisabled: selected.status === "running" ? !interruptAllowed : turn.busy || !submitAllowed || (!(state.local.drafts[selected.id] ?? "").trim() && !selectedImages.length),
     notice: <p className="visually-hidden" role="status"><NoticeText notice={notice} /></p>,
   } : null;
 
@@ -1110,7 +1222,10 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
                       const choice = message.role === "user" ? submittedChoiceLabel(message.content) : undefined;
                       if (choice) return <ChoiceReceipt key={message.id} label={choice} text={message.content} />;
                       return message.role === "status" ? (
-                      <p className="message transcript-status" role="status" key={message.id}>{message.content}</p>
+                      <p className="message transcript-status" role="status" key={message.id}>
+                        {message.systemNotice === "interrupted" ? valueLabel("interrupted")
+                          : message.systemNotice === "responseFailed" ? t("session:transcript.responseFailed") : message.content}
+                      </p>
                     ) : (
                       <article className={`message ${message.role}`} key={message.id} aria-label={t("session:transcript.message", { role: valueLabel(message.role) })}>
                         <div className="message-meta">
@@ -1132,27 +1247,45 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
                           : null}
                       </article>
                     ); })}
-                    {selected.pendingApprovals?.map((approval) => (
-                      <ToolApproval key={approval.interactionId} approval={approval} anchorId={`${interactionId}-${approval.interactionId}`}
+                    {feedback?.turn === approvalTurn && pendingApproval?.status !== "processed"
+                      && <p className="message transcript-status" role="status">{feedback.text}</p>}
+                    {pendingApproval && (
+                      <ToolApproval key={JSON.stringify([approvalTurn, pendingApproval.interactionId, pendingApproval.text])}
+                        approval={pendingApproval} remaining={selected.pendingApprovals?.length ?? 1} port={permissionPort}
+                        anchorId={`${interactionId}-${pendingApproval.interactionId}`}
                         scope={projectContext ?? (workspaceContext === TEMPORARY_WORKSPACE ? t("workspace:sidebar.chats") : undefined)}
                         enabled={connected && selectionReady && !syncing && Boolean(client.respondInteraction)}
+                        onRecheck={client.recheckApproval}
                         onRespond={(outcome) => {
-                          if (approval.sessionId === selected.id) {
-                            void client.respondInteraction?.(selected.id, approval.interactionId, outcome);
+                          if (pendingApproval.sessionId === selected.id) {
+                            previousRequest.current = null;
+                            setFeedback(undefined);
+                            void client.respondInteraction?.(selected.id, pendingApproval.interactionId, outcome).then((receipt) => {
+                              if (receipt.accepted) setFeedback({ turn: approvalTurn, text: t(outcome === "deny"
+                                ? "session:approval.denied" : outcome === "cancel" ? "session:approval.aborted" : "session:approval.allowed") });
+                            });
                           }
                         }} />
-                    ))}
+                    )}
                     {question && choiceKey ? <UserChoiceCard key={question.questionId} question={question} anchorId={interactionId}
                       answer={rejectedBeforeInput && choiceAnswer ? { ...choiceAnswer, status: "rejected" } : choiceAnswer}
                       enabled={Boolean(submitAllowed && selected.status !== "running")}
                       onChange={updateAnswer} onConfirm={(text, answer) => void submit(text, answer)} /> : null}
                     {selected.execution || (fixture && tasksAvailable && selected.run) || goalStart.start || goalStart.attempt ? <button
                       className="execution-summary" type="button" onClick={openTasks}>
-                      {selected.execution ? t(!fixture && !connected ? "panels:execution.lastKnownStatus" : "panels:execution.status",
+                      {selected.execution ? (connected && executionLabel) || t(!fixture && !connected ? "panels:execution.lastKnownStatus" : "panels:execution.status",
                         { status: valueLabel(selected.execution.status) })
                         : runSummary ?? t("panels:dock.tasks")}
                       <span aria-hidden="true">›</span>
                     </button> : null}
+                    {recovery?.results && <div className="session-name">
+                      <span className="session-controls-hint">{t("history.results", { ...recovery.results })}</span>
+                      {recovery.canContinue && <button type="button" className="secondary-button"
+                        disabled={!submitAllowed || !!question || !!state.local.drafts[selected.id] || !!selectedImages.length}
+                        onClick={() => dispatch({ type: "draft.restored", sessionId: selected.id, value: t("history.suggestion") })}>
+                        {t("history.continue")}
+                      </button>}
+                    </div>}
                     {selected.changeSet && changesAvailable ? (
                       <ChangeSetCard
                         changeSet={selected.changeSet}
@@ -1222,10 +1355,17 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
                   {!failure.pending ? <button type="button" className="secondary-button"
                     onClick={clearFailure}>{t("session:composer.dismissNotice")}</button> : null}
                 </div> : null}
-                <MessageComposer {...composer} title={conversationTitle} fixture={Boolean(fixture)}
-                  toolActions={sessionControlKey && modelScope && client.sessionOperation ? {
-                    tools: () => setSessionControls({ scope: modelScope, page: "tools" }),
-                    info: () => setSessionControls({ scope: modelScope, page: "info" }),
+                <MessageComposer {...composer} title={conversationTitle} fixture={Boolean(fixture)} permissionAction={permissionAction}
+                  messages={draft ? undefined : selected?.messages}
+                  commands={!draft && sessionControlKey && modelScope && permissionPort ? {
+                    port: permissionPort,
+                    open: (panel) => {
+                      sessionControls?.side?.close();
+                      const side = panel.name === "btw" && client.sessionOperation && serviceInstanceId && connectionEpoch && selected
+                        ? askSideQuestion({ sessionId: selected.id, serviceInstanceId, connectionEpoch }, client.sessionOperation, panel.args ?? "")
+                        : undefined;
+                      setSessionControls({ scope: modelScope, owner: client, serial: ++panelSerial.current, side, ...panel });
+                    },
                   } : undefined}
                   goalAction={goalPanelScope || draftGoalScope ? {
                     label: t("panels:interactiveGoal.shortcut"),
@@ -1242,7 +1382,7 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
                       ? draftPending || draft.status === "firstSubmissionUnknown"
                         || !draftModels.models?.models.some((model) => model.id !== draftModelId || model.supportsThinking)
                       : !canChangeModel || modelRunning || Boolean(awaitingPublication) || Boolean(controlPending)}
-                    busy={draft ? draftModelBusy : Boolean(selected) && modelPending}
+                    busy={draft ? draftModelBusy : Boolean(selected) && (modelPending || permissionControl.writing)}
                     onSelect={draft ? selectDraftModel : selectModel}
                   />}
                 />
@@ -1256,9 +1396,30 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
           ) : null}
         </section>
         {openSessionControls && sessionControlSource && sessionControlKey && selected && client.sessionOperation
-          ? <SessionControls key={openSessionControls.scope} page={openSessionControls.page}
-            onClose={() => setSessionControls(null)}
+          ? <SessionControls key={openSessionControls.serial} side={openSessionControls.side} historyReceipts={historyReceipts.current} page={openSessionControls.page}
+            name={openSessionControls.name} command={openSessionControls.command} args={openSessionControls.args}
+            onClose={closeControls}
             request={client.sessionOperation}
+            approvalPending={!!pendingApproval}
+            onHistoryChange={async (id, text, continuityId, acknowledge) => {
+              const target = id ?? selected.id;
+              const version = inputVersion.current;
+              if (text && (state.local.drafts[target] || imageDrafts[JSON.stringify([selectionKey, target])]?.length)) {
+                throw Error("draft_occupied");
+              }
+              if (id && projectNavigation?.openCreated && workspaceContext) {
+                if (!continuityId) throw Error("missing_identity");
+                await projectNavigation.openCreated(workspaceContext, id, continuityId, t("workspace:sidebar.newSession"));
+              } else {
+                await client.requestResync?.();
+                if (id) selectSession(id);
+              }
+              if (panelSerial.current !== openSessionControls.serial) throw Error("selection_changed");
+              // openCreated initiates a Mux rebind. Only the committed target may receive text.
+              setRestore({ target, acknowledge, source: selected.id, host: sessionControlSource.serviceInstanceId,
+                selection: selectionKey, continuity: continuityId, version, serial: openSessionControls.serial, text });
+              setSessionControls(null);
+            }}
             scope={{ sessionId: selected.id, serviceInstanceId: sessionControlSource.serviceInstanceId,
               connectionEpoch: sessionControlSource.connectionEpoch }}
             pending={sessionMutations.current} pendingKey={sessionControlKey}
@@ -1273,6 +1434,13 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
             inspectWorkspace={inspectWorkspace} openWorkspacePath={openWorkspacePath}
             resourceClient={connected && selectionReady && client.sessionResource ? client : undefined}
             executionPanel={{
+              activityLabel: executionLabel,
+              jobs: permissionsVisible && permissionPort && <SessionJobs key={`jobs-${modelScope}`} port={permissionPort}
+                running={selected.status === "running"} enabled={controlsAllowed} />,
+              permissions: permissionsVisible && permissionPort && <SessionPermissions key={modelScope}
+                control={permissionControl} panelRef={permissionsPanel}
+                approvals={approvals} onReview={(id) => { if (modelScope) setReview({ scope: modelScope, id }); }}
+                canEdit={mutationsAllowed && !modelRunning && !pendingApproval && !goalBusy} />,
               stale: !fixture && !goalEpoch,
               hasInteractiveGoal: Boolean(canControlGoal),
               goalControls: <>
@@ -1345,7 +1513,8 @@ function Sidebar({ state, account, managedLocal, onSelect, onToggleWorkspace, on
         {/* i18next-instrument-ignore-next-line: product name */}
         <strong className="brand-name">{appName}</strong>
         <div className="brand-actions">
-          <button className="brand-search" type="button" aria-label={t("workspace:sidebar.searchUnavailable")} data-tooltip={t("workspace:sidebar.searchHint")} disabled><UiIcon name="search" /></button>
+          <SessionSearch key={projectNavigation?.hostKey} navigation={projectNavigation} sessions={Object.values(state.remote.sessions)}
+            titles={projectTitles} hidden={hiddenSessions} select={onSelect} />
           <button className="frame-icon" type="button" aria-label={shellText("toggleSidebar")} data-tooltip={shellText("toggleSidebarHint")} aria-expanded="true" onClick={onToggleSidebar}><PanelIcon side="left" /></button>
         </div>
       </div>

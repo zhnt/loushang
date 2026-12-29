@@ -26,6 +26,7 @@ log = get_log(__name__).bind(component="QueueController")
 
 @dataclass
 class _SubmissionEvidence:
+    kind: QueueKind
     message: object
     evidence: object
     delivered: object | None = None
@@ -40,6 +41,10 @@ class AgentQueuePort(Protocol):
     state: AgentQueueStatePort
     steering_mode: QueueMode
     follow_up_mode: QueueMode
+
+    def take_user_input(self, steering: tuple[int, ...], follow_up: tuple[int, ...]) -> bool: ...
+
+    def clear_steering_queue(self) -> None: ...
 
     def clear_all_queues(self) -> None: ...
 
@@ -66,7 +71,7 @@ class QueueController:
         init=False,
         repr=False,
     )
-    _queued_evidence_owners: dict[int, tuple[object, object]] = field(
+    _queued_evidence_owners: dict[int, _SubmissionEvidence] = field(
         default_factory=dict,
         init=False,
         repr=False,
@@ -200,24 +205,43 @@ class QueueController:
             self.admission.input_arrived()
         self.agent.enqueue_mailbox(message)
 
+    def take_user_input(self, expected: QueueSnapshot) -> bool:
+        """Withdraw a matching visible queue without cancelling system or future input."""
+        if self.get_queue_snapshot() != expected or not self._queue.take_user_input(self.agent.take_user_input):
+            return False
+        self._discard_queued_evidence()
+        return True
+
     def clear_queue(self) -> dict[str, list[str]]:
         if self.admission is not None:
             self.admission.clear_inputs()
         steering = self.get_steering_messages()
         follow_up = self.get_follow_up_messages()
-        queued_owners = tuple(
-            owner for _message, owner in self._queued_evidence_owners.values()
-        )
         self._queue.clear()
-        if self.request_evidence is not None:
-            for owner in queued_owners:
-                self.request_evidence.discard_owner(owner)
-        self._queued_evidence_owners.clear()
-        self._pending_submission_evidence.clear()
+        self._discard_queued_evidence()
         log.debug_event(
             "agent", "queue.cleared", steering=len(steering), follow_up=len(follow_up)
         )
         return {"steering": steering, "followUp": follow_up, "follow_up": follow_up}
+
+    def retire_steering(self) -> None:
+        """Cancel this run's undelivered input, leaving follow-ups and mailbox intact."""
+        self.agent.clear_steering_queue()
+        removed = self._queue.drain("steering", "all")
+        self._discard_queued_evidence("steering")
+        if removed:
+            self.emit_queue_update()
+
+    def _discard_queued_evidence(self, kind: QueueKind | None = None) -> None:
+        """Include held and partially bound inputs, never owners already in flight."""
+        for key, item in tuple(self._queued_evidence_owners.items()):
+            if kind is None or item.kind == kind:
+                if self.request_evidence is not None:
+                    self.request_evidence.discard_owner(item.owner)
+                del self._queued_evidence_owners[key]
+        for key, item in tuple(self._pending_submission_evidence.items()):
+            if kind is None or item.kind == kind:
+                del self._pending_submission_evidence[key]
 
     def mark_message_consumed(self, message: object) -> bool:
         consumed = self._queue.consume_visible(
@@ -227,9 +251,9 @@ class QueueController:
         if consumed:
             identity = id(message)
             queued = self._queued_evidence_owners.get(identity)
-            if queued is not None and queued[0] is message:
+            if queued is not None and queued.delivered is message:
                 self._queued_evidence_owners.pop(identity, None)
-                self._in_flight_evidence_owners[identity] = queued
+                self._in_flight_evidence_owners[identity] = (message, queued.owner)
         return consumed
 
     def complete_message_evidence(self, message: object) -> None:
@@ -278,7 +302,7 @@ class QueueController:
             if self.request_evidence is None:
                 raise RuntimeError("queued request evidence has no Session runtime")
             pending.delivered = delivered
-            self._queued_evidence_owners[id(delivered)] = (delivered, pending.owner)
+            self._queued_evidence_owners[id(delivered)] = pending
             if retry_binding:
                 self.request_evidence.discard_owner(pending.owner)
             self.request_evidence.bind(
@@ -301,7 +325,7 @@ class QueueController:
             self.admission.input_arrived()
         identity = id(message)
         if request_evidence is not None:
-            self._pending_submission_evidence[identity] = _SubmissionEvidence(message, request_evidence)
+            self._pending_submission_evidence[identity] = _SubmissionEvidence(kind, message, request_evidence)
         try:
             self._queue.enqueue(
                 kind,
