@@ -1,5 +1,7 @@
 # Plugin Management consolidation, 10C–10G
 
+[10G application and composition](management-10g.md)
+
 [10F private data custody and recovery](management-10f.md)
 
 [10E package obligations and GC](management-10e.md)

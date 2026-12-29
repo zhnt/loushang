@@ -1,5 +1,7 @@
 # D1 首切片：Plugin 管理账本装配共享设计 R2
 
+[10G application and composition](management-10g.md)
+
 [10C–10G placement and surviving behavior](management-consolidation.md#decision-and-scope)
 
 [Management dependency refinement](management-boundaries.md)

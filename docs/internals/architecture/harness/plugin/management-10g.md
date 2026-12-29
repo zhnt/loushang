@@ -1,8 +1,9 @@
 # 10G — Application, operation history and composition
 
-Proposed component and detailed design, edition 1, under
+Accepted component and detailed design, edition 1, under
 [management consolidation](management-consolidation.md).
 Owner — Harness Plugin management. Baseline 0d9d11d4e.
+[Acceptance and delivery](management-consolidation-evidence.md#10g)
 
 ## Decision and components
 

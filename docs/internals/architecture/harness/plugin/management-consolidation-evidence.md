@@ -38,7 +38,7 @@ stage into lane/plugin, then verify and submit the combined change to main.
 | 10D | Instance lifecycle, replay and indexing | Implemented, see [verification](#10d) |
 | 10E | Package obligations and GC | Implemented, see [verification](#10e) |
 | 10F | Private data and platform proofs | Implemented, see [verification](#10f) |
-| 10G | Read/write boundary, adapters, assembly, final acceptance | Pending |
+| 10G | Read/write boundary, adapters, assembly, final acceptance | Accepted, implementation pending |
 
 ## 10C
 
@@ -229,3 +229,21 @@ management implementation. The original Coding wire overrides still apply.
   imports. Root has 13,102 lines and private_data has 8,623. The final
   application and integration work remains in 10G. Reverse the complete
   slice including observers to roll back.
+
+## 10G
+
+[Component and detailed design](management-10g.md) reviewed independently at
+4c6e3d7988fdbe378dee050cf8c301a9f72f431a. Each reviewer verified the same
+clean local method revision as the overall review. All reports collected
+before synthesis. Codex accepted edition 1 for Harness Plugin management
+on 2026-12-29. No blockers or semantic changes.
+
+- pm_g_owner accepted mutation sites, lifetime and startup sequencing.
+  Keep CLI refusal distinct from load policy, empty family replay and
+  the single-item versus Product group cleanup responsibilities.
+- pm_g_edges verified all eighteen dependency sets, one-method projector
+  need and history independence. Keep constructor annotations stable and
+  export projection at the compatibility boundary.
+- pm_g_recovery accepted replay and settled verification, lock and version
+  ordering. Preserve inspect_settled_management_capture outside __all__,
+  native fallback exception names and both pinned compatibility stamps.
