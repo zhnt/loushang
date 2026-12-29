@@ -1,3 +1,5 @@
+import { sha256 } from "@noble/hashes/sha2.js";
+import { StrictMode } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
 
@@ -5,7 +7,7 @@ import { HarnessGui } from "../src/App";
 import { createMockAppClient } from "./support/mockAppClient";
 import type { ClientSnapshot, HarnessClientUiPort } from "../src/client/model";
 import { SessionControls } from "../src/SessionControls";
-import type { SessionCommandData, SessionOperationPort } from "../src/client/sessionOperations";
+import { askSideQuestion, type SessionCommandData, type SessionOperationPort } from "../src/client/sessionOperations";
 
 const scope = { sessionId: "session-a", serviceInstanceId: "host", connectionEpoch: "1" };
 const info: SessionCommandData = { status: "ok", session: {
@@ -361,4 +363,72 @@ test("an explicit missing receipt unlocks controls and reuses the original ID on
   expect(submits()).toHaveLength(3);
   expect(submits()[1]).not.toBe(submits()[0]);
   expect(submits()[2]).toBe(submits()[0]);
+});
+
+test("StrictMode keeps the same side question alive through effect replay", async () => {
+  const calls: string[] = [];
+  const request: SessionOperationPort = async (_, op) => {
+    if (op.action === "catalog") return { data: { catalog: [{ name: "btw", source: "builtin",
+      aliases: [], unavailableReason: null, readOnly: true }] } };
+    if (op.action !== "command") throw Error();
+    calls.push(op.name === "aside" ? op.args : op.name);
+    return { data: op.name === "btw" ? { questionId: "q" } : { answer: "Answer here" } };
+  };
+  const side = askSideQuestion(scope, request, "hi");
+  render(<StrictMode><SessionControls side={side} page="command" name="btw" args="hi" scope={scope} request={request}
+    pending={new Map()} pendingKey="host" canMutate onClose={vi.fn()} /></StrictMode>);
+  expect(await screen.findByText("Answer here")).toBeVisible();
+  side.close();
+  expect(calls).toEqual(["btw", "get q"]);
+});
+
+test("a late question ID is cancelled once under its original scope", async () => {
+  let resolve!: (data: { data: SessionCommandData }) => void;
+  const pending = new Promise<{ data: SessionCommandData }>((done) => { resolve = done; });
+  const request = vi.fn<SessionOperationPort>(async (_, op) => {
+    if (op.action === "catalog") return { data: { catalog: [{ name: "btw", source: "builtin",
+      aliases: [], unavailableReason: null, readOnly: true }] } };
+    return pending;
+  });
+  const side = askSideQuestion(scope, request, "question");
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+  side.close();
+  resolve({ data: { questionId: "old" } });
+  await side.receipt;
+  side.close();
+  expect(request).toHaveBeenCalledTimes(3);
+  expect(request).toHaveBeenLastCalledWith(scope, { action: "command", name: "aside", args: "cancel old" });
+});
+
+test("reopens a sibling from a receipt and retries a corrupt draft without resubmitting", async () => {
+  const text = "汉".repeat(6000);
+  const bytes = new TextEncoder().encode(text);
+  const digest = Array.from(sha256(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
+  const open = vi.fn().mockResolvedValue(undefined);
+  const receipts = new Map([["origin", "submission"]]);
+  let corrupt = true;
+  const request = vi.fn<SessionOperationPort>(async (_, op) => {
+    if (op.action === "lookup" && op.submissionId === "submission") {
+      return { state: { executionId: "tree", status: "succeeded", interruptRequested: false, outcome: null },
+        data: { command: "tree", createdSessionId: "copy", createdContinuityId: "cid",
+          draftRef: { version: 1, source: "original", size: bytes.length, sha256: digest } } };
+    }
+    if (op.action !== "command" || op.name !== "tree" || "submissionId" in op) throw Error();
+    const offset = Number(op.args.split(":")[1]);
+    if (op.args !== `draft-v1:${offset}:${digest}:original`) throw Error();
+    const page = bytes.slice(offset, offset + 8192);
+    if (corrupt) page[0] = 0;
+    return { data: { offset, chunk: btoa(String.fromCharCode(...page)) } };
+  });
+  render(<SessionControls page="command" name="tree" scope={scope} request={request}
+    pending={new Map()} historyReceipts={receipts} pendingKey="origin" canMutate onClose={vi.fn()} onHistoryChange={open} />);
+  const resume = await screen.findByRole("button", { name: "Open new session" });
+  fireEvent.click(resume);
+  await screen.findByRole("alert");
+  expect(open).not.toHaveBeenCalled();
+  expect(receipts.size).toBe(1);
+  corrupt = false;
+  fireEvent.click(resume);
+  await waitFor(() => expect(open).toHaveBeenCalledWith("copy", text, "cid"));
+  expect(receipts.size).toBe(0);
 });

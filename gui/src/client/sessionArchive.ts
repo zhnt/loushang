@@ -58,3 +58,27 @@ export function archivePort(scope: SessionOperationScope, request: SessionOperat
     },
   };
 }
+
+/** Re-read the immutable source under the original Session before opening a sibling. */
+export async function readHistoryDraft(data: SessionCommandData, scope: SessionOperationScope,
+  request: SessionOperationPort, active: () => boolean) {
+  const ref = data.draftRef;
+  if (!ref) return data.draft;
+  if (ref.version !== 1 || !ref.source || (data.selected && ref.source !== data.selected)
+    || !Number.isSafeInteger(ref.size) || ref.size <= 0 || ref.size > 1024 * 1024
+    || !/^[a-f0-9]{64}$/.test(ref.sha256)) throw Error("invalid_draft");
+  const bytes = new Uint8Array(ref.size);
+  for (let offset = 0; offset < ref.size; offset += 8192) {
+    if (!active()) throw Error("session_changed");
+    const page = (await request(scope, { action: "command", name: "tree",
+      args: `draft-v1:${offset}:${ref.sha256}:${ref.source}` }))?.data;
+    if (page?.offset !== offset || !page.chunk) throw Error("invalid_page");
+    const chunk = atob(page.chunk);
+    if (chunk.length !== Math.min(8192, ref.size - offset)) throw Error("invalid_page");
+    bytes.set(Uint8Array.from(chunk, (ch) => ch.charCodeAt(0)), offset);
+  }
+  if (hex(sha256(bytes)) !== ref.sha256) throw Error("invalid_draft");
+  const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+  if (text.length > 262144) throw Error("draft_limit");
+  return text;
+}

@@ -540,7 +540,7 @@ export default function LocalHostGate() {
         const chats = path === TEMPORARY_WORKSPACE ? result?.temporarySessions
           : result?.projects.find((entry) => projectKey(entry) === path)?.sessions;
         if (!chats?.some((entry) => entry.id === id)) throw Error("missing_session");
-        if (before === latestSelection.current && binding) binding.show(id);
+        if (before !== latestSelection.current || !binding?.show(id)) throw Error("selection_changed");
       },
     }} />
     <TrayHostDialog details={trayHosts.details} error={trayHosts.error}

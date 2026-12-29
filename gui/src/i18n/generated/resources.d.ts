@@ -457,12 +457,14 @@ export default interface Resources {
       "continue": "Continue",
       "current": "Current branch",
       "detached": "Use /restore to manage tools, rename the session or compact history.",
+      "draftFailed": "Could not restore the draft. Check the current input or retry.",
       "export": "Export session",
       "failed": "Could not complete the operation. Check the session or file and try again.",
       "file": "Import JSONL or ZIP",
       "fork": "Copy session",
       "import": "Import session",
       "incomplete": "Some history could not be searched. Showing available results.",
+      "incompleteReceipt": "Incomplete history result. Check your sessions before navigating again.",
       "more": "Show more",
       "none": "No matching sessions",
       "open": "Open new session",
@@ -478,7 +480,8 @@ export default interface Resources {
       "shell": "Run command outside context",
       "suggestion": "Check prior tool results and actual progress, then continue without repeating completed work.",
       "tree": "Choose a message to navigate history. Existing branches are retained.",
-      "treeTitle": "Session history"
+      "treeTitle": "Session history",
+      "withoutDraft": "Continue without draft"
     },
     "models": {
       "back": "Models",
