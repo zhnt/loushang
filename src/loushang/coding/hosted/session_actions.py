@@ -10,6 +10,7 @@ from typing import Literal
 from loushang.harness.commands import CommandCatalog, CommandDescriptor
 from loushang.harness.session.agent_product import AgentProductSession
 from loushang.harness.transcript.interaction import readonly_transcript_history_text
+from loushang.harness.transcript.profile import is_restore_receipt
 from loushang.harness.transcript.types import AgentTranscriptRecord
 
 from .catalog import _OwnedHostedTranscript
@@ -36,7 +37,7 @@ def history_page(
     rows = []
     for record in records:
         parent = parents.get(record.parent_id) if record.parent_id else None
-        text = readonly_transcript_history_text([record])
+        text = None if is_restore_receipt(record) else readonly_transcript_history_text([record])
         if not text or (
             name == "branch" and getattr(record.payload, "role", None) != "user"
         ):

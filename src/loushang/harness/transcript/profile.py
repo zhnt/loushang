@@ -627,7 +627,24 @@ def _replace_message_images(message: Message, *, placeholder: TextPart) -> Messa
     return replace(message, content=filtered)
 
 
-def _payload_as_agent_message(record: AgentTranscriptRecord) -> AgentMessage:
+RESTORE_RECEIPT = "session.restore.v1"
+
+
+def is_restore_receipt(record: AgentTranscriptRecord) -> bool:
+    """Only the tagged command receipt is non-conversational, never a plain user prompt."""
+    message = record.payload
+    return (
+        record.metadata.get(RESTORE_RECEIPT) is True and isinstance(message, UserMessage)
+        and (message.content == "/restore" or (
+            isinstance(message.content, list) and len(message.content) == 1
+            and getattr(message.content[0], "text", None) == "/restore"
+        ))
+    )
+
+
+def _payload_as_agent_message(record: AgentTranscriptRecord) -> AgentMessage | None:
+    if is_restore_receipt(record):
+        return None
     return cast(AgentMessage, record.payload)
 
 

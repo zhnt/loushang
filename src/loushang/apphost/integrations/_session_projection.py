@@ -71,6 +71,7 @@ from loushang.harness.transcript._coding_resume_input_lookup import (
     CodingResumeInputLookupResultV1,
 )
 from loushang.harness.transcript._resume_continuation import WriterHistoryT
+from loushang.harness.transcript.profile import is_restore_receipt
 from loushang.harness.transcript.session_catalog import (
     build_agent_transcript_session_context,
     load_agent_transcript_session_metadata,
@@ -623,6 +624,8 @@ def _snapshot_rows(
     message: object, entry: AgentTranscriptRecord | None = None,
 ) -> Iterable[tuple[TranscriptRecordV1, bool]]:
     """Emit newest first. Keep the original ID on partial text and its notice separate."""
+    if entry and is_restore_receipt(entry):
+        return
     submission = entry.metadata.get(SUBMISSION_ID) if entry else None
     projected = _transcript_record(
         message,
@@ -856,7 +859,7 @@ class _HostedLivePresentation(
     def matches_text(self, query: str) -> bool | None:
         manager = self._session.session_manager
         if isinstance(manager, self._transcript_manager_type) and manager.persist:
-            return _matches_text((e.payload for e in reversed(manager.get_active_entries())), query)
+            return _matches_text((e.payload for e in reversed(manager.get_active_entries()) if not is_restore_receipt(e)), query)
         return _matches_text(reversed(self._session.messages), query)
 
     def canonical_records(self) -> list[AgentTranscriptRecord]:
@@ -1062,7 +1065,7 @@ class _HostedDeferredPresentation(
         if active is not None:
             return active.matches_text(query)
         history = self._history_presentation().resume_history
-        return _matches_text((e.payload for e in reversed(history.selected_records)), query)
+        return _matches_text((e.payload for e in reversed(history.selected_records) if not is_restore_receipt(e)), query)
 
     def _command_session(self) -> AgentProductSession | None:
         active = self._active

@@ -190,7 +190,8 @@ class ScopedExecutionClientV1(_ScopedInteractiveGoal):
         submission_id: str, command: SessionCommandInvocationV1,
     ) -> ExecutionRecordV1:
         _, binding = await self._resolve(control, expected_instance_id)
-        return self._registry.submit(binding, "", submission_id, command=command)
+        with self._scope.resume_subject_scope(control, submission_id=submission_id):
+            return self._registry.submit(binding, "", submission_id, command=command)
 
     async def session_command_result(
         self, control: SessionSnapshotRequestV1, expected_instance_id: str, execution_id: str,
@@ -204,8 +205,7 @@ class ScopedExecutionClientV1(_ScopedInteractiveGoal):
         submission_id: str, text: str, resource_refs: tuple[ResourceRefV1, ...] = (),
     ) -> ExecutionRecordV1:
         _, binding = await self._resolve(control, expected_instance_id)
-        # Duplicate lookup precedes every capacity check. No communication slot
-        # is reserved and no await separates this authority cut from admission.
+        # Resolve duplicates before capacity checks, without awaiting or reserving a slot.
         with self._scope.resume_subject_scope(control, submission_id=submission_id):
             return self._registry.submit(binding, text, submission_id, resource_refs)
 
