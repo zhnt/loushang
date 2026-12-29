@@ -43,6 +43,8 @@
 
 ## Accepted Resume Contract
 
+[Hosted management and recovery](../gui-session-capabilities.md#恢复与审批决策) specifies explicit first-command admission and recovery observations.
+
 AppHost retains one canonical Product binding and its final close owner. Resume readiness is an internal Product state within that binding.
 
 The project owner accepted the cross-scope #696 boundaries on 2026-10-12:

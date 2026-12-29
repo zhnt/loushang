@@ -91,7 +91,13 @@ replays an uncertain mutation automatically.
 
 A detached historical preview has no active command runtime. The existing
 Resume/R6 activation rules still apply before using commands on a writable
-Session. A model must be selected for manual compaction. The reply preserves
+Session. Coding offers an explicit controller-only `/restore` command to activate
+the selected history without sending a prompt. The durable command receipt is
+excluded from model context. For a failed model response, `/recovery` reads
+the latest turn's tool result counts. Clients keep continuation editable and
+use ordinary submission only after confirmation. See the
+[reviewed recovery scope](hosted-recovery-v1.md).
+A model must be selected for manual compaction. The reply preserves
 the operation outcome if a Product result exceeds the wire budget and marks
 the data as truncated.
 

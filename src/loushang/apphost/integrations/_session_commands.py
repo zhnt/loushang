@@ -51,8 +51,8 @@ QUEUE_CONTROL = SessionCommandChoiceV1(
 )
 
 
-def history_catalog(prefix: str) -> SessionCommandCatalogV1:
-    """Advertise only history reads until a real prompt activates the Session."""
+def history_catalog(prefix: str, *, restore: bool = False) -> SessionCommandCatalogV1:
+    """History reads stay inert. Only opted-in products can explicitly restore."""
     if prefix == "/jobs":
         return SessionCommandCatalogV1((SessionCommandChoiceV1(
             "jobs", "Observe workspace commands", "command-control-v1",
@@ -62,6 +62,8 @@ def history_catalog(prefix: str) -> SessionCommandCatalogV1:
         SessionCommandChoiceV1("session", "Show session info", "builtin", (), "", None, True),
         SessionCommandChoiceV1("tree", "View session history", "builtin", (), "", None, True),
     ]
+    if restore:
+        choices.append(SessionCommandChoiceV1("restore", "Restore session controls", "builtin", (), "", None))
     choices.extend(
         SessionCommandChoiceV1(name, "", "builtin", (), "", "requires_live_session")
         for name in ("rename", "compact", "extensions", "tools", "lsp", "shell", "shell-context",

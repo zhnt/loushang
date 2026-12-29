@@ -2130,6 +2130,28 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
                     self._execution_preparation_failed = True
                     raise
 
+    def _consume_restore_command(self, attempt_id: str, record_id: str) -> None:
+        """Claim a verified management input without entering the model dispatch path."""
+        from loushang.harness.transcript.profile import is_restore_receipt
+
+        publication = self._resume_publication
+        leaf = self.session_manager.get_leaf_entry()
+        if (
+            publication is None or self._resume_dispatch_claimed
+            or publication.candidate.attempt.attempt_id != attempt_id
+            or publication.input_record_id != record_id
+            or leaf is None or leaf.record_id != record_id or not is_restore_receipt(leaf)
+        ):
+            self._execution_preparation_failed = True
+            raise self._resume_recovery_error("input.command_unverified")
+        try:
+            self._require_current_resume_publication(publication)
+            self._resume_dispatch_claimed = True
+            self._refresh_agent_messages()
+        except BaseException:
+            self._execution_preparation_failed = True
+            raise
+
     async def _run_published_resume_input(
         self, *, attempt_id: str, input_record_id: str,
         interrupt_requested: Callable[[], bool] | None = None,

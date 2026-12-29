@@ -10,7 +10,7 @@ import { SettingsDialog } from "./SettingsDialog";
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import "./App.css";
 import type { OfflineAccount } from "./client/offlineAccount";
-import { SessionJobs, useTurnQueue } from "./TurnControls";
+import { SessionJobs, useFailedTurn, useTurnQueue } from "./TurnControls";
 import { MessageComposer } from "./MessageComposer";
 import { SessionResources, StoredResource, useSessionResources } from "./SessionResources";
 import { uploadAttachments, type AttachmentDraft } from "./client/sessionResources";
@@ -1057,6 +1057,8 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
     (sessionId, action, value) => dispatch(action === "sent"
       ? { type: "draft.submitted", sessionId, expected: value }
       : { type: "draft.restored", sessionId, value }));
+  const recovery = useFailedTurn(!draft && connected ? permissionPort : undefined,
+    selected?.execution?.status === "failed" ? selected.execution.id : undefined);
   const executionLabel = useExecutionLabel(selected?.execution, turn.activity, !!pendingApproval);
   const composer = draft ? {
     text: draftPending ? "" : draft.text,
@@ -1236,6 +1238,14 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
                         : runSummary ?? t("panels:dock.tasks")}
                       <span aria-hidden="true">›</span>
                     </button> : null}
+                    {recovery?.results && <div className="session-name">
+                      <span className="session-controls-hint">{t("history.results", { ...recovery.results })}</span>
+                      {recovery.canContinue && <button type="button" className="secondary-button"
+                        disabled={!submitAllowed || !!question || !!state.local.drafts[selected.id] || !!selectedImages.length}
+                        onClick={() => dispatch({ type: "draft.restored", sessionId: selected.id, value: t("history.suggestion") })}>
+                        {t("history.continue")}
+                      </button>}
+                    </div>}
                     {selected.changeSet && changesAvailable ? (
                       <ChangeSetCard
                         changeSet={selected.changeSet}

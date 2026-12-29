@@ -782,11 +782,25 @@ def test_review_respects_pending_steering_and_exact_run_denials() -> None:
             with pytest.raises(PermissionError, match="Already denied"):
                 await attempt("a")
             with pytest.raises(PermissionError):
+                await attempt("./a")
+            assert reviewed == ["deny"]
+            with pytest.raises(PermissionError):
                 await attempt("b")
             current_tool_run.set(ToolRun(lambda: steering))
             with pytest.raises(RuntimeError, match="Not executed"):
                 await attempt("a")
             assert reviewed == ["deny", "deny", "allow_once"]
+            answers = iter(["deny"] * 5)
+            for command, timeout, total in (
+                ("rm -- ./a", 5, 4), ("rm 'a'", 20, 4), ("rm b", 5, 5),
+                ("rm a && echo x", 5, 6), ("rm a && echo y", 5, 7), ("rm -- -- a", 5, 8),
+            ):
+                with pytest.raises(PermissionError):
+                    await execute_workspace_tool_action(
+                        policy, tool_name="bash", arguments={"command": command, "timeout": timeout},
+                        cwd="/workspace", approval_resolver=resolver, executor=lambda _: pytest.fail("executed"),
+                    )
+                assert len(reviewed) == total
         finally:
             current_tool_run.reset(token)
 

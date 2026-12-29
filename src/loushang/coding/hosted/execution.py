@@ -43,6 +43,7 @@ class CodingHostedExecutionSessionV1(
     or direct input driver may run against that same AgentSession concurrently.
     """
 
+    _restore_type = CodingDeferredHostedSessionV1
     _detached_goal_type = CodingDeferredHostedSessionV1
     _session_commands_factory = staticmethod(partial(
         HostedLanguageServerCommands, actions_factory=CodingSessionActions,
