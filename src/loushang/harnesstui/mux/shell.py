@@ -305,7 +305,6 @@ class HostedMuxShellV1:
             set_active_draft(self.state, text)
 
     def _select(self, forward: bool) -> None:
-        self._request_serial += 1
         (select_next if forward else select_previous)(self.state)
         self._sync_editor()
 
@@ -324,11 +323,7 @@ class HostedMuxShellV1:
             key: editor for key, editor in self._editors.items() if key in keys
         }
         window = self.state.active_window
-        key = (
-            (self.state.mux_space_id, window.member_id, window.session_id)
-            if window
-            else None
-        )
+        key = (self.state.mux_space_id, window.member_id, window.session_id) if window else None
         editor = self._editors.get(key) if key else None
         if editor is None:
             editor = Composer(max_undo_depth=16)
@@ -352,6 +347,9 @@ class HostedMuxShellV1:
 
         async def resume() -> HostedMuxState:
             state = await self._controller.open_member(spec)
+            # Reattachment preserves a later Tab selection, including A → B → A.
+            if serial != self._request_serial or self._closing:
+                return state
             for index, window in enumerate(state.windows):
                 if window.session_id == spec.session_id:
                     select_window(state, index)
@@ -360,6 +358,7 @@ class HostedMuxShellV1:
             return state
 
         self._membership(resume)
+        serial = self._request_serial
 
     def current_capabilities(self) -> ConversationCapabilities:
         return project_capabilities(self.state, closing=self._closing,

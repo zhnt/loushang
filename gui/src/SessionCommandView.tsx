@@ -96,7 +96,7 @@ export function SessionCommandView({ data, side, name, args, request, scope, ena
       })}>{t("history.more")}</button></div>}
     </> : name === "btw" ? <>
       <strong>{args}</strong>
-      {answer ? <pre style={{ whiteSpace: "pre-wrap" }}>{answer}</pre> : !error && <p role="status">{t("history.asking")}</p>}
+      {answer ? <pre style={{ whiteSpace: "pre-wrap" }}>{answer}</pre> : question && !error && <p role="status">{t("history.asking")}</p>}
     </> : data?.output != null ? <>
       <pre style={{ whiteSpace: "pre-wrap" }}>{data.output}</pre>
       <small>{t("turn.exit", { code: data.exitCode ?? "—" })} {data.truncated && t("turn.earlier")}</small>

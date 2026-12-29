@@ -432,3 +432,14 @@ test("reopens a sibling from a receipt and retries a corrupt draft without resub
   await waitFor(() => expect(open).toHaveBeenCalledWith("copy", text, "cid"));
   expect(receipts.size).toBe(0);
 });
+
+test("a rejected side question never displays an answering status", async () => {
+  const request: SessionOperationPort = async (_, op) => op.action === "catalog"
+    ? { data: { catalog: [{ name: "btw", source: "builtin", aliases: [], unavailableReason: null, readOnly: true }] } }
+    : { data: { status: "error", command: "btw" } };
+  const side = askSideQuestion(scope, request, "question");
+  render(<SessionControls page="command" name="btw" side={side} scope={scope} request={request}
+    pending={new Map()} pendingKey="host" canMutate onClose={vi.fn()} />);
+  expect(await screen.findByRole("alert")).toBeVisible();
+  expect(screen.queryByRole("status")).toBeNull();
+});
