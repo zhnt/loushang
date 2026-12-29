@@ -64,7 +64,8 @@ export function useComposerCommands(text: string, change: (value: string) => voi
     const panel: SessionPanel = (item.source === "builtin" ? panels.get(item.name) : undefined)
       ?? { page: "command", name: item.name, args };
     const builtIn = panel.command ?? panel.page;
-    const label = builtIn === "command" ? item.description ?? "" : t(sessionLabels[builtIn]);
+    const label = item.name === "restore" ? t("history.restore") : item.name === "recovery" ? t("history.recovery")
+      : builtIn === "command" ? item.description ?? "" : t(sessionLabels[builtIn]);
     for (const key of [item.name, ...item.aliases]) {
       if (key === "permissions" || key === "goal") continue;
       choices.push({ value: "/" + key, label, run: () => actions.open(panel) });
@@ -74,7 +75,7 @@ export function useComposerCommands(text: string, change: (value: string) => voi
   if (goal) choices.push({ value: "/goal", ...goal });
   const exact = choices.find((item) => item.value === "/" + name);
   const valid = shell || ["shell", "shell-context", "btw"].includes(name) ? !!args : !args || (name === "lsp" ? args === "status" || args.startsWith("stop ")
-    : !["permissions", "goal", "session"].includes(name));
+    : !["permissions", "goal", "session", "restore", "recovery"].includes(name));
   // The root catalog returns command names. Only a matching argument query
   // may populate the argument list, otherwise Tab could turn /lsp into /lsp /rename.
   const matches: Choice[] = hasArgs ? (prefix !== "/" && result?.prefix === prefix && exact ? data?.completions ?? [] : [])

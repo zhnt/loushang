@@ -160,6 +160,10 @@ export function SessionControls({
         const reason = state.status === "failed"
           ? reply?.data?.message ?? state.outcome?.errorCode ?? "operation_unavailable"
           : undefined;
+        if (state.status === "succeeded" && reply?.data?.command === "restore" && page === "command") {
+          onClose();
+          return;
+        }
         if (operation.action === "rename" && state.status === "succeeded") setDraftName(undefined);
         if (operation.action === "compact" && state.status === "succeeded") setInstructions("");
         setFeedback({ kind: state.status, reason, result: operation.action === "command" ? reply?.data : undefined });
@@ -229,6 +233,7 @@ export function SessionControls({
     && !operation && (!feedback || feedback.kind === "notFound");
   const commandResult = feedback?.result ?? (!data?.catalog ? data : undefined);
   const commandTitles: Record<string, string> = {
+    restore: t("history.restore"), recovery: t("history.recovery"),
     tree: t("history.treeTitle"), branch: t("history.branchTitle"),
     fork: t("history.fork"), clone: t("history.fork"),
     import: t("history.import"), export: t("history.export"),
@@ -338,7 +343,11 @@ export function SessionControls({
           ? <><dt>{t("sessionControls.lastCompaction")}</dt>
             <dd>{formattedTokens(compaction.last_tokens_before)} → {formattedTokens(compaction.last_tokens_after)}</dd></> : null}
       </dl>
-      {data?.detached ? <p className="session-controls-hint">{t("history.detached")}</p>
+      {data?.detached ? <div className="session-name">
+        <span className="session-controls-hint">{t("history.detached")}</span>
+        <button type="button" className="secondary-button" disabled={!canApply}
+          onClick={() => void mutate({ action: "command", name: "restore", args: "" })}>{t("history.restore")}</button>
+      </div>
         : <form className="session-name" onSubmit={(event) => {
         event.preventDefault();
         if (canApply) void mutate({ action: "compact", instructions: instructions.trim() });

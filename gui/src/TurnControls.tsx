@@ -6,6 +6,24 @@ import { inspectQueue, type SessionCommandData, type SessionJob, type SessionOpe
 type Port = SessionOperationScope & { request: SessionOperationPort };
 type Queue = { activity?: string; executionId?: string; elapsed?: number; version: string; steering: readonly string[]; followUp: readonly string[] };
 
+/** A recovery suggestion is a draft. Only a normal send creates another turn. */
+export function useFailedTurn(port: Port | undefined, executionId?: string) {
+  const [read, setRead] = useState<{ port: Port; data: SessionCommandData }>();
+  useEffect(() => {
+    if (!port || !executionId) return;
+    let active = true;
+    const { request, ...scope } = port;
+    void request(scope, { action: "command", name: "recovery", args: "" }).then((reply) => {
+      const data = reply?.data;
+      if (active && data?.executionId === executionId && data.command === "recovery" && data.results
+        && [data.results.completed, data.results.skipped, data.results.errors].every((n) => Number.isSafeInteger(n) && n >= 0))
+        setRead({ port, data });
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [port, executionId]);
+  return read && read.port === port && read.data.executionId === executionId ? read.data : undefined;
+}
+
 /** Read on attachment changes and during execution. Never replay a write on reconnect. */
 export function useTurnQueue(port: Port | undefined, running: boolean, enabled: boolean, text: string,
   commit: (sessionId: string, action: "sent" | "restored", value: string) => void) {

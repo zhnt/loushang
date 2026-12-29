@@ -66,6 +66,9 @@ export function SessionCommandView({ data, name, args, request, scope, enabled, 
   const choose = (format: string) => <button type="button" disabled={disabled} className="secondary-button"
     onClick={() => submit(format)}>{format.toUpperCase()}</button>;
   return <>
+    {name === "recovery" && data?.results && <p className="session-controls-hint">
+      {t("history.results", { ...data.results })}
+    </p>}
     {data?.createdSessionId ? <div className="session-name">
       <button className="secondary-button" disabled={busy} onClick={() => void run(() => open(data.createdSessionId, data.draft, data.createdContinuityId))}>{t("history.open")}</button>
     </div> : data?.selected ? <div className="session-name">

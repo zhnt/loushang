@@ -120,9 +120,7 @@ class HostedSessionCommandUI:
                 SlashCommand(
                     name,
                     description=_MODEL_COMMAND_DESCRIPTIONS[name],
-                    argument_provider=self._model_arguments
-                    if name == "model"
-                    else None,
+                    argument_provider=self._model_arguments if name == "model" else None,
                 )
                 for name in MODEL_COMMANDS
             ]
@@ -515,6 +513,11 @@ class HostedSessionCommandUI:
                     return
                 if entry.read_only:
                     result = await client.read_session_command(control, instance, invocation)
+                    editor = self._shell.screen.composer
+                    if name == "recovery" and current() and result.data.get("canContinue") and not (window.draft or editor.value):
+                        suggestion = "Check prior tool results and continue without repeating completed work."
+                        self._shell._set_draft(suggestion)
+                        editor.set_text(suggestion)
                     if name == "btw" and (token := result.data.get("questionId")):
                         answer = await files.answer(str(token))
                         if current():
