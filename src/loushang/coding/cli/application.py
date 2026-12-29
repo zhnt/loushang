@@ -34,6 +34,7 @@ from loushang.coding.cli.startup_route import (
 from loushang.coding.composition.bootstrap import (
     BootstrapServices,
     _create_agent_session_runtime,
+    bind_coding_lsp_discovery,
     create_agent_session_runtime,
     select_cli_composition_plan,
 )
@@ -59,7 +60,6 @@ from loushang.coding.domain import (
     CODING_METHOD_DOMAIN_PROFILE,
 )
 from loushang.coding.interaction.model_selection import ensure_usable_session_model
-from loushang.coding.lsp.discovery import bind_coding_lsp_discovery
 from loushang.coding.package.product_runtime import _FRESH_BOOTSTRAP
 from loushang.coding.package.worker_tool_identity import (
     CODING_WORKER_QUERY_TOOL_NAME,

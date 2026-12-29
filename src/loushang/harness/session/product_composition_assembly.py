@@ -1529,7 +1529,7 @@ class _PreparedCapabilityComposition(
         )
         tool_owners = plugin_assembly.bind_tool_pack_owners(
             self.selection,
-            policy.tool_specs(),
+            policy.tool_specs(frozenset(self.selection.plan.selected_plugin_ids)),
             authority=self.tool_owner_authority,
             owner_id=policy.tool_owner_id,
             product_id=policy.product_id,

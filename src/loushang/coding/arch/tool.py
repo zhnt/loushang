@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from loushang.harness.coding.arch import LocalImportGraphInspection
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.workspace.import_graph.inspection import (
     INSPECT_IMPORT_GRAPH_TOOL_NAME,
     MAX_INSPECT_IMPORT_GRAPH_LIMIT,
-    _LocalImportGraphInspection,
     build_import_graph_inspection_tool,
     project_import_graph_inspection_result,
     validate_import_graph_inspection_request,
@@ -32,7 +32,7 @@ class BoundaryRuleInput(_BoundaryRuleInput):
 
 
 @dataclass
-class ImportGraphToolRuntime(_LocalImportGraphInspection):
+class ImportGraphToolRuntime(LocalImportGraphInspection):
     """Keep one analyzer and its versioned per-file fact cache warm."""
 
     _root_escape_message = "import graph root must stay within the coding workspace"
@@ -45,7 +45,7 @@ def create_inspect_import_graph_tool_definition(
     """Create the optional Coding architecture tool definition."""
 
     return build_import_graph_inspection_tool(
-        runtime or ImportGraphToolRuntime(), workspace_label="coding workspace",
+        ImportGraphToolRuntime() if runtime is None else runtime, workspace_label="coding workspace",
     )
 
 

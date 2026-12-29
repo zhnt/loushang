@@ -16,6 +16,12 @@ from loushang.coding.composition.base_product import (
     CodingBaseProductCompilation,
     CodingBaseProductSessionAssembly,
 )
+from loushang.coding.composition.capability_metadata import (
+    _SESSION_COMMAND_NAME,
+    _SESSION_DISABLED_MESSAGE,
+    CODING_LSP_EXACT_OWNER_TOOL_NAMES,
+    CODING_LSP_SESSION_REQUIREMENT,
+)
 from loushang.coding.composition.capability_plugins import (
     _CAPABILITY_WORKSPACE,
     CodingCapabilityPluginCompositionAssembly,
@@ -33,11 +39,6 @@ from loushang.coding.composition.runtime_admission import (
     resolve_coding_capability_profile,
 )
 from loushang.coding.composition.sets import CodingCompositionSetPlan
-from loushang.coding.lsp import (
-    _SESSION_COMMAND_NAME,
-    _SESSION_DISABLED_MESSAGE,
-)
-from loushang.coding.lsp._deferred_generation import CodingDeferredLspGeneration
 from loushang.coding.package import load_ordinary_worker_preparation
 from loushang.coding.package.product_runtime import CodingProductWorkspaceWitnessV1
 from loushang.coding.package.worker_tool_identity import CODING_WORKER_QUERY_TOOL_NAME
@@ -60,7 +61,6 @@ from loushang.harness.session.resume import (
     _ResumeContinuationSession,
 )
 from loushang.harness.session.tool_owner_binding import _SessionLanguageServerAccess
-from loushang.harness.tools.workspace.language_server import DormantLanguageServerTools
 from loushang.harness.transcript.resume_contracts import (
     CodingActivationAttemptV1,
     CodingResumeRecoveryRequired,
@@ -70,9 +70,11 @@ if TYPE_CHECKING:
     from loushang.coding.package.product_worker_session_composition import (
         CodingProductWorkerOrdinarySessionBinding,
     )
+    from loushang.harness.capabilities.graph_runtime import CapabilityFacetSet
     from loushang.harness.session.agent_product import (
         WorkerSymbolQueryToolExecution,
     )
+    from loushang.harness.workspace.process.lsp_contracts import CodingLspSessionAccess
 
 _PLUGIN_RESTART = SessionPluginRestartPolicy(
     product_label="Coding", code_prefix="coding", base_plugin_id="coding.base",
@@ -95,6 +97,21 @@ def _copy_to_clipboard(text: str) -> object:
     return copy_to_clipboard(text)
 
 
+def _read_lsp_access(capture: CapabilityFacetSet) -> CodingLspSessionAccess:
+    from loushang.coding.lsp._deferred_generation import CodingDeferredLspGeneration
+
+    return CodingDeferredLspGeneration._access_from(capture)
+
+
+def _describe_lsp_tools() -> list[dict[str, object]]:
+    from loushang.coding.lsp._plugin_tool_owner import CodingLspToolOwner
+    from loushang.harness.tools.workspace.language_server import (
+        DormantLanguageServerTools,
+    )
+
+    return CodingLspToolOwner.describe_dormant_tools(DormantLanguageServerTools())
+
+
 class AgentSession(
     _SessionLanguageServerAccess, _ResumeContinuationSession[CodingActivationAttemptV1]
 ):
@@ -110,17 +127,14 @@ class AgentSession(
     _session_plugin_restart = _PLUGIN_RESTART
     _runtime_claim_prefix = "coding-session-runtime:"
     session_manager: SessionManager
-    _language_server_plugin_id = CodingDeferredLspGeneration._plugin_id
+    _language_server_plugin_id = "coding.lsp.default"
     _language_server_command_name = _SESSION_COMMAND_NAME
     _language_server_disabled_message = _SESSION_DISABLED_MESSAGE
-    _language_server_requirement = CodingDeferredLspGeneration._session_requirement
-    _read_language_server_access = staticmethod(CodingDeferredLspGeneration._access_from)
-    _deferred_tool_names = CodingDeferredLspGeneration._tool_owner_type._tool_names
+    _language_server_requirement = CODING_LSP_SESSION_REQUIREMENT
+    _read_language_server_access = staticmethod(_read_lsp_access)
+    _deferred_tool_names = CODING_LSP_EXACT_OWNER_TOOL_NAMES
     _deferred_tool_denied = "LSP Tool is not allowed in this Session"
-    _describe_deferred_tools = staticmethod(partial(
-        CodingDeferredLspGeneration._tool_owner_type.describe_dormant_tools,
-        DormantLanguageServerTools(),
-    ))
+    _describe_deferred_tools = staticmethod(_describe_lsp_tools)
 
     async def get_command_argument_completions(
         self, invocation_name: str, prefix: str,

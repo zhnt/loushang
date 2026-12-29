@@ -345,10 +345,6 @@
       "resume_effects"
     ],
     [
-      "plugin_authoring",
-      "worker"
-    ],
-    [
       "plugin_management",
       "journal"
     ],
@@ -831,6 +827,14 @@
       "target": "workspace"
     },
     {
+      "source": "coding",
+      "target": "tools"
+    },
+    {
+      "source": "coding",
+      "target": "workspace"
+    },
+    {
       "source": "commands",
       "target": "resources"
     },
@@ -1093,10 +1097,6 @@
     {
       "source": "plugin_authoring",
       "target": "resume_effects"
-    },
-    {
-      "source": "plugin_authoring",
-      "target": "worker"
     },
     {
       "source": "plugin_management",
@@ -1544,11 +1544,11 @@
     }
   ],
   "metadata": {
-    "generated": "2026-12-23",
+    "generated": "2026-12-28",
     "granularity": "subsystem",
     "package_prefix": "loushang.harness",
     "tool": "scripts/arch/analyze_import_graph.py",
-    "total_edges": 221,
-    "total_subpackages": 45
+    "total_edges": 222,
+    "total_subpackages": 46
   }
 }

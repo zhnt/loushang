@@ -20,7 +20,10 @@ from loushang.appservice.execution_registry import ExecutionLimitsV1
 from loushang.appservice.execution_service import (
     HostedExecutionServiceBindingV1,
 )
-from loushang.coding.lsp import _SESSION_COMMAND_NAME, _SESSION_DISABLED_MESSAGE
+from loushang.coding.composition.capability_metadata import (
+    _SESSION_COMMAND_NAME,
+    _SESSION_DISABLED_MESSAGE,
+)
 
 from .catalog import _OwnedHostedTranscript
 from .resume import CodingDeferredHostedSessionV1

@@ -34,9 +34,13 @@ from loushang.harness.workspace.process._lsp_supervisor import (
 from loushang.harness.workspace.process.language_server_queries import (
     LanguageServerQueries,
 )
+from loushang.harness.workspace.semantic_names import (
+    DOCUMENT_OUTLINE_TOOL_NAME as DOCUMENT_OUTLINE_TOOL_NAME,
+)
+from loushang.harness.workspace.semantic_names import (
+    INSPECT_SYMBOL_TOOL_NAME as INSPECT_SYMBOL_TOOL_NAME,
+)
 
-INSPECT_SYMBOL_TOOL_NAME = "inspect_symbol"
-DOCUMENT_OUTLINE_TOOL_NAME = "document_outline"
 MAX_INSPECT_SYMBOL_RESULTS = 50
 MAX_HOVER_CONTENT_CHARACTERS = 12_000
 MAX_DOCUMENT_OUTLINE_DEPTH = 8

@@ -146,6 +146,24 @@ def test_a0_4_hosted_binder_stays_wiring_only_after_g11_consumers() -> None:
         },
     }
     hosted_contract_values = {
+        # ARD-037: the optional PPT delegate consumes existing V1 wire values.
+        Path("src/loushang/ppt/delegation/ports.py"): {
+            "protocol": {
+                "AckV1", "MuxAttachmentV1", "MuxAttachV1", "MuxCloseV1",
+                "MuxCreateV1", "MuxDetachV1", "MuxMemberOpenV1", "MuxSpaceV1",
+                "SessionIdentityV1", "SessionSnapshotRequestV1", "SessionSnapshotV1",
+                "TurnInterruptV1", "TurnTextV1",
+            },
+        },
+        Path("src/loushang/ppt/delegation/outline.py"): {
+            "protocol": {
+                "MuxAttachV1", "MuxCloseV1", "MuxCreateV1", "MuxDetachV1",
+                "MuxMemberOpenV1", "MuxSelectorV1", "SessionIdentityV1",
+                "SessionOpenSpecV1", "SessionScopeV1", "SessionSnapshotRequestV1",
+                "SessionSnapshotV1", "SessionSubmissionModeV1", "TranscriptRecordKindV1",
+                "TurnInterruptV1", "TurnTextV1",
+            },
+        },
         APPHOST / "integrations/_coding_launch.py": {
             "local_record": {"LocalConnectionRecordV1", "LocalRecordScopeV1"},
         },

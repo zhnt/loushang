@@ -14,6 +14,7 @@ WORKSPACE_SEARCH_FACET = "search"
 WORKSPACE_WRITE_FACET = "write"
 WORKSPACE_EDIT_FACET = "edit"
 WORKSPACE_PROCESS_LAUNCH_FACET = "process.launch"
+LANGUAGE_SERVER_SEMANTIC_FACET = "semantic"
 
 WORKSPACE_CAPABILITY_DEFINITION = CapabilityDefinition(
     capability_id="harness.workspace",
