@@ -198,7 +198,7 @@ def submit_hosted_conversation_action(
         action = ConversationTextAction(text)
         binding.validate_text(action)
         operation = {"start": port.submit, "steer": port.steer, "followup": port.follow_up}[mode]
-        actions.submit(lambda: operation(action))
+        actions.submit(lambda: operation(action), steering=window.identity if mode == "steer" else None)
     # The original publication-gated task is now retained. Rejected validation
     # or capacity leaves the draft and previous presentation untouched.
     window.request_id, window.request_presentation = request_id, pending
