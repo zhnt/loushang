@@ -539,13 +539,13 @@ def _encode_request_payload(request: AppRequestV1) -> _Object:
         if selection.thinking_level is not None:
             value["thinkingLevel"] = selection.thinking_level
         return value
-    if operation in {
-        AppOperationV1.TURN_START,
-        AppOperationV1.TURN_STEER,
-        AppOperationV1.TURN_FOLLOW_UP,
-    }:
-        text_value = cast(TurnTextV1, payload)
-        return {**_encode_member_operation(text_value), "text": text_value.text}
+    if isinstance(payload, TurnTextV1):
+        value = {**_encode_member_operation(payload), "text": payload.text}
+        if payload.observed_cursor is not None:
+            if operation is not AppOperationV1.TURN_STEER:
+                raise ValueError("observed cursor requires steering")
+            value["observedCursor"] = payload.observed_cursor
+        return value
     if operation is AppOperationV1.TURN_INTERRUPT:
         return _encode_member_operation(cast(TurnInterruptV1, payload))
     if operation is AppOperationV1.INTERACTION_RESPOND:
@@ -662,28 +662,14 @@ def _decode_request_payload(operation: AppOperationV1, raw: object) -> object:
         AppOperationV1.TURN_STEER,
         AppOperationV1.TURN_FOLLOW_UP,
     }:
-        return _decode_member_operation(TurnTextV1, raw, {"text"})
+        fields = {"text"}
+        if operation is AppOperationV1.TURN_STEER and type(raw) is dict and "observedCursor" in raw:
+            fields.add("observedCursor")
+        return _decode_member_operation(TurnTextV1, raw, fields)
     if operation is AppOperationV1.TURN_INTERRUPT:
         return _decode_member_operation(TurnInterruptV1, raw, set())
     if operation is AppOperationV1.INTERACTION_RESPOND:
-        value = _object(
-            raw,
-            {
-                "attachmentId",
-                "controllerGeneration",
-                "interactionId",
-                "memberId",
-                "outcome",
-            },
-        )
-        return _construct(
-            InteractionRespondV1,
-            attachment_id=_string(value["attachmentId"]),
-            controller_generation=_integer(value["controllerGeneration"]),
-            member_id=_string(value["memberId"]),
-            interaction_id=_string(value["interactionId"]),
-            outcome=_enum(InteractionOutcomeV1, value["outcome"]),
-        )
+        return _decode_member_operation(InteractionRespondV1, raw, {"interactionId", "outcome"})
     raise InvalidAppMessageError()
 
 
@@ -703,6 +689,11 @@ def _decode_member_operation(
     }
     if "text" in extra_fields:
         arguments["text"] = _string(value["text"])
+    if "interactionId" in extra_fields:
+        arguments["interaction_id"] = _string(value["interactionId"])
+        arguments["outcome"] = _enum(InteractionOutcomeV1, value["outcome"])
+    if "observedCursor" in extra_fields:
+        arguments["observed_cursor"] = _integer(value["observedCursor"])
     if "modelId" in extra_fields:
         arguments["model_id"] = _string(value["modelId"])
     if "thinkingLevel" in extra_fields:

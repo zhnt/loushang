@@ -30,10 +30,16 @@ def test_hosted_uses_shared_input_and_live_running_state_without_render():
                     (False, "enter", "start")):
                 window.running = running
                 shell.handle(InputEvent(kind="text", text="hello"))
+                window.last_cursor = 12
                 key(shell, submit_key)
-                assert shell.screen.composer.value == window.draft == ""
+                # A redraw before transport must not retarget a pending steer.
+                window.last_cursor = 18
+                pending = "hello" if expected == "steer" else ""
+                assert shell.screen.composer.value == window.draft == pending
                 await settle(shell)
+                assert shell.screen.composer.value == window.draft == ""
                 assert client.calls[-1][0] == expected
+                assert client.calls[-1][1].observed_cursor == (12 if expected == "steer" else None)
                 assert window.running is running and window.records == original_records
                 assert not shell.screen.state.pending_steers
                 assert not shell.screen.state.pending_followups

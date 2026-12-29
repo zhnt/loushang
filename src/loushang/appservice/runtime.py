@@ -348,8 +348,13 @@ class _SessionOwner:
     async def start_turn(self, text: str) -> None:
         await self._invoke_async(self._port.start_turn, text)
 
-    def steer_turn(self, text: str) -> None:
-        self._invoke_sync(self._port.steer_turn, text)
+    def steer_turn(self, text: str, observed_cursor: int | None) -> None:
+        """Keep legacy ports separate from execution-backed turn admission."""
+        steer = getattr(self._port, "steer_observed_turn", None)
+        if steer is not None:
+            self._invoke_sync(steer, text, observed_cursor)
+        else:
+            self._invoke_sync(self._port.steer_turn, text)
 
     def follow_up_turn(self, text: str) -> None:
         self._invoke_sync(self._port.follow_up_turn, text)
@@ -1435,8 +1440,6 @@ class AppServiceV1:
         return await session.select_model(request.model_id, request.thinking_level)
 
     async def start_turn(self, request: TurnTextV1) -> AckV1:
-        self._require_request(request, TurnTextV1)
-        self._require_legacy_input()
         session = await self._resolve_text_session(request)
         if self._execution_registry is not None:
             try:
@@ -1451,15 +1454,11 @@ class AppServiceV1:
         return AckV1()
 
     async def steer_turn(self, request: TurnTextV1) -> AckV1:
-        self._require_request(request, TurnTextV1)
-        self._require_legacy_input()
         session = await self._resolve_text_session(request)
-        session.steer_turn(request.text)
+        session.steer_turn(request.text, request.observed_cursor)
         return AckV1()
 
     async def follow_up_turn(self, request: TurnTextV1) -> AckV1:
-        self._require_request(request, TurnTextV1)
-        self._require_legacy_input()
         session = await self._resolve_text_session(request)
         session.follow_up_turn(request.text)
         return AckV1()
@@ -1624,10 +1623,10 @@ class AppServiceV1:
         return selected.session
 
     async def _resolve_text_session(self, request: TurnTextV1) -> _SessionOwner:
+        self._require_request(request, TurnTextV1)
+        self._require_legacy_input()
         return await self._resolve_member_session(
-            request.attachment_id,
-            request.controller_generation,
-            request.member_id,
+            request.attachment_id, request.controller_generation, request.member_id,
         )
 
     async def _discard_attachment(

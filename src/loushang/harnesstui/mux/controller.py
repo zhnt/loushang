@@ -214,10 +214,8 @@ class HostedMuxControllerV1:
         state, window = self._active()
         await self._client.steer_turn(
             TurnTextV1(
-                state.attachment_id,
-                state.controller_generation,
-                window.member_id,
-                text,
+                state.attachment_id, state.controller_generation, window.member_id, text,
+                observed_cursor=window.last_cursor or None,
             )
         )
 

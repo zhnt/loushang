@@ -46,10 +46,12 @@ class HostedConversationActionBinding:
     """
 
     def __init__(self, client: AppServicePortV1, *, attachment_id: str, generation: int,
-                 member_id: str, present: Callable[[RequestDeliveryState], None]) -> None:
+                 member_id: str, present: Callable[[RequestDeliveryState], None],
+                 observed_cursor: int | None = None) -> None:
         self._client = client
         self._attachment_id, self._generation, self._member_id = attachment_id, generation, member_id
         self._present = present
+        self._observed_cursor = observed_cursor
         self._interrupt = TurnInterruptV1(attachment_id, generation, member_id)
 
     async def _request(self, operation: Callable[[], Awaitable[AckV1]]) -> None:
@@ -67,29 +69,29 @@ class HostedConversationActionBinding:
         else:
             self._present("acknowledged")
 
-    def _text(self, action: ConversationTextAction) -> TurnTextV1:
+    def _text(self, action: ConversationTextAction, *, steer: bool = False) -> TurnTextV1:
         if action.attachments:
             raise ValueError("image_paste_unavailable")
-        return TurnTextV1(self._attachment_id, self._generation, self._member_id, action.text)
+        return TurnTextV1(
+            self._attachment_id, self._generation, self._member_id, action.text,
+            observed_cursor=self._observed_cursor if steer else None,
+        )
 
     def validate_text(self, action: ConversationTextAction) -> None:
         """Reject unsupported/invalid input before the caller publishes a task."""
         self._text(action)
 
-    async def submit(self, action: ConversationTextAction) -> int | None:
+    async def submit(self, action: ConversationTextAction) -> None:
         request = self._text(action)
         await self._request(lambda: self._client.start_turn(request))
-        return None
 
-    async def steer(self, action: ConversationTextAction) -> int | None:
-        request = self._text(action)
+    async def steer(self, action: ConversationTextAction) -> None:
+        request = self._text(action, steer=True)
         await self._request(lambda: self._client.steer_turn(request))
-        return None
 
-    async def follow_up(self, action: ConversationTextAction) -> int | None:
+    async def follow_up(self, action: ConversationTextAction) -> None:
         request = self._text(action)
         await self._request(lambda: self._client.follow_up_turn(request))
-        return None
 
     async def abort(self) -> None:
         await self._request(lambda: self._client.interrupt_turn(self._interrupt))
@@ -131,7 +133,7 @@ def submit_hosted_conversation_action(
     *, current: Callable[[], HostedMuxState | None], request_id: int, text: str, mode: ConversationMode,
     execution_client: ExecutionPortV1 | None = None,
     execution_submissions: dict[ExecutionSubmissionKey, SubmissionRecoveryV1] | None = None,
-    execution_acknowledged: Callable[[SubmissionRecoveryV1], None] | None = None,
+    acknowledged: Callable[[SubmissionRecoveryV1 | None], None],
 ) -> bool:
     """Capture a view binding and borrow the shell's original action capacity."""
     attachment, generation = state.attachment_id, state.controller_generation
@@ -150,19 +152,20 @@ def submit_hosted_conversation_action(
                        if item.member_id == member and item.session_id == session), None)
         if target is not None and target.request_id == request_id:
             target.request_presentation = ConversationRequestPresentation(pending.operation, delivery)
+            if mode == "steer" and delivery == "acknowledged":
+                acknowledged(None)
 
     binding = HostedConversationActionBinding(client, attachment_id=attachment, generation=generation,
-                                              member_id=member, present=present)
+                                              member_id=member, present=present,
+                                              observed_cursor=window.last_cursor or None)
     port: ConversationActionHost = binding
-    deferred_clear = False
+    deferred_clear = mode == "steer"
     if mode == "interrupt":
         actions.submit(port.abort, control=True)
-    elif mode == "start" and window.submission_mode is (
-        SessionSubmissionModeV1.EXECUTION
-    ):
+    elif mode == "start" and window.submission_mode is SessionSubmissionModeV1.EXECUTION:
         if execution_client is None:
             raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
-        if execution_submissions is None or execution_acknowledged is None:
+        if execution_submissions is None:
             raise ValueError("execution submission ownership is unavailable")
         action = ConversationTextAction(text)
         binding.validate_text(action)
@@ -177,10 +180,7 @@ def submit_hosted_conversation_action(
         if recovery is None:
             recovery = SubmissionRecoveryV1(
                 PendingSubmissionV1(
-                    execution_client.service_instance_id,
-                    window.identity,
-                    token_hex(16),
-                    text,
+                    execution_client.service_instance_id, window.identity, token_hex(16), text,
                 )
             )
         execution = HostedExecutionSubmitBinding(
@@ -188,7 +188,7 @@ def submit_hosted_conversation_action(
             recovery,
             control=SessionSnapshotRequestV1(attachment, generation, member),
             present=present,
-            acknowledged=lambda: execution_acknowledged(recovery),
+            acknowledged=lambda: acknowledged(recovery),
         )
         actions.submit(execution.submit)
         if created:

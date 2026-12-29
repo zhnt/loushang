@@ -1093,7 +1093,7 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
   const draftDirectories = projectNavigation?.clientDirectories ?? client;
   const turn = useTurnQueue(draft ? undefined : permissionPort, selected?.status === "running",
     mutationsAllowed && !goalBusy && !failure?.pending && !selected?.execution?.interruptRequested,
-    selected ? state.local.drafts[selected.id] ?? "" : "",
+    selected ? state.local.drafts[selected.id] ?? "" : "", selected?.cursor,
     (sessionId, action, value) => dispatch(action === "sent"
       ? { type: "draft.submitted", sessionId, expected: value }
       : { type: "draft.restored", sessionId, value }));

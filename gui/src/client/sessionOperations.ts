@@ -63,7 +63,8 @@ export type SessionMutation =
 
 export type SessionOperation =
   | CatalogCommand
-  | { readonly action: "steer" | "followUp"; readonly text: string }
+  | { readonly action: "steer"; readonly text: string; readonly observedCursor: string }
+  | { readonly action: "followUp"; readonly text: string }
   | { readonly action: "queue"; readonly page: number }
   | { readonly action: "takeQueue"; readonly version: string }
   | { readonly action: "jobs" }

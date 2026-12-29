@@ -275,7 +275,7 @@ class HostedMuxShellV1:
             raise
         deferred_clear = False
         if result.kind == "local" or result.kind == "shell":
-            self._command(result.text)
+            deferred_clear = self._command(result.text)
         elif result.kind == "prompt" or result.kind == "steer" or result.kind == "follow_up":
             text = result.text
             deferred_clear = self._turn(
@@ -397,31 +397,30 @@ class HostedMuxShellV1:
     def _turn(self, text: str, *, mode: ConversationMode = "start") -> bool:
         state, window = self._target()
         request_id = self._request_serial + 1
-        draft_revision = window.draft_revision
+        draft_revision, original = window.draft_revision, window.draft
+
+        def acknowledged(recovery: SubmissionRecoveryV1 | None) -> None:
+            if recovery is not None:
+                key = (window.identity, text)
+                if self._execution_submissions.get(key) is recovery:
+                    del self._execution_submissions[key]
+            self._clear_acknowledged_draft(state, window, original, draft_revision)
+
         deferred_clear = submit_hosted_conversation_action(
             self._client, self._actions, state, window,
             current=lambda: None if self._closing else self.state,
             request_id=request_id, text=text, mode=mode,
             execution_client=self._execution_client,
             execution_submissions=self._execution_submissions,
-            execution_acknowledged=lambda recovery: self._execution_acknowledged(
-                state, window, text, draft_revision, recovery
-            ),
+            acknowledged=acknowledged,
         )
         self._request_serial = request_id
         return deferred_clear
 
-    def _execution_acknowledged(
-        self,
-        state: HostedMuxState,
-        window: HarnessWindowState,
-        text: str,
-        draft_revision: int,
-        recovery: SubmissionRecoveryV1,
+    def _clear_acknowledged_draft(
+        self, state: HostedMuxState, window: HarnessWindowState, text: str, draft_revision: int,
     ) -> None:
-        key: ExecutionSubmissionKey = (window.identity, text)
-        if self._execution_submissions.get(key) is recovery:
-            del self._execution_submissions[key]
+        """An acknowledgement must never clear newer edits or a different window."""
         current = self._controller.state
         if current is None or current.mux_space_id != state.mux_space_id:
             return
@@ -447,7 +446,8 @@ class HostedMuxShellV1:
         if editor is not None and editor.value == text:
             editor.clear()
 
-    def _command(self, text: str) -> None:
+    def _command(self, text: str) -> bool:
+        """Return true when the caller must wait for acknowledgement to clear input."""
         if text.startswith("!!"):
             text = "/shell-context " + text[2:].strip()
         elif text.startswith("!"):
@@ -457,12 +457,12 @@ class HostedMuxShellV1:
             if not self._session_commands.models_available:
                 raise ValueError("unsupported action")
             self._session_commands.submit_model(name, text[len(name) + 1:].strip())
-            return
+            return False
         if name in {"commands", "command-result"} or name not in _LOCAL_COMMANDS:
             if self._session_commands.client is None and name not in _LOCAL_COMMANDS:
                 raise ValueError("unsupported action")
             self._session_commands.submit(text)
-            return
+            return False
         parts = shlex.split(text)
         command, args = parts[0], parts[1:]
         if command in {"/detach", "/exit"} and not args:
@@ -503,7 +503,7 @@ class HostedMuxShellV1:
 
             self._membership(close_member)
         elif command in {"/steer", "/followup"} and args:
-            self._turn(" ".join(args), mode="steer" if command == "/steer" else "followup")
+            return self._turn(" ".join(args), mode="steer" if command == "/steer" else "followup")
         elif command in {"/approve", "/deny", "/interrupt"} and not args:
             state, window = self._target()
             if command == "/interrupt":
@@ -515,7 +515,7 @@ class HostedMuxShellV1:
                 if command == "/approve" and not self.screen.approval_presented():
                     self.screen.show_approval()
                     self.notice = "Present all approval details, Esc, then /approve"
-                    return
+                    return False
                 response = InteractionRespondV1(
                     state.attachment_id,
                     state.controller_generation,
@@ -528,6 +528,7 @@ class HostedMuxShellV1:
                 self._respond_interaction(state, window, response)
         else:
             raise ValueError("unsupported action")
+        return False
 
     def _respond_interaction(
         self, state: HostedMuxState, window: HarnessWindowState, response: InteractionRespondV1,

@@ -614,7 +614,7 @@ class AppClientScopeV1:
         session = await self._session(
             request.attachment_id, request.controller_generation, request.member_id
         )
-        session.steer_turn(request.text)
+        session.steer_turn(request.text, request.observed_cursor)
         return AckV1()
 
     async def follow_up_turn(self, request: TurnTextV1) -> AckV1:

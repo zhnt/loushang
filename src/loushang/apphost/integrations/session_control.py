@@ -1284,7 +1284,20 @@ class _ExecutionSessionServiceAdapter(
             raise AppServiceError(outcome.legacy_result.code)
 
     def steer_turn(self, text: str) -> None:
+        """An execution-backed Session cannot infer a target from arrival time."""
+        raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
+
+    def steer_observed_turn(self, text: str, observed_cursor: int | None) -> None:
+        """Check the displayed run and enqueue without yielding to another execution."""
         self._require_legacy_turns()
+        state, activity = self._guard.state, self._activity
+        if (
+            state is None or state.status is not ExecutionStatusV1.RUNNING
+            or state.interrupt_requested or activity is None or activity[0] != state.execution_id
+            or activity[1].started_at_cursor is None or observed_cursor is None
+            or not activity[1].started_at_cursor <= observed_cursor <= self._cursor
+        ):
+            raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
         super().steer_turn(text)
 
     def follow_up_turn(self, text: str) -> None:
@@ -1335,6 +1348,13 @@ class _ExecutionSessionServiceAdapter(
     def _observe_projection(
         self, projection: EventT, event: SessionEventV1
     ) -> None:
+        activity, state = self._activity, self._guard.state
+        if activity is not None and state is not None and activity[0] == state.execution_id:
+            if event.kind is SessionEventKindV1.TURN_STARTED:
+                activity[1].started_at_cursor = event.cursor
+            elif event.kind in {SessionEventKindV1.TURN_COMPLETED, SessionEventKindV1.TURN_INTERRUPTED}:
+                # Retire before listeners or automatic recovery can start another run.
+                activity[1].end_turn()
         self._projection = self._binding.project_snapshot()
         if event.kind is SessionEventKindV1.ASSISTANT_DELTA:
             text = self._draft + (event.text or "")
@@ -2026,6 +2046,14 @@ class _TurnActivity:
         self.tools: dict[str, str] = {}
         self.results = {"completed": 0, "skipped": 0, "errors": 0}
         self.failed_reply = False
+        self.started_at_cursor: int | None = None
+        self.retire_steering: Callable[[], None] | None = None
+
+    def end_turn(self) -> None:
+        """Close admission before a queue notification can trigger more work."""
+        self.started_at_cursor = None
+        if self.retire_steering is not None:
+            self.retire_steering()
 
     def observe(self, event: AgentEvent) -> None:
         if event["type"] == "turn_start":
@@ -2134,9 +2162,16 @@ class _HostedAgentExecutionWork:
         self, control: ExecutionControlV1, session: AgentProductSession
     ) -> None:
         self._unsubscribe = session.agent.subscribe(self._outcome_observer())
-        self._unbind_turn = control.bind_turn_interrupt(
-            lambda: session.abort() if session.is_streaming else False
-        )
+        self.activity.retire_steering = session.runtime.queue.retire_steering
+
+        def interrupt() -> bool:
+            if not session.is_streaming or not session.abort():
+                return False
+            # A turn-only interrupt does not mark the whole execution interrupted.
+            self.activity.started_at_cursor = None
+            return True
+
+        self._unbind_turn = control.bind_turn_interrupt(interrupt)
 
     async def _settle_session(
         self, session: AgentProductSession | None
@@ -2161,6 +2196,9 @@ class _HostedAgentExecutionWork:
         if self._unbind_turn is not None:
             self._unbind_turn()
             self._unbind_turn = None
+        # Cancellation and exceptional exits can bypass the final Agent event.
+        self.activity.end_turn()
+        self.activity.retire_steering = None
 
     def _checkpoint(self) -> None:
         if self._cancel_requested():

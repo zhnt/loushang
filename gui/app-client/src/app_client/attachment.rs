@@ -1049,16 +1049,24 @@ impl ControlAuthority {
                 command_name = name;
                 (command_name.as_str(), args, submission_id)
             }
-            SessionOperation::Steer { ref text } | SessionOperation::FollowUp { ref text } => {
+            SessionOperation::Steer { ref text, .. } | SessionOperation::FollowUp { ref text } => {
                 if text.trim().is_empty() || text.contains('\0') || text.chars().count() > 262_144 {
                     return Ok(json!({"error": "invalid_request"}));
                 }
-                let route = if matches!(operation, SessionOperation::Steer { .. }) {
+                let mut payload = self.app_payload(session_id)?;
+                let route = if let SessionOperation::Steer {
+                    ref observed_cursor,
+                    ..
+                } = operation
+                {
+                    let Ok(cursor) = observed_cursor.parse::<u64>() else {
+                        return Ok(json!({"error":"invalid_request"}));
+                    };
+                    payload["observedCursor"] = json!(cursor);
                     "turn/steer"
                 } else {
                     "turn/follow_up"
                 };
-                let mut payload = self.app_payload(session_id)?;
                 payload["text"] = json!(text);
                 let response = request(channel, route, request_id, payload)?;
                 if let Some(code) = decode_app_error(&response.result_type, &response.result)? {
