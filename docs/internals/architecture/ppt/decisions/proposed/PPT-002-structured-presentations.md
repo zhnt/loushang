@@ -36,9 +36,13 @@ Direct dependencies for the Product (arrows point to suppliers)
                        └──> optional python-pptx at render time
 
 External programming and delegation edges in PPT-001 remain unchanged.
-On acceptance this replaces only its four-package limit and internal
-dependency diagram. Preserve its responsibilities for the legacy path,
-independent readback, host lifetimes and the entire Phase 8 contract.
+On acceptance replace its four-package decision, internal dependency
+diagram and the body-coordinate part of the native writer's responsibilities.
+For both entry points, layout alone owns all body positions, including
+LIST markers. Both consume the same LIST placement function. Presentation
+keeps cover, header, footer and divider coordinates, styling, native shapes
+and serialization. Preserve all other PPT-001 responsibilities, independent
+readback, host lifetimes and the entire Phase 8 contract.
 
 | Need | Owner | Boundary and why |
 | --- | --- | --- |
@@ -72,8 +76,12 @@ exclusions). No numeric parsing or inferred units.
 Repeated content is meaningful. No uniqueness or coercion. Do not add
 implicit conversion from structured data back to text or silently flatten
 structured content for edit, check or delegation. Those APIs keep their
-Outline inputs and results. The new API accepts explicitly constructed
-Document values only. No file or URL resolution from strings.
+Outline inputs and results. At the shared paginate entrance used by
+render and check_pages, reject non-Outline inputs with ValueError before
+any optional load or launch, including a Document with only Sections.
+Keep Outline subclasses and the existing Section subclass allowance in
+Outline. Use exact Section values in a new Document. The new API accepts
+explicitly constructed Document values only. No file or URL resolution from strings.
 
 ## Placement and style contract
 
@@ -82,7 +90,8 @@ point_layout=PointLayout.LIST, theme=Theme.LAGOON, repair=False) returning
 bytes. PointLayout lives in layout, Theme in presentation.theme. Reject
 wrong document or option types (including bare strings for enum members
 and non-boolean repair) with ValueError before loading the renderer.
-No arguments or semantics change for render, native.build or paginate.
+Keep the signatures and supported-input behavior of render, native.build
+and paginate. The explicit type error above applies to unsupported input.
 
 1. Validate options, then plan once before loading pptx. Use the existing
    display width measure. Limit the title to 28 units and top-level section
@@ -134,7 +143,7 @@ standalone. No automatic migration or additional gate.
 
 | Need | Local evidence required from PPT |
 | --- | --- |
-| Legacy stability | Run the 9A probes and compare every slide XML part of the library example. Exercise independent edit, preflight, delegation and hosted probes. |
+| Legacy stability | Run the 9A probes and compare every slide XML part of the library example. Check equivalent LIST coordinates at both entry points, legacy subclasses and rejection of Document before any preflight launch. Exercise independent edit, preflight, delegation and hosted probes. |
 | Data integrity | Invalid kinds and counts, nested line rejection, byte budget, immutable values and repeated strings. Exercise width limits, continuation, optional dependency absence and failure precedence. |
 | Interchangeable layout and theme | Use one mixed document in all four combinations. Independently read presentation relationships, text, position, color and typeface. Compare two- and three-metric cases. Preserve ordered content and pagination across supported switches. |
 | Faults and isolation | Inject omission or reordering within a compound body and require rejection then successful recovery. Measure one planning, encoding and readback pass. Check optional imports, package edges and cycles. |
