@@ -79,7 +79,7 @@ document contract. The following refines how its readback rule is met.
    The cover has title and folio. Each body has two-digit source section
    number, heading, all points in order, title and folio. Folios use
    one-based slide numbers and total slides, both padded to two digits
-   with two spaces on either side of the slash. Derive the expected sequence
+   with three ASCII spaces (U+0020) on each side of the slash. Derive the expected sequence
    from the plan independently of the writer, without repagination.
 4. Retain text-box bounds and non-overlap checks and refusal on missing
    dimensions. Structural mismatches raise ValueError. Propagate encoder
@@ -105,8 +105,8 @@ if required. The old verifier then has the documented omission risk.
 
 | Scenario | Evidence required before closing the 9A implementation gap |
 | --- | --- |
-| Offline caller and example | Existing manual ppt_document cases, missing extra in a separate interpreter, independent ZIP/XML inspection of ordered editable content and a split section. Preserve exact section and folio text, including repeats. |
-| Writer fault | Substitute a writer that drops the continuation page, even with internally consistent folios. Refuse before return. Also reject same-count content change and extra page. A clean next invocation succeeds. |
+| Offline caller and example | Existing manual ppt_document cases, missing extra in a separate interpreter, independent ZIP/XML inspection of ordered editable content and a split section. Check full ordered text, including repeats, section numbers and exact folios. Dense input must fail before a missing-extra error. |
+| Writer fault | Substitute a writer that drops the continuation page, even with internally consistent folios. Refuse before return. Also reject an extra page, a same-count content change and folios with just two spaces on each side of the slash. A clean next invocation succeeds. |
 | Isolation and cost | Verify one pagination, one encode and one readback for success. Check disabled imports, all-import package edges and cycles. No new automatic checks. |
 | Adjacent callers | Recheck manual workspace, delegation and hosted probes against the same Product. Keep existing rejection, cancellation, cleanup and recovery obligations. No live model. |
 
