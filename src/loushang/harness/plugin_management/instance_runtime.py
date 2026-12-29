@@ -54,34 +54,13 @@ from loushang.harness.plugin_management._instance.identity import (
     _known_family,
     _ref_key,
 )
-from loushang.harness.plugin_management._instance.replay import (
-    _InstanceImport,
-    _ReplayedInstanceRuntime,
-    _SourceEvidence,
-)
-from loushang.harness.plugin_management._instance_page import (
+from loushang.harness.plugin_management._instance.page import (
     _MutableFamily,
     _MutableInstance,
     _PageRows,
     _SourceRows,
 )
-from loushang.harness.plugin_management.gc_fence import (
-    PluginPackageGcReferenceGatePort,
-    gc_reference_guard,
-    gc_session_guard,
-)
-from loushang.harness.plugin_management.gc_writer_epoch import (
-    PluginGcWriterEpochError,
-    PluginGcWriterEpochRecords,
-    PluginGcWriterEpochSealV1,
-    gc_writer_epoch_codec,
-    split_gc_writer_epoch_records,
-)
-from loushang.harness.plugin_management.instance_guards import PluginInstanceGuards
-from loushang.harness.plugin_management.instance_index_projection import (
-    PluginInstanceIndexProjection,
-)
-from loushang.harness.plugin_management.instance_records import (
+from loushang.harness.plugin_management._instance.records import (
     PLUGIN_INSTANCE_RUNTIME_EVENT_CODEC,
     PluginInstanceActivationV1,
     PluginInstanceLeaseFamilyReleaseV1,
@@ -92,31 +71,52 @@ from loushang.harness.plugin_management.instance_records import (
     PluginInstanceRuntimeEventV1,
     PluginInstanceRuntimeState,
 )
-from loushang.harness.plugin_management.journal_codecs import (
+from loushang.harness.plugin_management._instance.replay import (
+    _InstanceImport,
+    _ReplayedInstanceRuntime,
+    _SourceEvidence,
+)
+from loushang.harness.plugin_management.fencing.epoch import (
+    PluginGcWriterEpochError,
+    PluginGcWriterEpochRecords,
+    PluginGcWriterEpochSealV1,
+    gc_writer_epoch_codec,
+    split_gc_writer_epoch_records,
+)
+from loushang.harness.plugin_management.fencing.gate import (
+    PluginPackageGcReferenceGatePort,
+    gc_reference_guard,
+    gc_session_guard,
+)
+from loushang.harness.plugin_management.instance_guards import PluginInstanceGuards
+from loushang.harness.plugin_management.instance_index_projection import (
+    PluginInstanceIndexProjection,
+)
+from loushang.harness.plugin_management.model.journal_codecs import (
     PluginDesiredStateJournalTransition,
 )
-from loushang.harness.plugin_management.ledger import (
-    PluginDesiredStateLedger,
-    PluginDesiredStateSnapshotV1,
-)
-from loushang.harness.plugin_management.records import (
+from loushang.harness.plugin_management.model.records import (
     PluginDesiredSelectionV1,
     PluginInstallationKeyV1,
     PluginInstallationStateV1,
     PluginPackageRevisionRefV1,
     _require_nonempty,
 )
-from loushang.harness.plugin_management.records import (
+from loushang.harness.plugin_management.model.records import (
     _require_digest as _require_sha256,
 )
-from loushang.harness.plugin_management.retirement import (
+from loushang.harness.plugin_management.state.ledger import (
+    PluginDesiredStateLedger,
+    PluginDesiredStateSnapshotV1,
+)
+from loushang.harness.plugin_management.state.retirement import (
     PluginRetirementError,
     PluginRetirementIntentLedger,
     PluginRetirementIntentSnapshotV1,
     PluginRetirementIntentV1,
     decode_plugin_retirement_intent_capture,
 )
-from loushang.harness.plugin_management.retirement_sets import (
+from loushang.harness.plugin_management.state.retirement_sets import (
     PluginRetirementSetError,
     PluginRetirementSetInventorySnapshotV1,
     PluginRetirementSetLedger,

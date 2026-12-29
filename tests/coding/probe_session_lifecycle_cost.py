@@ -4840,7 +4840,7 @@ def test_first_session_after_switch_avoids_control_and_holder_scans(
 
 
 def test_retirement_progress_interrupted_after_first_batch(managed, monkeypatch):
-    from loushang.harness.plugin_management import retirement_sets
+    from loushang.harness.plugin_management.state import retirement_sets
 
     lease = acquire(managed, 1)
     group = tuple(receipts(i)[0] for i in range(129))
@@ -5199,10 +5199,10 @@ def test_offline_retirement_yields_between_exact_batches(managed, monkeypatch, a
         JournalLockUnavailable,
         journal_file_lock,
     )
-    from loushang.harness.plugin_management import retirement_sets
     from loushang.harness.plugin_management.instance_records import (
         PluginInstanceRevocationV1,
     )
+    from loushang.harness.plugin_management.state import retirement_sets
 
     old = acquire(managed, 1)
     group = tuple(receipts(i)[0] for i in range(257))
@@ -6274,10 +6274,10 @@ def test_offline_retirement_page_limits_one_large_plan(
     )
     import maintain_session_lifecycle as maintenance
 
-    from loushang.harness.plugin_management import retirement_sets
     from loushang.harness.plugin_management.retirement import (
         PluginRetirementIntentLedger,
     )
+    from loushang.harness.plugin_management.state import retirement_sets
 
     old = acquire(managed, 1)
     group = tuple(receipts(i)[0] for i in range(257))
@@ -8707,11 +8707,11 @@ def test_import_copies_instance_event_once_and_checks_nested_records(
 ):
     from copy import deepcopy
 
-    from loushang.harness.plugin_management import records
     from loushang.harness.plugin_management.instance_records import (
         PluginInstanceRuntimeEventV1,
         PluginInstanceRuntimeRecordCodecError,
     )
+    from loushang.harness.plugin_management.model import records
 
     cycle(managed, 1)
     _, opened, closed = managed.instances.events()
@@ -10566,7 +10566,7 @@ def test_product_session_installation_tracks_origin_and_selection(managed, monke
 
 
 def test_product_session_installation_rechecks_old_writer(managed, monkeypatch):
-    from loushang.harness.plugin_management import ledger
+    from loushang.harness.plugin_management.state import ledger
 
     desired = managed.desired
     key = managed.installation_key("coding.base")

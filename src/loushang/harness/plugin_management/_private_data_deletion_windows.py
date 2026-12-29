@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, ClassVar, Generic, Protocol, Self, TypeVar
 
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
 from loushang.harness.journal.codec import decode_json_record
+from loushang.harness.plugin_management.model.records import PluginInstallationKeyV1
 from loushang.harness.resources.packages._file_consumption import closing_descriptor
 from loushang.harness.resources.packages._private_tree_windows import (
     PrivateWindowsTreeIO,
@@ -60,11 +61,14 @@ from .private_data_deletion import (
     _validate_deletion_sequence,
     require_confirmed_deletion_command,
 )
-from .records import PluginInstallationKeyV1
 
 if TYPE_CHECKING:
-    from .journal_codecs import PluginDesiredStateJournalTransition
-    from .ledger import PluginDesiredStateSnapshotV1
+    from loushang.harness.plugin_management.model.journal_codecs import (
+        PluginDesiredStateJournalTransition,
+    )
+    from loushang.harness.plugin_management.state.ledger import (
+        PluginDesiredStateSnapshotV1,
+    )
 
 _TargetT = TypeVar("_TargetT", bound=_RootDeletionTarget)
 _EventT = TypeVar(

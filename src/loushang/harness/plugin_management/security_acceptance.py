@@ -26,7 +26,7 @@ from loushang.harness.journal._lookup import (
     journal_index,
     update_index,
 )
-from loushang.harness.plugin_management.instance_records import (
+from loushang.harness.plugin_management._instance.records import (
     PluginInstanceRevocationV1,
 )
 from loushang.harness.plugin_management.instance_runtime import (

@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import ClassVar, Literal, Self, TypeVar
 
 from loushang.harness.journal import JournalRecordCodec
+from loushang.harness.plugin_management.model.records import PluginInstallationKeyV1
 
 from ._private_data_journal import _DEFAULT_MAX_RECORDS, _PrivateDataJournalStorage
 from ._private_data_records import (
@@ -22,7 +23,6 @@ from ._private_data_records import (
     _valid_digest,
     private_data_identity_digest,
 )
-from .records import PluginInstallationKeyV1
 
 PRIVATE_DATA_RESTORE_JOURNAL_NAME = "private-data-restores.jsonl"
 PRIVATE_DATA_RESTORE_CONFIRMATION_JOURNAL_NAME = "private-data-restore-confirmations.jsonl"

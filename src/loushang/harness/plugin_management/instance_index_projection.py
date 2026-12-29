@@ -26,16 +26,16 @@ from loushang.harness.plugin_management._instance.identity import (
     _installation_key,
     _ref_key,
 )
+from loushang.harness.plugin_management._instance.records import (
+    PluginInstanceLeaseFamilyV1,
+    PluginInstanceRuntimeEventV1,
+)
 from loushang.harness.plugin_management._instance.replay import (
     _InstanceImport,
     _ReplayedInstanceRuntime,
     _SourceEvidence,
 )
-from loushang.harness.plugin_management.instance_records import (
-    PluginInstanceLeaseFamilyV1,
-    PluginInstanceRuntimeEventV1,
-)
-from loushang.harness.plugin_management.retirement import PluginRetirementIntentV1
+from loushang.harness.plugin_management.state.retirement import PluginRetirementIntentV1
 
 
 class _IndexHost(Protocol):

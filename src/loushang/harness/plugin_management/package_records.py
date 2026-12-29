@@ -6,11 +6,11 @@ from hashlib import sha256
 from typing import Literal
 
 from loushang.harness.journal import FunctionalJournalRecordCodec, JournalCodecError
-from loushang.harness.plugin_management.instance_records import (
+from loushang.harness.plugin_management._instance.records import (
     PluginInstanceLeaseFamilyV1,
     PluginInstanceRuntimeRecordCodecError,
 )
-from loushang.harness.plugin_management.records import (
+from loushang.harness.plugin_management.model.records import (
     PluginInstallationKeyV1,
     PluginLifecycleCodecError,
     PluginPackageRevisionRefV1,
@@ -19,7 +19,7 @@ from loushang.harness.plugin_management.records import (
     _require_nonnegative_integer,
     _require_positive_integer,
 )
-from loushang.harness.plugin_management.records import (
+from loushang.harness.plugin_management.model.records import (
     _require_digest as _require_sha256,
 )
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (

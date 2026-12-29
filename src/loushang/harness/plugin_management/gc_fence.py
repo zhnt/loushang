@@ -1,51 +1,9 @@
-"""Neutral reference-writer fence for a future executable Package GC owner."""
+"""Compatibility exports for fencing.gate."""
 
-from __future__ import annotations
+from .fencing import gate as _owner
 
-from collections.abc import Container
-from contextlib import AbstractContextManager, nullcontext
-from typing import Protocol
-
-from loushang.harness.plugin_management.records import PluginPackageRevisionRefV1
-
-
-class PluginPackageGcReferenceGatePort(Protocol):
-    def guard(
-        self,
-    ) -> AbstractContextManager[frozenset[PluginPackageRevisionRefV1]]: ...
-
-
-class _ReservationGate:
-    """Nominal opt-in. A foreign guard may have unrelated keyword semantics."""
-
-    def guard(
-        self, *, require_write: bool = False
-    ) -> AbstractContextManager[frozenset[PluginPackageRevisionRefV1]]:
-        raise NotImplementedError
-
-    def _session_reference_guard(
-        self,
-    ) -> AbstractContextManager[Container[PluginPackageRevisionRefV1]]:
-        raise NotImplementedError
-
-
-def gc_reference_guard(
-    gate: PluginPackageGcReferenceGatePort | None,
-) -> AbstractContextManager[frozenset[PluginPackageRevisionRefV1]]:
-    if gate is None:
-        return nullcontext(frozenset())
-    if isinstance(gate, _ReservationGate):
-        return gate.guard(require_write=True)
-    return gate.guard()
-
-
-def gc_session_guard(
-    gate: PluginPackageGcReferenceGatePort | None,
-) -> AbstractContextManager[Container[PluginPackageRevisionRefV1]]:
-    """Keep the reference fence held while checking individual Session packages."""
-    if isinstance(gate, _ReservationGate):
-        return gate._session_reference_guard()
-    return gc_reference_guard(gate)
-
-
-__all__ = ["PluginPackageGcReferenceGatePort", "gc_reference_guard"]
+PluginPackageGcReferenceGatePort = _owner.PluginPackageGcReferenceGatePort
+gc_reference_guard = _owner.gc_reference_guard
+gc_session_guard = _owner.gc_session_guard
+_ReservationGate = _owner._ReservationGate
+__all__ = _owner.__all__

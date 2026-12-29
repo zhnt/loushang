@@ -16,10 +16,11 @@ from loushang.harness.journal import (
     JournalLoadPolicy,
     JournalRecordCodec,
 )
+from loushang.harness.plugin_management.model.records import PluginInstallationKeyV1
+from loushang.harness.plugin_management.state.ledger import PluginDesiredStateSnapshotV1
 from loushang.harness.resources.packages._private_tree_posix import PrivatePosixTreeIO
 
 from ._private_data_journal import _PrivateDataJournalStorage
-from .ledger import PluginDesiredStateSnapshotV1
 from .private_data_confirmation import (
     PRIVATE_DATA_CONFIRMATION_JOURNAL_NAME,
     PluginPrivateDataConfirmationJournal,
@@ -38,7 +39,6 @@ from .private_data_deletion import (
     remove_started_private_tree,
     require_confirmed_deletion_command,
 )
-from .records import PluginInstallationKeyV1
 
 PRIVATE_DATA_DELETION_JOURNAL_NAME = "private-data-deletions.jsonl"
 _DeletionJournalT = TypeVar("_DeletionJournalT")

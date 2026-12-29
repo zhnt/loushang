@@ -18,7 +18,7 @@ from loushang.harness.journal import (
     JournalCodecError,
     journal_file_lock,
 )
-from loushang.harness.plugin_management.instance_records import (
+from loushang.harness.plugin_management._instance.records import (
     PluginInstanceLeaseFamilyReleaseV1,
     PluginInstanceLeaseFamilyV1,
     PluginInstanceRevocationV1,

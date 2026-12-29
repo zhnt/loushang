@@ -11,6 +11,8 @@ from pathlib import Path
 from typing import ClassVar, Generic, Literal, Protocol, Self, TypeVar
 
 from loushang.foundation.json import _unique_json_object_hook
+from loushang.harness.plugin_management.model.records import PluginInstallationKeyV1
+from loushang.harness.plugin_management.state.ledger import PluginDesiredStateSnapshotV1
 from loushang.harness.resources.packages._file_consumption import closing_descriptor
 from loushang.harness.resources.packages._private_tree_posix import (
     PrivatePosixTreeIO,
@@ -44,7 +46,6 @@ from ._private_data_records import (
     _valid_digest,
     private_data_identity_digest,
 )
-from .ledger import PluginDesiredStateSnapshotV1
 from .private_data_deletion import (
     PluginPrivateDataDeletionEventV1,
     PluginPrivateDataDeletionReceiptV1,
@@ -57,7 +58,6 @@ from .private_data_restore_journal import (
     PrivateDataRestoreEvent,
     PrivateDataRestoreJournal,
 )
-from .records import PluginInstallationKeyV1
 
 
 class PrivateBackupReceipt(Protocol):

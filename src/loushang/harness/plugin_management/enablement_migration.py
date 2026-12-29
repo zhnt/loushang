@@ -38,23 +38,23 @@ from loushang.harness.plugin_management.application import (
     PluginManagementMigrationRecordV1,
     PluginManagementMigrationSnapshotV1,
 )
-from loushang.harness.plugin_management.journal_codecs import (
+from loushang.harness.plugin_management.model.journal_codecs import (
     PluginDesiredStateJournalTransition,
 )
-from loushang.harness.plugin_management.ledger import PluginDesiredStateSnapshotV1
-from loushang.harness.plugin_management.operations import (
+from loushang.harness.plugin_management.model.operations import (
     PluginManagementCommandV1,
     PluginManagementOperationEventV1,
 )
-from loushang.harness.plugin_management.records import (
+from loushang.harness.plugin_management.model.records import (
     PluginDesiredStateMutationV1,
     PluginDesiredStateTransitionV1,
     PluginInstallationKeyV1,
     PluginPackageRevisionRefV1,
 )
-from loushang.harness.plugin_management.records import (
+from loushang.harness.plugin_management.model.records import (
     _require_digest as _require_sha256,
 )
+from loushang.harness.plugin_management.state.ledger import PluginDesiredStateSnapshotV1
 from loushang.harness.resources.plugins._strict_json import StrictPluginJsonCodec
 
 PLUGIN_ENABLEMENT_MIGRATION_EPOCH = 1

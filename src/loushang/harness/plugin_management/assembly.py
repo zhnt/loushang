@@ -22,6 +22,11 @@ from typing import (
 )
 
 from loushang.harness.journal import JournalLoadPolicy, journal_file_lock
+from loushang.harness.plugin_management._instance.records import (
+    PluginInstanceLeaseFamilyReleaseV1,
+    PluginInstanceLeaseFamilyV1,
+    PluginInstanceRetirementCompletionV1,
+)
 from loushang.harness.plugin_management.application import (
     PluginManagementApplicationPorts,
     PluginManagementCommandApplication,
@@ -36,19 +41,17 @@ from loushang.harness.plugin_management.enablement_migration import (
     PluginEnablementMigrationSnapshotV1,
     plugin_enablement_legacy_input_fingerprint,
 )
-from loushang.harness.plugin_management.instance_records import (
-    PluginInstanceLeaseFamilyReleaseV1,
-    PluginInstanceLeaseFamilyV1,
-    PluginInstanceRetirementCompletionV1,
-)
 from loushang.harness.plugin_management.instance_runtime import (
     PluginInstanceRuntimeLedger,
 )
-from loushang.harness.plugin_management.ledger import (
-    PluginDesiredStateLedger,
-    desired_recovery_reads,
+from loushang.harness.plugin_management.model.operations import (
+    PluginManagementCommandV1,
 )
-from loushang.harness.plugin_management.operations import PluginManagementCommandV1
+from loushang.harness.plugin_management.model.records import (
+    PluginDesiredStateMutationV1,
+    PluginInstallationKeyV1,
+    PluginPackageRevisionRefV1,
+)
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationJournal,
 )
@@ -56,20 +59,21 @@ from loushang.harness.plugin_management.package_lifecycle import (
     PluginPackageLifecycleLedger,
 )
 from loushang.harness.plugin_management.package_records import PluginCleanupAttemptV1
-from loushang.harness.plugin_management.records import (
-    PluginDesiredStateMutationV1,
-    PluginInstallationKeyV1,
-    PluginPackageRevisionRefV1,
-)
-from loushang.harness.plugin_management.retirement import (
-    PluginRetirementIntentLedger,
-    PluginRetirementIntentV1,
-)
-from loushang.harness.plugin_management.retirement_sets import PluginRetirementSetLedger
 from loushang.harness.plugin_management.security_acceptance import (
     PluginInstanceSecurityRetirementJournal,
 )
 from loushang.harness.plugin_management.service import PluginManagementService
+from loushang.harness.plugin_management.state.ledger import (
+    PluginDesiredStateLedger,
+    desired_recovery_reads,
+)
+from loushang.harness.plugin_management.state.retirement import (
+    PluginRetirementIntentLedger,
+    PluginRetirementIntentV1,
+)
+from loushang.harness.plugin_management.state.retirement_sets import (
+    PluginRetirementSetLedger,
+)
 
 if TYPE_CHECKING:
     from loushang.harness.capabilities.contracts import CapabilityDefinition

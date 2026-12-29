@@ -94,3 +94,52 @@ def test_sealed_source_and_import_eligibility(tmp_path, monkeypatch):
 
     monkeypatch.setattr(ledger, "_desired_state", DerivedDesired(context.desired.path))
     assert not ledger._can_reuse_import()
+
+
+@pytest.mark.parametrize(
+    ("legacy", "owner"),
+    [
+        ("records", "model.records"),
+        ("operations", "model.operations"),
+        ("updates", "model.updates"),
+        ("journal_codecs", "model.journal_codecs"),
+        ("gc_fence", "fencing.gate"),
+        ("gc_writer_epoch", "fencing.epoch"),
+        ("ledger", "state.ledger"),
+        ("retirement", "state.retirement"),
+        ("retirement_sets", "state.retirement_sets"),
+        ("instance_records", "_instance.records"),
+        ("_instance_page", "_instance.page"),
+    ],
+)
+def test_legacy_module_uses_owner_objects(legacy, owner):
+    from importlib import import_module
+
+    original = import_module(f"{plugin_management.__name__}.{legacy}")
+    component = import_module(f"{plugin_management.__name__}.{owner}")
+    exports = getattr(component, "__all__", None)
+    assert getattr(original, "__all__", None) == exports
+    for name in exports or ():
+        assert getattr(original, name) is getattr(component, name)
+    for name, value in vars(original).items():
+        if not name.startswith("__") and name != "_owner":
+            assert value is getattr(component, name)
+
+
+def test_legacy_annotation_and_recovery_context(tmp_path):
+    from typing import get_type_hints
+
+    from loushang.harness.plugin_management import gc_writer_epoch, ledger
+    from loushang.harness.plugin_management.state import ledger as owner
+
+    hints = get_type_hints(plugin_management.PluginDesiredStateSnapshotV1)
+    assert (
+        hints["installations"]
+        == tuple[plugin_management.PluginInstallationStateV1, ...]
+    )
+    assert get_type_hints(gc_writer_epoch.PluginGcWriterEpochRecords)
+    assert ledger._recovery is owner._recovery
+    with ledger.desired_recovery_reads(tmp_path / "desired.jsonl"):
+        reads = owner._recovery.get()
+        assert reads is not None and reads.active
+    assert not reads.active and owner._recovery.get() is None

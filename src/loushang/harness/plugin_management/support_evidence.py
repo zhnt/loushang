@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Protocol
 
-from loushang.harness.plugin_management.records import (
+from loushang.harness.plugin_management.model.records import (
     PluginInstallationKeyV1,
     PluginPackageRevisionRefV1,
     plugin_package_revision_fingerprint,

@@ -11,6 +11,10 @@ from pathlib import Path
 from typing import ClassVar, Generic, Literal, Self, TypeVar, cast
 
 from loushang.harness.journal import FunctionalJournalRecordCodec
+from loushang.harness.plugin_management.model.records import (
+    PluginInstallationKeyV1,
+    _require_digest,
+)
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     RecordField,
     RecordSchema,
@@ -18,8 +22,6 @@ from loushang.harness.resources.packages.plugin_lifecycle._record_schema import 
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
-
-from .records import PluginInstallationKeyV1, _require_digest
 
 M = TypeVar("M", bound="PrivateDataMemberV1")
 

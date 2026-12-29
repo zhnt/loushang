@@ -34,7 +34,7 @@ stage into lane/plugin, then verify and submit the combined change to main.
 
 | Stage | Remaining scope | Status |
 | --- | --- | --- |
-| 10C | Model, state, fencing and instance inputs | Accepted, implementation pending |
+| 10C | Model, state, fencing and instance inputs | Implemented, see [verification](#10c) |
 | 10D | Instance lifecycle, replay and indexing | Pending |
 | 10E | Package obligations and GC | Pending |
 | 10F | Private data and platform proofs | Pending |
@@ -57,3 +57,40 @@ on 2026-12-29. No blockers or semantic changes.
 - pm_c_recovery checked mixed V1/V2 repair, post-commit failure and denial.
   Preserve global lookup of the four codec callbacks, exercise both import
   orders, actual patch sites and cross-version reopen.
+
+### 10C delivery
+
+Moved the eleven implementations to their accepted owners. Static
+forwarders preserve the old globals including codec functions and the
+desired recovery context. The four originally loaded namespaces outside
+the root export list remain available for delayed annotations. The first
+annotation check exposed a missing _RecordT and a missing installation
+type under root-only import. Retained both and rechecked in fresh processes.
+
+The repository import analyzer (all imports, module granularity) found
+261 distinct pairs including 11 forwarding edges and four namespace
+bindings. Normalizing those to the owners recovered all 246 original
+pairs. Topological sorts of modules and directories both succeeded.
+Zero imports from components into root. Root size fell from 39,186 to
+31,980 lines. The new model, state and fencing directories have 2,460,
+3,492 and 238 lines respectively. _instance has 1,715.
+
+- Compared 721 signature/export entries in 60 legacy modules and 198
+  class annotation outcomes with 86e9f8be7, including pre-existing unresolved
+  annotations. Checked both import orders, object identity and resolvable
+  class/function pickle globals. Twelve new [manual checks](../../../../../tests/harness/plugin_management/probe_management_boundaries.py) passed.
+- 82 architecture and boundary cases passed, 32 Session probes passed.
+  In the separate management and reopen run 167 passed and one GC import
+  assertion still named flat records. Replaced that exact expected path
+  with model.records and reran the case successfully. No allowance added.
+  Baseline/candidate/baseline/candidate revisions were 3, 5, 7, 9 and
+  page stages were 1, 0, 0, 0 on the same ephemeral workspace.
+- Ruff, 1,180 Harness files under mypy and docs passed. The path-sensitive
+  architecture tests select the existing full validation plan. An extra
+  skip selector on AI omitted two loopback tests and missed coverage.
+  The original offline make check-ai passed 951 with 90.53% coverage.
+  Reuse this result unless its inputs change. Full combined validation
+  belongs to 10G. No native platform claim.
+
+Remaining owner work follows the 10D–10G rows. Rollback restores the
+eleven former sources with their imports and exact assertion paths.

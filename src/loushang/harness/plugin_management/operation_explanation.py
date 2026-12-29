@@ -15,14 +15,18 @@ from typing import Literal, Protocol
 from loushang.harness.plugin_management.application import (
     PluginManagementApplicationResultV1,
 )
-from loushang.harness.plugin_management.operations import PluginManagementCommandV1
+from loushang.harness.plugin_management.model.operations import (
+    PluginManagementCommandV1,
+)
+from loushang.harness.plugin_management.model.records import PluginInstallationKeyV1
+from loushang.harness.plugin_management.model.updates import (
+    PluginManagementUpdateCommandV2,
+)
 from loushang.harness.plugin_management.package_operation_explanation import (
     PackageOperationExplanationProjector,
     PackageOperationExplanationV1,
     PackageOperationReadPort,
 )
-from loushang.harness.plugin_management.records import PluginInstallationKeyV1
-from loushang.harness.plugin_management.updates import PluginManagementUpdateCommandV2
 from loushang.harness.resources.packages.plugin_lifecycle.retention_handoff import (
     PackageDesiredStateCommitRequestV1,
     PackageRetentionHandoffReceiptV1,

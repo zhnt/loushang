@@ -21,7 +21,7 @@
 | 同文件 429–498、642–693、`CodingPluginSessionLease.close` 912–924 | 原 Product 跨账本 coordination lock 包住 reconcile / release；先孤儿核对、security reconcile、begin_drain，再交接；成功 set 后仍需 direct-host 清理交接、零租约和 Instance 完成；lease 最后才退出进程句柄并置 closed | 原处保留；函数不 acquire/release family，不拥有锁，不宣布 Instance 已退役 |
 | `coding/_plugin_owner_generations.py::retired_families_for_instance`，265–292 | 有 prepared/published 未退役 family 时拒绝；返回同一实例已退役 family，按 family_id 排序，每个保留 receipts 和 retirement_outcome_reference | 作为原证据源使用；不改 journal、不改读取/校验，不另存一份证据 |
 | `coding/_capability_plugin_composition.py`，839–970；Coding Session dispose，2241–2372 | runtime evidence close、graph/owner/component 状态核对、管理 lease 释放和临时目录清理分阶段；失败对象及标志用于后续重试；deferred LSP 先关闭 | 原处保留；不为本切片新增另一份关停进度 |
-| `harness/plugin_management/retirement_sets.py` | 原 collecting/retiring/succeeded 等聚合、严格记录、幂等与恢复；管理 Service 只负责 open_set 交接 | 保留原组件，不把 Session 交接塞进该账本或 Service |
+| `harness/plugin_management/state/retirement_sets.py` | 原 collecting/retiring/succeeded 等聚合、严格记录、幂等与恢复；管理 Service 只负责 open_set 交接 | 保留原组件，不把 Session 交接塞进该账本或 Service |
 | `tests/architecture/test_unified_plugin_architecture.py::test_plc2_retirement_set_is_exact_inert_and_opened_by_one_authority` | 对整个 plugin_management 包扫描：open_set 只有 Service 原位置，commit_plan / record_outcome 的调用集合为空 | 新调用放在职责相符的 Harness Session 集成层；不修改或放宽本检查 |
 | fenced Product：`PackageProductRuntimeBindingV1.dispose_runtime` 1417–1425、Coding `_CodingSessionProductRuntimeRelease` 806–819 | 已通过原 callback/lease registry 释放原 Product runtime；回调成功后才置 disposed。Coding wrapper 先 release 再 close selection，失败仍可重试 | 沿用已有机制，无需为 fenced 路线伪造 Session family 或接入本函数 |
 

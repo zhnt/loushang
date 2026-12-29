@@ -21,6 +21,7 @@ from loushang.harness.journal import (
     JournalLoadPolicy,
     JournalRecordCodec,
 )
+from loushang.harness.plugin_management.model.records import PluginInstallationKeyV1
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     RecordField,
     RecordSchema,
@@ -39,7 +40,6 @@ from .private_data_restore_journal import (
     PrivateDataRestoreConfirmation,
     PrivateDataRestoreEvent,
 )
-from .records import PluginInstallationKeyV1
 
 if TYPE_CHECKING:
     from .private_data_deletion import PrivateDataDeletionTarget

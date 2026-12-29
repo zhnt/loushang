@@ -17,6 +17,7 @@ from loushang.harness.journal import (
     JournalLoadPolicy,
 )
 from loushang.harness.journal.codec import decode_json_record
+from loushang.harness.plugin_management.model.records import PluginInstallationKeyV1
 from loushang.harness.plugin_management.private_data_deletion import (
     PluginPrivateDataDeletionConfirmationV1,
     PluginPrivateDataDeletionPlanV1,
@@ -29,7 +30,6 @@ from loushang.harness.resources.packages.plugin_lifecycle.records import (
 )
 
 from ._private_data_journal import _PrivateDataJournalStorage
-from .records import PluginInstallationKeyV1
 
 PRIVATE_DATA_CONFIRMATION_RECORD_VERSION = 1
 PRIVATE_DATA_CONFIRMATION_JOURNAL_NAME = "private-data-confirmations.jsonl"

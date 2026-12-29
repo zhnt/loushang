@@ -26,11 +26,11 @@ from loushang.harness.journal import (
     load_jsonl,
 )
 from loushang.harness.journal._lookup import session_records_for
-from loushang.harness.plugin_management.records import (
+from loushang.harness.plugin_management.model.records import (
     PluginDesiredStateTransitionV1,
     PluginPackageRevisionRefV1,
 )
-from loushang.harness.plugin_management.updates import (
+from loushang.harness.plugin_management.model.updates import (
     PluginDesiredStateUpdateTransitionV2,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.retention_handoff import (

@@ -27,7 +27,7 @@ CONFIG_ENGINE = Path("src/loushang/harness/config/engine.py")
 CONFIG_RUNTIME = Path("src/loushang/harness/config/runtime.py")
 CONFIG_FILE_TRANSACTION = Path("src/loushang/harness/config/_file_transaction.py")
 JOURNAL = Path("src/loushang/harness/journal/jsonl.py")
-DESIRED_LEDGER = Path("src/loushang/harness/plugin_management/ledger.py")
+DESIRED_LEDGER = Path("src/loushang/harness/plugin_management/state/ledger.py")
 ENABLEMENT_MIGRATION = Path(
     "src/loushang/harness/plugin_management/enablement_migration.py"
 )

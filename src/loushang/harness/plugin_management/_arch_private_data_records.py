@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import ClassVar
 
 from loushang.foundation.dataclass_records import compatibility_record
+from loushang.harness.plugin_management.model.records import PluginInstallationKeyV1
 from loushang.harness.sdk_surface import _restore_identity
 
 from ._private_data_expiry import (
@@ -49,7 +50,6 @@ from .private_data_restore_journal import (
     PrivateDataRestoreEvent,
     PrivateDataRestoreJournal,
 )
-from .records import PluginInstallationKeyV1
 
 ARCH_SNAPSHOT_MAX_ENTRIES = 4096
 _ARCH_RESTORE_STAGE_PREFIX = ".arch-restore-"

@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any, Generic, Protocol, TypeVar, cast
 
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
+from loushang.harness.plugin_management.model.records import PluginInstallationKeyV1
 from loushang.harness.resources.packages._file_consumption import closing_descriptor
 from loushang.harness.resources.packages._private_tree_windows import (
     PrivateWindowsTreeIO,
@@ -58,7 +59,6 @@ from .private_data_deletion import (
     PluginPrivateDataDeletionReceiptV1,
     PrivateDataDeletionTarget,
 )
-from .records import PluginInstallationKeyV1
 
 _ArchiveT = TypeVar("_ArchiveT", bound=WindowsPrivateArchiveSnapshotRecord[Any])
 _BindingT = TypeVar("_BindingT")

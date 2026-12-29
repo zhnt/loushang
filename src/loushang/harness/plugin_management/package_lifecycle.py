@@ -18,21 +18,21 @@ from loushang.harness.journal import (
     journal_file_read_lock,
     load_jsonl,
 )
-from loushang.harness.plugin_management.gc_fence import (
-    PluginPackageGcReferenceGatePort,
-    gc_reference_guard,
+from loushang.harness.plugin_management._instance.records import (
+    PluginInstanceLeaseFamilyReleaseV1,
+    PluginInstanceLeaseFamilyV1,
+    PluginInstanceRuntimeEventV1,
 )
-from loushang.harness.plugin_management.gc_writer_epoch import (
+from loushang.harness.plugin_management.fencing.epoch import (
     PluginGcWriterEpochError,
     PluginGcWriterEpochRecords,
     PluginGcWriterEpochSealV1,
     gc_writer_epoch_codec,
     split_gc_writer_epoch_records,
 )
-from loushang.harness.plugin_management.instance_records import (
-    PluginInstanceLeaseFamilyReleaseV1,
-    PluginInstanceLeaseFamilyV1,
-    PluginInstanceRuntimeEventV1,
+from loushang.harness.plugin_management.fencing.gate import (
+    PluginPackageGcReferenceGatePort,
+    gc_reference_guard,
 )
 from loushang.harness.plugin_management.instance_runtime import (
     PluginInstanceRuntimeError,
@@ -40,12 +40,17 @@ from loushang.harness.plugin_management.instance_runtime import (
     PluginInstanceRuntimeLedger,
     _HostCleanupSources,
 )
-from loushang.harness.plugin_management.journal_codecs import (
+from loushang.harness.plugin_management.model.journal_codecs import (
     PluginDesiredStateJournalTransition,
 )
-from loushang.harness.plugin_management.ledger import (
-    PluginDesiredStateSnapshotV1,
-    PluginLifecycleError,
+from loushang.harness.plugin_management.model.records import (
+    PluginInstallationKeyV1,
+    PluginPackageRevisionRefV1,
+    _require_nonempty,
+    _require_nonnegative_integer,
+)
+from loushang.harness.plugin_management.model.records import (
+    _require_digest as _require_sha256,
 )
 from loushang.harness.plugin_management.package_records import (
     PLUGIN_PACKAGE_LIFECYCLE_EVENT_CODEC,
@@ -58,17 +63,12 @@ from loushang.harness.plugin_management.package_records import (
     PluginPackagePinV1,
     PluginPackageRecoveryBarrierV1,
 )
-from loushang.harness.plugin_management.records import (
-    PluginInstallationKeyV1,
-    PluginPackageRevisionRefV1,
-    _require_nonempty,
-    _require_nonnegative_integer,
+from loushang.harness.plugin_management.state.ledger import (
+    PluginDesiredStateSnapshotV1,
+    PluginLifecycleError,
 )
-from loushang.harness.plugin_management.records import (
-    _require_digest as _require_sha256,
-)
-from loushang.harness.plugin_management.retirement import PluginRetirementError
-from loushang.harness.plugin_management.retirement_sets import (
+from loushang.harness.plugin_management.state.retirement import PluginRetirementError
+from loushang.harness.plugin_management.state.retirement_sets import (
     PluginRetirementSetError,
     PluginRetirementSetInventorySnapshotV1,
 )

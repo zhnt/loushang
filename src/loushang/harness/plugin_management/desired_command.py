@@ -8,6 +8,16 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import ClassVar, Generic, Literal, Protocol, TypeVar, cast
 
+from loushang.harness.plugin_management.model.operations import (
+    PLUGIN_DESIRED_ACTIONS,
+    PluginManagementCommandV1,
+    PluginManagementOperationEventV1,
+)
+from loushang.harness.plugin_management.model.operations import (
+    PluginDesiredActionV1 as PluginDesiredActionV1,
+)
+from loushang.harness.plugin_management.model.records import PluginInstallationKeyV1
+
 from .application import (
     PluginManagementApplicationCommandV1,
     PluginManagementApplicationPorts,
@@ -15,13 +25,6 @@ from .application import (
     PluginManagementInstallationViewV1,
     PluginManagementQueryV1,
 )
-from .operations import (
-    PLUGIN_DESIRED_ACTIONS,
-    PluginManagementCommandV1,
-    PluginManagementOperationEventV1,
-)
-from .operations import PluginDesiredActionV1 as PluginDesiredActionV1
-from .records import PluginInstallationKeyV1
 
 PluginDesiredRepairDispositionV1 = Literal[
     "unknown", "already_terminal", "replayed_pending"

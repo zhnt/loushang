@@ -7,26 +7,30 @@ from loushang.harness.plugin_management.instance_runtime import (
     PluginInstanceRuntimeInventorySnapshotV1,
     PluginInstanceRuntimeSnapshotV1,
 )
-from loushang.harness.plugin_management.journal_codecs import (
+from loushang.harness.plugin_management.model.journal_codecs import (
     PluginManagementCommand as PluginManagementCommand,
 )
-from loushang.harness.plugin_management.journal_codecs import (
+from loushang.harness.plugin_management.model.journal_codecs import (
     PluginManagementOperationEvent,
 )
-from loushang.harness.plugin_management.ledger import PluginDesiredStateSnapshotV1
-from loushang.harness.plugin_management.operations import PluginManagementCommandV1
-from loushang.harness.plugin_management.package_lifecycle import (
-    PluginPackageLifecycleSnapshotV1,
+from loushang.harness.plugin_management.model.operations import (
+    PluginManagementCommandV1,
 )
-from loushang.harness.plugin_management.records import (
+from loushang.harness.plugin_management.model.records import (
     PluginInstallationKeyV1,
     PluginInstallationStateV1,
     PluginPackageRevisionRefV1,
 )
-from loushang.harness.plugin_management.retirement_sets import (
+from loushang.harness.plugin_management.model.updates import (
+    PluginManagementUpdateCommandV2,
+)
+from loushang.harness.plugin_management.package_lifecycle import (
+    PluginPackageLifecycleSnapshotV1,
+)
+from loushang.harness.plugin_management.state.ledger import PluginDesiredStateSnapshotV1
+from loushang.harness.plugin_management.state.retirement_sets import (
     PluginRetirementSetInventorySnapshotV1,
 )
-from loushang.harness.plugin_management.updates import PluginManagementUpdateCommandV2
 from loushang.harness.resources.plugins.selection import PluginInstanceRevisionRef
 
 PLUGIN_MANAGEMENT_APPLICATION_COMMAND_VERSION = 1

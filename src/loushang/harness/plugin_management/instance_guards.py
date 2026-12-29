@@ -16,16 +16,16 @@ from loushang.harness.plugin_management._instance.identity import (
     _indexed_operation,
     _ref_key,
 )
-from loushang.harness.plugin_management._instance.replay import _ReplayedInstanceRuntime
-from loushang.harness.plugin_management.instance_records import (
+from loushang.harness.plugin_management._instance.records import (
     PluginInstanceLeaseFamilyV1,
     PluginInstanceRuntimeEventV1,
 )
-from loushang.harness.plugin_management.ledger import PluginDesiredStateSnapshotV1
-from loushang.harness.plugin_management.records import (
+from loushang.harness.plugin_management._instance.replay import _ReplayedInstanceRuntime
+from loushang.harness.plugin_management.model.records import (
     PluginInstallationKeyV1,
     PluginPackageRevisionRefV1,
 )
+from loushang.harness.plugin_management.state.ledger import PluginDesiredStateSnapshotV1
 from loushang.harness.resources.plugins.selection import PluginInstanceRevisionRef
 
 

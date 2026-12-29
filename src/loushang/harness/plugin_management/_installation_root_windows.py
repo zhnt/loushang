@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Generic, Protocol, TypeVar
 
+from loushang.harness.plugin_management.model.records import PluginInstallationKeyV1
 from loushang.harness.resources.packages._private_receipts_windows import (
     WindowsPrivateReceiptIO,
 )
@@ -36,7 +37,6 @@ from .private_data_deletion import (
     PrivateDataDeletionTarget,
     read_windows_deletion_history,
 )
-from .records import PluginInstallationKeyV1
 
 _WINDOWS_GENERATION_SUFFIX = re.compile(r"([0-9]{8})\.(?:intent\.)?json(?:\.stage)?\Z")
 

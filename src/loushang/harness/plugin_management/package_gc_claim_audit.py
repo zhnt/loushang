@@ -9,14 +9,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
-from loushang.harness.plugin_management.gc_fence import (
+from loushang.harness.plugin_management.fencing.gate import (
     PluginPackageGcReferenceGatePort,
 )
-from loushang.harness.plugin_management.journal_codecs import (
+from loushang.harness.plugin_management.model.journal_codecs import (
     PluginDesiredStateJournalTransition,
     PluginManagementOperationEvent,
 )
-from loushang.harness.plugin_management.operations import (
+from loushang.harness.plugin_management.model.operations import (
     PluginManagementOperationEventV1,
 )
 from loushang.harness.plugin_management.package_gc_binding import (

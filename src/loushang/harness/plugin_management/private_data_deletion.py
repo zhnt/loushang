@@ -15,7 +15,10 @@ from functools import partial
 from pathlib import Path
 from typing import ClassVar, Generic, Literal, Protocol, Self, TypeVar
 
-from loushang.harness.plugin_management.records import PluginInstallationKeyV1
+from loushang.harness.plugin_management.model.records import PluginInstallationKeyV1
+from loushang.harness.plugin_management.model.records import (
+    _require_digest as _require_sha256,
+)
 from loushang.harness.resources.packages._file_consumption import closing_descriptor
 from loushang.harness.resources.packages._private_tree_posix import (
     PrivatePosixTreeIO,
@@ -38,7 +41,6 @@ from loushang.harness.resources.packages.plugin_lifecycle.posix_materialization 
 )
 
 from ._private_data_records import PrivateDataRecordWire
-from .records import _require_digest as _require_sha256
 
 PRIVATE_DATA_DELETION_VERSION = 1
 PrivateDataDeletionDisposition = Literal["deleted", "already_absent"]

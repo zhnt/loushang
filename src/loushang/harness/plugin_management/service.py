@@ -29,55 +29,32 @@ from loushang.harness.journal._lookup import (
     observe_append,
     update_index,
 )
-from loushang.harness.plugin_management.gc_fence import (
+from loushang.harness.plugin_management.fencing.gate import (
     PluginPackageGcReferenceGatePort,
     gc_reference_guard,
     gc_session_guard,
 )
-from loushang.harness.plugin_management.journal_codecs import (
+from loushang.harness.plugin_management.model.journal_codecs import (
     PLUGIN_MANAGEMENT_OPERATION_JOURNAL_CODEC,
     PluginDesiredStateJournalTransition,
     PluginManagementOperationEvent,
 )
-from loushang.harness.plugin_management.journal_codecs import (
+from loushang.harness.plugin_management.model.journal_codecs import (
     PluginManagementCommand as PluginManagementCommand,
 )
-from loushang.harness.plugin_management.ledger import (
-    PluginDesiredStateSnapshotV1,
-    PluginLifecycleError,
-)
-from loushang.harness.plugin_management.operations import (
+from loushang.harness.plugin_management.model.operations import (
     PLUGIN_MANAGEMENT_TERMINAL_ERROR_CODES,
     PluginManagementCommandV1,
     PluginManagementOperationEventV1,
     PluginManagementOperationResultV1,
 )
-from loushang.harness.plugin_management.package_gc_reservation import (
-    PluginPackageGcReservationJournal,
-)
-from loushang.harness.plugin_management.records import (
+from loushang.harness.plugin_management.model.records import (
     PluginDesiredStateMutationV1,
     PluginDesiredStateTransitionV1,
     PluginInstallationKeyV1,
     PluginPackageRevisionRefV1,
 )
-from loushang.harness.plugin_management.retirement import (
-    PluginRetirementError,
-    PluginRetirementIntentLedger,
-    PluginRetirementIntentSnapshotV1,
-    PluginRetirementIntentV1,
-    decode_plugin_retirement_intent_capture,
-    retirement_intent_for_transition,
-)
-from loushang.harness.plugin_management.retirement_sets import (
-    PluginRetirementSetError,
-    PluginRetirementSetInventorySnapshotV1,
-    PluginRetirementSetLedger,
-    PluginRetirementSetSnapshotV1,
-    RetirementCaptureFields,
-    decode_plugin_retirement_set_capture,
-)
-from loushang.harness.plugin_management.updates import (
+from loushang.harness.plugin_management.model.updates import (
     PLUGIN_UPDATE_TERMINAL_ERROR_CODES,
     PluginDesiredStateUpdateMutationV1,
     PluginDesiredStateUpdateTransitionV2,
@@ -88,6 +65,29 @@ from loushang.harness.plugin_management.updates import (
     PluginUpdateRestartRequirementV1,
     changed_package_fields,
     migration_fence_for,
+)
+from loushang.harness.plugin_management.package_gc_reservation import (
+    PluginPackageGcReservationJournal,
+)
+from loushang.harness.plugin_management.state.ledger import (
+    PluginDesiredStateSnapshotV1,
+    PluginLifecycleError,
+)
+from loushang.harness.plugin_management.state.retirement import (
+    PluginRetirementError,
+    PluginRetirementIntentLedger,
+    PluginRetirementIntentSnapshotV1,
+    PluginRetirementIntentV1,
+    decode_plugin_retirement_intent_capture,
+    retirement_intent_for_transition,
+)
+from loushang.harness.plugin_management.state.retirement_sets import (
+    PluginRetirementSetError,
+    PluginRetirementSetInventorySnapshotV1,
+    PluginRetirementSetLedger,
+    PluginRetirementSetSnapshotV1,
+    RetirementCaptureFields,
+    decode_plugin_retirement_set_capture,
 )
 
 if TYPE_CHECKING:

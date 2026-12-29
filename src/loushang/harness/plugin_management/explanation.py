@@ -18,7 +18,7 @@ from loushang.harness.plugin_management.application import (
     PluginManagementQueryPort,
     PluginManagementQueryV1,
 )
-from loushang.harness.plugin_management.records import PluginInstallationKeyV1
+from loushang.harness.plugin_management.model.records import PluginInstallationKeyV1
 
 PLUGIN_MANAGEMENT_EXPLANATION_VERSION = 1
 _OTHER_OWNER_EVIDENCE = (

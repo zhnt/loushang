@@ -12,7 +12,7 @@ from loushang.harness.plugin_management.application import (
     PluginManagementSourceRecordV1,
     PluginManagementSourceSnapshotV1,
 )
-from loushang.harness.plugin_management.records import PluginInstallationKeyV1
+from loushang.harness.plugin_management.model.records import PluginInstallationKeyV1
 from loushang.harness.resources.plugins import (
     PluginResolutionAuthority,
     PluginSource,

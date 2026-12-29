@@ -11,11 +11,11 @@ from loushang.harness.journal._lookup import (
     read_captured_record,
 )
 from loushang.harness.plugin_management._instance.errors import _conflict, _corrupt
-from loushang.harness.plugin_management.instance_records import (
+from loushang.harness.plugin_management._instance.records import (
     PluginInstanceLeaseFamilyV1,
     PluginInstanceRuntimeEventV1,
 )
-from loushang.harness.plugin_management.records import PluginInstallationKeyV1
+from loushang.harness.plugin_management.model.records import PluginInstallationKeyV1
 from loushang.harness.resources.plugins.selection import PluginInstanceRevisionRef
 
 

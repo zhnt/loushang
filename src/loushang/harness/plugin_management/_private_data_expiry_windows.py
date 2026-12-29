@@ -13,6 +13,8 @@ from typing import Any, ClassVar, Generic, Literal, Protocol, Self, TypeVar, cas
 
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
 from loushang.harness.journal.codec import decode_json_record
+from loushang.harness.plugin_management.model.records import PluginInstallationKeyV1
+from loushang.harness.plugin_management.state.ledger import PluginDesiredStateSnapshotV1
 from loushang.harness.resources.packages._file_consumption import closing_descriptor
 from loushang.harness.resources.packages._private_tree_windows import (
     PrivateWindowsTreeIO,
@@ -56,13 +58,11 @@ from ._private_data_restore_windows import (
     WindowsPrivateRestoreHistory,
     WindowsPrivateRestoreTransaction,
 )
-from .ledger import PluginDesiredStateSnapshotV1
 from .private_data_backup import R
 from .private_data_deletion import (
     PrivateDataDeletionTarget,
     latest_deleted_target_receipt,
 )
-from .records import PluginInstallationKeyV1
 
 
 class _ExpiryEvent(ExpiryHistoryEvent, Protocol):

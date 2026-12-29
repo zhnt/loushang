@@ -19,8 +19,8 @@ PLAN = Path(
 )
 
 MANAGEMENT_SERVICE = Path("src/loushang/harness/plugin_management/service.py")
-MANAGEMENT_OPERATIONS = Path("src/loushang/harness/plugin_management/operations.py")
-MANAGEMENT_UPDATES = Path("src/loushang/harness/plugin_management/updates.py")
+MANAGEMENT_OPERATIONS = Path("src/loushang/harness/plugin_management/model/operations.py")
+MANAGEMENT_UPDATES = Path("src/loushang/harness/plugin_management/model/updates.py")
 PACKAGE_LIFECYCLE = Path("src/loushang/harness/plugin_management/package_lifecycle.py")
 CLI_TOGGLES = Path("src/loushang/harness/cli/resource_toggles.py")
 CLI_LISTING = Path("src/loushang/harness/cli/plugin_listing.py")
@@ -857,10 +857,10 @@ def test_plc9_baseline_and_inventory_are_indexed_without_runtime_claims() -> Non
 def test_plc9_inventory_names_existing_owner_and_peer_source_sites() -> None:
     inventory = _source(INVENTORY)
     inventoried_paths = (
-        "src/loushang/harness/plugin_management/ledger.py",
+        "src/loushang/harness/plugin_management/state/ledger.py",
         "src/loushang/harness/plugin_management/service.py",
-        "src/loushang/harness/plugin_management/retirement.py",
-        "src/loushang/harness/plugin_management/retirement_sets.py",
+        "src/loushang/harness/plugin_management/state/retirement.py",
+        "src/loushang/harness/plugin_management/state/retirement_sets.py",
         "src/loushang/harness/plugin_management/instance_runtime.py",
         "src/loushang/harness/plugin_management/security_acceptance.py",
         "src/loushang/harness/plugin_management/package_lifecycle.py",

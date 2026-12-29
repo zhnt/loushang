@@ -32,12 +32,12 @@ from loushang.harness.plugin_management.discovery_options import (
     LocalKind,
     LocalSource,
 )
-from loushang.harness.plugin_management.ledger import PluginDesiredStateSnapshotV1
-from loushang.harness.plugin_management.records import (
+from loushang.harness.plugin_management.model.records import (
     PluginInstallationKeyV1,
     PluginPackageRevisionRefV1,
     plugin_package_revision_fingerprint,
 )
+from loushang.harness.plugin_management.state.ledger import PluginDesiredStateSnapshotV1
 from loushang.harness.resources._catalog_records import NativeHostOrigin
 from loushang.harness.resources._loader_discovery_filesystem import (
     _discover_native_fallback_metadata,

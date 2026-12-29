@@ -18,6 +18,12 @@ from typing import Any, ClassVar, Generic, Literal, Protocol, Self, TypeVar
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
 from loushang.harness.journal._record_sequence import read_numbered_records
 from loushang.harness.journal.codec import decode_json_record
+from loushang.harness.plugin_management.model.records import PluginInstallationKeyV1
+from loushang.harness.plugin_management.state.ledger import (
+    PluginDesiredStateJournalTransition,
+    PluginDesiredStateLedger,
+    PluginDesiredStateSnapshotV1,
+)
 from loushang.harness.resources.packages._file_consumption import closing_descriptor
 from loushang.harness.resources.packages._private_tree_windows import (
     PrivateWindowsTreeIO,
@@ -57,11 +63,6 @@ from ._private_data_journal import (
     _WindowsPrivateEventReader,
 )
 from ._private_data_records import PrivateDataRecordWire, _valid_identity
-from .ledger import (
-    PluginDesiredStateJournalTransition,
-    PluginDesiredStateLedger,
-    PluginDesiredStateSnapshotV1,
-)
 from .private_data_backup import PrivateDataRestorePlan
 from .private_data_deletion import (
     PluginPrivateDataDeletionEventV1,
@@ -74,7 +75,6 @@ from .private_data_restore_journal import (
     find_latest_restore_confirmation,
     validate_restore_history,
 )
-from .records import PluginInstallationKeyV1
 
 
 class _RestorePlan(PrivateDataRestorePlan, Protocol):

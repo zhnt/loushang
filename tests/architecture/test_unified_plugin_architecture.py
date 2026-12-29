@@ -643,13 +643,13 @@ PLC9_CLOSURE_BOUNDARY_SINKS = (
         {"json_decode": 1},
     ),
     (
-        "plugin_management/retirement.py",
+        "plugin_management/state/retirement.py",
         "decode_plugin_retirement_intent_capture",
         "PluginRetirementIntentLedger",
         {"json_decode": 1},
     ),
     (
-        "plugin_management/retirement_sets.py",
+        "plugin_management/state/retirement_sets.py",
         "decode_plugin_retirement_set_capture",
         "PluginRetirementSetLedger",
         {"json_decode": 1},
@@ -4107,7 +4107,7 @@ def test_plc2_management_service_is_the_only_desired_state_mutation_caller() -> 
 
 def test_plc2_staged_update_contract_is_versioned_inert_and_conservative() -> None:
     contract = PLC2_CONTRACT_PATH.read_text(encoding="utf-8")
-    operations = Path("src/loushang/harness/plugin_management/operations.py").read_text(
+    operations = Path("src/loushang/harness/plugin_management/model/operations.py").read_text(
         encoding="utf-8"
     )
 
@@ -4126,7 +4126,7 @@ def test_plc2_staged_update_contract_is_versioned_inert_and_conservative() -> No
 
 def test_plc2_retirement_intent_is_handoff_not_effective_state() -> None:
     contract = PLC2_CONTRACT_PATH.read_text(encoding="utf-8")
-    retirement = Path("src/loushang/harness/plugin_management/retirement.py").read_text(
+    retirement = Path("src/loushang/harness/plugin_management/state/retirement.py").read_text(
         encoding="utf-8"
     )
 
@@ -4151,7 +4151,7 @@ def test_plc2_retirement_intent_is_handoff_not_effective_state() -> None:
 def test_plc2_retirement_set_is_exact_inert_and_opened_by_one_authority() -> None:
     contract = PLC2_CONTRACT_PATH.read_text(encoding="utf-8")
     retirement_sets_path = Path(
-        "src/loushang/harness/plugin_management/retirement_sets.py"
+        "src/loushang/harness/plugin_management/state/retirement_sets.py"
     )
     retirement_sets = retirement_sets_path.read_text(encoding="utf-8")
     management_root = Path("src/loushang/harness/plugin_management")

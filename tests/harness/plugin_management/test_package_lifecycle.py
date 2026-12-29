@@ -312,7 +312,7 @@ def test_plc9d1_gc_projection_cannot_import_store_or_deletion_authority() -> Non
         "dataclasses",
         "typing",
         "loushang.harness.plugin_management.package_lifecycle",
-        "loushang.harness.plugin_management.records",
+        "loushang.harness.plugin_management.model.records",
     }
     assert not any(isinstance(node, ast.Import) for node in ast.walk(tree))
 

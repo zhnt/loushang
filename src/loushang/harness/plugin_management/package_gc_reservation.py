@@ -37,12 +37,12 @@ from loushang.harness.journal._lookup import (
     observe_append,
     update_index,
 )
-from loushang.harness.plugin_management.gc_fence import _ReservationGate
+from loushang.harness.plugin_management.fencing.gate import _ReservationGate
+from loushang.harness.plugin_management.model.records import PluginPackageRevisionRefV1
 from loushang.harness.plugin_management.package_lifecycle import (
     PluginPackageGcCandidateV1,
     PluginPackageLifecycleLedger,
 )
-from loushang.harness.plugin_management.records import PluginPackageRevisionRefV1
 
 PLUGIN_PACKAGE_GC_RESERVATION_EVENT_VERSION = 1
 GcReservationEventKind = Literal["reserved", "cancelled"]

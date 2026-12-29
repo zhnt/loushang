@@ -14,7 +14,7 @@ from loushang.harness.plugin_management.application import (
     PluginManagementReadModelProjector,
     PluginSourceProjectionSourcePort,
 )
-from loushang.harness.plugin_management.ledger import PluginDesiredStateSnapshotV1
+from loushang.harness.plugin_management.state.ledger import PluginDesiredStateSnapshotV1
 
 
 @dataclass(frozen=True, slots=True)

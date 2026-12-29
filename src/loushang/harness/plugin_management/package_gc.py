@@ -9,13 +9,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Protocol
 
+from loushang.harness.plugin_management.model.records import PluginPackageRevisionRefV1
 from loushang.harness.plugin_management.package_lifecycle import (
     PluginCleanupTaskSnapshotV1,
     PluginPackageGcCandidateV1,
     PluginPackageLifecycleSnapshotV1,
     PluginPackageRetentionSnapshotV1,
 )
-from loushang.harness.plugin_management.records import PluginPackageRevisionRefV1
 
 PLUGIN_PACKAGE_GC_OPERATOR_PROJECTION_VERSION = 1
 

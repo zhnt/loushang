@@ -16,6 +16,11 @@ from loushang.harness.journal.jsonl import (
     _open_private_regular_text_at,
     _read_private_regular_text_at,
 )
+from loushang.harness.plugin_management.model.records import PluginInstallationKeyV1
+from loushang.harness.plugin_management.state.ledger import (
+    _indexed_selection,
+    decode_plugin_desired_state_snapshot,
+)
 from loushang.harness.resources.packages._private_directory import (
     _assert_private_directory_chain_stable,
     _capture_existing_private_directory_chain,
@@ -33,9 +38,7 @@ from .enablement_migration import (
     assert_captured_legacy_mutation_allowed,
     decode_plugin_enablement_migration_snapshots,
 )
-from .ledger import _indexed_selection, decode_plugin_desired_state_snapshot
 from .package_gc_reservation import PluginPackageGcReservationJournal
-from .records import PluginInstallationKeyV1
 
 
 class _EnablementCaptureLayout(Protocol):
