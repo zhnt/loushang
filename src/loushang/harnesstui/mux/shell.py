@@ -93,15 +93,11 @@ class HostedMuxShellV1:
         self.exit_ends_application = exit_ends_application
         self._product_id, self._scopes = product_id, dict(scopes)
         self._controller = HostedMuxControllerV1(
-            client,
-            selector=selector,
-            execution_client=self._execution_client,
+            client, selector=selector, execution_client=self._execution_client,
         )
         self._actions = ShellActions(self._failed)
         self._editors: dict[tuple[str, str, str], Composer] = {}
-        self._execution_submissions: dict[
-            ExecutionSubmissionKey, SubmissionRecoveryV1
-        ] = {}
+        self._execution_submissions: dict[ExecutionSubmissionKey, SubmissionRecoveryV1] = {}
         self._completion = SlashCommandCompletionProvider(tuple(SlashCommand(name) for name in _LOCAL_COMMANDS))
         self._session_commands = HostedSessionCommandUI(self, _LOCAL_COMMANDS)
         self._completion_capabilities: ConversationCapabilities | None = None
@@ -301,7 +297,8 @@ class HostedMuxShellV1:
 
     def _set_draft(self, text: str) -> None:
         self._check_draft(text)
-        if self.state.active_window is not None:
+        # Repeated keys without edits must not invalidate the pending acknowledgement.
+        if (window := self.state.active_window) is not None and window.draft != text:
             set_active_draft(self.state, text)
 
     def _select(self, forward: bool) -> None:
@@ -396,6 +393,8 @@ class HostedMuxShellV1:
 
     def _turn(self, text: str, *, mode: ConversationMode = "start") -> bool:
         state, window = self._target()
+        if mode != "interrupt" and self._actions.steering_pending(window.identity):
+            return True  # Keep the draft; only the original request can clear it.
         request_id = self._request_serial + 1
         draft_revision, original = window.draft_revision, window.draft
 
@@ -424,19 +423,11 @@ class HostedMuxShellV1:
         current = self._controller.state
         if current is None or current.mux_space_id != state.mux_space_id:
             return
-        target = next(
-            (
-                item
-                for item in current.windows
-                if item.member_id == window.member_id and item.identity == window.identity
-            ),
-            None,
-        )
+        target = next((item for item in current.windows
+                       if item.member_id == window.member_id and item.identity == window.identity), None)
         if target is None:
             return
-        editor = self._editors.get(
-            (current.mux_space_id, target.member_id, target.session_id)
-        )
+        editor = self._editors.get((current.mux_space_id, target.member_id, target.session_id))
         if editor is not None:
             editor.add_history(text)
         if target.draft_revision != draft_revision or target.draft != text:

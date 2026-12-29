@@ -6,7 +6,11 @@ import asyncio
 from collections.abc import Callable, Coroutine
 from typing import TypeVar
 
-from loushang.appserver.protocol import AppErrorCodeV1, AppServiceError
+from loushang.appserver.protocol import (
+    AppErrorCodeV1,
+    AppServiceError,
+    SessionIdentityV1,
+)
 
 T = TypeVar("T")
 
@@ -47,6 +51,7 @@ class ShellActions:
 
     def __init__(self, failed: Callable[[BaseException], None]) -> None:
         self._tasks: dict[asyncio.Task[object], bool] = {}
+        self._steering: dict[asyncio.Task[object], SessionIdentityV1] = {}
         self._failed = failed
         self._closing = False
 
@@ -54,21 +59,26 @@ class ShellActions:
     def pending(self) -> int:
         return len(self._tasks)
 
+    def steering_pending(self, session: SessionIdentityV1) -> bool:
+        """Track the actual waiter even if refresh or interrupt replaces the view."""
+        return any(target == session and not task.done() for task, target in self._steering.items())
+
     def submit(
-        self,
-        action: Callable[[], Coroutine[object, object, object]],
-        *,
-        control: bool = False,
+        self, action: Callable[[], Coroutine[object, object, object]],
+        *, control: bool = False, steering: SessionIdentityV1 | None = None,
     ) -> None:
         ordinary = sum(not kind for kind in self._tasks.values())
         if self._closing or len(self._tasks) >= 64 or (not control and ordinary >= 56):
             raise ValueError("action_queue_full")
         task = owned_task(action)
         self._tasks[task] = control
+        if steering is not None:
+            self._steering[task] = steering
         task.add_done_callback(self._finished)
 
     def _finished(self, task: asyncio.Task[object]) -> None:
         self._tasks.pop(task, None)
+        self._steering.pop(task, None)
         if not task.cancelled() and (error := task.exception()) is not None:
             self._failed(error)
 
