@@ -977,6 +977,8 @@ class _ExecutionSessionServiceAdapter(
         self._product_binding = binding
         self._live_binding = live
         self._permission_receipt = PermissionReceipt()
+        # Command adapters are per call. Only the binding outlives a lost reply.
+        self._queue_receipts: dict[str, tuple[str, bool]] = {}
         if live is not None:
             live.claim_execution(self._idle_for_interactive_goal)
         try:
@@ -1145,7 +1147,7 @@ class _ExecutionSessionServiceAdapter(
             return SessionCommandResultV1.from_data({"version": "detached", "steering": [], "followUp": []})
         if invocation.name == "jobs" and not invocation.args and self._commands_are_detached():
             return SessionCommandResultV1.from_data({"commands": []})
-        result = self._require_session_commands().control(invocation)
+        result = self._require_session_commands().control(invocation, self._queue_receipts)
         elapsed = self._guard.elapsed_seconds
         state = self._guard.state
         if elapsed is None or state is None or invocation.name not in {"jobs", "queue"}:

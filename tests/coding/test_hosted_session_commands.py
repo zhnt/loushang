@@ -1348,3 +1348,77 @@ def test_steering_belongs_only_to_the_observed_run(tmp_path, end):
                 await shell.close()
 
     asyncio.run(asyncio.wait_for(scenario(), timeout=10))
+
+
+def test_queue_take_receipt_recovers_only_the_original_withdrawal(tmp_path):
+    """A lost reply can be queried without taking a later queue or another client's text."""
+    async def scenario():
+        binding, session = await _binding(tmp_path)
+        async with _service(binding) as (_, scope, selector, member):
+            async with _remote(scope) as remote:
+                attached = await remote.attach_mux(MuxAttachV1(selector))
+                control = SessionSnapshotRequestV1(
+                    attached.attachment_id, attached.controller_generation, member
+                )
+
+                async def queue(args=""):
+                    result = await remote.execution_client.control_command(
+                        control, "instance", SessionCommandInvocationV1("queue", args)
+                    )
+                    return result.data
+
+                session.follow_up("keep this")
+                original = (await queue())["version"]
+                token = original + " " + "a" * 32
+                await queue("take " + token)  # Drop the reply after Host commit.
+                session.follow_up("later")
+                assert (await queue("receipt " + token))["taken"]
+                assert (await queue("take " + token))["taken"]
+                assert (await queue("receipt " + original + " " + "b" * 32))["changed"]
+                current = (await queue())["version"]
+                assert (await queue("take " + current + " " + "a" * 32))["changed"]
+                late = current + " " + "c" * 32
+                assert (await queue("receipt " + late))["changed"]
+                assert (await queue("take " + late))["changed"]
+                assert (await queue())["followUp"] == ["later"]
+
+    asyncio.run(scenario())
+
+
+def test_hosted_alt_up_recovers_a_paged_queue_after_dropped_reply(tmp_path):
+    """The real command-control bridge withdraws once and preserves local edits."""
+    async def scenario():
+        binding, session = await _binding(tmp_path)
+        async with _service(binding) as (_, scope, selector, _):
+            async with _remote(scope) as remote:
+                shell = HostedMuxShellV1(remote, selector=selector, product_id="coding",
+                                         scopes=((binding.identity.scope, binding.identity.scope_fingerprint),))
+                try:
+                    await shell.start()
+                    client = remote.execution_client
+                    perform = client.control_command
+                    calls = []
+
+                    async def drop_reply(control, instance, command):
+                        result = await perform(control, instance, command)
+                        if command.name == "queue":
+                            calls.append(command.args)
+                            if command.args.startswith("take "):
+                                raise OSError("reply lost")
+                        return result
+
+                    client.control_command = drop_reply
+                    text = "汉" * 6000
+                    session.follow_up(text)
+                    shell.handle(InputEvent(kind="text", text="editing"))
+                    shell.handle(InputEvent(kind="key", key="alt+up"))
+                    async with asyncio.timeout(3):
+                        while shell.pending_actions:
+                            await asyncio.sleep(0.01)
+                    assert shell.screen.composer.value == text + "\n\nediting"
+                    assert not session.agent.follow_up_queue.has_items()
+                    assert calls[-1] == "receipt " + calls[-2].removeprefix("take ")
+                finally:
+                    await shell.close()
+
+    asyncio.run(scenario())
