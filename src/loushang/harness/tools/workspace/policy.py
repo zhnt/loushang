@@ -4,7 +4,7 @@ import base64
 import binascii
 import inspect
 import os
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any, cast
 from weakref import WeakKeyDictionary
@@ -68,6 +68,7 @@ async def enforce_tool_policy(
     tool_call_id: str | None = None,
     audit_sink: Any = None,
     audit_context: Mapping[str, object] | None = None,
+    refusal_key: Callable[[], str] | None = None,
     execution_environment: object | None = None,
 ) -> ToolPolicyAuthorization:
     if policy_engine is None:
@@ -198,7 +199,8 @@ async def enforce_tool_policy(
         run = current_tool_run.get()
         refused = _denied.setdefault(run, set()) if run and request.action_fingerprint else None
         key = (
-            id(approval_resolver), id(policy_engine), request.actor_id, request.action_fingerprint,
+            id(approval_resolver), id(policy_engine), request.actor_id, subject.capability_id,
+            refusal_key() if refused is not None and refusal_key else request.action_fingerprint,
             decision.code, decision.reason, request.session_grant, request.policy_amendments,
         )
         repeated = refused is not None and key in refused

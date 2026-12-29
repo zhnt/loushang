@@ -6,6 +6,8 @@ import hashlib
 import inspect
 import json
 import logging
+import re
+import shlex
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -22,6 +24,7 @@ from loushang.harness.authorization import (
 from loushang.harness.authorization.execution_profile import execution_path_is_covered
 from loushang.harness.effects import (
     FilesystemEffect,
+    ProcessEffect,
     ToolEffect,
     effect_snapshot,
 )
@@ -200,6 +203,7 @@ async def _authorize_workspace_tool_action(
         tool_call_id=tool_call_id,
         audit_sink=audit_sink,
         audit_context=audit_context,
+        refusal_key=lambda: _refusal_key(action, policy_subject),
         execution_environment=execution_environment,
     )
     effective = (
@@ -444,6 +448,55 @@ async def _emit_audit_event(
     result = audit_sink(snapshot_audit_event(event))
     if inspect.isawaitable(result):
         await result
+
+
+def _relative_name(path: str) -> str:
+    """Drop only redundant leading ./, never resolve links or collapse .. components."""
+    while path.startswith("./") and len(path) > 2 and path[2] != "/":
+        path = path[2:]
+    return path
+
+
+def _refusal_key(action: AuthorizedToolAction, subject: ToolPolicySubject | None) -> str:
+    """Match narrowly equivalent refusals. Never use this key for grants or execution."""
+    args = dict(action.authorization_arguments)
+    effects = action.effects
+    path = args.get("path")
+    if action.tool_name in {"read", "write", "edit"} and isinstance(path, str):
+        args["path"] = _relative_name(path)
+        effects = tuple(
+            FilesystemEffect(e.operation, tuple(map(_relative_name, e.paths)))
+            if isinstance(e, FilesystemEffect) else e for e in effects
+        )
+    elif action.tool_name == "bash" and isinstance(command := args.get("command"), str):
+        # Expansions, redirections, compound commands and ambiguous quoting stay exact.
+        if not re.fullmatch(r"""[a-zA-Z0-9_./ ,=+'":-]+""", command):
+            return action.fingerprint
+        try:
+            words = shlex.split(command)
+        except ValueError:
+            return action.fingerprint
+        if not words or not re.fullmatch(r"[a-zA-Z0-9_./+-]+", words[0]):
+            return action.fingerprint
+        if subject and subject.command and (
+            not subject.command.normalization_complete or subject.command.dialect != "posix"
+        ):
+            return action.fingerprint
+        for key in ("timeout", "timeout_seconds", "timeoutSeconds"):
+            args.pop(key, None)
+        if words[0] == "rm" and len(words) >= 2 and words[1:-1] in ([], ["--"]):
+            # Only one non-option operand. A second -- can itself be a filename.
+            target = _relative_name(words[-1])
+            if target and not target.startswith("-"):
+                words = ["rm", target]
+        args["command"] = shlex.join(words)
+        if effects:
+            if len(effects) != 1 or not isinstance(effects[0], ProcessEffect) or effects[0].command[-1] != command:
+                return action.fingerprint
+            effects = (ProcessEffect((*effects[0].command[:-1], args["command"])),)
+    else:
+        return action.fingerprint
+    return _fingerprint(action.tool_name, args, action.cwd, effects=effects)
 
 
 def _fingerprint(
