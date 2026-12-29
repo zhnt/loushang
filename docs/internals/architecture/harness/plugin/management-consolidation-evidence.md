@@ -36,7 +36,7 @@ stage into lane/plugin, then verify and submit the combined change to main.
 | --- | --- | --- |
 | 10C | Model, state, fencing and instance inputs | Implemented, see [verification](#10c) |
 | 10D | Instance lifecycle, replay and indexing | Implemented, see [verification](#10d) |
-| 10E | Package obligations and GC | Pending |
+| 10E | Package obligations and GC | Accepted, implementation pending |
 | 10F | Private data and platform proofs | Pending |
 | 10G | Read/write boundary, adapters, assembly, final acceptance | Pending |
 
@@ -138,3 +138,19 @@ were empty. Script instrumentation follows the moved globals. The PTY
 script was statically checked only. The 10C AI inputs are unchanged.
 Restore the four former modules and observation paths together on rollback.
 Remaining stages cover Packages, private data and application composition.
+
+## 10E
+
+[Component and detailed design](management-10e.md) reviewed independently at
+652a28d9fd474eb66ae38c6833e7dbb0924899a4. Each reviewer verified the same
+clean local method revision as the overall review. All reports collected
+before synthesis. Codex accepted edition 1 for Harness Plugin management
+on 2026-12-29. No blockers or semantic changes.
+
+- pm_e_owner accepted task durability, release outside the lock, debt
+  and Store authority. Check the predecessor anchor in binding.
+- pm_e_edges accepted package direction, existing ports, the dependency
+  chain and shared gate. Preserve lifecycle subclass handling separately
+  from the exact Session index check.
+- pm_e_recovery accepted replay, compatibility and the import budget.
+  Check codec callbacks, pre-existing fixtures and the actual lock patch.

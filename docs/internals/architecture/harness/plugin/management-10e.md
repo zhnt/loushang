@@ -1,8 +1,9 @@
 # 10E — Package obligations and GC evidence
 
-Proposed component and detailed design, edition 1, under
+Accepted component and detailed design, edition 1, under
 [management consolidation](management-consolidation.md).
 Owner — Harness Plugin management. Baseline b56f03c10.
+[Acceptance and delivery](management-consolidation-evidence.md#10e)
 
 ## Responsibilities and direction
 

@@ -1,5 +1,7 @@
 # Plugin Management consolidation, 10C–10G
 
+[10E package obligations and GC](management-10e.md)
+
 [10D instance lifecycle](management-10d.md)
 
 [10C model, state and fencing](management-10c.md)
