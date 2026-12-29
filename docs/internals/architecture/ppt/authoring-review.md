@@ -29,3 +29,6 @@ No production provider admission, new Session service, automatic publication
 or PR gate is approved here. PPT owns the implementation and verification
 gap recorded in the decision. Design acceptance alone supplies no runtime
 evidence.
+
+[Offline feasibility checks](authoring-feasibility.md) cover the existing
+dependencies and list the remaining implementation checks.
