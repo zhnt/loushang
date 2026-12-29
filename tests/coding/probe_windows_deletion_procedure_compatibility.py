@@ -26,7 +26,7 @@ from loushang.harness.package_product._coding_posix_private_deletion_journal imp
 from loushang.harness.package_product._coding_private_snapshot import (
     CodingArchPrivateDataTargetSnapshotV1,
 )
-from loushang.harness.plugin_management import _private_data_deletion_windows as native
+from loushang.harness.plugin_management.private_data import deletion_windows as native
 from loushang.harness.plugin_management.private_data_deletion import (
     PluginPrivateDataDeletionConfirmationV1,
     PluginPrivateDataDeletionPlanV1,

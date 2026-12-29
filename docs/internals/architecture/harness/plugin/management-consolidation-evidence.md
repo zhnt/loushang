@@ -37,7 +37,7 @@ stage into lane/plugin, then verify and submit the combined change to main.
 | 10C | Model, state, fencing and instance inputs | Implemented, see [verification](#10c) |
 | 10D | Instance lifecycle, replay and indexing | Implemented, see [verification](#10d) |
 | 10E | Package obligations and GC | Implemented, see [verification](#10e) |
-| 10F | Private data and platform proofs | Accepted, implementation pending |
+| 10F | Private data and platform proofs | Implemented, see [verification](#10f) |
 | 10G | Read/write boundary, adapters, assembly, final acceptance | Pending |
 
 ## 10C
@@ -196,3 +196,36 @@ on 2026-12-29. No blockers or semantic changes.
 - pm_f_recovery confirmed platform-specific terminal checks, legacy records
   and rollback. Verify dynamically created journal initializer identity as
   well as module-level identities and existing traces.
+
+### 10F delivery
+
+Fourteen legacy modules now expose sixteen private_data implementations.
+Archive retention and verification, POSIX restore and POSIX expiry are
+separate. The original shared deletion-receipt check remains in archive.
+A syntax-tree comparison against 86e9f8be7 found only one modified function
+or class body in 10E–10F. The journal constructor factory restores the
+generated initializer's module from its own legacy identity. The four
+generated initializers match 10E. Root import loads no Arch or Windows
+management implementation. The original Coding wire overrides still apply.
+
+- Initial manual run had 232 failures. Direct comparison at 958ea3c82
+  reproduced 206 against the same fixtures. Moved the 26 new fault
+  injections to the event factory, split descriptor scopes and Windows
+  preview owner. Reconnected old archive, Journal binding and Windows
+  probes to the current modules, actual descriptor closer and deferred
+  transaction import. Left expected bytes, exception chains, trace hashes
+  and counts unchanged. Second run passed 508, leaving only 69 lineage
+  cases. The missing import observation was corrected and all 69 passed
+  in the next run, which totaled 174 passed, 42 skipped and 7 deselected
+  including CLI, deletion, backup, expiry, refusal and source inventory.
+  These are portable observations on Linux. Native Windows remains unverified.
+- Reopened the same workspace across versions with revisions 3/5/7/9
+  and 1/0/0/0 page stages. Resolved five annotation differences by retaining
+  inherited namespaces and generic parameters. Both orders now match all
+  198 outcomes, 721 surface entries and 661 shared names. Ruff and mypy
+  on 115 management files passed.
+- All imports give 325 pairs and two valid topological orders. The former
+  archive edges follow the extracted restore and expiry owners. No upward
+  imports. Root has 13,102 lines and private_data has 8,623. The final
+  application and integration work remains in 10G. Reverse the complete
+  slice including observers to roll back.

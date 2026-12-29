@@ -11,7 +11,7 @@ from typing import cast
 
 import pytest
 
-import loushang.harness.plugin_management._private_data_restore_windows as restore_proofs
+import loushang.harness.plugin_management.private_data.restore_windows as restore_proofs
 import loushang.harness.resources.packages._private_tree_windows as native_tree
 from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,

@@ -46,19 +46,12 @@ FIXTURE = Path(__file__).with_name("fixtures") / "private_archive_inventory_v1.j
 
 
 def observe(platform, case, monkeypatch):
-    stem = (
-        "package_private_data_windows_backup"
-        if platform == "windows"
-        else "package_private_data_backup"
+    code = importlib.import_module(
+        f"loushang.harness.package_product._coding_{platform}_private_archive"
     )
-    code = importlib.import_module("loushang.coding." + stem)
     native = importlib.import_module(
-        "loushang.harness.plugin_management."
-        + (
-            "_private_data_backup_windows"
-            if platform == "windows"
-            else "private_data_backup"
-        )
+        "loushang.harness.plugin_management.private_data."
+        + ("backup_windows" if platform == "windows" else "archive")
     )
     trace = []
     backup = "b" * 64

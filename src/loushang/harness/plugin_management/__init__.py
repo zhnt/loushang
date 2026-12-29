@@ -227,6 +227,8 @@ from loushang.harness.plugin_management.updates import (
 
 # Preserve the original module namespaces used by postponed annotations.
 from . import _instance_page as _instance_page
+from . import _private_data_journal as _private_data_journal
+from . import _private_data_records as _private_data_records
 from . import gc_fence as gc_fence
 from . import gc_writer_epoch as gc_writer_epoch
 from . import instance_guards as instance_guards

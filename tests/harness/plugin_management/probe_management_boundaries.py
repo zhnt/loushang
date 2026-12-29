@@ -126,6 +126,20 @@ def test_sealed_source_and_import_eligibility(tmp_path, monkeypatch):
         ("package_gc_reservation", "gc.reservation"),
         ("package_gc_results", "gc.results"),
         ("package_gc_target", "gc.target"),
+        ("_arch_private_data_records", "private_data.arch_records"),
+        ("_installation_root_windows", "private_data.root_windows"),
+        ("_private_data_backup_windows", "private_data.backup_windows"),
+        ("_private_data_deletion_windows", "private_data.deletion_windows"),
+        ("_private_data_expiry", "private_data.expiry"),
+        ("_private_data_expiry_windows", "private_data.expiry_windows"),
+        ("_private_data_journal", "private_data.journal"),
+        ("_private_data_records", "private_data.records"),
+        ("_private_data_restore_windows", "private_data.restore_windows"),
+        ("private_data_backup", "private_data.archive"),
+        ("private_data_confirmation", "private_data.confirmation"),
+        ("private_data_deletion", "private_data.deletion"),
+        ("private_data_deletion_journal", "private_data.deletion_journal"),
+        ("private_data_restore_journal", "private_data.restore_journal"),
     ],
 )
 def test_legacy_module_uses_owner_objects(legacy, owner):
@@ -139,7 +153,17 @@ def test_legacy_module_uses_owner_objects(legacy, owner):
         assert getattr(original, name) is getattr(component, name)
     for name, value in vars(original).items():
         if not name.startswith("__") and name != "_owner":
-            if legacy == "instance_runtime" and name in {
+            if legacy == "private_data_backup":
+                from loushang.harness.plugin_management.private_data import (
+                    expiry_posix,
+                    restore_posix,
+                )
+
+                assert any(
+                    getattr(module, name, None) is value
+                    for module in (component, restore_posix, expiry_posix)
+                )
+            elif legacy == "instance_runtime" and name in {
                 "_empty_replay",
                 "_desired_selection_at",
             }:

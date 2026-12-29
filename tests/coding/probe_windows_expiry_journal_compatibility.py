@@ -130,7 +130,7 @@ def observe(case, monkeypatch):
         monkeypatch.setattr(journal, "write_windows_private_receipt", write)
     else:
         core = importlib.import_module(
-            "loushang.harness.plugin_management._private_data_expiry_windows"
+            "loushang.harness.plugin_management.private_data.expiry_windows"
         )
         monkeypatch.setattr(core, "windows_listdir_at", names)
         monkeypatch.setattr(

@@ -56,8 +56,8 @@ def _observe(case, root, monkeypatch):
     cls = module.CodingWindowsArchPrivateDataRestoreTransaction
     transaction = cls(SimpleNamespace(), SimpleNamespace(state_root=root), 7)
     native_io = getattr(cls, "_receipt_io", None)
-    engine = importlib.import_module("loushang.harness.plugin_management._private_data_restore_windows") if native_io else module
-    archive_engine = importlib.import_module("loushang.harness.plugin_management._private_data_backup_windows")
+    engine = importlib.import_module("loushang.harness.plugin_management.private_data.restore_windows") if native_io else module
+    archive_engine = importlib.import_module("loushang.harness.plugin_management.private_data.backup_windows")
     archive_candidate = hasattr(archive_engine.WindowsPrivateArchiveIO, "read_restore_source")
     trace, saved, descriptors = [], {}, []
     published = [False]

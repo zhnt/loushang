@@ -854,7 +854,7 @@ PLC9_CLOSURE_BOUNDARY_SINKS = (
     ),
     # Current accepted owner locations; A79 adds only the final two sinks.
     (
-        "plugin_management/_installation_root_windows.py",
+        "plugin_management/private_data/root_windows.py",
         "_WindowsInstallationRootLineage._read_generation",
         "_WindowsInstallationRootLineage",
         {"json_decode": 1},
@@ -926,7 +926,7 @@ PLC9_CLOSURE_BOUNDARY_SINKS = (
         {"path_read": 1},
     ),
     (
-        "plugin_management/private_data_backup.py",
+        "plugin_management/private_data/archive.py",
         "PrivateArchiveManifestCodec.decode",
         "PrivateArchiveManifestCodec",
         {"json_decode": 1},
