@@ -1842,7 +1842,6 @@ class PluginSelectionResolver:
                 code="invalid_plugin_execution_decision_lookup",
             )
 
-        indexed: dict[PluginContributionRef, PluginContributionReservation] = {}
         for plugin_id, package in packages_by_id.items():
             _verify_package(package)
             binding = bindings_by_id[plugin_id]
@@ -1859,51 +1858,28 @@ class PluginSelectionResolver:
                     code="selected_plugin_untrusted",
                     path=package.root,
                 )
-            for contribution in package.contribution_index.items:
-                indexed[
-                    PluginContributionRef(plugin_id, contribution.contribution_id)
-                ] = contribution
 
-        requested_refs = set(plan.selected_contributions)
-        required_refs = {
-            ref for ref, contribution in indexed.items() if contribution.required
-        }
-        if not required_refs.issubset(requested_refs):
-            raise PluginSelectionError(
-                "Product selection omitted a required Plugin contribution.",
-                code="required_plugin_contribution_unselected",
-            )
-        if not requested_refs.issubset(indexed):
-            raise PluginSelectionError(
-                "Product selection references an unknown Plugin contribution.",
-                code="unknown_plugin_contribution",
-            )
-
-        proposed_refs: set[PluginContributionRef] = set()
-        for ref in plan.selected_contributions:
-            package = packages_by_id[ref.plugin_id]
-            contribution = indexed[ref]
-            proposed_refs.update(
-                PluginContributionRef(ref.plugin_id, item.contribution_id)
-                for item in _source_reservation_closure(package, contribution)
-            )
-        configuration_refs = {
-            item.ref for item in plan.effective_configuration_set.entries
-        }
-        if configuration_refs != proposed_refs:
-            raise PluginSelectionError(
-                "Plugin effective configuration does not exactly cover source closures.",
-                code="invalid_plugin_effective_configuration",
-            )
+        instance_refs = plan.context.instance_revisions_by_plugin()
         proposal = PluginPreflightProposal(
             plan=plan,
             source_proposals=_build_source_proposals(
-                packages_by_id,
-                bindings_by_id,
-                indexed,
-                plan=plan,
+                packages_by_id, trust_by_id, instance_refs, plan=plan
             ),
         )
+        # Revalidate all executable packages before the first external lookup.
+        # A package can contribute several subjects from the same revision.
+        executable_ids = {
+            source.package.manifest.name
+            for source in proposal.source_proposals
+            if isinstance(
+                source.source_disposition, PluginDeclarationExecutionSubjectDisposition
+            )
+        }
+        for plugin_id in sorted(executable_ids):
+            package = packages_by_id[plugin_id]
+            _verify_package(package)
+            _verify_binding(package, bindings_by_id[plugin_id])
+
         resolved_gates: list[PluginDeclarationGate] = []
         lookup_results: dict[
             str,
@@ -2038,7 +2014,6 @@ class PluginSelectionResolver:
                 or preflight_use_id in self._terminal
             ):
                 preflight_use_id = secrets.token_hex(24)
-            instance_refs = plan.context.instance_revisions_by_plugin()
             source_groups = tuple(
                 _accepted_source_group(
                     source_proposal,
@@ -2760,111 +2735,188 @@ def _build_execution_approval_subject(
             code="plugin_selection_trust_mismatch",
             path=package.root,
         )
-    source = contribution.declaration_source
+    entrypoint = _execution_entrypoint(package, contribution.declaration_source)
+    fingerprint = contribution.source_descriptor_fingerprint
+    closure = tuple(
+        item
+        for item in package.contribution_index.items
+        if item.source_descriptor_fingerprint == fingerprint
+    )
+    requested = _requested_authorities(closure)
+    _require_authority_ceiling(package, requested, plan)
+    entries = _effective_configuration_projection(
+        {item.ref: item for item in plan.effective_configuration_set.entries},
+        package.manifest.name,
+        closure,
+    )
+    return _execution_subject(
+        package,
+        plan,
+        source_trust,
+        instance=plan.context.instance_revisions_by_plugin()[package.manifest.name],
+        entrypoint=entrypoint,
+        source_fingerprint=fingerprint,
+        closure=closure,
+        requested_authorities=requested,
+        configuration_fingerprint=_configuration_map_fingerprint(entries),
+    )
+
+
+def _execution_entrypoint(
+    package: PublishedPluginPackage, source: PluginDeclarationSource
+) -> str:
     if source.kind != "in_process" or source.entrypoint is None:
         raise PluginSelectionError(
             "Document declaration sources do not require execution approval.",
             code="plugin_execution_subject_not_applicable",
             path=package.root,
         )
-    closure = _source_reservation_closure(package, contribution)
-    requested_authorities = tuple(
-        sorted(
-            {authority for item in closure for authority in item.requested_authorities}
-        )
-    )
-    if not set(requested_authorities).issubset(plan.allowed_authority_ceiling):
+    return source.entrypoint
+
+
+def _requested_authorities(
+    closure: tuple[PluginContributionReservation, ...],
+) -> tuple[str, ...]:
+    return tuple(sorted({a for item in closure for a in item.requested_authorities}))
+
+
+def _require_authority_ceiling(
+    package: PublishedPluginPackage,
+    requested: tuple[str, ...],
+    plan: PluginSelectionPlanV2,
+) -> None:
+    if not set(requested).issubset(plan.allowed_authority_ceiling):
         raise PluginSelectionError(
             "Plugin declaration source exceeds its authority ceiling.",
             code="plugin_authority_ceiling_exceeded",
             path=package.root,
         )
+
+
+def _execution_subject(
+    package: PublishedPluginPackage,
+    plan: PluginSelectionPlanV2,
+    source_trust: PluginSourceTrustSnapshotV1,
+    *,
+    instance: PluginInstanceRevisionRef,
+    entrypoint: str,
+    source_fingerprint: str,
+    closure: tuple[PluginContributionReservation, ...],
+    requested_authorities: tuple[str, ...],
+    configuration_fingerprint: str,
+) -> PluginExecutionApprovalSubject:
     return PluginExecutionApprovalSubject(
         plugin_id=package.manifest.name,
         package_content_digest=package.content_digest,
         dependency_lock_digest=package.dependency_lock.digest,
-        entrypoint=source.entrypoint,
-        package_source_identity=binding.source_identity,
+        entrypoint=entrypoint,
+        package_source_identity=source_trust.package_source_identity,
         source_trust_class=source_trust.source_trust_class,
         source_trust_policy_revision=(source_trust.source_trust_policy_revision),
         product_id=plan.context.product_id,
         scope_id=plan.context.scope_id,
         policy_revision=plan.context.policy_revision,
         ambient_host_authority=True,
-        configuration_map_fingerprint=_configuration_map_fingerprint(
-            _effective_configuration_projection(
-                plan,
-                package.manifest.name,
-                closure,
-            ),
-        ),
+        configuration_map_fingerprint=configuration_fingerprint,
         requested_authorities=requested_authorities,
         allowed_authority_ceiling=plan.allowed_authority_ceiling,
         reservation_closure_fingerprint=_reservation_closure_fingerprint(closure),
-        source_descriptor_fingerprint=contribution.source_descriptor_fingerprint,
-        instance_revision_ref=plan.context.instance_revisions_by_plugin()[
-            package.manifest.name
-        ],
+        source_descriptor_fingerprint=source_fingerprint,
+        instance_revision_ref=instance,
     )
+
+
+def _selected_source_closures(
+    packages_by_id: Mapping[str, PublishedPluginPackage],
+    plan: PluginSelectionPlanV2,
+) -> dict[tuple[str, str], tuple[PluginContributionReservation, ...]]:
+    remaining = set(plan.selected_contributions)
+    selected: dict[tuple[str, str], tuple[PluginContributionReservation, ...]] = {}
+    for plugin_id, package in packages_by_id.items():
+        # Each index already guarantees unique, ordered contribution IDs.
+        # Include earlier siblings even when only the last member is selected.
+        groups: dict[str, list[PluginContributionReservation]] = {}
+        wanted: set[str] = set()
+        for item in package.contribution_index.items:
+            fingerprint = item.source_descriptor_fingerprint
+            groups.setdefault(fingerprint, []).append(item)
+            ref = PluginContributionRef(plugin_id, item.contribution_id)
+            if ref in remaining:
+                remaining.remove(ref)
+                wanted.add(fingerprint)
+            elif item.required:
+                raise PluginSelectionError(
+                    "Product selection omitted a required Plugin contribution.",
+                    code="required_plugin_contribution_unselected",
+                )
+        for fingerprint in wanted:
+            selected[plugin_id, fingerprint] = tuple(groups[fingerprint])
+    if remaining:
+        raise PluginSelectionError(
+            "Product selection references an unknown Plugin contribution.",
+            code="unknown_plugin_contribution",
+        )
+    return selected
 
 
 def _build_source_proposals(
     packages_by_id: Mapping[str, PublishedPluginPackage],
-    bindings_by_id: Mapping[str, PluginSourceBinding],
-    indexed: Mapping[PluginContributionRef, PluginContributionReservation],
+    trust_by_id: Mapping[str, PluginSourceTrustSnapshotV1],
+    instance_refs: Mapping[str, PluginInstanceRevisionRef],
     *,
     plan: PluginSelectionPlanV2,
 ) -> tuple[PluginDeclarationSourceProposal, ...]:
-    trust_by_id = {item.plugin_id: item for item in plan.source_trust_snapshots}
-    source_keys = sorted(
-        {
-            (
-                ref.plugin_id,
-                indexed[ref].source_descriptor_fingerprint,
-            )
-            for ref in plan.selected_contributions
-        }
-    )
+    closures = _selected_source_closures(packages_by_id, plan)
+    entries_by_ref = {
+        item.ref: item for item in plan.effective_configuration_set.entries
+    }
+    proposed_refs = {
+        PluginContributionRef(plugin_id, item.contribution_id)
+        for (plugin_id, _), closure in closures.items()
+        for item in closure
+    }
+    if entries_by_ref.keys() != proposed_refs:
+        raise PluginSelectionError(
+            "Plugin effective configuration does not exactly cover source closures.",
+            code="invalid_plugin_effective_configuration",
+        )
     proposals: list[PluginDeclarationSourceProposal] = []
-    for plugin_id, source_fingerprint in source_keys:
+    for (plugin_id, source_fingerprint), closure in sorted(closures.items()):
         package = packages_by_id[plugin_id]
-        contribution = next(
-            item
-            for item in package.contribution_index.items
-            if item.source_descriptor_fingerprint == source_fingerprint
+        source = closure[0].declaration_source
+        entries = _effective_configuration_projection(
+            entries_by_ref, plugin_id, closure
         )
-        closure = _source_reservation_closure(package, contribution)
-        entries = _effective_configuration_projection(plan, plugin_id, closure)
-        requested_authorities = tuple(
-            sorted(
-                {
-                    authority
-                    for item in closure
-                    for authority in item.requested_authorities
-                }
-            )
-        )
-        if contribution.declaration_source.kind == "document":
+        requested_authorities = _requested_authorities(closure)
+        configuration_fingerprint = _configuration_map_fingerprint(entries)
+        if source.kind == "document":
             source_disposition: PluginDeclarationSourceDisposition = (
                 PluginDeclarationDataOnlyDisposition()
             )
         else:
+            entrypoint = _execution_entrypoint(package, source)
+            _require_authority_ceiling(package, requested_authorities, plan)
             source_disposition = PluginDeclarationExecutionSubjectDisposition(
-                subject=_build_execution_approval_subject(
+                subject=_execution_subject(
                     package,
-                    contribution,
-                    plan=plan,
-                    binding=bindings_by_id[plugin_id],
+                    plan,
+                    trust_by_id[plugin_id],
+                    instance=instance_refs[plugin_id],
+                    entrypoint=entrypoint,
+                    source_fingerprint=source_fingerprint,
+                    closure=closure,
+                    requested_authorities=requested_authorities,
+                    configuration_fingerprint=configuration_fingerprint,
                 )
             )
         proposals.append(
             PluginDeclarationSourceProposal(
                 package=package,
-                declaration_source=contribution.declaration_source,
+                declaration_source=source,
                 source_descriptor_fingerprint=source_fingerprint,
                 reservation_closure=closure,
                 effective_configuration_entries=entries,
-                configuration_map_fingerprint=_configuration_map_fingerprint(entries),
+                configuration_map_fingerprint=configuration_fingerprint,
                 trust_snapshot=trust_by_id[plugin_id],
                 requested_authorities=requested_authorities,
                 allowed_authority_ceiling=plan.allowed_authority_ceiling,
@@ -3026,23 +3078,6 @@ def _source_value(source: PluginSource) -> str:
     return str(source.path.expanduser().resolve())
 
 
-def _source_reservation_closure(
-    package: PublishedPluginPackage,
-    contribution: PluginContributionReservation,
-) -> tuple[PluginContributionReservation, ...]:
-    source_fingerprint = contribution.source_descriptor_fingerprint
-    return tuple(
-        sorted(
-            (
-                item
-                for item in package.contribution_index.items
-                if item.source_descriptor_fingerprint == source_fingerprint
-            ),
-            key=lambda item: item.contribution_id,
-        )
-    )
-
-
 def _reservation_closure_fingerprint(
     closure: tuple[PluginContributionReservation, ...],
 ) -> str:
@@ -3061,13 +3096,10 @@ def _reservation_closure_fingerprint(
 
 
 def _effective_configuration_projection(
-    plan: PluginSelectionPlanV2,
+    entries_by_ref: Mapping[PluginContributionRef, PluginEffectiveConfigurationEntry],
     plugin_id: str,
     closure: tuple[PluginContributionReservation, ...],
 ) -> tuple[PluginEffectiveConfigurationEntry, ...]:
-    entries_by_ref = {
-        item.ref: item for item in plan.effective_configuration_set.entries
-    }
     refs = tuple(
         PluginContributionRef(plugin_id, item.contribution_id) for item in closure
     )

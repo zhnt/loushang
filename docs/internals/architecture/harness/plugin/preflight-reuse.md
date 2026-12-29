@@ -3,6 +3,7 @@
 - Authority — accepted Harness Plugin architecture, component and implementation detail
 - Baseline — 4d1e71c55
 - Owner — Harness resources.plugins selection
+- Implementation — local Linux verification, see [acceptance and evidence](preflight-reuse-evidence.md)
 - Parent — [PLC1B](plugin-declaration-foundation-plc1b-contract.md) and [declaration agreement](protocol-a.md)
 
 ## Scope and decision
