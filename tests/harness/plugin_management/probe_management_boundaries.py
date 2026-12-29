@@ -114,6 +114,18 @@ def test_sealed_source_and_import_eligibility(tmp_path, monkeypatch):
         ("instance_guards", "_instance.guards"),
         ("instance_index_projection", "_instance.projection"),
         ("security_acceptance", "_instance.security"),
+        ("package_lifecycle", "packages.lifecycle"),
+        ("package_records", "packages.records"),
+        ("package_gc", "gc.projection"),
+        ("package_gc_binding", "gc.binding"),
+        ("package_gc_claim_audit", "gc.claim_audit"),
+        ("package_gc_dependencies", "gc.dependencies"),
+        ("package_gc_dependency_journal", "gc.dependency_journal"),
+        ("package_gc_dependency_review", "gc.dependency_review"),
+        ("package_gc_dependency_repair", "gc.dependency_repair"),
+        ("package_gc_reservation", "gc.reservation"),
+        ("package_gc_results", "gc.results"),
+        ("package_gc_target", "gc.target"),
     ],
 )
 def test_legacy_module_uses_owner_objects(legacy, owner):

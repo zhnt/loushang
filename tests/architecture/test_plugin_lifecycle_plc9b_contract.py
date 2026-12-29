@@ -113,7 +113,7 @@ ADVERSARIAL_TEST = Path("tests/harness/resources/packages/test_plc9b_adversarial
 HARNESS_WORKFLOW = Path(".github/workflows/harness-quality.yml")
 PLUGIN_REVISIONS = Path("src/loushang/harness/resources/plugins/revisions.py")
 PLUGIN_DEPENDENCIES = Path("src/loushang/harness/resources/plugins/dependencies.py")
-PACKAGE_LIFECYCLE = Path("src/loushang/harness/plugin_management/package_lifecycle.py")
+PACKAGE_LIFECYCLE = Path("src/loushang/harness/plugin_management/packages/lifecycle.py")
 AUTHOR_SDK = Path("src/loushang/plugin/__init__.py")
 
 SOURCE_ROOT = Path("src/loushang")
@@ -935,7 +935,7 @@ def test_plc9b_freezes_one_high_cohesion_owner_and_narrow_dependencies() -> None
         "operations.py::PackageOperationsRuntime",
         "revisions.py::PluginRevisionStore",
         "dependencies.py::PluginDependencyClosureLock",
-        "package_lifecycle.py::PluginPackageLifecycleLedger",
+        "packages/lifecycle.py::PluginPackageLifecycleLedger",
     ):
         assert exact_existing_owner in inventory
 
@@ -2057,7 +2057,9 @@ def test_plc9b_transport_surfaces_do_not_import_concrete_effect_owners() -> None
     )
 
     for path in transport_paths:
-        source = _source(path)
+        source = _source(path).replace(
+            "plugin_management.packages.lifecycle", "plugin_management.package_lifecycle"
+        )
         assert not any(module in source for module in forbidden_modules), path
 
 

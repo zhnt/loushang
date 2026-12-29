@@ -32,7 +32,7 @@ from loushang.harness.plugin_management._instance.security import (
     PluginInstanceSecurityRetirementJournal,
     PluginInstanceSecurityRetirementJournalError,
 )
-from loushang.harness.plugin_management.package_lifecycle import (
+from loushang.harness.plugin_management.packages.lifecycle import (
     PluginPackageLifecycleLedger,
 )
 from loushang.harness.resources.plugins._strict_json import StrictPluginJsonCodec

@@ -34,6 +34,9 @@ from loushang.harness.plugin_management.fencing.gate import (
     gc_reference_guard,
     gc_session_guard,
 )
+from loushang.harness.plugin_management.gc.reservation import (
+    PluginPackageGcReservationJournal,
+)
 from loushang.harness.plugin_management.model.journal_codecs import (
     PLUGIN_MANAGEMENT_OPERATION_JOURNAL_CODEC,
     PluginDesiredStateJournalTransition,
@@ -65,9 +68,6 @@ from loushang.harness.plugin_management.model.updates import (
     PluginUpdateRestartRequirementV1,
     changed_package_fields,
     migration_fence_for,
-)
-from loushang.harness.plugin_management.package_gc_reservation import (
-    PluginPackageGcReservationJournal,
 )
 from loushang.harness.plugin_management.state.ledger import (
     PluginDesiredStateSnapshotV1,

@@ -4212,7 +4212,7 @@ def test_plc2_instance_runtime_is_host_gated_and_not_package_cleanup() -> None:
         expected_callers = (
             {
                 (
-                    Path("src/loushang/harness/plugin_management/package_lifecycle.py"),
+                    Path("src/loushang/harness/plugin_management/packages/lifecycle.py"),
                     "PluginPackageLifecycleLedger.handoff_cleanup_and_release",
                 )
             }
@@ -4246,10 +4246,10 @@ def test_plc2_package_cleanup_is_write_ahead_inert_and_gc_rechecked() -> None:
         path: path.read_text(encoding="utf-8") for path in management_root.rglob("*.py")
     }
     package_lifecycle = Path(
-        "src/loushang/harness/plugin_management/package_lifecycle.py"
+        "src/loushang/harness/plugin_management/packages/lifecycle.py"
     ).read_text(encoding="utf-8")
     package_records = Path(
-        "src/loushang/harness/plugin_management/package_records.py"
+        "src/loushang/harness/plugin_management/packages/records.py"
     ).read_text(encoding="utf-8")
 
     assert "## PLC2-4D Package Cleanup Lease And Recovery Gate" in contract

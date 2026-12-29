@@ -124,7 +124,7 @@ def check_product_lease_access(paths):
 
 def seed_product_gc(owner, count, *, prepared, project):
     """Simulate a previous writer with closed reservations and one unrelated hold."""
-    from loushang.harness.plugin_management import package_gc_reservation as gc
+    from loushang.harness.plugin_management.gc import reservation as gc
     from loushang.harness.plugin_management.package_lifecycle import (
         PluginPackageGcCandidateV1,
     )

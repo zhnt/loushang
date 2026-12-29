@@ -25,7 +25,7 @@ INSTANCE_RUNTIME_PATH = Path(
     "src/loushang/harness/plugin_management/_instance/runtime.py"
 )
 PACKAGE_LIFECYCLE_PATH = Path(
-    "src/loushang/harness/plugin_management/package_lifecycle.py"
+    "src/loushang/harness/plugin_management/packages/lifecycle.py"
 )
 CONTINUITY_WIRE_PATH = Path(
     "src/loushang/harness/resources/plugins/continuity_provider.py"

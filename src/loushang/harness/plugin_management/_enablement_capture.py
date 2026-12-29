@@ -16,6 +16,9 @@ from loushang.harness.journal.jsonl import (
     _open_private_regular_text_at,
     _read_private_regular_text_at,
 )
+from loushang.harness.plugin_management.gc.reservation import (
+    PluginPackageGcReservationJournal,
+)
 from loushang.harness.plugin_management.model.records import PluginInstallationKeyV1
 from loushang.harness.plugin_management.state.ledger import (
     _indexed_selection,
@@ -38,7 +41,6 @@ from .enablement_migration import (
     assert_captured_legacy_mutation_allowed,
     decode_plugin_enablement_migration_snapshots,
 )
-from .package_gc_reservation import PluginPackageGcReservationJournal
 
 
 class _EnablementCaptureLayout(Protocol):

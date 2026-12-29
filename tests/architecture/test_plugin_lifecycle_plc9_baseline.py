@@ -21,7 +21,7 @@ PLAN = Path(
 MANAGEMENT_SERVICE = Path("src/loushang/harness/plugin_management/service.py")
 MANAGEMENT_OPERATIONS = Path("src/loushang/harness/plugin_management/model/operations.py")
 MANAGEMENT_UPDATES = Path("src/loushang/harness/plugin_management/model/updates.py")
-PACKAGE_LIFECYCLE = Path("src/loushang/harness/plugin_management/package_lifecycle.py")
+PACKAGE_LIFECYCLE = Path("src/loushang/harness/plugin_management/packages/lifecycle.py")
 CLI_TOGGLES = Path("src/loushang/harness/cli/resource_toggles.py")
 CLI_LISTING = Path("src/loushang/harness/cli/plugin_listing.py")
 CLI_PROFILE = Path("src/loushang/harness/cli/profile.py")
@@ -863,7 +863,7 @@ def test_plc9_inventory_names_existing_owner_and_peer_source_sites() -> None:
         "src/loushang/harness/plugin_management/state/retirement_sets.py",
         "src/loushang/harness/plugin_management/_instance/runtime.py",
         "src/loushang/harness/plugin_management/_instance/security.py",
-        "src/loushang/harness/plugin_management/package_lifecycle.py",
+        "src/loushang/harness/plugin_management/packages/lifecycle.py",
         "src/loushang/harness/session/plugin_lifecycle/_coding_lifecycle.py",
         "src/loushang/harness/cli/resource_toggles.py",
         "src/loushang/harness/cli/plugin_listing.py",
@@ -1161,7 +1161,9 @@ def test_plc9_inventories_existing_cli_rpc_session_and_startup_entries() -> None
         PACKAGE_SOURCE_RESOLVER,
     ):
         assert str(path) in inventory
-        source = _source(path)
+        source = _source(path).replace(
+            "plugin_management.packages.lifecycle", "plugin_management.package_lifecycle"
+        ).replace("plugin_management.state.ledger", "plugin_management.ledger")
         assert "plugin_management.ledger" not in source
         assert "plugin_management.package_lifecycle" not in source
 

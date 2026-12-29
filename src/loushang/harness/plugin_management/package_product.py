@@ -13,6 +13,11 @@ from loushang.harness.plugin_management.fencing.gate import (
     gc_reference_guard,
     gc_session_guard,
 )
+from loushang.harness.plugin_management.gc.binding import (
+    PluginPackageGcBindingJournal,
+    PluginPackageGcBindingV1,
+    PluginPackageGcClaimV1,
+)
 from loushang.harness.plugin_management.model.operations import (
     PluginManagementCommandV1,
     PluginManagementOperationEventV1,
@@ -28,11 +33,6 @@ from loushang.harness.plugin_management.model.updates import (
     PluginDesiredStateUpdateTransitionV2,
     PluginManagementUpdateCommandV2,
     PluginUpdateOperationEventV2,
-)
-from loushang.harness.plugin_management.package_gc_binding import (
-    PluginPackageGcBindingJournal,
-    PluginPackageGcBindingV1,
-    PluginPackageGcClaimV1,
 )
 from loushang.harness.plugin_management.state.ledger import PluginDesiredStateLedger
 from loushang.harness.resources.packages.plugin_lifecycle.commit_records import (

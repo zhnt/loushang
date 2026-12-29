@@ -302,7 +302,7 @@ def test_gc_deletion_start_requires_sealed_writers_and_forbids_cancel(
 
 
 def test_plc9d1_gc_projection_cannot_import_store_or_deletion_authority() -> None:
-    source = Path("src/loushang/harness/plugin_management/package_gc.py")
+    source = Path("src/loushang/harness/plugin_management/gc/projection.py")
     tree = ast.parse(source.read_text(encoding="utf-8"))
     imported = {
         node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)
@@ -311,14 +311,14 @@ def test_plc9d1_gc_projection_cannot_import_store_or_deletion_authority() -> Non
         "__future__",
         "dataclasses",
         "typing",
-        "loushang.harness.plugin_management.package_lifecycle",
+        "loushang.harness.plugin_management.packages.lifecycle",
         "loushang.harness.plugin_management.model.records",
     }
     assert not any(isinstance(node, ast.Import) for node in ast.walk(tree))
 
 
 def test_plc9d2_gc_reservation_has_no_store_or_deletion_import() -> None:
-    source = Path("src/loushang/harness/plugin_management/package_gc_reservation.py")
+    source = Path("src/loushang/harness/plugin_management/gc/reservation.py")
     tree = ast.parse(source.read_text(encoding="utf-8"))
     imported = {
         node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)

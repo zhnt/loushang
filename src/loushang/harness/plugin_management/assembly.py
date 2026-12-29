@@ -47,6 +47,9 @@ from loushang.harness.plugin_management.enablement_migration import (
     PluginEnablementMigrationSnapshotV1,
     plugin_enablement_legacy_input_fingerprint,
 )
+from loushang.harness.plugin_management.gc.reservation import (
+    PluginPackageGcReservationJournal,
+)
 from loushang.harness.plugin_management.model.operations import (
     PluginManagementCommandV1,
 )
@@ -55,13 +58,10 @@ from loushang.harness.plugin_management.model.records import (
     PluginInstallationKeyV1,
     PluginPackageRevisionRefV1,
 )
-from loushang.harness.plugin_management.package_gc_reservation import (
-    PluginPackageGcReservationJournal,
-)
-from loushang.harness.plugin_management.package_lifecycle import (
+from loushang.harness.plugin_management.packages.lifecycle import (
     PluginPackageLifecycleLedger,
 )
-from loushang.harness.plugin_management.package_records import PluginCleanupAttemptV1
+from loushang.harness.plugin_management.packages.records import PluginCleanupAttemptV1
 from loushang.harness.plugin_management.service import PluginManagementService
 from loushang.harness.plugin_management.state.ledger import (
     PluginDesiredStateLedger,

@@ -36,7 +36,7 @@ stage into lane/plugin, then verify and submit the combined change to main.
 | --- | --- | --- |
 | 10C | Model, state, fencing and instance inputs | Implemented, see [verification](#10c) |
 | 10D | Instance lifecycle, replay and indexing | Implemented, see [verification](#10d) |
-| 10E | Package obligations and GC | Accepted, implementation pending |
+| 10E | Package obligations and GC | Implemented, see [verification](#10e) |
 | 10F | Private data and platform proofs | Pending |
 | 10G | Read/write boundary, adapters, assembly, final acceptance | Pending |
 
@@ -154,3 +154,28 @@ on 2026-12-29. No blockers or semantic changes.
   from the exact Session index check.
 - pm_e_recovery accepted replay, compatibility and the import budget.
   Check codec callbacks, pre-existing fixtures and the actual lock patch.
+
+### 10E delivery
+
+Twelve owners moved. Kept the strict projection import budget by restoring
+its identity from the eager compatibility module. Included the two anonymous
+dependency journal and repair encoders explicitly. Both encoder/decoder
+pairs retained the original globals. Package binding still records the
+update predecessor anchor. The shared gate, exact Session path and
+lifecycle subclass rule are unchanged. Repointed fault injection at the
+reservation owner and inventory checks at the same implementations.
+
+- 283 cases passed across package lifecycle, snapshot fixtures, management
+  boundaries, real temporary GC CLI and Store flows, lock-time workspace
+  replacement, PLC9, Continuity, unified architecture and four opens of
+  the original workspace. Revisions 3/5/7/9 staged 1/0/0/0 pages.
+- 34 additional Session, rejection, pin race and Store probes passed.
+  Full Coding coverage including the two predecessor interruption cases
+  remains part of 10G where selected.
+- Ruff, mypy on 98 management files, 721 surface entries, 198 annotation
+  outcomes and 395 shared bindings passed. The all-import graph has 296
+  pairs, no component-to-root imports, both topological orders and no lost
+  original pairs after mapping. Root 21,105 lines, packages 2,849, gc 4,549.
+
+Native and full combined verification stay with the original delivery plan.
+Rollback restores the twelve former owners and their paths in one change.

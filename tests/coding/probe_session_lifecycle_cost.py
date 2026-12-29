@@ -8296,7 +8296,7 @@ def test_management_rejection_requires_exact_previous_checkpoint(
 
 
 def _gc_history(managed, count, *, blocked=False):
-    from loushang.harness.plugin_management import package_gc_reservation as gc
+    from loushang.harness.plugin_management.gc import reservation as gc
     from loushang.harness.plugin_management.package_lifecycle import (
         PluginPackageGcCandidateV1,
     )

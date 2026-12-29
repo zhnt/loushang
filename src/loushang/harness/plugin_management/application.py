@@ -24,7 +24,7 @@ from loushang.harness.plugin_management.model.records import (
 from loushang.harness.plugin_management.model.updates import (
     PluginManagementUpdateCommandV2,
 )
-from loushang.harness.plugin_management.package_lifecycle import (
+from loushang.harness.plugin_management.packages.lifecycle import (
     PluginPackageLifecycleSnapshotV1,
 )
 from loushang.harness.plugin_management.state.ledger import PluginDesiredStateSnapshotV1
