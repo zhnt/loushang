@@ -1,5 +1,7 @@
 # Loushang Plugin Architecture
 
+[10D instance lifecycle](management-10d.md) · [Review and verification](management-consolidation-evidence.md#10d)
+
 [10C model, state and fencing](management-10c.md) · [Review and verification](management-consolidation-evidence.md#10c)
 
 [Management consolidation 10C–10G](management-consolidation.md) · [Reviews and delivery](management-consolidation-evidence.md)

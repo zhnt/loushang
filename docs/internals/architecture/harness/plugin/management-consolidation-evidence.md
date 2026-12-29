@@ -35,7 +35,7 @@ stage into lane/plugin, then verify and submit the combined change to main.
 | Stage | Remaining scope | Status |
 | --- | --- | --- |
 | 10C | Model, state, fencing and instance inputs | Implemented, see [verification](#10c) |
-| 10D | Instance lifecycle, replay and indexing | Pending |
+| 10D | Instance lifecycle, replay and indexing | Accepted, implementation pending |
 | 10E | Package obligations and GC | Pending |
 | 10F | Private data and platform proofs | Pending |
 | 10G | Read/write boundary, adapters, assembly, final acceptance | Pending |
@@ -94,3 +94,22 @@ Zero imports from components into root. Root size fell from 39,186 to
 
 Remaining owner work follows the 10D–10G rows. Rollback restores the
 eleven former sources with their imports and exact assertion paths.
+
+## 10D
+
+[Component and detailed design](management-10d.md) reviewed independently at
+bedd4c7a83602f58cf4af81b05a13758c3cde99c. Each reviewer verified the same
+clean local method revision as the overall review. All reports collected
+before synthesis. Codex accepted edition 1 for Harness Plugin management
+on 2026-12-29. No blockers or semantic changes.
+
+- pm_d_owner verified family release, durable acceptance and cleanup
+  boundaries. Retain callbacks before append and local root clearance on
+  success, plus the different application order for indexed and full views.
+- pm_d_edges verified security → runtime → history and snapshots, the
+  existing three consumer views and exact ledger checks. Observe the shared
+  factory through a module call and check restored annotation globals.
+- pm_d_recovery verified V1 acceptance retries and strict Continuity entry.
+  Keep capture and host evidence imports. Verify lock and seal probes,
+  compare page counts and follow all extracted code in the existing
+  forbidden-call assertion.
