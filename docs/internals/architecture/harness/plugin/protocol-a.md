@@ -1,5 +1,7 @@
 # A · Declaration agreement and explicit input
 
+[10A](preflight-reuse.md) refines resolver construction only. Declaration agreement and all other sections survive.
+
 [Internal organization](protocol-d.md) replaces declaration and layout placement only.
 
 [Directory reuse](protocol-b.md) refines only within-call handoff and document reuse.

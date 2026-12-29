@@ -1,5 +1,7 @@
 # Validating a continuous instance import
 
+[Management dependency refinement](management-boundaries.md)
+
 - Authority: component design under [admission scaling](admission-scaling.md)
 - Design status: accepted
 - Implementation status: implemented

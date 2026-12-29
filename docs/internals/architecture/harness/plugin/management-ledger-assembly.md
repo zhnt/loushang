@@ -1,5 +1,7 @@
 # D1 首切片：Plugin 管理账本装配共享设计 R2
 
+[Management dependency refinement](management-boundaries.md)
+
 ## 状态与范围
 
 - Authority: accepted — 内部装配专项，不改变已接受的账本、命令或恢复权威。

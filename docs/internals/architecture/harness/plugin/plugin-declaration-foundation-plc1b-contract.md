@@ -1,5 +1,7 @@
 # Plugin Declaration Foundation PLC1B Contract
 
+[10A](preflight-reuse.md) refines internal source grouping and package rechecks only. All PLC1B obligations survive.
+
 ## Status And Authority
 
 This document is the normative implementation contract for the PLC1B

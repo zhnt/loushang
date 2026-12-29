@@ -15,16 +15,26 @@ class PluginPackageGcReferenceGatePort(Protocol):
     ) -> AbstractContextManager[frozenset[PluginPackageRevisionRefV1]]: ...
 
 
+class _ReservationGate:
+    """Nominal opt-in. A foreign guard may have unrelated keyword semantics."""
+
+    def guard(
+        self, *, require_write: bool = False
+    ) -> AbstractContextManager[frozenset[PluginPackageRevisionRefV1]]:
+        raise NotImplementedError
+
+    def _session_reference_guard(
+        self,
+    ) -> AbstractContextManager[Container[PluginPackageRevisionRefV1]]:
+        raise NotImplementedError
+
+
 def gc_reference_guard(
     gate: PluginPackageGcReferenceGatePort | None,
 ) -> AbstractContextManager[frozenset[PluginPackageRevisionRefV1]]:
     if gate is None:
         return nullcontext(frozenset())
-    # Import here because Package lifecycle owns this neutral port and the
-    # concrete reservation journal imports that lifecycle owner.
-    from .package_gc_reservation import PluginPackageGcReservationJournal
-
-    if isinstance(gate, PluginPackageGcReservationJournal):
+    if isinstance(gate, _ReservationGate):
         return gate.guard(require_write=True)
     return gate.guard()
 
@@ -33,10 +43,8 @@ def gc_session_guard(
     gate: PluginPackageGcReferenceGatePort | None,
 ) -> AbstractContextManager[Container[PluginPackageRevisionRefV1]]:
     """Keep the reference fence held while checking individual Session packages."""
-    from .package_gc_reservation import PluginPackageGcReservationJournal
-
-    if type(gate) is PluginPackageGcReservationJournal:
-        return gate._session_guard()
+    if isinstance(gate, _ReservationGate):
+        return gate._session_reference_guard()
     return gc_reference_guard(gate)
 
 

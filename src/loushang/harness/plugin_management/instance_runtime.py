@@ -5,9 +5,8 @@ import json
 import sqlite3
 from bisect import bisect_right
 from collections.abc import Callable, Iterator
-from contextlib import AbstractContextManager, ExitStack, contextmanager
-from dataclasses import dataclass, field, replace
-from functools import cached_property
+from contextlib import AbstractContextManager, ExitStack, contextmanager, nullcontext
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Literal, Protocol
 
@@ -32,9 +31,33 @@ from loushang.harness.journal._lookup import (
     JournalIndexRequired,
     _identity,
     decode_index_record,
-    read_captured_record,
+    journal_index,
     requires_prepared_journal,
     update_index,
+)
+from loushang.harness.plugin_management._instance.errors import (
+    PluginInstanceRuntimeError as PluginInstanceRuntimeError,
+)
+from loushang.harness.plugin_management._instance.errors import (
+    _conflict,
+    _corrupt,
+    _transition_error,
+    _unavailable,
+)
+from loushang.harness.plugin_management._instance.identity import (
+    _event_operation_identity,
+    _holder_key,
+    _identity_rows,
+    _index_operation,
+    _indexed_operation,
+    _installation_key,
+    _known_family,
+    _ref_key,
+)
+from loushang.harness.plugin_management._instance.replay import (
+    _InstanceImport,
+    _ReplayedInstanceRuntime,
+    _SourceEvidence,
 )
 from loushang.harness.plugin_management._instance_page import (
     _MutableFamily,
@@ -88,6 +111,7 @@ from loushang.harness.plugin_management.records import (
 )
 from loushang.harness.plugin_management.retirement import (
     PluginRetirementError,
+    PluginRetirementIntentLedger,
     PluginRetirementIntentSnapshotV1,
     PluginRetirementIntentV1,
     decode_plugin_retirement_intent_capture,
@@ -95,7 +119,7 @@ from loushang.harness.plugin_management.retirement import (
 from loushang.harness.plugin_management.retirement_sets import (
     PluginRetirementSetError,
     PluginRetirementSetInventorySnapshotV1,
-    PluginRetirementSetSnapshotV1,
+    PluginRetirementSetLedger,
     RetirementCaptureFields,
     decode_plugin_retirement_set_capture,
 )
@@ -153,15 +177,6 @@ class PluginInstanceSecurityAcceptanceSourcePort(Protocol):
     def path(self) -> Path: ...
 
     def accepted_revocations(self) -> tuple[PluginInstanceRevocationV1, ...]: ...
-
-
-class PluginInstanceRuntimeError(RuntimeError):
-    """Fail-closed Plugin Instance runtime failure with a stable code."""
-
-    def __init__(self, message: str, *, code: str, path: Path) -> None:
-        super().__init__(message)
-        self.code = code
-        self.path = path
 
 
 @dataclass(frozen=True, slots=True)
@@ -303,68 +318,6 @@ class _HostCleanupSources:
     desired_snapshot: PluginDesiredStateSnapshotV1
     runtime_snapshot: _HostCleanupHistory
     retirement_sets: PluginRetirementSetInventorySnapshotV1
-
-
-@dataclass(slots=True)
-class _ReplayedInstanceRuntime:
-    events: list[PluginInstanceRuntimeEventV1]
-    instances: dict[PluginInstanceRevisionRef, _MutableInstance]
-    families: dict[str, _MutableFamily]
-    operation_events: dict[str, PluginInstanceRuntimeEventV1]
-    idempotency_events: dict[str, PluginInstanceRuntimeEventV1]
-    activation_ids: dict[str, PluginInstanceActivationV1]
-    revocation_ids: dict[str, PluginInstanceRevocationV1]
-    completion_ids: dict[str, PluginInstanceRetirementCompletionV1]
-    open_children: dict[str, set[str]] = field(default_factory=dict)
-    active_installations: set[PluginInstallationKeyV1] = field(default_factory=set)
-
-    # Only a management projection has this handle. Its event list omits
-    # ordinary leases, so use the original revision and the two-key index.
-    lookup: JournalIndex | None = None
-
-    @property
-    def revision(self) -> int:
-        return self.lookup.revision if self.lookup is not None else len(self.events)
-
-    def include_holders(self, ref: PluginInstanceRevisionRef) -> None:
-        if self.lookup is not None and ref in self.instances:
-            self.instances[ref].open_family_ids.update(
-                self.lookup.get("member", _ref_key(ref))
-            )
-
-
-@dataclass(frozen=True)
-class _SourceEvidence:
-    desired_snapshot: PluginDesiredStateSnapshotV1
-    desired_transitions: tuple[PluginDesiredStateJournalTransition, ...]
-    retirement_intents: PluginRetirementIntentSnapshotV1
-    retirement_sets: PluginRetirementSetInventorySnapshotV1
-
-    @cached_property
-    def revisions(self) -> dict[PluginInstallationKeyV1, list[int]]:
-        positions: dict[PluginInstallationKeyV1, list[int]] = {}
-        for position, transition in enumerate(self.desired_transitions, start=1):
-            positions.setdefault(transition.mutation.installation_key, []).append(
-                position
-            )
-        return positions
-
-    @cached_property
-    def intents(self) -> dict[str, PluginRetirementIntentV1]:
-        return {item.retirement_id: item for item in self.retirement_intents.intents}
-
-    @cached_property
-    def sets(self) -> dict[str, PluginRetirementSetSnapshotV1]:
-        return {item.intent.retirement_id: item for item in self.retirement_sets.sets}
-
-
-@dataclass(slots=True)
-class _InstanceImport(GrowthVerification):
-    # Scoped to one explicit import. A standalone page always reloads.
-    stamp: str | None = None
-    sources: _SourceEvidence | None = None
-    controls: _ReplayedInstanceRuntime | None = None
-    position: tuple[int, int] | None = None
 
 
 @dataclass(slots=True)
@@ -518,7 +471,16 @@ class PluginInstanceRuntimeLedger:
         self,
         source: PluginInstanceSecurityAcceptanceSourcePort,
     ) -> None:
-        self._guards.validate_security_acceptance_source(source)
+        path = getattr(source, "path", None)
+        if not isinstance(path, Path) or not callable(
+            getattr(source, "accepted_revocations", None)
+        ):
+            raise TypeError("Plugin Instance security acceptance source is invalid")
+        expected = plugin_instance_security_acceptance_journal_path(self._path)
+        if path != path.resolve() or path != expected:
+            raise ValueError(
+                "Plugin Instance security acceptance source must use its canonical path"
+            )
 
     def activate_current(
         self,
@@ -711,7 +673,19 @@ class PluginInstanceRuntimeLedger:
     def _session_index(
         self, *, existing_only: bool = False
     ) -> AbstractContextManager[JournalIndex | None]:
-        return self._index_projection.session_index(existing_only=existing_only)
+        # A read-only management binding cannot create or repair a cache.
+        if not self._load_policy.create_lock:
+            return nullcontext(None)
+        return journal_index(
+            self._path,
+            self._desired_state.path,
+            self._retirement_intents.path,
+            self._retirement_sets.path,
+            gate=self._gc_gate,
+            schema=_INSTANCE_INDEX_SCHEMA,
+            existing_only=existing_only,
+            admission=True,
+        )
 
     @contextmanager
     def _session_access(
@@ -800,7 +774,7 @@ class PluginInstanceRuntimeLedger:
             return None
         if index is not None:
             index.resume_growth()
-            replayed = self._controls(index) if index.offset else _empty_replay()
+            replayed = self._page_controls(index)
             continued = False
 
             def stage(target: JournalIndex) -> None:
@@ -829,6 +803,9 @@ class PluginInstanceRuntimeLedger:
         view = self._controls(index)
         view.lookup = index
         return view
+
+    def _page_controls(self, index: JournalIndex) -> _ReplayedInstanceRuntime:
+        return self._controls(index) if index.offset else _empty_replay()
 
     def _controls(self, index: JournalIndex) -> _ReplayedInstanceRuntime:
         """Reconstruct plugin transitions without visiting Session families."""
@@ -1393,6 +1370,15 @@ class PluginInstanceRuntimeLedger:
             index, sources, budget_bytes, batch
         )
 
+    def _can_reuse_import(self) -> bool:
+        # Only these source bindings participate in the same stamp protocol.
+        return (
+            type(self._desired_state) is PluginDesiredStateLedger
+            and type(self._retirement_intents) is PluginRetirementIntentLedger
+            and type(self._retirement_sets) is PluginRetirementSetLedger
+            and self._retirement_sets._retirement_intents is self._retirement_intents
+        )
+
     def prepare_session_index(self) -> int:
         return self._index_projection.prepare_session_index()
 
@@ -1905,15 +1891,11 @@ class PluginInstanceRuntimeLedger:
                     assert local is not None
                     if before_release is not None:
                         before_release()
-                    append_jsonl_record(
-                        self._path,
+                    self._append_event_unlocked(
                         PluginInstanceRuntimeEventV1.family_released(
                             journal_revision=local.revision + 1,
                             release=release,
-                        ),
-                        record_codec=PLUGIN_INSTANCE_RUNTIME_EVENT_CODEC,
-                        format_profile=SORTED_UNICODE_JSONL_FORMAT,
-                        durability=self._unlocked_durability,
+                        )
                     )
                     self._local_root = None
                     return release
@@ -2289,7 +2271,14 @@ class PluginInstanceRuntimeLedger:
         self,
         instance_revision_refs: tuple[PluginInstanceRevisionRef, ...],
     ) -> bool:
-        return self._guards.security_accepted(instance_revision_refs)
+        source = self._security_acceptances
+        check = getattr(source, "blocks_acquisition", None)
+        if callable(check):
+            return bool(check(instance_revision_refs))
+        return any(
+            item.instance_revision_ref in instance_revision_refs
+            for item in source.accepted_revocations()
+        )
 
     def _require_usable_family(
         self,
@@ -2368,6 +2357,15 @@ class PluginInstanceRuntimeLedger:
         except JournalFileError as exc:
             raise _runtime_decode_error(self._path, exc) from exc
 
+    def _append_event_unlocked(self, event: PluginInstanceRuntimeEventV1) -> None:
+        append_jsonl_record(
+            self._path,
+            event,
+            record_codec=PLUGIN_INSTANCE_RUNTIME_EVENT_CODEC,
+            format_profile=SORTED_UNICODE_JSONL_FORMAT,
+            durability=self._unlocked_durability,
+        )
+
     def _append_and_apply_unlocked(
         self,
         replayed: _ReplayedInstanceRuntime,
@@ -2382,13 +2380,7 @@ class PluginInstanceRuntimeLedger:
             )
             self._append_indexed_event(replayed.lookup, event)
             return
-        append_jsonl_record(
-            self._path,
-            event,
-            record_codec=PLUGIN_INSTANCE_RUNTIME_EVENT_CODEC,
-            format_profile=SORTED_UNICODE_JSONL_FORMAT,
-            durability=self._unlocked_durability,
-        )
+        self._append_event_unlocked(event)
         _apply_event(replayed, event, path=self._path)
 
 
@@ -2781,49 +2773,6 @@ def _apply_event(
     replayed.events.append(event)
 
 
-def _event_operation_identity(
-    event: PluginInstanceRuntimeEventV1,
-) -> tuple[str, str] | None:
-    if event.activation is not None:
-        return event.activation.operation_id, event.activation.idempotency_key
-    if event.family is not None:
-        return event.family.operation_id, event.family.idempotency_key
-    if event.revocation is not None:
-        return event.revocation.operation_id, event.revocation.idempotency_key
-    if event.release is not None:
-        return event.release.operation_id, event.release.idempotency_key
-    if event.completion is not None:
-        return event.completion.operation_id, event.completion.idempotency_key
-    return None
-
-
-def _installation_key(installation: PluginInstallationKeyV1) -> str:
-    return json.dumps(installation.to_dict(), sort_keys=True)
-
-
-def _ref_key(ref: PluginInstanceRevisionRef) -> str:
-    return json.dumps(ref.to_dict(), sort_keys=True)
-
-
-def _known_family(index: JournalIndex, key: str) -> bool:
-    return index.contains("family", key) or index.contains("released", key)
-
-
-def _holder_key(family: PluginInstanceLeaseFamilyV1) -> str | None:
-    # A lookup hint only. Product policy validates the complete epoch and
-    # contribution evidence under the coordination lock before taking action.
-    if family.lease_kind != "session_membership":
-        return None
-    prefix, brace, raw = family.holder_reference.partition("{")
-    if not brace:
-        return None
-    try:
-        identifier = decode_index_record(brace + raw).get("sessionId")
-    except (ValueError, RecursionError):
-        return None
-    return json.dumps((prefix, identifier)) if isinstance(identifier, str) else None
-
-
 def _index_predecessors(
     index: JournalIndex, runtime: _ReplayedInstanceRuntime, sources: _SourceEvidence
 ) -> None:
@@ -2844,137 +2793,6 @@ def _index_predecessors(
                 ),
                 json.dumps(intent.to_dict()),
             )
-
-
-def _index_operation(
-    index: JournalIndex,
-    event: PluginInstanceRuntimeEventV1,
-    span: bytes | None,
-    *,
-    released: PluginInstanceLeaseFamilyV1 | None,
-    closed_here: set[str] | None = None,
-) -> None:
-    if event.activation is not None:
-        index.put("activated", _ref_key(event.activation.instance_revision_ref), "")
-        index.put("activation-id", event.activation.activation_id, "")
-    # Open families and control transitions already reconstruct the
-    # staged prefix. Retry identities survive release independently.
-    identity = _event_operation_identity(event)
-    if identity is not None:
-        operation, retry = identity
-        record = span if span is not None else json.dumps(event.to_dict())
-        if operation == retry:
-            index.put("identity", operation, record, _BOTH_KEYS)
-        else:
-            index.put("identity", operation, record, _OPERATION_KEY)
-            index.put("identity", retry, record, _RETRY_KEY)
-    if event.family is None and (
-        released is None or released.lease_kind == "direct_host"
-    ):
-        index.put("control", "", json.dumps(event.to_dict()), event.journal_revision)
-
-    family = event.activation.direct_host_family if event.activation else event.family
-    if family is not None:
-        revision = event.journal_revision
-        transient = closed_here is not None and family.family_id in closed_here
-        if not transient:
-            index.put(
-                "family", family.family_id, json.dumps(family.to_dict()), revision
-            )
-        if family.lease_kind == "direct_host":
-            return
-        for member in family.members:
-            ref = _ref_key(member.instance_revision_ref)
-            if not transient:
-                index.put("member", ref, family.family_id, revision)
-            if family.lease_kind != "agent_membership":
-                index.db.execute(
-                    "INSERT OR IGNORE INTO entries VALUES('admission',?,?, '')",
-                    (ref, family.source_inventory_revision),
-                )
-        if transient:
-            return
-        if family.lease_kind == "session_membership":
-            index.put("open", family.family_id, "")
-            holder = _holder_key(family)
-            if holder is not None:
-                index.put("holder", holder, family.family_id, revision)
-        if family.parent_family_id is not None:
-            index.put("child", family.parent_family_id, family.family_id, revision)
-
-    if event.release is not None:
-        # Admission and replay already verified this family under the same
-        # lock. Its acquisition revision addresses every secondary edge.
-        assert released is not None and released.family_id == event.release.family_id
-        family_id = released.family_id
-        # Only durable owner cleanup needs a historical release boundary.
-        # Old writers store an empty tombstone. Never infer its revision.
-        evidence: bytes | str = ""
-        if released.lease_kind == "owner_generation":
-            evidence = span if span is not None else json.dumps(event.to_dict())
-        index.put("released", family_id, evidence)
-        if closed_here is not None and family_id in closed_here:
-            return
-        [(acquired,)] = index.db.execute(
-            "SELECT rev FROM entries WHERE kind='family' AND key=?", (family_id,)
-        ).fetchall()
-        index.remove("family", family_id, acquired)
-        if released.lease_kind == "direct_host":
-            return
-        for member in released.members:
-            index.remove("member", _ref_key(member.instance_revision_ref), acquired)
-        if released.lease_kind == "session_membership":
-            index.remove("open", family_id, 0)
-            holder = _holder_key(released)
-            if holder is not None:
-                index.remove("holder", holder, acquired)
-        if released.parent_family_id is not None:
-            index.remove("child", released.parent_family_id, acquired)
-
-
-# Within the identity projection the primary key's integer distinguishes
-# the two independent namespaces. Equal keys name both in one physical row.
-_OPERATION_KEY = 1
-_RETRY_KEY = 2
-_BOTH_KEYS = _OPERATION_KEY | _RETRY_KEY
-
-
-def _identity_rows(
-    index: JournalIndex, operation: str, retry: str
-) -> tuple[bytes | str | None, bytes | str | None]:
-    by_operation = by_retry = None
-    for key in (operation,) if operation == retry else (operation, retry):
-        for role, payload in index.db.execute(
-            "SELECT rev,payload FROM entries WHERE kind='identity' AND key=?", (key,)
-        ):
-            if key == operation and role & _OPERATION_KEY:
-                by_operation = payload
-            if key == retry and role & _RETRY_KEY:
-                by_retry = payload
-    return by_operation, by_retry
-
-
-def _indexed_operation(
-    index: JournalIndex,
-    operation: str,
-    retry: str,
-    path: Path,
-) -> PluginInstanceRuntimeEventV1 | None:
-    by_operation, by_retry = _identity_rows(index, operation, retry)
-    if by_operation is None and by_retry is None:
-        return None
-    if by_operation is None or by_retry is None:
-        raise _conflict(path, "Plugin Instance operation identity was partially reused")
-    if by_operation != by_retry:
-        raise _conflict(
-            path, "Plugin Instance operation and idempotency identities diverge"
-        )
-    event = PluginInstanceRuntimeEventV1.from_dict(
-        decode_index_record(read_captured_record(path, by_operation))
-    )
-    if _event_operation_identity(event) != (operation, retry):
-        raise _corrupt(path, "Inconsistent operation index")
-    return event
 
 
 def _snapshot_inventory(
@@ -3085,38 +2903,6 @@ def _selection_matches_activation(
         selection.desired_state == "installed_enabled"
         and selection.instance_revision_ref == activation.instance_revision_ref
         and selection.package_revision == activation.package_revision
-    )
-
-
-def _conflict(path: Path, message: str) -> PluginInstanceRuntimeError:
-    return PluginInstanceRuntimeError(
-        message,
-        code="plugin_instance_runtime_conflict",
-        path=path,
-    )
-
-
-def _transition_error(path: Path, message: str) -> PluginInstanceRuntimeError:
-    return PluginInstanceRuntimeError(
-        message,
-        code="invalid_plugin_instance_runtime_transition",
-        path=path,
-    )
-
-
-def _unavailable(path: Path, message: str) -> PluginInstanceRuntimeError:
-    return PluginInstanceRuntimeError(
-        message,
-        code="plugin_instance_acquisition_unavailable",
-        path=path,
-    )
-
-
-def _corrupt(path: Path, message: str) -> PluginInstanceRuntimeError:
-    return PluginInstanceRuntimeError(
-        message,
-        code="plugin_instance_runtime_journal_corrupt",
-        path=path,
     )
 
 
