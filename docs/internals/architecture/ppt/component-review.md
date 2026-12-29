@@ -39,3 +39,6 @@ and 8B–8E remain in force. Later directions have no acceptance here.
 PPT owns the pending change from writer-built expectations in
 [native](../../../../src/loushang/ppt/presentation/native.py) to independent
 verification against the plan. Close after the scenarios in PPT-001.
+
+The [9A verification record](component-verification.md) tracks closure and
+remaining limits separately from this acceptance.

@@ -12,6 +12,8 @@ from pptx.util import Inches, Pt
 
 from loushang.ppt.document.layout import Page
 
+from ._verification import verify
+
 INK = "102D34"
 TEAL = "00695F"
 MINT = "9AEACE"
@@ -68,35 +70,13 @@ def _folio(index: int, total: int) -> str:
     return f"{index:02d}   /   {total:02d}"
 
 
-def _verify(data: bytes, expected: list[list[str]]) -> None:
-    deck = Presentation(BytesIO(data))
-    if deck.slide_width is None or deck.slide_height is None:
-        raise ValueError("Missing page dimensions")
-    for slide, texts in zip(deck.slides, expected, strict=True):
-        boxes: list[tuple[int, int, int, int]] = []
-        actual = []
-        for shape in slide.shapes:
-            if not shape.has_text_frame or not shape.text_frame.text:
-                continue
-            actual.append(shape.text_frame.text)
-            x, y = shape.left, shape.top
-            right, bottom = x + shape.width, y + shape.height
-            if not (
-                0 <= x < right <= deck.slide_width
-                and 0 <= y < bottom <= deck.slide_height
-            ):
-                raise ValueError("Text outside slide")
-            if any(
-                x < r and left < right and y < b and t < bottom
-                for left, t, r, b in boxes
-            ):
-                raise ValueError("Overlapping text boxes")
-            boxes.append((x, y, right, bottom))
-        if actual != texts:
-            raise ValueError("Slide content changed during serialization")
-
-
 def build(title: str, pages: tuple[Page, ...]) -> bytes:
+    data = _encode(title, pages)
+    verify(data, title, pages)
+    return data
+
+
+def _encode(title: str, pages: tuple[Page, ...]) -> bytes:
     deck = Presentation()
     deck.slide_width, deck.slide_height = Inches(40 / 3), Inches(7.5)
     deck.core_properties.title = title
@@ -109,7 +89,6 @@ def build(title: str, pages: tuple[Page, ...]) -> bytes:
     _label(cover, _folio(1, total), 0.8, 6.52, 2, 0.35, 14, MINT)
     for n, color in enumerate(("16535A", "19786E", "39AB93", MINT)):
         _block(cover, 6.6 + n * 1.71, 6.95 - n * 0.78, 1.57, 0.55 + n * 0.78, color)
-    expected = [[title, _folio(1, total)]]
     for i, page in enumerate(pages, 2):
         slide = _slide(deck, PAPER)
         section = f"{page.section:02d}"
@@ -122,9 +101,6 @@ def build(title: str, pages: tuple[Page, ...]) -> bytes:
             _label(slide, point, 1.3, y, 11.24, 0.71, 20, INK)
         _label(slide, title, 0.8, 6.72, 9.2, 0.35, 12, TEAL)
         _label(slide, _folio(i, total), 11.35, 6.72, 1.36, 0.35, 12, TEAL)
-        expected.append([section, page.heading, *page.points, title, _folio(i, total)])
     stream = BytesIO()
     deck.save(stream)
-    data = stream.getvalue()
-    _verify(data, expected)
-    return data
+    return stream.getvalue()
