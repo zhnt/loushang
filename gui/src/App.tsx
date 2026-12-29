@@ -1096,7 +1096,7 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
     selected ? state.local.drafts[selected.id] ?? "" : "", selected?.cursor,
     (sessionId, action, value) => dispatch(action === "sent"
       ? { type: "draft.submitted", sessionId, expected: value }
-      : { type: "draft.restored", sessionId, value }));
+      : { type: "draft.restored", sessionId, value }), serviceInstanceId);
   const recovery = useFailedTurn(!draft && connected ? permissionPort : undefined,
     selected?.execution?.status === "failed" ? selected.execution.id : undefined);
   const executionLabel = useExecutionLabel(selected?.execution, turn.activity, !!pendingApproval);

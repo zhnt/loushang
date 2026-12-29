@@ -79,6 +79,7 @@ export async function readHistoryDraft(data: SessionCommandData, scope: SessionO
   }
   if (hex(sha256(bytes)) !== ref.sha256) throw Error("invalid_draft");
   const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
-  if (text.length > 262144) throw Error("draft_limit");
+  // Host and Rust limit Unicode code points, not UTF-16 code units.
+  if (text.length > 262144 && [...text].length > 262144) throw Error("draft_limit");
   return text;
 }

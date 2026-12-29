@@ -274,3 +274,28 @@ def test_rejected_completed_command_keeps_one_consistent_draft(monkeypatch):
             await shell.close()
 
     asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("edit", ["", " updated"])
+def test_interrupt_does_not_steal_a_steer_acknowledgement(edit):
+    """Only clear the original draft, without replacing the interrupt status."""
+    async def scenario():
+        client = _Client()
+        shell = _shell(client)
+        await shell.start()
+        try:
+            window = shell.state.active_window
+            window.running, window.last_cursor = True, 12
+            shell.handle(InputEvent(kind="text", text="once"))
+            key(shell, "enter")
+            key(shell, "ctrl+c")
+            if edit:
+                shell.handle(InputEvent(kind="text", text=edit))
+            await settle(shell)
+            assert [name for name, _ in client.calls] == ["attach", "steer", "interrupt"]
+            assert window.request_presentation.operation == "interrupt"
+            assert window.draft == shell.screen.composer.value == ("once" + edit if edit else "")
+        finally:
+            await shell.close()
+
+    asyncio.run(scenario())

@@ -1,15 +1,17 @@
-"""Hosted TUI file and side-question exchange bound to the originating view."""
+"""Hosted TUI file, queue and side-question exchange bound to the originating view."""
 
 from __future__ import annotations
 
 import asyncio
 import base64
 import hashlib
+import json
 import os
 import shlex
 import tempfile
 from collections.abc import Awaitable, Callable
 from pathlib import Path
+from secrets import token_hex
 
 Exchange = Callable[[str], Awaitable[dict[str, object]]]
 
@@ -93,6 +95,78 @@ async def history_draft(data: dict[str, object], read: Exchange, limit: int) -> 
     if hashlib.sha256(raw).hexdigest() != digest:
         raise ValueError("corrupt draft")
     return raw.decode()
+
+
+async def _inspect_queue(exchange: Exchange) -> tuple[str, str]:
+    """Reassemble one version before asking the Host to remove anything."""
+    data = await exchange("")
+    version = data.get("version")
+    if not isinstance(version, str):
+        raise ValueError("missing queue version")
+    if "part" in data:
+        parts = []
+        for index in range(1024):
+            if index:
+                data = await exchange(f"part:{index}")
+            part = data.get("part")
+            if data.get("version") != version or not isinstance(part, str) or not part:
+                raise ValueError("queue changed")
+            parts.append(part)
+            if data.get("more") is False:
+                break
+        else:
+            raise ValueError("incomplete queue")
+        data = json.loads("".join(parts))
+        if not isinstance(data, dict) or data.get("version") != version:
+            raise ValueError("queue changed")
+    steer, follow = data.get("steering"), data.get("followUp")
+    if not isinstance(steer, list) or not isinstance(follow, list) or not all(
+        isinstance(value, str) for value in steer + follow
+    ):
+        raise ValueError("invalid queue")
+    return version, "\n".join(steer + follow)
+
+
+class QueueWithdrawal:
+    """Keep the inspected text until its exact withdrawal is settled in this editor."""
+
+    def __init__(self) -> None:
+        self.pending: tuple[str, str] | None = None
+
+    async def take(
+        self, exchange: Exchange, current: Callable[[], bool],
+        draft: Callable[[], str], check: Callable[[str], None],
+    ) -> str | None:
+        """Preflight editor limits, then reconcile uncertainty without repeating the write."""
+        def merge(value: str) -> str:
+            result = "\n\n".join(filter(None, (value, draft())))
+            check(result)
+            return result
+
+        if self.pending is None:
+            version, text = await _inspect_queue(exchange)
+            if not current() or not text:
+                return None
+            merge(text)
+            token = version + " " + token_hex(16)
+            self.pending = (token, text)
+            try:
+                reply = await exchange("take " + token)
+            except (OSError, RuntimeError):
+                reply = await exchange("receipt " + token)
+        else:
+            token, text = self.pending
+            reply = await exchange("receipt " + token)
+        if not current():
+            return None
+        if reply.get("changed") is True:
+            self.pending = None
+            raise ValueError("queue changed")
+        if reply.get("taken") is not True:
+            raise ValueError("unknown queue receipt")
+        result = merge(text)  # Preserve edits made while the Host was responding.
+        self.pending = None
+        return result
 
 
 class SessionExchange:

@@ -1,7 +1,9 @@
 /** Running text must stay separate from normal submits and the stop button. */
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { MessageComposer } from "../src/MessageComposer";
+import { useTurnQueue } from "../src/TurnControls";
+import type { SessionOperationPort } from "../src/client/sessionOperations";
 
 test("running editor routes Enter and Alt+Enter without losing shortcuts or IME text", () => {
   const submit = vi.fn(), interrupt = vi.fn(), input = vi.fn(), take = vi.fn();
@@ -131,4 +133,53 @@ test("Enter immediately after paste runs only the current exact command once dis
   expect(open).toHaveBeenCalledTimes(1);
   fireEvent.keyDown(editor, { key: "Tab" });
   expect(change).toHaveBeenLastCalledWith("/extensions example ");
+});
+
+const host = { serviceInstanceId: "host", connectionEpoch: "1" };
+
+test.each(["steer", "followUp"] as const)("switching sessions cannot repeat a pending steer via %s", async (mode) => {
+  const actions: string[] = [];
+  let finish!: () => void;
+  const waiting = new Promise<void>((resolve) => { finish = resolve; });
+  const request: SessionOperationPort = async ({ sessionId }, op) => {
+    if (op.action === "queue") return { data: { version: "v", steering: [], followUp: [] } };
+    actions.push(sessionId);
+    await waiting;
+    return { accepted: true };
+  };
+  const port = (sessionId: string) => ({ ...host, sessionId, request });
+  const commit = vi.fn();
+  const hook = renderHook((p) => useTurnQueue(p, true, true, "once", "12", commit), { initialProps: port("A") });
+  await act(async () => hook.result.current.onRunningInput!("steer"));
+  hook.rerender(port("B"));
+  await act(async () => hook.result.current.onRunningInput!("steer"));
+  hook.rerender(port("A"));
+  await act(async () => hook.result.current.onRunningInput?.(mode));
+  await act(async () => finish());
+  expect(actions).toEqual(["A", "B"]);
+  expect(commit).toHaveBeenCalledTimes(2);
+  expect(hook.result.current.busy).toBe(false);
+});
+
+test("a dropped withdrawal reply restores the inspected text once via receipt after reconnect", async () => {
+  let nonce = "", writes = 0, online = false;
+  const request: SessionOperationPort = async (_, op) => {
+    if (op.action === "queue") return { data: { version: "v", steering: [], followUp: writes ? [] : ["keep"] } };
+    if (op.action === "takeQueue") {
+      writes++;
+      nonce = op.nonce;
+      throw Error("lost");
+    }
+    if (op.action === "queueReceipt" && online && nonce && nonce === op.nonce) return { data: { taken: true } };
+    throw Error("disconnected");
+  };
+  const commit = vi.fn(), port = { ...host, sessionId: "A", request };
+  const hook = renderHook((p) => useTurnQueue(p, true, true, "", "12", commit), { initialProps: port });
+  await act(async () => {});
+  await act(async () => hook.result.current.onTakeQueue!());
+  expect(commit).not.toHaveBeenCalled();
+  online = true;
+  await act(async () => hook.rerender({ ...port, connectionEpoch: "2" }));
+  expect(writes).toBe(1);
+  expect(commit).toHaveBeenCalledExactlyOnceWith("A", "restored", "keep");
 });

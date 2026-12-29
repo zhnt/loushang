@@ -40,9 +40,7 @@ ExecutionSubmissionKey = tuple[object, str]
 class HostedConversationActionBinding:
     """Borrow one exact target captured by the outer attachment owner.
 
-    Implements ConversationActionHost; the shell keeps its original bounded
-    action tasks. Report only delivery, never infer execution from Ack or idle.
-    The callback must reject results for a replaced target or newer request.
+    Report delivery only. The shell owns waiters and checks the draft revision.
     """
 
     def __init__(self, client: AppServicePortV1, *, attachment_id: str, generation: int,
@@ -152,8 +150,10 @@ def submit_hosted_conversation_action(
                        if item.member_id == member and item.session_id == session), None)
         if target is not None and target.request_id == request_id:
             target.request_presentation = ConversationRequestPresentation(pending.operation, delivery)
-            if mode == "steer" and delivery == "acknowledged":
-                acknowledged(None)
+        # Interrupt may own the status now. The steer still owns its original
+        # draft revision, which the shell checks before clearing the editor.
+        if target is not None and mode == "steer" and delivery == "acknowledged":
+            acknowledged(None)
 
     binding = HostedConversationActionBinding(client, attachment_id=attachment, generation=generation,
                                               member_id=member, present=present,

@@ -85,11 +85,7 @@ class HostedMuxShellV1:
         if len({scope for scope, _ in scopes}) != len(scopes):
             raise ValueError("ambiguous hosted scope")
         self._client, self._selector = client, selector
-        self._execution_client = (
-            execution_client
-            if execution_client is not None
-            else getattr(client, "execution_client", None)
-        )
+        self._execution_client = execution_client if execution_client is not None else getattr(client, "execution_client", None)
         self.exit_ends_application = exit_ends_application
         self._product_id, self._scopes = product_id, dict(scopes)
         self._controller = HostedMuxControllerV1(
@@ -216,6 +212,9 @@ class HostedMuxShellV1:
             return
         if key == "ctrl+d" and not self.screen.composer.value:
             self.exit_requested = True
+            return
+        if key == "alt+up" and self.state.active_window is not None:
+            self._session_commands.control("queue", "")
             return
         if key == "ctrl+v":
             self.notice = "image_paste_unavailable"

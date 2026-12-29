@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import re
 from collections.abc import Awaitable, Callable, Coroutine, Mapping
 from typing import TYPE_CHECKING, Any, Generic, Literal, Protocol, TypeVar, cast
 
@@ -47,7 +48,7 @@ _HOSTED = {
 
 QUEUE_CONTROL = SessionCommandChoiceV1(
     "queue", "Inspect or withdraw pending user input", "command-control-v1",
-    (), "[take VERSION]", "requires_command_control_v1",
+    (), "[take VERSION [NONCE] | receipt VERSION NONCE]", "requires_command_control_v1",
 )
 
 
@@ -187,17 +188,21 @@ class HostedSessionCommands(Generic[SessionT]):
             len(commands) > 128 or len(completions) > 256,
         )
 
-    def control(self, invocation: SessionCommandInvocationV1) -> SessionCommandResultV1:
+    def control(
+        self, invocation: SessionCommandInvocationV1, receipts: dict[str, tuple[str, bool]],
+    ) -> SessionCommandResultV1:
         if invocation.name not in {"jobs", "queue"} or self._catalog().lookup(invocation.name) is not None:
             raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
         try:
             if invocation.name == "queue":
-                return self._queue_control(invocation.args)
+                return self._queue_control(invocation.args, receipts)
             return SessionCommandResultV1.from_data(self._session.command_jobs(invocation.args))
         except (KeyError, ValueError, RuntimeError) as error:
             raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE) from error
 
-    def _queue_control(self, args: str) -> SessionCommandResultV1:
+    def _queue_control(
+        self, args: str, receipts: dict[str, tuple[str, bool]],
+    ) -> SessionCommandResultV1:
         """Read one bounded page or withdraw exactly the queue inspected by the client."""
         self._session.runtime.execution_admission.require_current()
         queue = self._session.runtime.queue
@@ -205,6 +210,20 @@ class HostedSessionCommands(Generic[SessionT]):
         items = (*snapshot.steering, *snapshot.follow_up)
         contents = json.dumps([(i.id, i.kind, i.text) for i in items], ensure_ascii=False)
         version = hashlib.sha256(contents.encode()).hexdigest()
+        operation = re.fullmatch(r"(take|receipt) ([0-9a-f]{64}) ([0-9a-f]{32})", args)
+        if operation:
+            verb, expected, nonce = operation.groups()
+            previous = receipts.get(nonce)
+            if previous is None:
+                # No await between compare-and-take and publication. A lookup that
+                # beats a delayed take seals it as declined, never removes input.
+                taken = verb == "take" and expected == version and bool(items) and queue.take_user_input(snapshot)
+                if len(receipts) >= 128:
+                    del receipts[next(iter(receipts))]
+                receipts[nonce] = (expected, taken)
+            else:
+                taken = previous == (expected, True)
+            return SessionCommandResultV1.from_data({"taken": True} if taken else {"changed": True})
         if args.startswith("take "):
             if not items or args != "take " + version or not queue.take_user_input(snapshot):
                 return SessionCommandResultV1.from_data({"changed": True})
@@ -387,9 +406,11 @@ class HostedLanguageServerCommands(HostedSessionCommands[SessionT]):
             ),))
         return await super().catalog(prefix)
 
-    def control(self, invocation: SessionCommandInvocationV1) -> SessionCommandResultV1:
+    def control(
+        self, invocation: SessionCommandInvocationV1, receipts: dict[str, tuple[str, bool]],
+    ) -> SessionCommandResultV1:
         if not self._actions or invocation.name not in {"archive", "aside"}:
-            return super().control(invocation)
+            return super().control(invocation, receipts)
         self._session.runtime.execution_admission.require_current()
         try:
             return SessionCommandResultV1.from_data(self._actions.control(invocation.name, invocation.args))

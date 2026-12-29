@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 from collections.abc import Awaitable, Callable
+from functools import partial
 from secrets import token_hex
 from typing import TYPE_CHECKING
 
@@ -37,7 +38,7 @@ from loushang.tui import CompletionItem, CompletionProvider
 from loushang.tui.completion import SlashCommand
 
 from ..conversation.jobs import format_jobs
-from ..conversation.session_exchange import SessionExchange
+from ..conversation.session_exchange import QueueWithdrawal, SessionExchange
 from ..selection.catalog import (
     ModelChoice,
     current_model_choice_first,
@@ -78,9 +79,20 @@ def command_name(text: str) -> str:
     return name
 
 
+async def _exchange(
+    client: SessionCommandClientV1, control: SessionSnapshotRequestV1, instance: str, name: str, args: str,
+) -> dict[str, object]:
+    """Use the captured member for every page and its final control operation."""
+    perform = getattr(client, "control_command", None)
+    if not callable(perform):
+        raise ValueError("Session control unavailable")
+    return (await perform(control, instance, SessionCommandInvocationV1(name, args))).data
+
+
 class HostedSessionCommandUI:
     def __init__(self, shell: HostedMuxShellV1, local_names: tuple[str, ...]) -> None:
         self._shell, self._local_names = shell, frozenset(local_names)
+        self._withdrawals: dict[SessionIdentityV1, QueueWithdrawal] = {}
         self._jobs_pending = False
         self._jobs_checked = 0.0
         self._jobs_window: HarnessWindowState | None = None
@@ -146,23 +158,16 @@ class HostedSessionCommandUI:
             raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
         return client, *self._view_target()
 
-    def _view_target(
-        self,
-    ) -> tuple[SessionSnapshotRequestV1, HarnessWindowState, Callable[[], bool]]:
+    def _view_target(self) -> tuple[SessionSnapshotRequestV1, HarnessWindowState, Callable[[], bool]]:
         shell = self._shell
         state, window = shell._target()
-        control = SessionSnapshotRequestV1(
-            state.attachment_id, state.controller_generation, window.member_id
-        )
+        control = SessionSnapshotRequestV1(state.attachment_id, state.controller_generation, window.member_id)
         serial = shell._request_serial
 
         def current() -> bool:
             return (
-                not shell._closing
-                and not shell._membership_pending
-                and not shell.state.snapshot_required
-                and shell.state is state
-                and shell.state.active_window is window
+                not shell._closing and not shell._membership_pending and not state.snapshot_required
+                and shell.state is state and state.active_window is window
                 and shell._request_serial == serial
             )
 
@@ -184,48 +189,51 @@ class HostedSessionCommandUI:
             return
         self._jobs_checked = now
         if callable(getattr(self.client, "control_command", None)):
-            self._jobs("", background=True)
+            self.control("jobs", "", background=True)
 
     def job_summary(self) -> str:
         window = self._shell.state.active_window
-        if window is not None and window is self._jobs_window and window.running:
-            return self._jobs_text
-        return ""
+        return self._jobs_text if window is not None and window is self._jobs_window and window.running else ""
 
-    def _jobs(self, args: str, *, background: bool = False) -> None:
-        client, control, _, current = self._target()
-        perform = getattr(client, "control_command", None)
-        if not callable(perform):
-            self._shell.notice = "Command observation unavailable"
-            return
-        instance = client.service_instance_id
-        invocation = SessionCommandInvocationV1("jobs", args)
+    def control(self, name: str, args: str, *, background: bool = False) -> None:
+        """Bind job observation or queue editing to one Hosted Session control."""
+        client, control, window, current = self._target()
+        shell = self._shell
+        exchange = partial(_exchange, client, control, client.service_instance_id, name)
 
         async def run() -> None:
             try:
                 if not current():
                     return
-                result = await perform(control, instance, invocation)
-                if current():
-                    if background:
-                        self._jobs_text = format_jobs(result.data, active_only=True)
-                    else:
-                        self._shell.screen.show_command_details(
-                            "Workspace commands", format_jobs(result.data),
-                        )
-            except (AppServiceError, ExecutionServiceErrorV1):
-                if current():
-                    if background:
-                        self._jobs_text = ""
-                    else:
-                        self._shell.notice = "Command unavailable. Try /jobs"
+                if name == "queue":
+                    queue = self._withdrawals.setdefault(window.identity, QueueWithdrawal())
+                    text = await queue.take(exchange, current, lambda: window.draft, shell._check_draft)
+                    if text is not None:
+                        shell._set_draft(text)
+                        shell.screen.composer.set_text(text)
+                    return
+                data = await exchange(args)
+                if current() and background:
+                    self._jobs_text = format_jobs(data, active_only=True)
+                elif current():
+                    shell.screen.show_command_details("Workspace commands", format_jobs(data))
+            except (OSError, ValueError, AppServiceError, ExecutionServiceErrorV1) as error:
+                if current() and background:
+                    self._jobs_text = ""
+                elif current() and name == "queue":
+                    shell.notice = "draft_limit" if str(error) == "draft_limit" else "Check queue with Alt+Up"
+                elif current():
+                    shell.notice = "Command unavailable. Try /jobs"
             finally:
                 if background:
                     self._jobs_pending = False
 
-        self._shell._actions.submit(run, control=not background)
-        if background:
-            self._jobs_pending = True
+        if name == "queue":
+            if not shell._actions.steering_pending(window.identity):
+                shell._actions.submit(run, steering=window.identity)
+        else:
+            shell._actions.submit(run, control=not background)
+            self._jobs_pending |= background
 
     def refresh(self) -> None:
         shell = self._shell
@@ -395,14 +403,7 @@ class HostedSessionCommandUI:
         if args.startswith("(MCP)") and (len(args) == 5 or args[5:6].isspace()):
             name, args = name + " (MCP)", args[5:].lstrip()
 
-        async def exchange(channel: str, args: str) -> dict[str, object]:
-            perform = getattr(client, "control_command", None)
-            if not callable(perform):
-                raise ValueError("Session control unavailable")
-            reply = await perform(control, instance, SessionCommandInvocationV1(channel, args))
-            return reply.data
-
-        files = SessionExchange(exchange, current)
+        files = SessionExchange(partial(_exchange, client, control, instance), current)
         transfer = name in {"import", "export"}
         if transfer and uploaded is None and window.identity in self._transfers:
             raise ValueError("Session file transfer in progress")
@@ -452,7 +453,7 @@ class HostedSessionCommandUI:
                 self._present_result(record, result)
 
         if name == "jobs":
-            self._jobs(args)
+            self.control("jobs", args)
             return
 
         if name == "commands" and not args:

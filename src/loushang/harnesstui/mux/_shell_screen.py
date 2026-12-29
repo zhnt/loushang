@@ -24,7 +24,7 @@ from .projection import project_active_conversation
 if TYPE_CHECKING:
     from .shell import HostedMuxShellV1
 
-_HELP = """Enter sends a turn when idle, or steers when running; Alt+Enter queues a follow-up while running.
+_HELP = """Enter sends a turn when idle, or steers when running; Alt+Enter queues a follow-up. Alt+Up edits queued input.
 /jobs lists workspace commands. /jobs output ID shows recent output. /jobs stop ID stops only that command.
 Shift+Enter inserts a newline. // sends text beginning with a literal slash.
 Tab / Shift+Tab or Ctrl+B n/p selects another Session window.
