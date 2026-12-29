@@ -229,6 +229,8 @@ from loushang.harness.plugin_management.updates import (
 from . import _instance_page as _instance_page
 from . import gc_fence as gc_fence
 from . import gc_writer_epoch as gc_writer_epoch
+from . import instance_guards as instance_guards
+from . import instance_index_projection as instance_index_projection
 from . import journal_codecs as journal_codecs
 
 __all__ = [

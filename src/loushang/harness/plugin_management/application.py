@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
-from loushang.harness.plugin_management.instance_runtime import (
+from loushang.harness.plugin_management._instance.runtime import (
     PluginInstanceRuntimeInventorySnapshotV1,
     PluginInstanceRuntimeSnapshotV1,
 )

@@ -110,6 +110,10 @@ def test_sealed_source_and_import_eligibility(tmp_path, monkeypatch):
         ("retirement_sets", "state.retirement_sets"),
         ("instance_records", "_instance.records"),
         ("_instance_page", "_instance.page"),
+        ("instance_runtime", "_instance.runtime"),
+        ("instance_guards", "_instance.guards"),
+        ("instance_index_projection", "_instance.projection"),
+        ("security_acceptance", "_instance.security"),
     ],
 )
 def test_legacy_module_uses_owner_objects(legacy, owner):
@@ -123,7 +127,20 @@ def test_legacy_module_uses_owner_objects(legacy, owner):
         assert getattr(original, name) is getattr(component, name)
     for name, value in vars(original).items():
         if not name.startswith("__") and name != "_owner":
-            assert value is getattr(component, name)
+            if legacy == "instance_runtime" and name in {
+                "_empty_replay",
+                "_desired_selection_at",
+            }:
+                assert value is getattr(component.history, name)
+            elif legacy == "instance_runtime" and name == "PluginInstanceRuntimeState":
+                assert (
+                    value
+                    is import_module(
+                        f"{plugin_management.__name__}._instance.records"
+                    ).PluginInstanceRuntimeState
+                )
+            else:
+                assert value is getattr(component, name)
 
 
 def test_legacy_annotation_and_recovery_context(tmp_path):

@@ -23,17 +23,17 @@ from loushang.harness.plugin_management._instance.records import (
     PluginInstanceLeaseFamilyV1,
     PluginInstanceRevocationV1,
 )
-from loushang.harness.plugin_management.instance_runtime import (
+from loushang.harness.plugin_management._instance.runtime import (
     PluginInstanceRuntimeLedger,
     PluginInstanceRuntimeSnapshotV1,
 )
-from loushang.harness.plugin_management.package_lifecycle import (
-    PluginPackageLifecycleLedger,
-)
-from loushang.harness.plugin_management.security_acceptance import (
+from loushang.harness.plugin_management._instance.security import (
     PluginInstanceSecurityRetirementAcceptanceV1,
     PluginInstanceSecurityRetirementJournal,
     PluginInstanceSecurityRetirementJournalError,
+)
+from loushang.harness.plugin_management.package_lifecycle import (
+    PluginPackageLifecycleLedger,
 )
 from loushang.harness.resources.plugins._strict_json import StrictPluginJsonCodec
 from loushang.harness.resources.plugins.selection import (

@@ -35,7 +35,7 @@ stage into lane/plugin, then verify and submit the combined change to main.
 | Stage | Remaining scope | Status |
 | --- | --- | --- |
 | 10C | Model, state, fencing and instance inputs | Implemented, see [verification](#10c) |
-| 10D | Instance lifecycle, replay and indexing | Accepted, implementation pending |
+| 10D | Instance lifecycle, replay and indexing | Implemented, see [verification](#10d) |
 | 10E | Package obligations and GC | Pending |
 | 10F | Private data and platform proofs | Pending |
 | 10G | Read/write boundary, adapters, assembly, final acceptance | Pending |
@@ -113,3 +113,28 @@ on 2026-12-29. No blockers or semantic changes.
   Keep capture and host evidence imports. Verify lock and seal probes,
   compare page counts and follow all extracted code in the existing
   forbidden-call assertion.
+
+### 10D delivery
+
+The ledger is now in _instance.runtime with one history interpreter and
+separate immutable snapshots. The 2,976-line runtime became a 2,451-line
+owner plus history (400) and snapshots (208). Projection, guard and security
+owners moved with their observation points. Runtime calls the shared history
+module for empty replay so the manual observer sees both sources of calls.
+
+The all-import graph has 282 pairs. Both topological sorts pass and no
+component imports the root. Root size is 28,225 lines. All 721 surface
+entries and 198 annotation outcomes match the baseline in fresh processes.
+The two import orders matched on 257 common object bindings. A draft
+forwarder alias collided with a private journal helper and was corrected
+before verification. Ruff, mypy (84 files) and documentation checks passed.
+
+148 instance, Package, Continuity, path, identity and reopen cases passed.
+The successive workspace revisions and page stages matched 10C. Forty
+Session and scalability cases passed, including interleaving, lost seals,
+old writers, security refusal and cleanup. First passes processed 11, 67
+and 83 pages with selection counts 12, 68 and 88. All repeat counters
+were empty. Script instrumentation follows the moved globals. The PTY
+script was statically checked only. The 10C AI inputs are unchanged.
+Restore the four former modules and observation paths together on rollback.
+Remaining stages cover Packages, private data and application composition.

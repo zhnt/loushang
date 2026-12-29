@@ -637,7 +637,7 @@ PLC9_CLOSURE_BOUNDARY_SINKS = (
         {"json_decode": 1},
     ),
     (
-        "plugin_management/instance_runtime.py",
+        "plugin_management/_instance/runtime.py",
         "decode_plugin_instance_runtime_capture",
         "PluginInstanceRuntimeLedger",
         {"json_decode": 1},
@@ -4190,9 +4190,10 @@ def test_plc2_instance_runtime_is_host_gated_and_not_package_cleanup() -> None:
     management_sources = {
         path: path.read_text(encoding="utf-8") for path in management_root.rglob("*.py")
     }
-    instance_runtime = Path(
-        "src/loushang/harness/plugin_management/instance_runtime.py"
-    ).read_text(encoding="utf-8")
+    instance_runtime = "\n".join(
+        management_sources[management_root / "_instance" / name]
+        for name in ("runtime.py", "history.py", "snapshots.py")
+    )
 
     assert "## PLC2-4C Instance Lease And State Gate" in contract
     assert "ACTIVE --graceful--> DRAINING --> RETIRED" in contract

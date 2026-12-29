@@ -8799,8 +8799,8 @@ def test_foreground_import_yields_between_instance_pages(
     from contextlib import contextmanager
 
     from loushang.harness.journal import DURABLE_LOCKED_JOURNAL
-    from loushang.harness.plugin_management import (
-        instance_index_projection as projection_module,
+    from loushang.harness.plugin_management._instance import (
+        projection as projection_module,
     )
     from loushang.harness.plugin_management.instance_records import (
         PluginInstanceRevocationV1,
@@ -9405,7 +9405,9 @@ def test_workspace_admission_prepare_without_owner_import(tmp_path, monkeypatch)
 def test_workspace_admission_rechecks_old_writer_revocation(tmp_path, monkeypatch, authority):
     from contextlib import nullcontext
 
-    from loushang.harness.plugin_management import security_acceptance
+    from loushang.harness.plugin_management._instance import (
+        security as security_acceptance,
+    )
     from loushang.harness.plugin_management.instance_records import (
         PluginInstanceRevocationV1,
     )
@@ -9975,7 +9977,9 @@ def test_interactive_admission_old_writer_after_preflight(tmp_path, monkeypatch,
     from contextlib import nullcontext
     from contextvars import Context
 
-    from loushang.harness.plugin_management import security_acceptance
+    from loushang.harness.plugin_management._instance import (
+        security as security_acceptance,
+    )
     from loushang.harness.plugin_management.instance_records import (
         PluginInstanceRevocationV1,
     )

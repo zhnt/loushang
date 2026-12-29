@@ -7,6 +7,7 @@ import pytest
 
 from loushang.harness.journal import _lookup
 from loushang.harness.plugin_management import instance_runtime
+from loushang.harness.plugin_management._instance import history as instance_history
 from loushang.harness.session.plugin_lifecycle import _admission, _coding_admission
 from tests.coding.probe_session_lifecycle_cost import (
     _local_base_lease,
@@ -43,7 +44,7 @@ def test_instance_pages(tmp_path, monkeypatch, changes, history):
             budget = 1
         return page(index, budget, **kw)
 
-    lookup = instance_runtime._desired_selection_at
+    lookup = instance_history._desired_selection_at
 
     def select(*args, **kwargs):
         counts["selection"] += 1
@@ -54,16 +55,16 @@ def test_instance_pages(tmp_path, monkeypatch, changes, history):
             counts["cleanup_walk"] += len(self)
             return super().items()
 
-    empty = instance_runtime._empty_replay
+    empty = instance_history._empty_replay
 
     def observed():
         state = empty()
         state.families = ObservedFamilies()
         return state
 
-    monkeypatch.setattr(instance_runtime, "_empty_replay", observed)
+    monkeypatch.setattr(instance_history, "_empty_replay", observed)
     monkeypatch.setattr(_lookup.JournalIndex, "source_page", single)
-    monkeypatch.setattr(instance_runtime, "_desired_selection_at", select)
+    monkeypatch.setattr(instance_history, "_desired_selection_at", select)
     for run in range(2):
         counts.clear()
         with _lookup.admission_read_scope(interactive=True):

@@ -17,7 +17,7 @@ def capture_admission(screen):
     """Observe a disposable child, after publication and before local input."""
     from loushang.coding.session.agent_session import AgentSession
     from loushang.harness.journal._lookup import requires_prepared_journal
-    from loushang.harness.plugin_management import instance_runtime
+    from loushang.harness.plugin_management._instance import runtime as instance_runtime
 
     guarded = 0
     open_index = instance_runtime.journal_index

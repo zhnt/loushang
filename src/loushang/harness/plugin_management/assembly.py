@@ -27,6 +27,12 @@ from loushang.harness.plugin_management._instance.records import (
     PluginInstanceLeaseFamilyV1,
     PluginInstanceRetirementCompletionV1,
 )
+from loushang.harness.plugin_management._instance.runtime import (
+    PluginInstanceRuntimeLedger,
+)
+from loushang.harness.plugin_management._instance.security import (
+    PluginInstanceSecurityRetirementJournal,
+)
 from loushang.harness.plugin_management.application import (
     PluginManagementApplicationPorts,
     PluginManagementCommandApplication,
@@ -40,9 +46,6 @@ from loushang.harness.plugin_management.enablement_migration import (
     PluginEnablementMigrationRequestV1,
     PluginEnablementMigrationSnapshotV1,
     plugin_enablement_legacy_input_fingerprint,
-)
-from loushang.harness.plugin_management.instance_runtime import (
-    PluginInstanceRuntimeLedger,
 )
 from loushang.harness.plugin_management.model.operations import (
     PluginManagementCommandV1,
@@ -59,9 +62,6 @@ from loushang.harness.plugin_management.package_lifecycle import (
     PluginPackageLifecycleLedger,
 )
 from loushang.harness.plugin_management.package_records import PluginCleanupAttemptV1
-from loushang.harness.plugin_management.security_acceptance import (
-    PluginInstanceSecurityRetirementJournal,
-)
 from loushang.harness.plugin_management.service import PluginManagementService
 from loushang.harness.plugin_management.state.ledger import (
     PluginDesiredStateLedger,
