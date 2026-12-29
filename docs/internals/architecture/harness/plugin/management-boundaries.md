@@ -1,6 +1,8 @@
 # Plugin Management dependency boundaries (10B)
 
-Proposed architecture, components and detailed design, edition 1.
+Accepted architecture, components and detailed design, edition 1.
+[Decision and delivery](management-boundaries-evidence.md)
+
 Harness Plugin management owns this internal refinement of
 [PLC2](plugin-lifecycle-plc2-contract.md), [assembly](management-ledger-assembly.md),
 [admission](admission-scaling.md) and [instance paging](instance-page-design.md).

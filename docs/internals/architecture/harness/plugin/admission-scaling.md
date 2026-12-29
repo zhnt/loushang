@@ -1,5 +1,7 @@
 # Phase 3A — Incremental validation of legacy admission history
 
+[Management dependency refinement](management-boundaries.md)
+
 - Authority: normative Harness Plugin architecture refinement under [ARD-025](../../decisions/accepted/ARD-025-plugin-upgrade-admission.md)
 - Design status: accepted
 - Implementation status: implemented

@@ -1,5 +1,7 @@
 # Plugin Lifecycle PLC2 Contract
 
+[Management dependency refinement](management-boundaries.md)
+
 Status: PLC2-1, PLC2-2, PLC2-3 and PLC2-4A through PLC2-4D implemented. This
 document
 narrows the PLC2 section of the
