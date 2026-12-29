@@ -456,6 +456,12 @@ async def control_managed_service(
         while monotonic() < observe_until:
             try:
                 observed = await control("status", None, deadline=observe_until)
+            except LocalRecordError as record_error:
+                # The winning start can commit before the endpoint record is published.
+                # Only observe readiness again, never replay start or ignore an invalid record.
+                if record_error.code is not LocalRecordErrorCodeV1.NOT_FOUND or getattr(record_error, "__notes__", False):
+                    raise
+                observe_until = max(observe_until, deadline)
             except ManagedStorageError as observation:
                 if observation.code not in _START_CONTENTION:
                     raise
