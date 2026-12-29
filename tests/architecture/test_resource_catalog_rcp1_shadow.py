@@ -126,7 +126,7 @@ def test_resource_catalog_internals_remain_confined_to_migration_modules() -> No
             "loushang.harness.resources._catalog_embedded_source",
             "loushang.harness.resources._catalog_embedded_source.capture_built_in_resource_package_files",
         },
-        Path("src/loushang/harness/session/product_composition_assembly.py"): {
+        Path("src/loushang/harness/session/_product_composition/catalog.py"): {
             "loushang.harness.resources._catalog_input_receipt",
             "loushang.harness.resources._catalog_input_receipt.ResourceCatalogInputReceipt",
         },
@@ -177,13 +177,13 @@ def test_resource_catalog_internals_remain_confined_to_migration_modules() -> No
         Path("src/loushang/coding/package/product_preview.py"),
         # Resume fingerprints the selected Catalog snapshot in Harness.
         Path("src/loushang/harness/session/_resume_continuation.py"),
-        Path('src/loushang/coding/resources/catalog.py'),
+        Path('src/loushang/harness/resources/catalog_receipt.py'),
         # Product-selected Store bytes enter through this explicit Catalog source.
         Path("src/loushang/harness/resource_catalog/product_snapshot_source.py"),
         RESOURCE_ROOT / "loader.py",
     }
     # A182 accepts the exact moved evidence owner, preserving the old source.
-    projection_owner = Path("src/loushang/harness/plugin_management/current_preview.py")
+    projection_owner = Path("src/loushang/harness/plugin_management/queries/current_preview.py")
     if projection_owner in consumers:
         expected_consumers = (
             expected_consumers

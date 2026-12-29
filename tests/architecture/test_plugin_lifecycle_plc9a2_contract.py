@@ -22,7 +22,7 @@ COMPOSITION = Path("src/loushang/harness/resources/packages/product_composition.
 RETENTION = Path(
     "src/loushang/harness/resources/packages/plugin_lifecycle/product_retention.py"
 )
-DESIRED = Path("src/loushang/harness/plugin_management/package_product.py")
+DESIRED = Path("src/loushang/harness/plugin_management/adapters/package_product.py")
 OPERATIONS = Path("src/loushang/harness/resources/packages/operations.py")
 SESSION = Path("src/loushang/harness/resources/packages/session.py")
 FACADE = Path("src/loushang/harness/session/facade_optional.py")

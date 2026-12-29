@@ -105,7 +105,7 @@ construction and startup are rechecked before the Session accepts input.
 An older persisted Session without the composition header has no verifiable
 set choice and cannot be resumed through this route; create a new Session.
 
-The durable [management service](../../../../../src/loushang/harness/plugin_management/service.py)
+The durable [management service](../../../../../src/loushang/harness/plugin_management/execution/service.py)
 owns desired-state operations. The fenced Coding Product exposes bounded
 CLI, optional Coding RPC, TUI `/plugins`, and local SDK query/command/repair
 adapters; the TUI command route currently supports enable, disable, remove,
@@ -120,7 +120,7 @@ management owner's exact Installation, selected Package and Instance revision,
 then retains `productUse=not_checked`. It marks policy, authority, settings, or
 Desired State drift as stale. See the
 [TUI command adapter](../../../../../src/loushang/harness/cli/_coding_plugin_management.py),
-[preview contract](../../../../../src/loushang/harness/plugin_management/current_preview.py),
+[preview contract](../../../../../src/loushang/harness/plugin_management/queries/current_preview.py),
 and [read SDK](../../../../../src/loushang/coding/plugin_manager/read_sdk.py).
 
 The explicit `loushang-worker-windows-candidate` command is gated to Windows

@@ -9,7 +9,7 @@ CONTRACT = Path(
 MUTATION = Path("src/loushang/harness/continuity/mutation.py")
 PLUGIN_PROVIDER = Path("src/loushang/harness/continuity/plugin_provider.py")
 PLUGIN_RUNTIME = Path("src/loushang/harness/continuity/plugin_runtime.py")
-PRODUCT_JOURNAL = Path("src/loushang/harness/plugin_management/continuity_mutation.py")
+PRODUCT_JOURNAL = Path("src/loushang/harness/plugin_management/adapters/continuity_mutation.py")
 CODING_BINDING = Path("src/loushang/harness/session/_coding_continuity_lifetime.py")
 
 

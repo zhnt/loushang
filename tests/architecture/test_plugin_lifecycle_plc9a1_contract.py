@@ -10,7 +10,7 @@ INVENTORY = Path(
     "docs/internals/architecture/harness/plugin/plugin-lifecycle-plc9-inventory.md"
 )
 INDEX = Path("docs/internals/architecture/harness/plugin/README.md")
-APPLICATION = Path("src/loushang/harness/plugin_management/application.py")
+APPLICATION = Path("src/loushang/harness/plugin_management/boundary/application.py")
 AUTHOR_SDK = Path("src/loushang/plugin/__init__.py")
 CLI_BINDING = Path("src/loushang/harness/cli/plugin_management.py")
 CLI_LISTING = Path("src/loushang/harness/cli/plugin_listing.py")
@@ -29,11 +29,11 @@ CONFIG_FILE_TRANSACTION = Path("src/loushang/harness/config/_file_transaction.py
 JOURNAL = Path("src/loushang/harness/journal/jsonl.py")
 DESIRED_LEDGER = Path("src/loushang/harness/plugin_management/state/ledger.py")
 ENABLEMENT_MIGRATION = Path(
-    "src/loushang/harness/plugin_management/enablement_migration.py"
+    "src/loushang/harness/plugin_management/execution/migration.py"
 )
 CODING_LIFECYCLE = Path("src/loushang/harness/session/plugin_lifecycle/_coding_lifecycle.py")
 ENABLEMENT_CAPTURE = Path(
-    "src/loushang/harness/plugin_management/_enablement_capture.py"
+    "src/loushang/harness/plugin_management/execution/capture.py"
 )
 PRIVATE_DIRECTORY = Path(
     "src/loushang/harness/resources/packages/_private_directory.py"
@@ -59,12 +59,12 @@ def test_plc9a1_contract_and_new_owner_sites_are_indexed() -> None:
     assert index.count("(plugin-lifecycle-plc9a1-contract.md)") == 1
     assert "A1-1, A1-2, and A1-3 are delivered" in contract
     assert "application.py::PluginManagementCommandApplication" in inventory
-    assert "application.py::PluginManagementReadModelProjector" in inventory
+    assert "projection.py::PluginManagementReadModelProjector" in inventory
     assert "application.py::PluginManagementSourceSnapshotV1" in inventory
-    assert "enablement_migration.py::PluginEnablementMigrationJournal" in inventory
-    assert "enablement_migration.py::PluginEnablementMigrationCoordinator" in inventory
+    assert "execution/migration.py::PluginEnablementMigrationJournal" in inventory
+    assert "execution/migration.py::PluginEnablementMigrationCoordinator" in inventory
     assert (
-        "enablement_migration.py::PluginEnablementCompatibilityProjector" in inventory
+        "execution/migration.py::PluginEnablementCompatibilityProjector" in inventory
     )
     assert (
         "package_product/_coding_plugin_enablement.py::"
@@ -76,7 +76,7 @@ def test_plc9a1_contract_and_new_owner_sites_are_indexed() -> None:
 
 
 def test_plc9a1_application_is_transport_neutral_and_projection_only() -> None:
-    source = _source(APPLICATION)
+    source = _source(APPLICATION) + "\n" + _source(APPLICATION.with_name("projection.py"))
     imports = {
         node.module or ""
         for node in ast.walk(ast.parse(source))
@@ -122,7 +122,7 @@ def test_plc9a1_does_not_widen_the_public_author_sdk() -> None:
 
 def test_plc9a1_migration_uses_the_common_command_port_and_no_peer_settings() -> None:
     source = _source(
-        Path("src/loushang/harness/plugin_management/enablement_migration.py")
+        Path("src/loushang/harness/plugin_management/execution/migration.py")
     )
 
     assert "PluginManagementCommandPort" in source

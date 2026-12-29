@@ -26,7 +26,7 @@ No blockers or semantic revisions.
 
 ## Stage ledger
 
-Harness Plugin management owns the remaining directory cycle, root-level
+Harness Plugin management owns resolution of the baseline directory cycle, root-level
 implementations and compatibility evidence. Baseline has 64 modules, 246
 distinct internal pairs, no module cycles and one root/_instance cycle.
 Implementation requires separate accepted detailed designs. Integrate each
@@ -38,7 +38,7 @@ stage into lane/plugin, then verify and submit the combined change to main.
 | 10D | Instance lifecycle, replay and indexing | Implemented, see [verification](#10d) |
 | 10E | Package obligations and GC | Implemented, see [verification](#10e) |
 | 10F | Private data and platform proofs | Implemented, see [verification](#10f) |
-| 10G | Read/write boundary, adapters, assembly, final acceptance | Accepted, implementation pending |
+| 10G | Read/write boundary, adapters, assembly, final acceptance | Implemented, see [verification](#10g) |
 
 ## 10C
 
@@ -247,3 +247,93 @@ on 2026-12-29. No blockers or semantic changes.
 - pm_g_recovery accepted replay and settled verification, lock and version
   ordering. Preserve inspect_settled_management_capture outside __all__,
   native fallback exception names and both pinned compatibility stamps.
+
+### 10G implementation and structural acceptance
+
+Eighteen remaining flat owners moved to the five accepted groups. Projection
+and DTO validation use one skew ordering in boundary.application.
+PluginManagementReadModelProjector keeps its original constructor and
+holds a one-method internal reference. Execution history contains the sole
+interpreter. Binding, legacy lifecycle and managed preparation are separate.
+Class/function syntax-tree comparison with 86e9f8be7 for this stage found
+only the projector field annotation and its new private Protocol.
+
+| Component | Python files including initializer | Physical lines |
+| --- | ---: | ---: |
+| Root, initializer and static compatibility | 60 | 1,854 |
+| model | 5 | 2,460 |
+| fencing | 3 | 238 |
+| state | 4 | 3,492 |
+| _instance | 12 | 5,643 |
+| packages | 3 | 2,849 |
+| gc | 11 | 4,551 |
+| private_data | 17 | 8,623 |
+| boundary | 6 | 2,163 |
+| execution | 5 | 3,249 |
+| adapters | 4 | 2,770 |
+| queries | 8 | 2,692 |
+| composition | 4 | 1,097 |
+
+The root defines no classes or functions. Total source rose from 39,524
+to 41,681 lines, including compatibility exports and split module imports.
+No aliases are scheduled for removal. The repository import analyzer
+with all imports found 376 distinct module pairs. Topological sorting
+succeeded for both the module graph and the 13 groups including root.
+There are zero component-to-root edges. Ignore compatibility-only bindings,
+map endpoints back to the pre-split owners and discard resulting self
+edges. The result matches all 246 baseline pairs with no additions.
+
+- Both import orders passed 721 signature/export comparisons, 198 annotation
+  comparisons and 959 common name identities including pickle checks.
+  The legacy enablement and preview namespaces retain their generic parameters.
+  Harness mypy passed 1,244 files and Ruff passed the affected sources.
+- 417 management, native fallback, preview and cross-version cases passed.
+  The same workspace recorded revisions 3/5/7/9 and staged 1/0/0/0 pages.
+  All 116 selected management, cost and Session checks passed. Cold page
+  counts 11/67/83 and selection counts 12/68/88 match 10D. Each immediate
+  repeat recorded zero calls for both counters.
+- Of 109 affected architecture checks, 107 passed initially. Reproduced
+  two stale Resource Catalog paths at 0d9d11d4e. Retargeted the three
+  existing Skill selector reads to _product_composition/base_plugin.py,
+  the same receipt-only import set to _product_composition/catalog.py and
+  the former private Coding import to its public catalog_receipt.py bridge.
+  Both passed on rerun. Fixtures and CI configuration are unchanged.
+
+### 10G combined delivery
+
+Local plan selected against origin/main 86e9f8be7 on 2026-12-29. Ran
+the repository scope runner sequentially with the same commands and
+coverage reuse across Harness and AppHost. Reused the unchanged passing
+AI result above and the GUI checks below. All applicable local scopes
+passed. Counts are per scope with overlap.
+
+| Scope | Passed |
+| --- | ---: |
+| Agent | 170 |
+| Coding | 4,455 |
+| HarnessTUI | 1,085 |
+| Coding UI | 622 |
+| TUI unit and playback | 1,323 and 319 |
+| Harness | 6,443 |
+| Hosting | 525 |
+| AppHost including installed G10 canary | 3,275 plus canary |
+| AppService | 653 |
+| CI tests and Foundation | 156 and 124 |
+| Unit routes for Agent, AppServer, AppService, Foundation, Harness extras and Hosting | 172, 915, 229, 124, 3 and 405 |
+
+Documentation and current package dependencies passed. The copied GUI
+dependencies lacked the locked hashes package. A clean install from the
+lockfile resolved type checking. Of 216 GUI tests, 200 passed immediately.
+The six affected files passed 99 of 105 on rerun. All remaining timeouts
+passed on focused reruns ending with the full four-case recovery file.
+Kept original assertions and default timeout throughout. No GUI, workflow,
+selector, required check, platform or configuration change.
+
+The original native TUI and Harness, sustained Hosting, host runtime,
+Windows shell, registered reboot, installation and real LSP scopes remain
+with Actions as selected by the PR plan. Existing skips and deselections
+apply. Local Linux observations cannot establish native Windows or macOS
+behavior. No live provider checks. The public imports, workspace formats
+and recovery paths require no operator change. Roll back the combined PR
+or reverse 10G through 10C together with the respective compatibility
+exports and inventories. Do not convert or reset workspaces.

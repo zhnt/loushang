@@ -140,6 +140,24 @@ def test_sealed_source_and_import_eligibility(tmp_path, monkeypatch):
         ("private_data_deletion", "private_data.deletion"),
         ("private_data_deletion_journal", "private_data.deletion_journal"),
         ("private_data_restore_journal", "private_data.restore_journal"),
+        ("application", "boundary.application"),
+        ("configured_sources", "boundary.configured_sources"),
+        ("desired_command", "boundary.desired_command"),
+        ("read_binding", "boundary.read_binding"),
+        ("service", "execution.service"),
+        ("enablement_migration", "execution.migration"),
+        ("_enablement_capture", "execution.capture"),
+        ("package_product", "adapters.package_product"),
+        ("continuity_adapter", "adapters.continuity_adapter"),
+        ("continuity_mutation", "adapters.continuity_mutation"),
+        ("discovery_options", "queries.discovery_options"),
+        ("current_preview", "queries.current_preview"),
+        ("explanation", "queries.explanation"),
+        ("operation_explanation", "queries.operation_explanation"),
+        ("package_operation_explanation", "queries.package_operation_explanation"),
+        ("operation_guidance", "queries.operation_guidance"),
+        ("support_evidence", "queries.support_evidence"),
+        ("assembly", "composition.binding"),
     ],
 )
 def test_legacy_module_uses_owner_objects(legacy, owner):
@@ -147,21 +165,29 @@ def test_legacy_module_uses_owner_objects(legacy, owner):
 
     original = import_module(f"{plugin_management.__name__}.{legacy}")
     component = import_module(f"{plugin_management.__name__}.{owner}")
-    exports = getattr(component, "__all__", None)
-    assert getattr(original, "__all__", None) == exports
-    for name in exports or ():
-        assert getattr(original, name) is getattr(component, name)
+    additional = {
+        "private_data_backup": ("private_data.restore_posix", "private_data.expiry_posix"),
+        "application": ("boundary.projection",),
+        "service": ("execution.history",),
+        "assembly": ("composition.lifecycle", "composition.preparation"),
+    }
+    owners = [component] + [
+        import_module(f"{plugin_management.__name__}.{path}")
+        for path in additional.get(legacy, ())
+    ]
+    if legacy not in {"application", "service"}:
+        assert getattr(original, "__all__", None) == getattr(component, "__all__", None)
+    for name in getattr(original, "__all__", ()):
+        assert any(
+            name in vars(module) and getattr(original, name) is getattr(module, name)
+            for module in owners
+        )
     for name, value in vars(original).items():
         if not name.startswith("__") and name != "_owner":
-            if legacy == "private_data_backup":
-                from loushang.harness.plugin_management.private_data import (
-                    expiry_posix,
-                    restore_posix,
-                )
-
+            if legacy in additional:
                 assert any(
-                    getattr(module, name, None) is value
-                    for module in (component, restore_posix, expiry_posix)
+                    name in vars(module) and getattr(module, name) is value
+                    for module in owners
                 )
             elif legacy == "instance_runtime" and name in {
                 "_empty_replay",

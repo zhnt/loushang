@@ -62,13 +62,13 @@ from loushang.harness.plugin_management import (
     PluginPackageRevisionRefV1,
     plugin_enablement_legacy_input_fingerprint,
 )
-from loushang.harness.plugin_management import _enablement_capture as capture_module
 from loushang.harness.plugin_management.configured_sources import (
     CodingPluginManagementCliError,
 )
 from loushang.harness.plugin_management.current_preview import (
     PluginCurrentPreviewRequestV1,
 )
+from loushang.harness.plugin_management.execution import capture as capture_module
 from loushang.harness.plugin_management.explanation import (
     PluginManagementExplanationProjector,
 )

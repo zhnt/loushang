@@ -655,7 +655,7 @@ PLC9_CLOSURE_BOUNDARY_SINKS = (
         {"json_decode": 1},
     ),
     (
-        "plugin_management/service.py",
+        "plugin_management/execution/history.py",
         "decode_plugin_management_operation_capture",
         "PluginManagementService",
         {"json_decode": 1},
@@ -4087,19 +4087,19 @@ def test_plc2_management_service_is_the_only_desired_state_mutation_caller() -> 
 
     assert _call_sites(sources, "commit") == {
         (
-            Path("src/loushang/harness/plugin_management/service.py"),
+            Path("src/loushang/harness/plugin_management/execution/service.py"),
             "PluginManagementService._execute_unlocked",
         )
     }
     assert _call_sites(sources, "commit_update") == {
         (
-            Path("src/loushang/harness/plugin_management/service.py"),
+            Path("src/loushang/harness/plugin_management/execution/service.py"),
             "PluginManagementService._execute_update_unlocked",
         )
     }
     assert _call_sites(sources, "request_for") == {
         (
-            Path("src/loushang/harness/plugin_management/service.py"),
+            Path("src/loushang/harness/plugin_management/execution/service.py"),
             "PluginManagementService._handoff_retirement",
         ),
     }
@@ -4165,7 +4165,7 @@ def test_plc2_retirement_set_is_exact_inert_and_opened_by_one_authority() -> Non
     assert "PLC2-4D must separately own cleanup/package-lease release" in contract
     assert _call_sites(management_sources, "open_set") == {
         (
-            Path("src/loushang/harness/plugin_management/service.py"),
+            Path("src/loushang/harness/plugin_management/execution/service.py"),
             "PluginManagementService._handoff_retirement",
         ),
     }
@@ -4219,7 +4219,7 @@ def test_plc2_instance_runtime_is_host_gated_and_not_package_cleanup() -> None:
             if host_only_call == "release_family"
             else {
                 (
-                    Path("src/loushang/harness/plugin_management/assembly.py"),
+                    Path("src/loushang/harness/plugin_management/composition/lifecycle.py"),
                     "_complete_settled_host_retirement",
                 )
             }
@@ -4262,7 +4262,7 @@ def test_plc2_package_cleanup_is_write_ahead_inert_and_gc_rechecked() -> None:
     assert "recheck_gc_candidate" in package_lifecycle
     assert _call_sites(management_sources, "handoff_cleanup_and_release") == {
         (
-            Path("src/loushang/harness/plugin_management/assembly.py"),
+            Path("src/loushang/harness/plugin_management/composition/lifecycle.py"),
             "_complete_settled_host_retirement",
         )
     }

@@ -20,7 +20,7 @@ import pytest
 
 import loushang.coding.package.product_preview as code
 import loushang.coding.resources.catalog as catalog_binding
-import loushang.harness.plugin_management.current_preview as preview_owner
+import loushang.harness.plugin_management.queries.current_preview as preview_owner
 import loushang.harness.resource_catalog.bootstrap_projection as projection_owner
 from loushang.harness.capabilities.contribution_admission import (
     OwnerContributionAuthority,

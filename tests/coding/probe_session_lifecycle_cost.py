@@ -1499,10 +1499,10 @@ def session_projection(tmp_path, monkeypatch):
     from loushang.harness.package_product._coding_package_layout import (
         resolve_coding_plugin_lifecycle_state_layout,
     )
-    from loushang.harness.plugin_management import _enablement_capture as capture
     from loushang.harness.plugin_management.enablement_migration import (
         plugin_enablement_legacy_input_fingerprint,
     )
+    from loushang.harness.plugin_management.execution import capture as capture
 
     if not capture._supports_descriptor_relative_private_state_io():
         pytest.skip("POSIX indexed compatibility capture")
@@ -10686,7 +10686,7 @@ def test_product_gc_guard_rejects_unverified_history(managed, monkeypatch):
 def test_product_gc_blocks_selected_package_before_store_access(managed, monkeypatch):
     from unittest.mock import Mock
 
-    from loushang.harness.plugin_management import package_product as product
+    from loushang.harness.plugin_management.adapters import package_product as product
     from loushang.harness.plugin_management.package_gc_reservation import (
         PluginPackageGcReservationJournal,
     )

@@ -18,7 +18,7 @@ PLAN = Path(
     "plugin-lifecycle-coding-pluginization-plan.md"
 )
 
-MANAGEMENT_SERVICE = Path("src/loushang/harness/plugin_management/service.py")
+MANAGEMENT_SERVICE = Path("src/loushang/harness/plugin_management/execution/service.py")
 MANAGEMENT_OPERATIONS = Path("src/loushang/harness/plugin_management/model/operations.py")
 MANAGEMENT_UPDATES = Path("src/loushang/harness/plugin_management/model/updates.py")
 PACKAGE_LIFECYCLE = Path("src/loushang/harness/plugin_management/packages/lifecycle.py")
@@ -57,7 +57,7 @@ AUTHOR_SDK_ROOT = Path("src/loushang/plugin")
 CONTINUITY_MUTATION = Path("src/loushang/harness/continuity/mutation.py")
 CONTINUITY_PROVIDER = Path("src/loushang/harness/continuity/plugin_provider.py")
 PLUGIN_CONTINUITY_MUTATION = Path(
-    "src/loushang/harness/plugin_management/continuity_mutation.py"
+    "src/loushang/harness/plugin_management/adapters/continuity_mutation.py"
 )
 SOURCE_ROOTS = (Path("src/loushang"),)
 
@@ -74,7 +74,7 @@ LEGACY_DISABLED_PLUGIN_FILES = {
     Path("src/loushang/harness/package_product/_legacy_inventory.py"),
     Path("src/loushang/harness/package_product/_legacy_local_review.py"),
     Path("src/loushang/harness/package_product/_legacy_removed_review.py"),
-    Path("src/loushang/harness/plugin_management/configured_sources.py"),
+    Path("src/loushang/harness/plugin_management/boundary/configured_sources.py"),
     Path("src/loushang/harness/resources/packages/catalog.py"),
     Path("src/loushang/harness/resources/packages/projection.py"),
     Path("src/loushang/harness/resources/packages/roots.py"),
@@ -88,7 +88,7 @@ MANIFEST_ENABLED_FILES = {
     Path("src/loushang/coding/composition/product_capability_plugins.py"),
     Path("src/loushang/harness/package_product/_selected_plugin_revisions.py"),
     Path("src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py"),
-    Path("src/loushang/harness/plugin_management/configured_sources.py"),
+    Path("src/loushang/harness/plugin_management/boundary/configured_sources.py"),
     Path("src/loushang/harness/resources/plugins/authority.py"),
     Path("src/loushang/harness/resources/plugins/resolver.py"),
 }
@@ -135,7 +135,7 @@ LEGACY_DISABLED_PLUGIN_SCOPE_COUNTS = Counter(
             "build_settings_patch",
         ): 4,
         (
-            Path("src/loushang/harness/plugin_management/configured_sources.py"),
+            Path("src/loushang/harness/plugin_management/boundary/configured_sources.py"),
             "read_configured_plugin_selection",
         ): 1,
         (
@@ -353,7 +353,7 @@ MANIFEST_ENABLED_SCOPE_COUNTS = Counter(
             "reconcile_enabled_continuity_instances",
         ): 1,
         (
-            Path("src/loushang/harness/plugin_management/configured_sources.py"),
+            Path("src/loushang/harness/plugin_management/boundary/configured_sources.py"),
             "project_configured_plugin_sources",
         ): 1,
         (PLUGIN_RESOLVER, "PluginResolver.project_package"): 1,
@@ -858,7 +858,7 @@ def test_plc9_inventory_names_existing_owner_and_peer_source_sites() -> None:
     inventory = _source(INVENTORY)
     inventoried_paths = (
         "src/loushang/harness/plugin_management/state/ledger.py",
-        "src/loushang/harness/plugin_management/service.py",
+        "src/loushang/harness/plugin_management/execution/service.py",
         "src/loushang/harness/plugin_management/state/retirement.py",
         "src/loushang/harness/plugin_management/state/retirement_sets.py",
         "src/loushang/harness/plugin_management/_instance/runtime.py",
@@ -894,8 +894,8 @@ def test_plc9_inventory_names_existing_owner_and_peer_source_sites() -> None:
         "src/loushang/plugin/__init__.py",
         "src/loushang/harness/continuity/mutation.py",
         "src/loushang/harness/continuity/plugin_provider.py",
-        "src/loushang/harness/plugin_management/continuity_mutation.py",
-        "src/loushang/harness/plugin_management/continuity_adapter.py",
+        "src/loushang/harness/plugin_management/adapters/continuity_mutation.py",
+        "src/loushang/harness/plugin_management/adapters/continuity_adapter.py",
     )
 
     for relative in inventoried_paths:
@@ -953,7 +953,7 @@ def test_plc9_freezes_the_current_management_and_enablement_split() -> None:
 _MANAGED_MANIFEST_OPTIONAL_FILES = {
     Path("src/loushang/coding/composition/base_plugin.py"),
     Path("src/loushang/coding/composition/capability_plugins.py"),
-    Path("src/loushang/harness/plugin_management/assembly.py"),
+    Path("src/loushang/harness/plugin_management/composition/preparation.py"),
 }
 _MANAGED_MANIFEST_OPTIONAL_SCOPES = Counter(
     {
@@ -966,11 +966,11 @@ _MANAGED_MANIFEST_OPTIONAL_SCOPES = Counter(
             "_resolve_managed_capability_plugins",
         ): 1,
         (
-            Path("src/loushang/harness/plugin_management/assembly.py"),
+            Path("src/loushang/harness/plugin_management/composition/preparation.py"),
             "_prepare_managed_plugin_runtime",
         ): 1,
         (
-            Path("src/loushang/harness/plugin_management/assembly.py"),
+            Path("src/loushang/harness/plugin_management/composition/preparation.py"),
             "_resolve_managed_plugin_runtimes",
         ): 1,
     }
@@ -1066,7 +1066,7 @@ def test_plc9_keeps_one_desired_state_writer_and_exact_composition_sites() -> No
             "read_fenced_product_desired_transition",
         ),
     }
-    assembly = Path("src/loushang/harness/plugin_management/assembly.py")
+    assembly = Path("src/loushang/harness/plugin_management/composition/binding.py")
     shared_sites = other_sites | {(assembly, "bind_plugin_desired_state")}
     assert _call_sites(Path("src/loushang"), "PluginDesiredStateLedger") == shared_sites
 
@@ -1622,7 +1622,7 @@ def test_plc9_classifies_compatibility_candidates_before_plc9e() -> None:
             "src/loushang/harness/session/plugin_lifecycle/_coding_lifecycle.py"
         ): "CodingPluginLifecycle.publish_session_owner_generations",
         Path(
-            "src/loushang/harness/plugin_management/continuity_adapter.py"
+            "src/loushang/harness/plugin_management/adapters/continuity_adapter.py"
         ): "PluginInstanceLedgerContinuityFamilyAuthority",
     }
 

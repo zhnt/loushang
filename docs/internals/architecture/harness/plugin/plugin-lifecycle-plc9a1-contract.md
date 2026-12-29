@@ -34,8 +34,9 @@ not create a second desired-state writer or a persisted projection clock.
 
 ## A1-1: Transport-neutral application ports
 
-`src/loushang/harness/plugin_management/application.py` owns the common
-application boundary:
+`src/loushang/harness/plugin_management/boundary/application.py` defines the common
+contracts. `src/loushang/harness/plugin_management/boundary/projection.py`
+implements the read-only join.
 
 - `PluginManagementCommandPort` accepts a versioned correlated request and
   returns the durable operation record without interpreting transport state;
@@ -103,7 +104,7 @@ from such a downgrade requires an offline restore followed by roll-forward;
 the recorded finalization evidence makes that operational boundary explicit.
 
 The generic implementation lives in
-`src/loushang/harness/plugin_management/enablement_migration.py`. Coding binds
+`src/loushang/harness/plugin_management/execution/migration.py`. Coding binds
 it to `enablement-migration.jsonl` under the existing workspace-private Plugin
 state root and checks the supported epoch before recovering a management
 operation. No migration journal is stored under Package data or a Session log.
