@@ -1,8 +1,9 @@
 # 10F — Private data custody and recovery
 
-Proposed component and detailed design, edition 1, under
+Accepted component and detailed design, edition 1, under
 [management consolidation](management-consolidation.md).
 Owner — Harness Plugin management. Baseline 958ea3c82.
+[Acceptance and delivery](management-consolidation-evidence.md#10f)
 
 ## Placement and dependency direction
 

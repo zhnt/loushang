@@ -37,7 +37,7 @@ stage into lane/plugin, then verify and submit the combined change to main.
 | 10C | Model, state, fencing and instance inputs | Implemented, see [verification](#10c) |
 | 10D | Instance lifecycle, replay and indexing | Implemented, see [verification](#10d) |
 | 10E | Package obligations and GC | Implemented, see [verification](#10e) |
-| 10F | Private data and platform proofs | Pending |
+| 10F | Private data and platform proofs | Accepted, implementation pending |
 | 10G | Read/write boundary, adapters, assembly, final acceptance | Pending |
 
 ## 10C
@@ -179,3 +179,20 @@ reservation owner and inventory checks at the same implementations.
 
 Native and full combined verification stay with the original delivery plan.
 Rollback restores the twelve former owners and their paths in one change.
+
+## 10F
+
+[Component and detailed design](management-10f.md) reviewed independently at
+dcff4ef8f77336b7121cf2632bd6fddaab930174. Each reviewer verified the same
+clean local method revision as the overall review. All reports collected
+before synthesis. Codex accepted edition 1 for Harness Plugin management
+on 2026-12-29. No blockers or semantic changes.
+
+- pm_f_owner accepted Product custody, transaction lifetime and separate
+  confirmation paths. Preserve descriptor closure and absent-archive recovery.
+- pm_f_edges confirmed the expiry → restore → archive split and narrow
+  confirmation and receipt ports. Point Windows plans to the shared contract
+  and keep probes on each global actually used.
+- pm_f_recovery confirmed platform-specific terminal checks, legacy records
+  and rollback. Verify dynamically created journal initializer identity as
+  well as module-level identities and existing traces.

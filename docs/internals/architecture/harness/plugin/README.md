@@ -1,5 +1,7 @@
 # Loushang Plugin Architecture
 
+[10F private data custody and recovery](management-10f.md) · [Review and verification](management-consolidation-evidence.md#10f)
+
 [10E package obligations and GC](management-10e.md) · [Review and verification](management-consolidation-evidence.md#10e)
 
 [10D instance lifecycle](management-10d.md) · [Review and verification](management-consolidation-evidence.md#10d)
