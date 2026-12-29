@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
+from typing import TYPE_CHECKING
 
 from loushang.appserver.client import SessionDiscoveryPortV1
 from loushang.appserver.protocol import (
@@ -20,8 +21,14 @@ from loushang.tui.cell_width import truncate_to_width
 from loushang.tui.core import RenderConstraints, RenderLine, RenderResult
 from loushang.tui.input import InputEvent
 
+from ..conversation.session_exchange import history_draft
 from ._shell_screen import safe_text
 from ._shell_tasks import ShellActions
+
+MAX_DRAFT_BYTES = 64 * 1024
+
+if TYPE_CHECKING:
+    from .shell import HostedMuxShellV1
 
 
 class SessionPickerV1:
@@ -43,6 +50,7 @@ class SessionPickerV1:
         self._client, self._actions, self._select = client, actions, select
         self._product_id, self._scopes = product_id, dict(scopes)
         self.scope = next(iter(scopes))
+        self._receipts: dict[tuple[str, SessionIdentityV1], str] = {}
         self.visible = False
         self.page: SessionListResultV1 | None = None
         self.selected: SessionIdentityV1 | None = None
@@ -144,12 +152,71 @@ class SessionPickerV1:
         finally:
             self._running = False
 
-    def open_created(self, origin: SessionIdentityV1, result: dict[str, object]) -> None:
-        """Revalidate the new identity under the originating Session scope."""
-        self._select(SessionOpenSpecV1(
-            origin.product_id, str(result["createdContinuityId"]),
-            origin.scope, origin.scope_fingerprint, "Resumed", str(result["createdSessionId"]),
-        ))
+    def remember(self, instance: str, origin: SessionIdentityV1, submission: str) -> None:
+        """Keep only the last tree lookup per source, never a cached draft."""
+        key = instance, origin
+        self._receipts.pop(key, None)
+        if len(self._receipts) >= 64:
+            self._receipts.pop(next(iter(self._receipts)))
+        self._receipts[key] = submission
+
+    def last_navigation(self, instance: str, origin: SessionIdentityV1) -> str:
+        return self._receipts.get((instance, origin), "")
+
+    async def navigate(
+        self, shell: HostedMuxShellV1, origin: SessionIdentityV1, result: dict[str, object],
+        read: Callable[[str], Awaitable[dict[str, object]]], current: Callable[[], bool],
+        revision: int, submission: str,
+    ) -> None:
+        """Resolve text under source admission, then pass it to the exact open operation."""
+        hint = f"Draft not restored. Retry /command-result {submission}"
+        if result.get("truncated"):
+            shell.notice = "Incomplete navigation result. Check /sessions before retrying."
+            return
+        try:
+            draft = await history_draft(result, read, MAX_DRAFT_BYTES)
+            shell._check_draft(draft)
+        except (ValueError, KeyError, AppServiceError, RuntimeError):
+            if current():
+                shell.notice = hint
+                if result.get("createdContinuityId"):
+                    shell.screen.show_command_details("Open via /sessions", str(result["createdSessionId"]))
+            return
+        window = shell.state.active_window if current() else None
+        if window is None:
+            return
+        if draft and (window.draft or shell.screen.composer.value or window.draft_revision != revision):
+            shell.notice = hint
+            return
+        if result.get("createdContinuityId"):
+            spec = SessionOpenSpecV1(
+                origin.product_id, str(result["createdContinuityId"]), origin.scope,
+                origin.scope_fingerprint, "Resumed", str(result["createdSessionId"]),
+            )
+            shell._resume_selected(spec, draft, hint)
+        elif draft:
+            shell._set_draft(draft)
+            shell.screen.composer.set_text(draft)
+            shell.notice = "History draft restored"
+        else:
+            shell.notice = "History selected"
+
+    @staticmethod
+    def restore_created(shell: HostedMuxShellV1, spec: SessionOpenSpecV1, draft: str, hint: str) -> None:
+        """Apply once after this Mux open, protecting any existing editor."""
+        if not draft:
+            return
+        window = shell.state.active_window
+        identity = SessionIdentityV1(spec.product_id, spec.continuity_id, str(spec.session_id),
+                                     spec.scope, spec.scope_fingerprint)
+        if (window is not None and window.identity == identity and not shell.state.snapshot_required
+                and not window.draft and not window.draft_revision and not shell._closing):
+            try:
+                shell._set_draft(draft)
+                return
+            except ValueError:
+                pass
+        shell.notice = hint
 
     def _matches(self) -> tuple[SessionDiscoveryCandidateV1, ...]:
         """Filter the admitted page without querying or opening other Sessions."""

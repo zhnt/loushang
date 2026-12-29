@@ -3,13 +3,19 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import hashlib
 import secrets
 from collections.abc import Iterable
 from typing import Literal
 
+from loushang.ai.types import UserMessage
 from loushang.harness.commands import CommandCatalog, CommandDescriptor
 from loushang.harness.session.agent_product import AgentProductSession
-from loushang.harness.transcript.interaction import readonly_transcript_history_text
+from loushang.harness.transcript.interaction import (
+    readonly_transcript_history_text,
+    user_message_text,
+)
 from loushang.harness.transcript.profile import is_restore_receipt
 from loushang.harness.transcript.types import AgentTranscriptRecord
 
@@ -22,6 +28,26 @@ def _preview(text: str, limit: int) -> str:
     clean = text.replace("\x00", "")
     raw = clean.encode()
     return clean if len(raw) <= limit else raw[:limit - 3].decode(errors="ignore") + "…"
+
+
+def _history_text(record: AgentTranscriptRecord | None) -> str | None:
+    """Direct IDs have the same visibility as the Hosted history picker."""
+    if record is None or is_restore_receipt(record):
+        return None
+    return readonly_transcript_history_text([record])
+
+
+def _draft_page(session: AgentProductSession, args: str) -> dict[str, object]:
+    """Read only the original visible user text, even after the active leaf moved."""
+    _, start, digest, target = args.split(":", 3)
+    record = session.session_manager.get_entry(target)
+    if record is None or not isinstance(record.payload, UserMessage) or not _history_text(record):
+        raise ValueError("unavailable draft")
+    raw = user_message_text(record.payload).encode()
+    offset = int(start)
+    if not 0 <= offset < len(raw) or offset % 8192 or hashlib.sha256(raw).hexdigest() != digest:
+        raise ValueError("invalid draft page")
+    return {"offset": offset, "chunk": base64.b64encode(raw[offset:offset + 8192]).decode("ascii")}
 
 
 def history_page(
@@ -37,7 +63,7 @@ def history_page(
     rows = []
     for record in records:
         parent = parents.get(record.parent_id) if record.parent_id else None
-        text = None if is_restore_receipt(record) else readonly_transcript_history_text([record])
+        text = _history_text(record)
         if not text or (
             name == "branch" and getattr(record.payload, "role", None) != "user"
         ):
@@ -91,7 +117,7 @@ class CodingSessionActions:
     def mode(self, name: str, args: str) -> Literal["read", "session"] | None:
         if name in {"branch", "tree"} and (not args or args.startswith("page:")):
             return "read"
-        if name == "btw":
+        if name == "btw" or (name == "tree" and args.startswith("draft-v1:")):
             return "read"
         if name in {
             "fork",
@@ -176,11 +202,14 @@ class CodingSessionActions:
             }
         if name == "export":
             return self.files.export(session, args or "html")
+        if name == "tree" and args.startswith("draft-v1:"):
+            return _draft_page(session, args)
         if name in {"branch", "tree"} and self.mode(name, args) == "read":
             return self._tree(name, args)
         draft = ""
+        draft_source = args
         if name == "tree":
-            if manager.get_entry(args) is None:
+            if not _history_text(manager.get_entry(args)):
                 raise ValueError("unknown tree node")
             plan = session._composition.navigation_runtime.prepare(args)
             if plan is None:
@@ -212,7 +241,7 @@ class CodingSessionActions:
             leaf = args or manager.get_leaf_id()
             if not leaf or (entry := manager.get_entry(leaf)) is None:
                 raise ValueError("unknown branch point")
-            if name == "branch" and getattr(entry.payload, "role", None) != "user":
+            if name == "branch" and (not _history_text(entry) or getattr(entry.payload, "role", None) != "user"):
                 raise ValueError("expected user message")
             sibling = (
                 await manager.create_sibling(leaf)
@@ -226,7 +255,7 @@ class CodingSessionActions:
             }
             hosted = header.metadata.get("coding.hosted")
             if draft:
-                result_data["draft"] = draft
+                result_data.update(draft=draft, draftSource=draft_source)
             if isinstance(hosted, dict):
                 result_data["createdContinuityId"] = hosted["continuityId"]
             return result_data

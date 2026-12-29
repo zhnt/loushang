@@ -314,6 +314,8 @@ class HostedSessionCommands(Generic[SessionT]):
                 raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
             # Dispatch through the same Session runtime and bound pack as the
             # Embedded TUI. Catalog changes are checked again after preparation.
+            if name == "tree":
+                _check_navigation_budget(invocation.args.strip())
             result = await self._dispatch(name, invocation.args)
             if name == "rename" and result.get("status") == "ok":
                 result["persisted"] = session.session_manager.is_persisted()
@@ -420,6 +422,23 @@ class HostedLanguageServerCommands(HostedSessionCommands[SessionT]):
             data.setdefault("message", "No language server has been started in this session.")
 
 
+def _draft_ref(source: str, text: str) -> dict[str, object]:
+    raw = text.encode()
+    return {"version": 1, "source": source, "size": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
+
+
+def _check_navigation_budget(source: str) -> None:
+    """Reject unrepresentable IDs before moving the leaf or publishing a sibling."""
+    try:
+        SessionCommandInvocationV1("tree", f"draft-v1:18446744073709551615:{'0' * 64}:{source}")
+        # Both opaque sibling IDs are bounded to 512 ASCII bytes by the protocol.
+        ref = dict(_draft_ref(source, ""), size=2**64 - 1)
+        for identity in ({"selected": source}, {"createdSessionId": "x" * 512, "createdContinuityId": "y" * 512}):
+            SessionCommandResultV1.from_data({"command": "tree", "source": "builtin", "status": "ok", "draftRef": ref, **identity})
+    except ValueError as exc:
+        raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE) from exc
+
+
 def _project_result(
     result: dict[str, object],
     project_product_fields: Callable[[dict[str, object]], None],
@@ -488,6 +507,14 @@ def _project_result(
         if isinstance(extension := data.get("extension"), Mapping):
             data["extension"] = _public_extension(extension)
     project_product_fields(data)
+    source = data.pop("draftSource", data.get("selected"))
+    if data.get("command") == "tree" and isinstance(source, str) and isinstance(data.get("draft"), str):
+        try:
+            return SessionCommandResultV1.from_data(data)
+        except ValueError:
+            # Keep the committed navigation receipt, replacing only the large text.
+            ref = _draft_ref(source, str(data.pop("draft")))
+            return SessionCommandResultV1.from_data({**data, "draftRef": ref})
     try:
         return SessionCommandResultV1.from_data(data)
     except (ValueError, TypeError):

@@ -39,26 +39,60 @@ async def upload(path: Path, exchange: Exchange) -> str:
     return f"{token} {digest.hexdigest()}"
 
 
-async def download(path: Path, data: dict[str, object], exchange: Exchange) -> None:
+async def download(path: Path, data: dict[str, object], exchange: Exchange) -> bool:
     """Verify before atomic publication. Never overwrite an existing file."""
     token, size = data["token"], data["size"]
     if not isinstance(size, int) or not 0 < size <= 81 * 1024 * 1024:
         raise ValueError("invalid download")
     digest = hashlib.sha256()
-    with tempfile.TemporaryDirectory(dir=path.parent) as folder:
-        temporary = Path(folder) / "archive"
-        with temporary.open("xb") as target:
-            while target.tell() < size:
-                part = await exchange(f"get {token} {target.tell()}")
-                chunk = base64.b64decode(str(part["chunk"]), validate=True)
-                if not chunk or target.tell() + len(chunk) > size:
-                    raise ValueError("invalid chunk")
-                digest.update(chunk)
-                target.write(chunk)
-        if digest.hexdigest() != data["sha256"]:
-            raise ValueError("corrupt export")
-        os.link(temporary, path)
-    await exchange(f"end {token}")
+    published = False
+    try:
+        with tempfile.TemporaryDirectory(dir=path.parent) as folder:
+            temporary = Path(folder) / "archive"
+            with temporary.open("xb") as target:
+                while target.tell() < size:
+                    part = await exchange(f"get {token} {target.tell()}")
+                    chunk = base64.b64decode(str(part["chunk"]), validate=True)
+                    if not chunk or target.tell() + len(chunk) > size:
+                        raise ValueError("invalid chunk")
+                    digest.update(chunk)
+                    target.write(chunk)
+            if digest.hexdigest() != data["sha256"]:
+                raise ValueError("corrupt export")
+            os.link(temporary, path)
+            published = True
+        await exchange(f"end {token}")
+    except Exception:
+        if not published:
+            raise
+        # A failed cleanup cannot undo the atomic link or justify a second save.
+        return False
+    return True
+
+
+async def history_draft(data: dict[str, object], read: Exchange, limit: int) -> str:
+    """Validate the complete original text before exposing anything to the editor."""
+    ref = data.get("draftRef")
+    if ref is None:
+        return str(data.get("draft") or "")
+    if not isinstance(ref, dict) or ref.get("version") != 1:
+        raise ValueError("unsupported draft")
+    size, digest, source = ref["size"], ref["sha256"], ref["source"]
+    if type(size) is not int or not 0 < size <= limit:
+        raise ValueError("draft_limit")
+    if not isinstance(source, str) or not source or data.get("selected", source) != source:
+        raise ValueError("invalid draft source")
+    raw = bytearray()
+    while len(raw) < size:
+        offset = len(raw)
+        part = await read(f"draft-v1:{offset}:{digest}:{source}")
+        chunk = base64.b64decode(str(part["chunk"]), validate=True)
+        if part.get("offset") != offset or len(chunk) != min(8192, size - offset):
+            raise ValueError("invalid draft page")
+        raw.extend(chunk)
+    if hashlib.sha256(raw).hexdigest() != digest:
+        raise ValueError("corrupt draft")
+    return raw.decode()
 
 
 class SessionExchange:
@@ -86,16 +120,14 @@ class SessionExchange:
         self.destination = path
         return suffix
 
-    async def stage(self, args: str, submit: Callable[[str], None]) -> None:
-        receipt = await upload(archive_path(args), self.archive)
-        if self.current():
-            submit(receipt)
+    async def stage(self, args: str) -> str:
+        return await upload(archive_path(args), self.archive)
 
     async def save(self, data: dict[str, object]) -> str:
         if self.destination is None:
             raise ValueError("Missing destination")
-        await download(self.destination, data, self.archive)
-        return str(self.destination)
+        cleaned = await download(self.destination, data, self.archive)
+        return str(self.destination) + ("" if cleaned else " (saved, cleanup incomplete)")
 
     async def answer(self, token: str) -> str:
         while self.current():

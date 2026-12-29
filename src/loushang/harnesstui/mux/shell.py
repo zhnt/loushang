@@ -41,7 +41,7 @@ from .conversation_binding import (
 from .model import HarnessWindowState, HostedMuxState
 from .projection import project_capabilities
 from .reducer import select_next, select_previous, select_window, set_active_draft
-from .session_picker import SessionPickerV1
+from .session_picker import MAX_DRAFT_BYTES, SessionPickerV1
 
 _LOCAL_COMMANDS = (
     "help", "question", "refresh", "sessions", "resume", "new", "close",
@@ -49,7 +49,6 @@ _LOCAL_COMMANDS = (
     "commands", "command-result",
     *MODEL_COMMANDS,
 )
-MAX_DRAFT_BYTES = 64 * 1024
 MAX_SHELL_DRAFT_BYTES = 1024 * 1024
 T = TypeVar("T")
 
@@ -306,6 +305,7 @@ class HostedMuxShellV1:
             set_active_draft(self.state, text)
 
     def _select(self, forward: bool) -> None:
+        self._request_serial += 1
         (select_next if forward else select_previous)(self.state)
         self._sync_editor()
 
@@ -346,7 +346,7 @@ class HostedMuxShellV1:
         editor.clear_completion_items()
         self._router.replace_app(self.screen)
 
-    def _resume_selected(self, spec: SessionOpenSpecV1) -> None:
+    def _resume_selected(self, spec: SessionOpenSpecV1, draft: str = "", hint: str = "") -> None:
         if self.state.snapshot_required:
             raise AppServiceError(AppErrorCodeV1.SNAPSHOT_REQUIRED)
 
@@ -355,6 +355,7 @@ class HostedMuxShellV1:
             for index, window in enumerate(state.windows):
                 if window.session_id == spec.session_id:
                     select_window(state, index)
+                    self.picker.restore_created(self, spec, draft, hint)
                     break
             return state
 
@@ -573,9 +574,9 @@ class HostedMuxShellV1:
 
         async def apply() -> HostedMuxState:
             try:
+                self.notice = "cwd / user_home; /help"
                 result = await operation()
                 self._sync_editor()
-                self.notice = "cwd / user_home; /help"
                 return result
             finally:
                 self._membership_pending = False
