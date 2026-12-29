@@ -10,7 +10,8 @@
 
 ## Accepted PPT decisions
 
-- [PPT-002](decisions/accepted/PPT-002-structured-presentations.md) governs structured content, the current target dependency diagram, shared body positions and themes. [Acceptance](structured-review.md).
+- [PPT-003](decisions/accepted/PPT-003-authoring.md) adds optional authoring to the target dependency diagram. [Acceptance and limits](authoring-review.md).
+- [PPT-002](decisions/accepted/PPT-002-structured-presentations.md) governs structured content, the rendering dependency diagram, shared body positions and themes. [Acceptance](structured-review.md).
 - [PPT-001](decisions/accepted/PPT-001-component-boundaries.md) retains legacy pagination, encoding and independent readback. Its package count, diagram and body coordinates are superseded by PPT-002. All 8B–8E clauses survive. [Acceptance](component-review.md) · [9A evidence](component-verification.md).
 
 Inherit [system principles](../loushang-architecture-principles.md)

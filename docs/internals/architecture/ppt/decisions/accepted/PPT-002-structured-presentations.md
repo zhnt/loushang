@@ -6,6 +6,9 @@
 - Owner — PPT
 - Parent [ARD-037](../../../decisions/accepted/ARD-037-ppt-product.md) · [8B–8E](../../design.md) · [PPT-001](../accepted/PPT-001-component-boundaries.md)
 
+[PPT-003](PPT-003-authoring.md) adds a reviewable authoring path to the
+target diagram. Existing rendering and host ownership are unchanged.
+
 ## Author outcome
 
 Present a library pilot's measures, compare two opening schedules and

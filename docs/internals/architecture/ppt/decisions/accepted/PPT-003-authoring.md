@@ -1,7 +1,7 @@
 # PPT-003 — From a brief to a reviewable document (9C)
 
-- Authority — proposed PPT-local architecture, component and detailed contract
-- Design status — proposed
+- Authority — normative PPT-local architecture, component and detailed contract
+- Design status — accepted, see [review](../../authoring-review.md)
 - Implementation status — pending
 - Owner — PPT
 - Parent [ARD-037](../../../decisions/accepted/ARD-037-ppt-product.md) · [PPT-002](../accepted/PPT-002-structured-presentations.md)

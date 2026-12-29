@@ -11,6 +11,9 @@ decision, the dependency diagram and the native writer's ownership of
 body positions for both entries. All other clauses survive, including
 the independent readback requirement and the legacy text format.
 
+[PPT-003](PPT-003-authoring.md) adds a reviewable authoring path to the
+target diagram. Existing rendering and host ownership are unchanged.
+
 ## User outcome and decision
 
 An author supplies a bounded outline, can explicitly allow pagination and
