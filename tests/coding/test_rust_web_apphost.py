@@ -289,7 +289,8 @@ def test_rust_web_reconnect_preserves_managed_executions(tmp_path):
                     assert done["state"]["status"] == "succeeded"
                     assert done["data"]["command"] == "tools"
                     assert "workspace_probe" not in operate(endpoint, path, address, "tools")["data"]["active_tools"]
-                    assert operate(endpoint, path, sibling, "lookup", submissionId="gui-disable") is None
+                    # A scoped negative lookup is explicit. A missing bridge reply proves no isolation.
+                    assert operate(endpoint, path, sibling, "lookup", submissionId="gui-disable") == {"notFound": True}
                     assert "workspace_probe" in operate(endpoint, path, sibling, "tools")["data"]["active_tools"]
                     operate(endpoint, path, address, "resetTools", submissionId="gui-reset")
                     assert settle(endpoint, path, address, "gui-reset")["state"]["status"] == "succeeded"
