@@ -39,6 +39,9 @@ from loushang.harness.plugin_management.journal_codecs import (
     PluginDesiredStateJournalTransition,
     PluginManagementOperationEvent,
 )
+from loushang.harness.plugin_management.journal_codecs import (
+    PluginManagementCommand as PluginManagementCommand,
+)
 from loushang.harness.plugin_management.ledger import (
     PluginDesiredStateSnapshotV1,
     PluginLifecycleError,
@@ -98,8 +101,6 @@ _TERMINAL_LEDGER_FAILURE_CODES = frozenset(
 _UPDATE_TERMINAL_LEDGER_FAILURE_CODES = frozenset(
     PLUGIN_UPDATE_TERMINAL_ERROR_CODES - {"plugin_installation_already_enabled"}
 )
-
-PluginManagementCommand = PluginManagementCommandV1 | PluginManagementUpdateCommandV2
 
 
 class PluginDesiredStateLedgerPort(Protocol):

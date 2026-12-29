@@ -8,6 +8,9 @@ from loushang.harness.plugin_management.instance_runtime import (
     PluginInstanceRuntimeSnapshotV1,
 )
 from loushang.harness.plugin_management.journal_codecs import (
+    PluginManagementCommand as PluginManagementCommand,
+)
+from loushang.harness.plugin_management.journal_codecs import (
     PluginManagementOperationEvent,
 )
 from loushang.harness.plugin_management.ledger import PluginDesiredStateSnapshotV1
@@ -23,7 +26,6 @@ from loushang.harness.plugin_management.records import (
 from loushang.harness.plugin_management.retirement_sets import (
     PluginRetirementSetInventorySnapshotV1,
 )
-from loushang.harness.plugin_management.service import PluginManagementCommand
 from loushang.harness.plugin_management.updates import PluginManagementUpdateCommandV2
 from loushang.harness.resources.plugins.selection import PluginInstanceRevisionRef
 

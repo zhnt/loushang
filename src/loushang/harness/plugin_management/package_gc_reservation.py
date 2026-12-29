@@ -12,11 +12,11 @@ import sys
 import threading
 import weakref
 from collections.abc import Callable, Container, Iterator
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass, replace
 from hashlib import sha256
 from pathlib import Path
-from typing import Literal, TypeAlias, cast
+from typing import Literal, TypeAlias, cast, final
 
 from loushang.harness.journal import (
     DURABLE_LOCKED_JOURNAL,
@@ -37,6 +37,7 @@ from loushang.harness.journal._lookup import (
     observe_append,
     update_index,
 )
+from loushang.harness.plugin_management.gc_fence import _ReservationGate
 from loushang.harness.plugin_management.package_lifecycle import (
     PluginPackageGcCandidateV1,
     PluginPackageLifecycleLedger,
@@ -306,7 +307,7 @@ class _ReservedPackages:
         return self.index.contains("reserved", _package_key(package))
 
 
-class PluginPackageGcReservationJournal:
+class PluginPackageGcReservationJournal(_ReservationGate):
     """One explicit gate shared by every writer in an opted-in owner graph."""
 
     def __init__(
@@ -341,6 +342,16 @@ class PluginPackageGcReservationJournal:
     ) -> Iterator[frozenset[PluginPackageRevisionRefV1]]:
         with self._hold_gate(before_load=before_load, require_write=require_write):
             yield self._active_packages_unlocked()
+
+    @final
+    def _session_reference_guard(
+        self,
+    ) -> AbstractContextManager[Container[PluginPackageRevisionRefV1]]:
+        # Only this implementation can attest the indexed view. Subclasses
+        # keep their own full writer guard, including any additional checks.
+        if type(self) is PluginPackageGcReservationJournal:
+            return self._session_guard()
+        return self.guard(require_write=True)
 
     def prepare_session_index(self) -> None:
         """Warm only the derived reference view after offline Product verification."""
