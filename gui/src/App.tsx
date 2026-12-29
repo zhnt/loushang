@@ -191,7 +191,7 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
   const inputVersion = useRef(0);
   const [restore, setRestore] = useState<{
     target: string; source: string; host: string; selection: string | null;
-    continuity?: string; text: string; version: number; serial: number;
+    continuity?: string; text?: string; version: number; serial: number; acknowledge: () => void;
   } | null>(null);
   function openSettings() {
     const dialog = settingsDialog.current;
@@ -659,12 +659,13 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
     }
     if (!connected || !selectionReady || !selected || selected.id !== target || !controlsAllowed) return;
     setRestore(null);
-    if ((continuity && selected.context.continuityId !== continuity) || version !== inputVersion.current
-      || state.local.drafts[target] || selectedImages.length) {
+    if ((continuity && selected.context.continuityId !== continuity) || (text && (
+      version !== inputVersion.current || state.local.drafts[target] || selectedImages.length))) {
       reportFailure({ key: "history.draftFailed" });
       return;
     }
-    dispatch({ type: "draft.changed", sessionId: target, value: text });
+    if (text) dispatch({ type: "draft.changed", sessionId: target, value: text });
+    restore.acknowledge();
   }, [restore, selected, selectedId, connected, selectionReady, controlsAllowed, draft, serviceInstanceId,
     selectionKey, selectedImages, state.local.drafts]);
   const goalStart = useGoalStart(client, selected, goalSource, mutationsAllowed && !goalBusy);
@@ -1400,7 +1401,7 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
             onClose={closeControls}
             request={client.sessionOperation}
             approvalPending={!!pendingApproval}
-            onHistoryChange={async (id, text, continuityId) => {
+            onHistoryChange={async (id, text, continuityId, acknowledge) => {
               const target = id ?? selected.id;
               const version = inputVersion.current;
               if (text && (state.local.drafts[target] || imageDrafts[JSON.stringify([selectionKey, target])]?.length)) {
@@ -1415,7 +1416,7 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
               }
               if (panelSerial.current !== openSessionControls.serial) throw Error("selection_changed");
               // openCreated initiates a Mux rebind. Only the committed target may receive text.
-              if (text) setRestore({ target, source: selected.id, host: sessionControlSource.serviceInstanceId,
+              setRestore({ target, acknowledge, source: selected.id, host: sessionControlSource.serviceInstanceId,
                 selection: selectionKey, continuity: continuityId, version, serial: openSessionControls.serial, text });
               setSessionControls(null);
             }}

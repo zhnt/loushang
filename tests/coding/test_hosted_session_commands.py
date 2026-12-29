@@ -1189,3 +1189,67 @@ def test_export_cleanup_failure_preserves_published_file(tmp_path):
     assert path.read_bytes() == b"abc"
     with pytest.raises(ValueError, match="already exists"):
         files.export_format(str(path))
+
+
+def test_hosted_export_retries_only_after_negative_lookup_with_same_id(tmp_path, monkeypatch):
+    async def scenario():
+        binding, _ = await _binding(tmp_path, persist=True)
+        async with _service(binding) as (_, scope, selector, _):
+            async with _remote(scope) as remote:
+                shell = HostedMuxShellV1(remote, selector=selector, product_id="coding",
+                                         scopes=((binding.identity.scope, binding.identity.scope_fingerprint),))
+                client_type = type(remote.execution_client)
+                submit = client_type.submit_session_command
+                attempts = []
+
+                async def lose_first(client, control, instance, sid, command):
+                    attempts.append((sid, command))
+                    if len(attempts) == 1:
+                        raise OSError("not delivered")
+                    return await submit(client, control, instance, sid, command)
+
+                monkeypatch.setattr(client_type, "submit_session_command", lose_first)
+                try:
+                    await shell.start()
+                    await _submit(shell, f"/export {tmp_path}/a.zip")
+                    await _submit(shell, f"/export {tmp_path}/b.zip")
+                    assert len(attempts) == 1
+                    await _submit(shell, "/command-result " + attempts[0][0])
+                    assert len(attempts) == 1
+                    await _submit(shell, f"/export {tmp_path}/b.zip")
+                    assert attempts == [attempts[0]] * 2
+                    assert (tmp_path / "b.zip").is_file()
+                finally:
+                    await shell.close()
+
+    asyncio.run(scenario())
+
+
+def test_hosted_side_question_releases_host_on_view_change(tmp_path, monkeypatch):
+    from loushang.coding.hosted.session_actions import CodingSessionActions
+    from loushang.harnesstui.conversation.session_exchange import SessionExchange
+
+    async def slow_answer(self, question):
+        await asyncio.Event().wait()
+
+    async def scenario():
+        _, session = await _binding(tmp_path, persist=True)
+        actions = CodingSessionActions(session)
+        calls = []
+
+        async def exchange(channel, args):
+            calls.append(args)
+            return actions.control(channel, args)
+
+        try:
+            first = await actions.dispatch("btw", "first")
+            token = first["questionId"]
+            await SessionExchange(exchange, lambda: not calls).answer(token)
+            await asyncio.sleep(0)
+            assert calls == [f"get {token}", f"cancel {token}"]
+            assert "questionId" in await actions.dispatch("btw", "second")
+        finally:
+            await actions.close()
+
+    monkeypatch.setattr(CodingSessionActions, "_ask", slow_answer)
+    asyncio.run(scenario())

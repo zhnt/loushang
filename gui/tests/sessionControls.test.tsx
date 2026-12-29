@@ -405,7 +405,7 @@ test("reopens a sibling from a receipt and retries a corrupt draft without resub
   const bytes = new TextEncoder().encode(text);
   const digest = Array.from(sha256(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
   const open = vi.fn().mockResolvedValue(undefined);
-  const receipts = new Map([["origin", "submission"]]);
+  const receipts = new Map([[JSON.stringify(["origin", "tree"]), "submission"]]);
   let corrupt = true;
   const request = vi.fn<SessionOperationPort>(async (_, op) => {
     if (op.action === "lookup" && op.submissionId === "submission") {
@@ -429,7 +429,9 @@ test("reopens a sibling from a receipt and retries a corrupt draft without resub
   expect(receipts.size).toBe(1);
   corrupt = false;
   fireEvent.click(resume);
-  await waitFor(() => expect(open).toHaveBeenCalledWith("copy", text, "cid"));
+  await waitFor(() => expect(open).toHaveBeenCalledWith("copy", text, "cid", expect.any(Function)));
+  expect(receipts.size).toBe(1);
+  open.mock.calls[0][3](); // The target is bound and the editor has accepted the draft.
   expect(receipts.size).toBe(0);
 });
 
@@ -442,4 +444,48 @@ test("a rejected side question never displays an answering status", async () => 
     pending={new Map()} pendingKey="host" canMutate onClose={vi.fn()} />);
   expect(await screen.findByRole("alert")).toBeVisible();
   expect(screen.queryByRole("status")).toBeNull();
+});
+
+
+test("a missing navigation result can be read again after another command opens a sibling", async () => {
+  const pending = new Map();
+  const receipts = new Map<string, string>();
+  const open = vi.fn().mockResolvedValue(undefined);
+  const state = { executionId: "exec", status: "succeeded" as const, interruptRequested: false, outcome: null };
+  let recovered = false;
+  const request = vi.fn<SessionOperationPort>(async (_, op) => {
+    if (op.action !== "lookup") throw Error("do not resubmit");
+    if (op.submissionId === "fork-id") return { state, data: {
+      command: "fork", createdSessionId: "sibling", createdContinuityId: "cid",
+    } };
+    if (op.submissionId !== "tree-id") throw Error();
+    return recovered ? { state, data: { command: "tree", selected: "leaf", draft: "original" } } : { state };
+  });
+  const show = (name: string) => render(<SessionControls page="command" name={name} scope={scope} request={request}
+    pending={pending} historyReceipts={receipts} pendingKey="origin" canMutate onClose={vi.fn()} onHistoryChange={open} />);
+  const start = (name: string) => pending.set("origin", { id: name + "-id", action: "command", commandName: name,
+    panelKey: JSON.stringify(["command", name, null, ""]), retryKey: name });
+  start("tree");
+  const tree = show("tree");
+  await screen.findByRole("button", { name: "Check result" });
+  expect(screen.queryByText("Session operation completed.")).toBeNull();
+  expect(pending.size).toBe(0);
+  tree.unmount();
+  start("fork");
+  const other = show("info");
+  await waitFor(() => expect(receipts.size).toBe(2));
+  other.unmount();
+  const fork = show("fork");
+  fireEvent.click(await screen.findByRole("button", { name: "Open new session" }));
+  await waitFor(() => expect(open).toHaveBeenCalledOnce());
+  open.mock.calls[0][3]();
+  expect([...receipts.values()]).toEqual(["tree-id"]);
+  fork.unmount();
+  show("tree");
+  const check = await screen.findByRole("button", { name: "Check result" });
+  recovered = true;
+  fireEvent.click(check);
+  fireEvent.click(await screen.findByRole("button", { name: "Continue conversation" }));
+  await waitFor(() => expect(open).toHaveBeenLastCalledWith(undefined, "original", undefined, expect.any(Function)));
+  expect(request.mock.calls.some(([, op]) => op.action === "command")).toBe(false);
 });
