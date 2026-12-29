@@ -38,3 +38,6 @@ in the [scope index](README.md). No changes to ARD-037 or host authority.
 PPT owns the local gap at acceptance. Implement and verify the structured
 values, mixed planning, one source for LIST positions, explicit themes and
 original-plan verification against the scenarios in PPT-002.
+
+The [implementation evidence](structured-verification.md) records local
+closure of this gap separately from design acceptance.

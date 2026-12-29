@@ -5,9 +5,25 @@ from io import BytesIO
 from pptx import Presentation
 
 from loushang.ppt.document.layout import Page
+from loushang.ppt.document.structured import Comparison
+from loushang.ppt.layout.planning import GroupPage
 
 
-def verify(data: bytes, title: str, pages: tuple[Page, ...]) -> None:
+def _body_text(page: Page | GroupPage) -> tuple[str, ...]:
+    if isinstance(page, Page):
+        return page.points
+    group = page.group
+    if isinstance(group, Comparison):
+        return (
+            group.left.heading,
+            *group.left.points,
+            group.right.heading,
+            *group.right.points,
+        )
+    return tuple(text for item in group.items for text in (item.value, item.label))
+
+
+def verify(data: bytes, title: str, pages: tuple[Page | GroupPage, ...]) -> None:
     deck = Presentation(BytesIO(data))
     if deck.slide_width is None or deck.slide_height is None:
         raise ValueError("Missing page dimensions")
@@ -19,7 +35,13 @@ def verify(data: bytes, title: str, pages: tuple[Page, ...]) -> None:
         expected = [title, folio]
         if number > 1:
             page = pages[number - 2]
-            expected = [f"{page.section:02d}", page.heading, *page.points, title, folio]
+            expected = [
+                f"{page.section:02d}",
+                page.heading,
+                *_body_text(page),
+                title,
+                folio,
+            ]
         boxes: list[tuple[int, int, int, int]] = []
         actual = []
         for shape in slide.shapes:
