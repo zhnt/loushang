@@ -6,7 +6,11 @@
 - Owner: PPT
 
 [Architecture](../decisions/accepted/ARD-037-ppt-product.md) ·
-[Design](design.md) · [Reviews](review.md)
+
+## Accepted PPT decisions
+
+- [PPT-001](decisions/accepted/PPT-001-component-boundaries.md) governs the four components and refines 8C readback. All 8B–8E clauses survive. [Acceptance and gap](component-review.md).
+[8B–8E design](design.md) · [Reviews](review.md)
 
 Inherit [system principles](../loushang-architecture-principles.md)
 and [system terminology](../README.md). PPT owns editable documents,

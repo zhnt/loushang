@@ -1,7 +1,7 @@
 # PPT-001 — Product components and independent PPTX verification
 
-- Authority — proposed PPT-local architecture and first detailed change (9A)
-- Design status — proposed
+- Authority — normative PPT-local architecture and first detailed change (9A)
+- Design status — accepted, see [review](../../component-review.md)
 - Implementation status — pending
 - Owner — PPT
 - Parent [ARD-037](../../../decisions/accepted/ARD-037-ppt-product.md) and [8B–8E](../../design.md)

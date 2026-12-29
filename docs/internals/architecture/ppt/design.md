@@ -8,6 +8,8 @@
 
 ## Document path (8C)
 
+[PPT-001](decisions/accepted/PPT-001-component-boundaries.md) refines structural readback. This entire design remains in effect.
+
 An inert package root contains no registrations. The document subpackage
 owns a validated immutable outline. Its bounded text interchange is one
 nonempty deck title followed by one to twelve blank-separated sections,
