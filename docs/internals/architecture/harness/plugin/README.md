@@ -1,5 +1,7 @@
 # Loushang Plugin Architecture
 
+[10A preflight reuse](preflight-reuse.md) · [Review and delivery](preflight-reuse-evidence.md)
+
 [Product access to Plugin operations](consumer-boundary.md) · [Review](consumer-boundary-review.md)
 
 [Independent programming capability selection](../../decisions/accepted/ARD-036-programming-selection.md) · [Acceptance](../../harness/plugin/programming-selection-review.md)
