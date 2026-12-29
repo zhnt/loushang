@@ -103,6 +103,11 @@ pub enum SessionOperation {
     },
     TakeQueue {
         version: String,
+        nonce: String,
+    },
+    QueueReceipt {
+        version: String,
+        nonce: String,
     },
     Jobs,
     JobOutput {

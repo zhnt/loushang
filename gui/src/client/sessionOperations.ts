@@ -66,7 +66,7 @@ export type SessionOperation =
   | { readonly action: "steer"; readonly text: string; readonly observedCursor: string }
   | { readonly action: "followUp"; readonly text: string }
   | { readonly action: "queue"; readonly page: number }
-  | { readonly action: "takeQueue"; readonly version: string }
+  | { readonly action: "takeQueue" | "queueReceipt"; readonly version: string; readonly nonce: string }
   | { readonly action: "jobs" }
   | { readonly action: "jobOutput" | "stopJob"; readonly id: string }
   | { readonly action: "permissions"; readonly command: string }

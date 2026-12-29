@@ -1,9 +1,11 @@
 // Live controller projections only. The Host owns input delivery and command lifetime.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { randomId } from "./client/randomId";
 import { inspectQueue, type SessionCommandData, type SessionJob, type SessionOperationPort, type SessionOperationScope } from "./client/sessionOperations";
 
 type Port = SessionOperationScope & { request: SessionOperationPort };
+type Withdrawal = { version: string; nonce: string; text: string };
 type Queue = { activity?: string; executionId?: string; elapsed?: number; version: string; steering: readonly string[]; followUp: readonly string[] };
 
 /** A recovery suggestion is a draft. Only a normal send creates another turn. */
@@ -26,21 +28,46 @@ export function useFailedTurn(port: Port | undefined, executionId?: string) {
 
 /** Read on attachment changes and during execution. Never replay a write on reconnect. */
 export function useTurnQueue(port: Port | undefined, running: boolean, enabled: boolean, text: string,
-  observedCursor: string | undefined, commit: (sessionId: string, action: "sent" | "restored", value: string) => void) {
+  observedCursor: string | undefined, commit: (sessionId: string, action: "sent" | "restored", value: string) => void,
+  host = port?.serviceInstanceId) {
   const { t } = useTranslation("session");
   const [snapshot, setSnapshot] = useState<{ port: Port; queue?: Queue }>();
   const [revision, refresh] = useState(0);
   const [feedback, setFeedback] = useState<{ port: Port; message: string }>();
-  const [pending, setPending] = useState<Port>();
-  const writing = useRef<Port | undefined>(undefined);
+  // Ports are recreated on A → B → A. The original waiter still owns A.
+  const key = JSON.stringify([host, port?.sessionId]);
+  const writing = useRef(new Set<string>());
+  const recovering = useRef(new Map<string, Withdrawal>());
+  const currentHost = useRef(host);
+  useLayoutEffect(() => {
+    if (host && host !== currentHost.current) {
+      recovering.current.clear();
+      currentHost.current = host;
+    }
+  }, [host]);
   const queue = snapshot?.port === port ? snapshot?.queue : undefined;
-  const ready = port && enabled && pending !== port;
+  const busy = writing.current.has(key) || recovering.current.has(key);
+  const ready = port && enabled && !busy;
   useEffect(() => {
     if (!port) return;
     const { request, ...scope } = port;
     let active = true;
     let timer: number | undefined;
     async function read() {
+      const pending = recovering.current.get(key);
+      if (pending) {
+        // Reconnects may query the receipt, never resubmit the withdrawal.
+        const reply = await request(scope, { action: "queueReceipt", version: pending.version,
+          nonce: pending.nonce }).catch(() => null);
+        if (!active || recovering.current.get(key) !== pending) return;
+        if (!reply?.data?.taken && !reply?.data?.changed) {
+          setSnapshot({ port: port! });
+          return;
+        }
+        recovering.current.delete(key);
+        if (reply.data.taken) commit(scope.sessionId, "restored", pending.text);
+        else setFeedback({ port: port!, message: t("turn.changed") });
+      }
       const data = await inspectQueue(request, scope, () => active).catch(() => undefined);
       if (!active) return;
       const value = data?.version && Array.isArray(data.steering) && Array.isArray(data.followUp)
@@ -55,32 +82,33 @@ export function useTurnQueue(port: Port | undefined, running: boolean, enabled: 
   }, [port, running, revision]);
 
   async function write(action: "steer" | "followUp" | "takeQueue") {
-    if (!port || !ready || writing.current === port) return;
+    if (!port || !ready || writing.current.has(key) || recovering.current.has(key)) return;
     const { request, ...scope } = port;
     if (action === "takeQueue" ? !queue : !running || !text.trim()) return;
-    writing.current = port;
-    setPending(port);
+    const take = action === "takeQueue" && queue ? { version: queue.version, nonce: randomId().replace(/-/g, ""),
+      text: [...queue.steering, ...queue.followUp].join("\n") } : undefined;
+    writing.current.add(key);
+    refresh((n) => n + 1);
     setFeedback(undefined);
     try {
       // Capture this render's cursor even if the bridge delivers after another turn starts.
-      const reply = await request(scope, action === "takeQueue"
-        ? { action, version: queue!.version }
-        : action === "steer" ? { action, text, observedCursor: observedCursor ?? "0" } : { action, text });
-      if (action === "takeQueue" && reply?.data?.taken && queue) {
-        commit(port.sessionId, "restored", [...queue.steering, ...queue.followUp].join("\n"));
-        setSnapshot(undefined);
-      } else if (action !== "takeQueue" && reply?.accepted) {
+      const reply = await request(scope, take
+        ? { action: "takeQueue", version: take.version, nonce: take.nonce }
+        : action === "steer" ? { action, text, observedCursor: observedCursor ?? "0" }
+        : { action: "followUp", text }).catch(() => null);
+      if (scope.serviceInstanceId !== currentHost.current) return;
+      if (take && reply?.data?.taken) {
+        commit(port.sessionId, "restored", take.text);
+        setSnapshot((old) => old?.port === port ? undefined : old);
+      } else if (take && !reply?.data?.changed && (!reply?.error || reply.error === "connection_failed")) {
+        recovering.current.set(key, take);
+      } else if (!take && reply?.accepted) {
         commit(port.sessionId, "sent", text);
       } else {
         setFeedback({ port, message: t(reply?.data?.changed ? "turn.changed" : "turn.failed") });
       }
-    } catch {
-      setFeedback({ port, message: t("turn.failed") });
     } finally {
-      if (writing.current === port) {
-        writing.current = undefined;
-        setPending(undefined);
-      }
+      writing.current.delete(key);
       refresh((n) => n + 1);
     }
   }
@@ -89,7 +117,7 @@ export function useTurnQueue(port: Port | undefined, running: boolean, enabled: 
   const take = ready && populated ? () => void write("takeQueue") : undefined;
   return {
     activity: running ? queue : undefined,
-    busy: pending !== undefined && pending === port,
+    busy,
     onRunningInput: ready && running ? (mode: "steer" | "followUp") => void write(mode) : undefined,
     onTakeQueue: take,
     queue: port && <>

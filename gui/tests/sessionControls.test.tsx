@@ -401,7 +401,7 @@ test("a late question ID is cancelled once under its original scope", async () =
 });
 
 test("reopens a sibling from a receipt and retries a corrupt draft without resubmitting", async () => {
-  const text = "汉".repeat(6000);
+  const text = "汉".repeat(6000) + "a".repeat(256143) + "🙂";
   const bytes = new TextEncoder().encode(text);
   const digest = Array.from(sha256(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
   const open = vi.fn().mockResolvedValue(undefined);

@@ -1080,11 +1080,29 @@ impl ControlAuthority {
             }
             SessionOperation::Queue { page: 0 } => return control("queue", ""),
             SessionOperation::Queue { page } => return control("queue", &format!("part:{page}")),
-            SessionOperation::TakeQueue { version } => {
-                if version.len() != 64 || !version.bytes().all(|c| c.is_ascii_hexdigit()) {
+            SessionOperation::TakeQueue {
+                ref version,
+                ref nonce,
+            }
+            | SessionOperation::QueueReceipt {
+                ref version,
+                ref nonce,
+            } => {
+                if version.len() != 64
+                    || nonce.len() != 32
+                    || !version
+                        .bytes()
+                        .chain(nonce.bytes())
+                        .all(|c| c.is_ascii_hexdigit())
+                {
                     return Ok(json!({"error": "invalid_request"}));
                 }
-                return control("queue", &format!("take {version}"));
+                let verb = if matches!(operation, SessionOperation::TakeQueue { .. }) {
+                    "take"
+                } else {
+                    "receipt"
+                };
+                return control("queue", &format!("{verb} {version} {nonce}"));
             }
             SessionOperation::Jobs => return control("jobs", ""),
             SessionOperation::JobOutput { ref id } | SessionOperation::StopJob { ref id } => {
