@@ -4,13 +4,12 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator
-from contextlib import AbstractContextManager, contextmanager, nullcontext
-from typing import TYPE_CHECKING
+from contextlib import AbstractContextManager, contextmanager
+from pathlib import Path
+from typing import Protocol
 
 from loushang.harness.journal import (
     DURABLE_LOCKED_JOURNAL,
-    SORTED_UNICODE_JSONL_FORMAT,
-    append_jsonl_record,
     journal_file_lock,
 )
 from loushang.harness.journal._lookup import (
@@ -20,70 +19,83 @@ from loushang.harness.journal._lookup import (
     JournalIndexRequired,
     complete_import,
     decode_index_record,
-    journal_index,
     update_index,
 )
+from loushang.harness.plugin_management._instance.identity import (
+    _index_operation,
+    _installation_key,
+    _ref_key,
+)
+from loushang.harness.plugin_management._instance.replay import (
+    _InstanceImport,
+    _ReplayedInstanceRuntime,
+    _SourceEvidence,
+)
 from loushang.harness.plugin_management.instance_records import (
-    PLUGIN_INSTANCE_RUNTIME_EVENT_CODEC,
     PluginInstanceLeaseFamilyV1,
     PluginInstanceRuntimeEventV1,
 )
-from loushang.harness.plugin_management.ledger import PluginDesiredStateLedger
-from loushang.harness.plugin_management.retirement import (
-    PluginRetirementIntentLedger,
-    PluginRetirementIntentV1,
-)
-from loushang.harness.plugin_management.retirement_sets import PluginRetirementSetLedger
+from loushang.harness.plugin_management.retirement import PluginRetirementIntentV1
 
-if TYPE_CHECKING:
-    from loushang.harness.plugin_management.instance_runtime import (
-        PluginInstanceRuntimeLedger,
-        _InstanceImport,
-        _SourceEvidence,
-    )
+
+class _IndexHost(Protocol):
+    """Ledger operations needed under the projection's lock and page scopes."""
+
+    @property
+    def path(self) -> Path: ...
+
+    @property
+    def management_operation_journal_path(self) -> Path: ...
+
+    def _session_index(
+        self, *, existing_only: bool = False
+    ) -> AbstractContextManager[JournalIndex | None]: ...
+
+    def _can_reuse_import(self) -> bool: ...
+
+    def _load_sources(self) -> _SourceEvidence: ...
+
+    def _refresh_dependencies(
+        self, index: JournalIndex, sources: _SourceEvidence
+    ) -> None: ...
+
+    def _page_controls(self, index: JournalIndex) -> _ReplayedInstanceRuntime: ...
+
+    def _stage_page(
+        self,
+        index: JournalIndex,
+        sources: _SourceEvidence,
+        replayed: _ReplayedInstanceRuntime,
+        budget: int,
+        *,
+        continued: bool = False,
+    ) -> None: ...
+
+    def _append_event_unlocked(self, event: PluginInstanceRuntimeEventV1) -> None: ...
 
 
 class PluginInstanceIndexProjection:
-    """Own session-index setup, paged import transactions, and post-commit index advance."""
+    """Coordinate paged imports and advance the index after durable appends."""
 
-    def __init__(self, ledger: PluginInstanceRuntimeLedger) -> None:
+    def __init__(self, ledger: _IndexHost) -> None:
         self._ledger = ledger
 
     def session_index(
         self, *, existing_only: bool = False
     ) -> AbstractContextManager[JournalIndex | None]:
-        ledger = self._ledger
-        # A read-only management binding cannot create or repair a cache.
-        if not ledger._load_policy.create_lock:
-            return nullcontext(None)
-        from loushang.harness.plugin_management.instance_runtime import (
-            _INSTANCE_INDEX_SCHEMA,
-        )
-
-        return journal_index(
-            ledger._path,
-            ledger._desired_state.path,
-            ledger._retirement_intents.path,
-            ledger._retirement_sets.path,
-            gate=ledger._gc_gate,
-            schema=_INSTANCE_INDEX_SCHEMA,
-            existing_only=existing_only,
-            admission=True,
-        )
+        return self._ledger._session_index(existing_only=existing_only)
 
     def advance_management_append(
         self, batch: JournalAppends, intent: PluginRetirementIntentV1 | None
     ) -> None:
         """Called with the operation lock held, after the durable terminal record."""
-        from loushang.harness.plugin_management.instance_runtime import _ref_key
-
         ledger = self._ledger
         try:
-            if not ledger._path.exists():
+            if not ledger.path.exists():
                 return
             with (
                 journal_file_lock(
-                    ledger._path,
+                    ledger.path,
                     "exclusive",
                     lock_suffix=DURABLE_LOCKED_JOURNAL.lock_suffix,
                     blocking=False,
@@ -104,7 +116,7 @@ class PluginInstanceIndexProjection:
                         )
                         target.put(
                             "predecessor",
-                            json.dumps(installation.to_dict(), sort_keys=True),
+                            _installation_key(installation),
                             json.dumps(intent.to_dict()),
                         )
                     target.checkpoint(target.revision)
@@ -120,7 +132,7 @@ class PluginInstanceIndexProjection:
         ledger = self._ledger
         with (
             journal_file_lock(
-                ledger._path,
+                ledger.path,
                 "exclusive",
                 lock_suffix=DURABLE_LOCKED_JOURNAL.lock_suffix,
             ),
@@ -133,14 +145,12 @@ class PluginInstanceIndexProjection:
     def prepare_index_page(
         self, budget_bytes: int, progress: GrowthVerification | None
     ) -> tuple[bool, int]:
-        from loushang.harness.plugin_management.instance_runtime import _InstanceImport
-
         ledger = self._ledger
         if budget_bytes <= 0:
             raise ValueError("Expected a positive import budget")
         batch = progress if isinstance(progress, _InstanceImport) else None
         with journal_file_lock(
-            ledger._operation_path,
+            ledger.management_operation_journal_path,
             "exclusive",
             lock_suffix=DURABLE_LOCKED_JOURNAL.lock_suffix,
         ):
@@ -182,8 +192,6 @@ class PluginInstanceIndexProjection:
         budget_bytes: int,
         batch: _InstanceImport | None,
     ) -> tuple[bool, int]:
-        from loushang.harness.plugin_management.instance_runtime import _empty_replay
-
         ledger = self._ledger
         if index.dependencies_changed:
             ledger._refresh_dependencies(index, sources)
@@ -198,7 +206,7 @@ class PluginInstanceIndexProjection:
                 replayed = batch.controls
                 continued = True
             else:
-                replayed = ledger._controls(index) if index.offset else _empty_replay()
+                replayed = ledger._page_controls(index)
                 continued = False
             if batch is not None:
                 # Applying a page mutates controls even if sealing later fails.
@@ -217,18 +225,9 @@ class PluginInstanceIndexProjection:
         return index.current, index.revision
 
     def prepare_session_index(self) -> int:
-        from loushang.harness.plugin_management.instance_runtime import _InstanceImport
-
-        ledger = self._ledger
-        reusable = (
-            type(ledger._desired_state) is PluginDesiredStateLedger
-            and type(ledger._retirement_intents) is PluginRetirementIntentLedger
-            and type(ledger._retirement_sets) is PluginRetirementSetLedger
-            and ledger._retirement_sets._retirement_intents
-            is ledger._retirement_intents
-        )
         return complete_import(
-            self.prepare_index_page, progress=_InstanceImport() if reusable else None
+            self.prepare_index_page,
+            progress=_InstanceImport() if self._ledger._can_reuse_import() else None,
         )
 
     def append_indexed_event(
@@ -238,20 +237,7 @@ class PluginInstanceIndexProjection:
         *,
         released: PluginInstanceLeaseFamilyV1 | None = None,
     ) -> None:
-        from loushang.harness.plugin_management.instance_runtime import (
-            _index_operation,
-            _installation_key,
-            _ref_key,
-        )
-
-        ledger = self._ledger
-        append_jsonl_record(
-            ledger._path,
-            event,
-            record_codec=PLUGIN_INSTANCE_RUNTIME_EVENT_CODEC,
-            format_profile=SORTED_UNICODE_JSONL_FORMAT,
-            durability=ledger._unlocked_durability,
-        )
+        self._ledger._append_event_unlocked(event)
 
         def advance(target: JournalIndex) -> None:
             _index_operation(target, event, target.appended_span(), released=released)

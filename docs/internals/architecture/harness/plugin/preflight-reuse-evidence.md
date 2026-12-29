@@ -38,7 +38,7 @@ pass the final revision and binding checks before the first lookup.
 The following are counts per preflight on Linux with a directory-backed
 revision. Counts exclude publication, independent evaluation and subsequent
 calls. The first three rows use the selection fixtures. The last two use
-the distinct-source sample in the [manual probe](../../../../../scripts/arch/plugin_preflight.py).
+the distinct-source sample in the [manual probe](../../../../../tests/harness/resources/plugins/probe_plugin_preflight.py).
 The baseline is 4d1e71c55. The same construction was measured in both trees.
 
 | One package | Tree captures before → after | Configuration projections before → after | Decision queries before → after |
@@ -62,7 +62,7 @@ Run the manual sample with checkout src and root on PYTHONPATH using
 the repository's managed runner and its local test storage conventions.
 
 ```sh
-.venv/bin/python scripts/dev/run_pytest.py -c pyproject.toml -p tests.conftest --skip-host-runtime -m 'not live and not tui_render_contract' -q scripts/arch/plugin_preflight.py
+.venv/bin/python scripts/dev/run_pytest.py -c pyproject.toml --skip-host-runtime -m 'not live and not tui_render_contract' -q tests/harness/resources/plugins/probe_plugin_preflight.py
 ```
 
 All 16 cases passed. Two initial fixture issues were corrected. The

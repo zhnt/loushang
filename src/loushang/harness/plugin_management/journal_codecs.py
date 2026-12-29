@@ -9,6 +9,7 @@ from loushang.foundation.json import (
 )
 from loushang.harness.journal import FunctionalJournalRecordCodec
 from loushang.harness.plugin_management.operations import (
+    PluginManagementCommandV1,
     PluginManagementOperationEventV1,
     PluginManagementRecordCodecError,
 )
@@ -18,11 +19,15 @@ from loushang.harness.plugin_management.records import (
 )
 from loushang.harness.plugin_management.updates import (
     PluginDesiredStateUpdateTransitionV2,
+    PluginManagementUpdateCommandV2,
     PluginUpdateOperationEventV2,
 )
 
 PluginDesiredStateJournalTransition: TypeAlias = (
     PluginDesiredStateTransitionV1 | PluginDesiredStateUpdateTransitionV2
+)
+PluginManagementCommand: TypeAlias = (
+    PluginManagementCommandV1 | PluginManagementUpdateCommandV2
 )
 PluginManagementOperationEvent: TypeAlias = (
     PluginManagementOperationEventV1 | PluginUpdateOperationEventV2
