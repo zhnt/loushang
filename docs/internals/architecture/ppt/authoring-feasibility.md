@@ -52,7 +52,9 @@ A length-stopped message with parseable text also yielded data. These
 observations explain why the authoring contract separates host completion
 evidence, strict raw-text decoding and document validation.
 
-## Remaining work
+## Remaining work at design time
+
+See [9C verification](authoring-verification.md) for subsequent results.
 
 Implement the small caller and decoder, exercise the full data contract,
 and validate explicit review through render with the 9B regression cases.

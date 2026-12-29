@@ -2,7 +2,7 @@
 
 - Authority: normative scope index
 - Design status: accepted
-- Implementation status: local prototype, see [8E](verification.md), [9A](component-verification.md) and [9B](structured-verification.md)
+- Implementation status: local prototype, see [8E](verification.md), [9A](component-verification.md), [9B](structured-verification.md) and [9C](authoring-verification.md)
 - Owner: PPT
 
 [Architecture](../decisions/accepted/ARD-037-ppt-product.md) ·
@@ -10,7 +10,7 @@
 
 ## Accepted PPT decisions
 
-- [PPT-003](decisions/accepted/PPT-003-authoring.md) adds optional authoring to the target dependency diagram. [Acceptance and limits](authoring-review.md).
+- [PPT-003](decisions/accepted/PPT-003-authoring.md) governs optional drafting and the host completion boundary. [Acceptance and limits](authoring-review.md) · [9C evidence](authoring-verification.md).
 - [PPT-002](decisions/accepted/PPT-002-structured-presentations.md) governs structured content, the rendering dependency diagram, shared body positions and themes. [Acceptance](structured-review.md).
 - [PPT-001](decisions/accepted/PPT-001-component-boundaries.md) retains legacy pagination, encoding and independent readback. Its package count, diagram and body coordinates are superseded by PPT-002. All 8B–8E clauses survive. [Acceptance](component-review.md) · [9A evidence](component-verification.md).
 
@@ -73,6 +73,29 @@ Fonts available in the viewing application affect actual glyphs. See
 field limits. Use Document(outline.title, outline.sections) for ordinary
 parsed outlines. Workspace edits, preflight and hosted suggestions still
 use the original plain-text outline only.
+
+## Drafting for review
+
+Run the [offline example](../../../../examples/ppt/author.py) with
+`uv run python examples/ppt/author.py` to inspect a fixed library proposal.
+To review and optionally export it, use a new path with
+`uv run --extra ppt python examples/ppt/author.py pilot.pptx`. Only
+typing `yes` exports the proposal. The example replays one fixed answer.
+
+```python
+from loushang.ppt.authoring import DraftSource, draft
+from loushang.ppt.document.structured import Document
+
+async def propose(brief: str, source: DraftSource) -> Document:
+    return await draft(brief, source=source)
+```
+
+The caller supplies an explicitly authorized source. Its single completion
+must return confirmed final text after cleanup or raise. There is no
+default provider. See the [host contract](decisions/accepted/PPT-003-authoring.md#caller-and-host-contract)
+for admission, cancellation and transcript checks. Review the facts and
+edit the candidate before separately calling `render_document`. A valid
+proposal may still need shorter text for the selected layout.
 
 ## Optional host integration
 

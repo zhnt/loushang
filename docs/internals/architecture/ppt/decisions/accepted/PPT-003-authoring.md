@@ -2,7 +2,7 @@
 
 - Authority — normative PPT-local architecture, component and detailed contract
 - Design status — accepted, see [review](../../authoring-review.md)
-- Implementation status — pending
+- Implementation status — local offline library and host probe, see [verification](../../authoring-verification.md)
 - Owner — PPT
 - Parent [ARD-037](../../../decisions/accepted/ARD-037-ppt-product.md) · [PPT-002](../accepted/PPT-002-structured-presentations.md)
 

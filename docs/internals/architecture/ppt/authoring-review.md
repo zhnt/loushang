@@ -31,4 +31,5 @@ gap recorded in the decision. Design acceptance alone supplies no runtime
 evidence.
 
 [Offline feasibility checks](authoring-feasibility.md) cover the existing
-dependencies and list the remaining implementation checks.
+dependencies. [Local implementation evidence](authoring-verification.md)
+records how the three reviewers' scenarios were exercised.
