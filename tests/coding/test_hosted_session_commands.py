@@ -1253,3 +1253,98 @@ def test_hosted_side_question_releases_host_on_view_change(tmp_path, monkeypatch
 
     monkeypatch.setattr(CodingSessionActions, "_ask", slow_answer)
     asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("end", ["late", "error", "interrupt"])
+def test_steering_belongs_only_to_the_observed_run(tmp_path, end):
+    """A delayed or unconsumed steer must never reach another model call."""
+    from loushang.appserver.protocol import TurnTextV1
+
+    from .test_hosted_execution import (
+        AssistantMessageEventStream,
+        _stream,
+        synthetic_model_transport,
+    )
+
+    async def scenario():
+        entered = [asyncio.Event(), asyncio.Event()]
+        release = [asyncio.Event(), asyncio.Event()]
+        inputs = []
+
+        @synthetic_model_transport
+        async def stream(model, context, options=None):
+            index = len(inputs)
+            inputs.append(str(context.messages))
+            if index < 2:
+                entered[index].set()
+                await release[index].wait()
+            if index == 0 and end == "error":
+                events = AssistantMessageEventStream()
+                events.push({"type": "error", "reason": "error", "error": _message("error")})
+                return events
+            return await _stream(model, context, options)
+
+        binding, session = await _binding(tmp_path, stream_fn=stream)
+        async with _service(binding) as (_, scope, selector, member), _remote(scope) as remote:
+            shell = HostedMuxShellV1(
+                remote, selector=selector, product_id="coding",
+                scopes=((binding.identity.scope, binding.identity.scope_fingerprint),),
+            )
+            try:
+                await shell.start()
+                client = remote.execution_client
+                key = (shell.state.attachment_id, shell.state.controller_generation, member)
+                control = SessionSnapshotRequestV1(*key)
+
+                async def start(index):
+                    name = f"task-{index}"
+                    record = await client.submit_execution(control, "instance", name, name)
+                    await entered[index].wait()
+                    await shell.poll()
+                    return record.state.execution_id
+
+                async def finish(index, execution):
+                    release[index].set()
+                    while True:
+                        record = await client.get_execution(control, "instance", execution)
+                        if record.state.status.terminal:
+                            return record.state.status
+                        await asyncio.sleep(.01)
+
+                first = await start(0)
+                cursor = shell.state.active_window.last_cursor
+                if end != "late":
+                    await _submit(shell, "/steer FIRST_ONLY")
+                    assert session.get_steering_messages() == ["FIRST_ONLY"]
+                    await _submit(shell, "/followup KEEP_NEXT")
+                    if end == "interrupt":
+                        await client.interrupt_execution(control, "instance", first)
+                assert await finish(0, first) == {
+                    "late": ExecutionStatusV1.SUCCEEDED,
+                    "error": ExecutionStatusV1.FAILED,
+                    "interrupt": ExecutionStatusV1.INTERRUPTED,
+                }[end]
+                assert session.get_steering_messages() == []
+                assert not session.agent.steering_queue.has_items()
+                if end == "late":
+                    # The TUI has not polled the terminal event yet.
+                    await _submit(shell, "FIRST_ONLY")
+                    assert shell.screen.composer.value == "FIRST_ONLY"
+                else:
+                    assert session.get_follow_up_messages() == ["KEEP_NEXT"]
+                second = await start(1)
+                for observed in (None, cursor, shell.state.active_window.last_cursor + 999):
+                    with pytest.raises(AppServiceError) as denied:
+                        await remote.steer_turn(TurnTextV1(*key, "FIRST_ONLY", observed_cursor=observed))
+                    assert denied.value.code == AppErrorCodeV1.OPERATION_UNAVAILABLE
+                assert await finish(1, second) == ExecutionStatusV1.SUCCEEDED
+                assert "task-1" in inputs[1]
+                assert all("FIRST_ONLY" not in value for value in inputs)
+                if end != "late":
+                    assert "KEEP_NEXT" in inputs[-1]
+            finally:
+                for event in release:
+                    event.set()
+                await shell.close()
+
+    asyncio.run(asyncio.wait_for(scenario(), timeout=10))

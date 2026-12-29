@@ -57,6 +57,36 @@ def test_queue_controller_owns_steering_follow_up_and_next_turn_messages() -> No
     assert agent.has_queued_messages() is True
 
 
+def test_retire_steering_preserves_independent_delivery_and_held_followups() -> None:
+    """Identical text must not couple delivery across queues or a later flush."""
+    agent = Agent()
+    admission = SimpleNamespace(delivery_held=False, input_arrived=lambda: None)
+    controller = QueueController(
+        agent=agent,
+        preflight_user_input=_preflight,
+        reject_extension_command=lambda text: None,
+        emit_queue_update=lambda: None,
+        admission=admission,  # type: ignore[arg-type]
+    )
+    controller.steer("same")
+    controller.follow_up("same")
+    controller.queue_mailbox_message("system")
+    controller.append_next_turn_message("next")
+    admission.delivery_held = True
+    controller.steer("held")
+    controller.follow_up("held")
+    controller.retire_steering()
+    admission.delivery_held = False
+    controller.flush_delivery()
+
+    assert not agent.steering_queue.has_items()
+    assert controller.get_steering_messages() == []
+    assert controller.get_follow_up_messages() == ["same", "held"]
+    assert len(agent.follow_up_queue._messages) == 2
+    assert agent.mailbox_queue._messages == ["system"]
+    assert controller.drain_next_turn_messages() == ["next"]
+
+
 def test_queue_controller_binds_evidence_to_delivered_message_and_clears_it() -> None:
     class Evidence:
         def __init__(self) -> None:

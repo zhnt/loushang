@@ -93,6 +93,7 @@ pub enum InteractiveGoalReviewDecision {
 pub enum SessionOperation {
     Steer {
         text: String,
+        observed_cursor: String,
     },
     FollowUp {
         text: String,

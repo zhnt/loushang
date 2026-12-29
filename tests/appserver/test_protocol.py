@@ -198,6 +198,10 @@ def test_snapshot_execution_submission_mode_is_optional_and_round_trips():
             TurnTextV1("attachment-1", 2, "member-1", "change course"),
         ),
         (
+            AppOperationV1.TURN_STEER,
+            TurnTextV1("attachment-1", 2, "member-1", "adjust", observed_cursor=37),
+        ),
+        (
             AppOperationV1.TURN_FOLLOW_UP,
             TurnTextV1("attachment-1", 2, "member-1", "then finish"),
         ),

@@ -727,12 +727,16 @@ class TurnTextV1:
     controller_generation: int
     member_id: str
     text: str
+    # The Session event seen when the user chose to steer, never a new snapshot.
+    observed_cursor: int | None = None
 
     def __post_init__(self) -> None:
         _require_opaque_id(self.attachment_id, field="attachment_id")
         _require_positive(self.controller_generation, field="controller generation")
         _require_opaque_id(self.member_id, field="member_id")
         _require_text(self.text, field="turn text", maximum=MAX_TEXT_CHARS, empty=False)
+        if self.observed_cursor is not None:
+            _require_positive(self.observed_cursor, field="observed cursor")
 
 
 @dataclass(frozen=True, slots=True)

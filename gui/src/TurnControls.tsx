@@ -26,7 +26,7 @@ export function useFailedTurn(port: Port | undefined, executionId?: string) {
 
 /** Read on attachment changes and during execution. Never replay a write on reconnect. */
 export function useTurnQueue(port: Port | undefined, running: boolean, enabled: boolean, text: string,
-  commit: (sessionId: string, action: "sent" | "restored", value: string) => void) {
+  observedCursor: string | undefined, commit: (sessionId: string, action: "sent" | "restored", value: string) => void) {
   const { t } = useTranslation("session");
   const [snapshot, setSnapshot] = useState<{ port: Port; queue?: Queue }>();
   const [revision, refresh] = useState(0);
@@ -62,8 +62,10 @@ export function useTurnQueue(port: Port | undefined, running: boolean, enabled: 
     setPending(port);
     setFeedback(undefined);
     try {
+      // Capture this render's cursor even if the bridge delivers after another turn starts.
       const reply = await request(scope, action === "takeQueue"
-        ? { action, version: queue!.version } : { action, text });
+        ? { action, version: queue!.version }
+        : action === "steer" ? { action, text, observedCursor: observedCursor ?? "0" } : { action, text });
       if (action === "takeQueue" && reply?.data?.taken && queue) {
         commit(port.sessionId, "restored", [...queue.steering, ...queue.followUp].join("\n"));
         setSnapshot(undefined);
