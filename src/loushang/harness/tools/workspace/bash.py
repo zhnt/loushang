@@ -180,7 +180,13 @@ def _build_exec_request(
         ),
         field_name="timeout_seconds",
     )
-    cwd = params.get("cwd", default_cwd)
+    # Anchor relative paths before approval and execution. The host process
+    # can run outside the session's workspace, especially in desktop mode.
+    cwd = params.get("cwd")
+    if cwd is None:
+        cwd = default_cwd
+    elif cwd and default_cwd and not os.path.isabs(cwd):
+        cwd = os.path.join(default_cwd, cwd)
     env = _normalize_env(params.get("env", ()))
     capture_full_output = _optional_bool(
         resolve_tool_argument_alias(
@@ -581,6 +587,9 @@ def create_bash_tool_definition(
     )
     return ToolDefinition(
         name="bash",
+        # The Session admits one workspace command at a time. Schedule the
+        # batch in order so sibling calls cannot race for that slot.
+        execution_mode="sequential",
         label="Bash",
         description="Execute a shell command through the workspace exec service.",
         parameters=_bash_parameters(),

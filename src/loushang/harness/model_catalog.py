@@ -11,7 +11,8 @@ from loushang.ai.model.domain import (
     Provider,
 )
 from loushang.ai.model.loader import (
-    _combine_model_registries,
+    _combine_prioritized_model_sources,
+    _same_directory,
     load_builtin_model_registry,
     load_model_registry_from_directory,
 )
@@ -107,13 +108,21 @@ class ModelCatalog:
         user_dir: Path | None = None,
         project_dir: Path | None = None,
     ) -> None:
-        sources = [("<builtin>", load_builtin_model_registry().providers)]
+        """Load built-in, user and project definitions in ascending priority."""
+
+        directories: list[Path] = []
         for path in (user_dir, project_dir):
-            if path is not None and path.is_dir():
-                sources.append(
-                    (str(path), load_model_registry_from_directory(path).providers)
-                )
-        self._replace_ai_registry(_combine_model_registries(sources))
+            if path is None or not path.is_dir():
+                continue
+            if any(_same_directory(path, existing) for existing in directories):
+                continue
+            directories.append(path)
+        sources = [("<builtin>", load_builtin_model_registry().providers)]
+        for path in directories:
+            sources.append(
+                (str(path), load_model_registry_from_directory(path).providers)
+            )
+        self._replace_ai_registry(_combine_prioritized_model_sources(sources))
         self._provider_layers.clear()
         self._provider_baselines.clear()
 

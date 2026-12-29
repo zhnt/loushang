@@ -347,3 +347,33 @@ def test_enabled_coding_session_routes_registered_bash_through_bound_service(
         await session.dispose()
 
     asyncio.run(scenario())
+
+
+def test_attached_worktree_metadata_is_process_read_only_and_revalidated(tmp_path: Path) -> None:
+    from loushang.harness.sandbox.authorization import select_session_workspace_profiles
+
+    root = tmp_path / "linked"
+    common = tmp_path / "main" / ".git"
+    admin = common / "worktrees" / "linked"
+    root.mkdir()
+    admin.mkdir(parents=True)
+    pointer = root / ".git"
+    pointer.write_text(f"gitdir: {admin}\n")
+    (admin / "commondir").write_text("../..\n")
+    (admin / "HEAD").write_text("ref: refs/heads/topic\n")
+    backlink = admin / "gitdir"
+    backlink.write_text(f"{pointer}\n")
+    profile, ceiling, _ = select_session_workspace_profiles(
+        root, SandboxSettings(), writable=True, allow_host_access=False,
+        attached_roots=(root,), private_roots=(),
+    )
+    authority = CodingExecutionAuthority(
+        workspace_root=root, workspace_profile=profile, ceiling=ceiling,
+        permission_snapshot=lambda: permission_profile_snapshot("standard", PermissionProfileCeiling("standard")),
+        current_workspace_roots=lambda: (root,),
+    )
+    assert set(authority().readable_roots) == {root, common}
+    assert authority().writable_roots == (root,)
+    assert authority.for_workspace_operation().readable_roots == (root,)
+    backlink.write_text(f"{tmp_path / 'other' / '.git'}\n")
+    assert authority().readable_roots == (root,)

@@ -686,6 +686,15 @@ class ProductTranscriptSession(
         await self.publish_index_summary()
         return record_id
 
+    async def import_copy(self, source_file: Path) -> Self:
+        """Create a sibling from client-provided bytes without replacing this writer."""
+        factory = self._creation_factory or self._factory_for_persistence(True)
+        return await type(self)._construct_product(factory, partial(
+            factory.import_copy, source_file, session_dir=self.session_dir, cwd=self.cwd, conversation_id=None,
+            binding_input=self._fork_binding_input(),
+            additional_header_metadata=self._fork_header_metadata(),
+        ))
+
     async def fork(self, leaf_id: str) -> Self:
         factory = self._creation_factory if self._creation_factory is not None else self._factory_for_persistence(self.persist)
         return await type(self)._construct_product(factory, partial(factory.fork,

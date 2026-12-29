@@ -41,6 +41,7 @@
     "test:coverage": "vitest run --coverage --coverage.reporter=lcov --coverage.reporter=text"
   },
   "dependencies": {
+    "@noble/hashes": "2.0.1",
     "@tauri-apps/api": "2.11.1",
     "@tauri-apps/plugin-os": "2.3.1",
     "i18next": "26.7.2",

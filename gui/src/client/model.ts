@@ -57,7 +57,7 @@ export interface ConversationMessage {
   readonly role: "user" | "assistant" | "status";
   readonly content: string;
   readonly phase: MessagePhase;
-  readonly systemNotice?: "resumesRuntime";
+  readonly systemNotice?: "resumesRuntime" | "interrupted" | "responseFailed";
   readonly resourceIds?: readonly string[];
   readonly submissionId?: string;
 }
@@ -141,7 +141,8 @@ export interface ChangeSetProjection {
   readonly files: readonly FileChangeProjection[];
 }
 
-export type InteractionOutcome = "approve" | "deny" | "cancel";
+export type ApprovalScopeChoice = "allow_session" | "allow_project" | "allow_user";
+export type InteractionOutcome = "approve" | "deny" | "cancel" | ApprovalScopeChoice;
 
 export interface PendingApproval {
   readonly sessionId: string;
@@ -341,6 +342,7 @@ export interface HarnessClientUiPort {
   submitText(input: SubmitTextInput): Promise<SubmitReceipt>;
   findSubmission?(sessionId: string, submissionId: string, serviceInstanceId: string): Promise<SubmitReceipt>;
   interrupt(sessionId: string): Promise<ControlReceipt>;
+  recheckApproval?(sessionId: string, interactionId: string): Promise<boolean>;
   respondInteraction?(sessionId: string, interactionId: string, outcome: InteractionOutcome): Promise<ControlReceipt>;
   createSession?(input: CreateSessionInput): Promise<CreateSessionReceipt>;
   startGoal?(input: Omit<SubmitTextInput, "text">, expectedInstanceId?: string): Promise<SubmitReceipt>;

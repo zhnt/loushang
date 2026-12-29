@@ -540,6 +540,7 @@ def test_current_inventory_matches_source_and_retained_absences() -> None:
         "integrations/_resource_client_reference.py",
         "integrations/_resource_host_reference.py",
         "integrations/_session_commands.py",
+        "integrations/_session_permissions.py",
         "integrations/harness_session.py",
         "integrations/resource_access.py",
         "integrations/session_control.py",
@@ -875,7 +876,8 @@ def test_execution_service_and_transport_have_separate_bounded_owners() -> None:
         # extend the original Registry and service by 32 and 57 lines.
         "execution_notifications": 60, "execution_registry": 400 + 32,
         # ARD-022 adds synchronous, scoped command control to the client.
-        "execution_service": 250 + 57 + 11,
+        # Scoped permissions recheck authority after asynchronous control (gui-session-capabilities.md).
+        "execution_service": 250 + 57 + 11 + 10,
         "execution_goal": 160,
     }.items():
         path = APPSERVICE_SOURCE / f"{name}.py"
@@ -892,7 +894,8 @@ def test_execution_service_and_transport_have_separate_bounded_owners() -> None:
     # ARD-022 uses the original command values. Only the probe and control
     # dispatch change the transport. Keep the legacy aggregate independently bounded.
     control_files = {
-        "remote.py": 218, "model.py": 474, "dispatch.py": 80,
+        # The permission probe rejects unsupported control names before catalog lookup.
+        "remote.py": 218 + 2, "model.py": 474, "dispatch.py": 80,
         "operation.py": 44, "codec.py": 410,
     }
     for name, maximum in control_files.items():
@@ -900,7 +903,7 @@ def test_execution_service_and_transport_have_separate_bounded_owners() -> None:
         assert len(_read(path).splitlines()) <= maximum, path
     other = [path for path in base_transport if path.name not in control_files]
     assert sum(len(_read(path).splitlines()) for path in other) <= 540
-    assert sum(len(_read(path).splitlines()) for path in base_transport) <= 1200 + 544 + 22
+    assert sum(len(_read(path).splitlines()) for path in base_transport) <= 1200 + 544 + 22 + 2
     additions = {"codec.py": 97, "model.py": 73 + 1}
     assert all(len(_read(path).splitlines()) <= 400 + additions.get(path.name, 0) for path in base_transport)
     assert sum(len(_read(path).splitlines()) for path in goal_transport.values()) <= 560

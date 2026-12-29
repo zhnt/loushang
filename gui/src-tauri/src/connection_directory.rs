@@ -255,9 +255,14 @@ fn configured_local_url(root: &Path) -> Option<Url> {
         .ok()?
         .unwrap_or_default()
         .web;
+    use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
     let bind = match config.bind.as_deref() {
-        None | Some("localhost" | "0.0.0.0") => "127.0.0.1",
-        Some(bind) => bind,
+        None | Some("localhost") => Ipv4Addr::LOCALHOST.into(),
+        Some(bind) => match bind.parse::<IpAddr>().ok()? {
+            IpAddr::V4(ip) if ip.is_unspecified() => Ipv4Addr::LOCALHOST.into(),
+            IpAddr::V6(ip) if ip.is_unspecified() => Ipv6Addr::LOCALHOST.into(),
+            ip => ip,
+        },
     };
     let scheme = if config.certificate.is_some_and(|cert| !cert.is_empty()) {
         "https"
@@ -265,10 +270,7 @@ fn configured_local_url(root: &Path) -> Option<Url> {
         "http"
     };
     let port = config.port.unwrap_or(1422);
-    let host = bind
-        .parse::<std::net::Ipv6Addr>()
-        .map_or_else(|_| bind.to_owned(), |ip| format!("[{ip}]"));
-    parse_web_url(&format!("{scheme}://{host}:{port}")).filter(|url| url.path() == "/")
+    parse_web_url(&format!("{scheme}://{}", SocketAddr::new(bind, port)))
 }
 
 #[cfg(test)]

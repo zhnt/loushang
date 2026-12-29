@@ -1,3 +1,5 @@
+"""Session command admission, tool ordering and completion delivery."""
+
 from __future__ import annotations
 
 import asyncio
@@ -57,6 +59,115 @@ def test_yield_then_single_completion(wake):
         assert not updates
         assert not await work.collect(settle=True)
         assert commands.book.read(result.details["command_id"]).status == "succeeded"
+
+    asyncio.run(scenario())
+
+
+def test_yielded_command_only_delays_its_batch_sibling():
+    """Returning running must not let a sibling race the unfinished process."""
+    from loushang.harness.tools.execution import PreparedToolAction
+    from loushang.harness.tools.workspace.authorization import (
+        WorkspaceToolAuthorizationGateway,
+    )
+
+    async def scenario():
+        commands = SessionCommands(first_wait_seconds=0)
+        gateway = WorkspaceToolAuthorizationGateway(policy_evaluator=None, commands=commands)
+        signal = AbortSignal()
+        work = signal.pending_work = PendingWork()
+        work.start_batch(2)
+        release = asyncio.Event()
+        launches = []
+
+        async def run(admitted, context):
+            launches.append(context.tool_call_id)
+            await release.wait()
+            return AgentToolResult(content=[], details={})
+
+        def execute(call_id, owner=signal):
+            return gateway.execute(
+                PreparedToolAction("bash", {}, action().execution_arguments, None),
+                run, AuthorizedToolContext(tool_call_id=call_id, signal=owner),
+            )
+
+        first = await execute("first")
+        assert first.details["status"] == "running"
+        retry = await asyncio.wait_for(execute("first"), 1)
+        assert retry.details == first.details
+        foreign = AbortSignal()
+        foreign.pending_work = PendingWork()
+        with pytest.raises(RuntimeError, match="still running"):
+            await asyncio.wait_for(execute("foreign", foreign), 1)
+        second = asyncio.create_task(execute("second"))
+        await asyncio.sleep(0)
+        assert not second.done() and launches == ["first"]
+        release.set()
+        await asyncio.wait_for(second, 1)
+        work.end_batch()
+        assert not commands.pending_batch
+        assert launches == ["first", "second"]
+        assert [entry.status for entry in commands.book.snapshots()] == ["succeeded"] * 2
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("mutation", ["edit", "write"])
+def test_yielded_command_delays_batch_mutation_but_allows_read(tmp_path, mutation):
+    """File tools can read during a yielded command but must wait to mutate."""
+    from loushang.harness.tools.execution import ToolExecutionHost
+    from loushang.harness.tools.workspace import (
+        ToolContext,
+        create_edit_tool_definition,
+        create_read_tool_definition,
+        create_write_tool_definition,
+    )
+    from loushang.harness.tools.workspace.authorization import (
+        WorkspaceToolAuthorizationGateway,
+    )
+    from loushang.harness.tools.workspace.wrapper import wrap_tool_definition
+
+    async def scenario():
+        commands = SessionCommands(first_wait_seconds=0)
+        host = ToolExecutionHost(WorkspaceToolAuthorizationGateway(None, commands=commands))
+        signal = AbortSignal()
+        work = signal.pending_work = PendingWork()
+        work.start_batch(3)
+        release = asyncio.Event()
+        target = tmp_path / "notes.txt"
+        target.write_text("before", encoding="utf-8")
+
+        async def run(context):
+            await release.wait()
+            return AgentToolResult(content=[], details={})
+
+        def tool(create):
+            return wrap_tool_definition(
+                create(), execution_host=host,
+                context_provider=lambda *, tool_call_id: ToolContext(
+                    tool_call_id=tool_call_id, cwd=str(tmp_path),
+                ),
+            )
+
+        first = await commands.execute(
+            action(), AuthorizedToolContext(tool_call_id="first", signal=signal), run,
+        )
+        assert first.details["status"] == "running"
+        read = tool(create_read_tool_definition)
+        result = await asyncio.wait_for(read.execute("read", {"path": target.name}, signal), 1)
+        assert result.content[0].text == "before"
+        if mutation == "edit":
+            writer = tool(create_edit_tool_definition)
+            args = {"edits": [{"oldText": "before", "newText": "after"}]}
+        else:
+            writer = tool(create_write_tool_definition)
+            args = {"content": "after"}
+        pending = asyncio.create_task(writer.execute(mutation, {"path": target.name, **args}, signal))
+        await asyncio.sleep(0)
+        assert not pending.done() and target.read_text(encoding="utf-8") == "before"
+        release.set()
+        await asyncio.wait_for(pending, 1)
+        work.end_batch()
+        assert target.read_text(encoding="utf-8") == "after"
 
     asyncio.run(scenario())
 

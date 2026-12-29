@@ -16,6 +16,74 @@ def key(shell, value):
     shell.handle(InputEvent(kind="key", key=value))
 
 
+@pytest.mark.parametrize("repeat", ["enter", "alt+enter"])
+def test_pending_steer_cannot_resubmit_or_queue_the_same_draft(repeat):
+    """Pressing either shortcut before acknowledgement must only send one steer."""
+    async def scenario():
+        client = _Client()
+        shell = _shell(client)
+        await shell.start()
+        try:
+            window = shell.state.active_window
+            window.running, window.last_cursor = True, 12
+            shell.handle(InputEvent(kind="text", text="once"))
+            key(shell, "enter")
+            key(shell, repeat)
+            assert shell.screen.composer.value == window.draft == "once"
+            await settle(shell)
+            assert [name for name, _ in client.calls] == ["attach", "steer"]
+            assert window.draft == shell.screen.composer.value == ""
+            # A subsequent deliberate submission may reuse the same text.
+            shell.handle(InputEvent(kind="text", text="once"))
+            key(shell, repeat)
+            await settle(shell)
+            assert len(client.calls) == 3
+            assert client.calls[-1][0] == ("steer" if repeat == "enter" else "follow_up")
+        finally:
+            await shell.close()
+
+    asyncio.run(scenario())
+
+
+def test_pending_steer_is_session_local_and_releases_after_failure():
+    """Other windows remain usable and an unconfirmed draft can be retried manually."""
+    async def scenario():
+        client = _Client()
+        steer = client.steer_turn
+        release = asyncio.Event()
+
+        async def fail(request):
+            await release.wait()
+            raise ConnectionError("acknowledgement unavailable")
+
+        client.steer_turn = fail
+        shell = _shell(client)
+        await shell.start()
+        try:
+            window = shell.state.active_window
+            window.running, window.last_cursor = True, 12
+            shell.handle(InputEvent(kind="text", text="retry"))
+            key(shell, "enter")
+            key(shell, "tab")
+            shell.handle(InputEvent(kind="text", text="independent"))
+            key(shell, "enter")
+            key(shell, "tab")
+            key(shell, "alt+enter")
+            release.set()
+            await settle(shell)
+            assert [name for name, _ in client.calls] == ["attach", "start"]
+            assert window.draft == shell.screen.composer.value == "retry"
+            client.steer_turn = steer
+            key(shell, "enter")
+            await settle(shell)
+            assert client.calls[-1][0] == "steer"
+            assert window.draft == shell.screen.composer.value == ""
+        finally:
+            await shell.close()
+
+    asyncio.run(scenario())
+
+
 def test_hosted_uses_shared_input_and_live_running_state_without_render():
     async def scenario():
         client = _Client()
@@ -30,10 +98,16 @@ def test_hosted_uses_shared_input_and_live_running_state_without_render():
                     (False, "enter", "start")):
                 window.running = running
                 shell.handle(InputEvent(kind="text", text="hello"))
+                window.last_cursor = 12
                 key(shell, submit_key)
-                assert shell.screen.composer.value == window.draft == ""
+                # A redraw before transport must not retarget a pending steer.
+                window.last_cursor = 18
+                pending = "hello" if expected == "steer" else ""
+                assert shell.screen.composer.value == window.draft == pending
                 await settle(shell)
+                assert shell.screen.composer.value == window.draft == ""
                 assert client.calls[-1][0] == expected
+                assert client.calls[-1][1].observed_cursor == (12 if expected == "steer" else None)
                 assert window.running is running and window.records == original_records
                 assert not shell.screen.state.pending_steers
                 assert not shell.screen.state.pending_followups
@@ -196,6 +270,31 @@ def test_rejected_completed_command_keeps_one_consistent_draft(monkeypatch):
             await shell._controller.refresh_snapshot()
             shell._sync_editor()
             assert shell.screen.composer.value == shell.state.active_window.draft == completed
+        finally:
+            await shell.close()
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("edit", ["", " updated"])
+def test_interrupt_does_not_steal_a_steer_acknowledgement(edit):
+    """Only clear the original draft, without replacing the interrupt status."""
+    async def scenario():
+        client = _Client()
+        shell = _shell(client)
+        await shell.start()
+        try:
+            window = shell.state.active_window
+            window.running, window.last_cursor = True, 12
+            shell.handle(InputEvent(kind="text", text="once"))
+            key(shell, "enter")
+            key(shell, "ctrl+c")
+            if edit:
+                shell.handle(InputEvent(kind="text", text=edit))
+            await settle(shell)
+            assert [name for name, _ in client.calls] == ["attach", "steer", "interrupt"]
+            assert window.request_presentation.operation == "interrupt"
+            assert window.draft == shell.screen.composer.value == ("once" + edit if edit else "")
         finally:
             await shell.close()
 

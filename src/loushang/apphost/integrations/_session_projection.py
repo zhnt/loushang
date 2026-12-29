@@ -20,6 +20,11 @@ from loushang.ai.types import AssistantMessage, ImagePart, ToolCall, UserMessage
 from loushang.apphost.integrations._coding_hosted_identity import (
     CodingHostedCatalogError,
 )
+from loushang.apphost.integrations._session_permissions import (
+    MAX_APPROVAL_CHARS,
+    PendingApproval,
+    PermissionContext,
+)
 from loushang.apphost.integrations.resource_access import (
     SUBMISSION_ID,
     HostedResourceAccess,
@@ -53,6 +58,7 @@ from loushang.harness.approval import (
     DenyApprovalResolver,
     InteractiveApprovalResolver,
 )
+from loushang.harness.diagnostics.export import redact_json_value, redact_text
 from loushang.harness.events import RuntimeEvent
 from loushang.harness.events.runtime_projection import project_session_runtime_event
 from loushang.harness.runtime._owned_tasks import _get_close_task
@@ -65,6 +71,7 @@ from loushang.harness.transcript._coding_resume_input_lookup import (
     CodingResumeInputLookupResultV1,
 )
 from loushang.harness.transcript._resume_continuation import WriterHistoryT
+from loushang.harness.transcript.profile import is_restore_receipt
 from loushang.harness.transcript.session_catalog import (
     build_agent_transcript_session_context,
     load_agent_transcript_session_metadata,
@@ -97,7 +104,8 @@ if TYPE_CHECKING:
 _TEXT_LIMIT = 16_384
 _MAX_INTERACTIONS = 16
 _MAX_TRANSCRIPT_ROWS = 128
-_APPROVAL_RESPONSES = frozenset({"allow_once", "deny", "abort"})
+# Denial can also come from a detached controller. Do not attribute it to a user.
+_DENIED_REASON = "Approval denied. The operation was not executed. No tool output is available."
 EventT = TypeVar("EventT", covariant=True)
 
 
@@ -231,11 +239,13 @@ class _HostedConversationProjection(Generic[EventT]):
             projected = _transcript_record(message)
             if projected is not None:
                 record, _ = projected
-                return self._event(
-                    SessionEventKindV1.USER_MESSAGE if record.kind is TranscriptRecordKindV1.USER
-                    else SessionEventKindV1.ASSISTANT_MESSAGE,
-                    record.text,
-                )
+                kind = {
+                    TranscriptRecordKindV1.USER: SessionEventKindV1.USER_MESSAGE,
+                    TranscriptRecordKindV1.ASSISTANT: SessionEventKindV1.ASSISTANT_MESSAGE,
+                    TranscriptRecordKindV1.STATUS: SessionEventKindV1.STATUS,
+                    TranscriptRecordKindV1.ERROR: SessionEventKindV1.ERROR,
+                }[record.kind]
+                return self._event(kind, record.text)
         if kind == "message_update":
             update = payload.get("assistant_message_event")
             if isinstance(update, Mapping) and update.get("type") == "text_delta":
@@ -428,7 +438,7 @@ def _hosted_transcript_window(
     newest_first: Iterable[object], *, flag_clipped_rows: bool = True,
 ) -> tuple[tuple[TranscriptRecordV1, ...], bool]:
     return _project_transcript_window(
-        (_transcript_record(message) for message in newest_first),
+        (row for message in newest_first for row in _snapshot_rows(message)),
         flag_clipped_rows=flag_clipped_rows,
     )
 
@@ -437,7 +447,7 @@ def _hosted_committed_transcript_window(
     newest_first: Iterable[AgentTranscriptRecord], *, flag_clipped_rows: bool = True,
 ) -> tuple[tuple[TranscriptRecordV1, ...], bool]:
     return _project_transcript_window(
-        (_committed_transcript_record(entry) for entry in newest_first),
+        (row for entry in newest_first for row in _snapshot_rows(entry.payload, entry)),
         flag_clipped_rows=flag_clipped_rows,
     )
 
@@ -601,16 +611,35 @@ class _HostedSessionTitle:
             await session.set_session_name(title)
 
 
-def _committed_transcript_record(
-    entry: AgentTranscriptRecord,
-) -> tuple[TranscriptRecordV1, bool] | None:
-    submission = entry.metadata.get(SUBMISSION_ID)
-    return _transcript_record(
-        entry.payload,
-        record_id=entry.record_id,
-        resource_ids=record_resource_ids(entry)[:16],
+def _terminal_notice(message: AssistantMessage, record_id: str | None) -> TranscriptRecordV1 | None:
+    """Expose the canonical stop reason without forwarding private provider diagnostics."""
+    if message.stop_reason == "aborted":
+        return TranscriptRecordV1(TranscriptRecordKindV1.STATUS, "Turn interrupted.", record_id)
+    if message.stop_reason == "error":
+        return TranscriptRecordV1(TranscriptRecordKindV1.ERROR, "Assistant response failed.", record_id)
+    return None
+
+
+def _snapshot_rows(
+    message: object, entry: AgentTranscriptRecord | None = None,
+) -> Iterable[tuple[TranscriptRecordV1, bool]]:
+    """Emit newest first. Keep the original ID on partial text and its notice separate."""
+    if entry and is_restore_receipt(entry):
+        return
+    submission = entry.metadata.get(SUBMISSION_ID) if entry else None
+    projected = _transcript_record(
+        message,
+        record_id=entry.record_id if entry else None,
+        resource_ids=record_resource_ids(entry)[:16] if entry else (),
         submission_id=submission if isinstance(submission, str) else None,
     )
+    if projected is None:
+        return
+    if isinstance(message, AssistantMessage) and projected[0].kind is TranscriptRecordKindV1.ASSISTANT:
+        notice = _terminal_notice(message, None)
+        if notice is not None:
+            yield notice, False
+    yield projected
 
 
 def _transcript_record(
@@ -623,19 +652,35 @@ def _transcript_record(
     if not isinstance(message, UserMessage | AssistantMessage):
         return None
     text = _message_text(message)
-    if (
-        isinstance(message, AssistantMessage)
-        and message.stop_reason not in {"error", "aborted"}
-        and not text
-        and any(isinstance(part, ToolCall) for part in message.content)
-    ):
-        return None
+    if isinstance(message, AssistantMessage) and not text:
+        notice = _terminal_notice(message, record_id)
+        if notice is not None:
+            return notice, False
+        if any(isinstance(part, ToolCall) for part in message.content):
+            return None
     kind = (
         TranscriptRecordKindV1.USER if isinstance(message, UserMessage)
         else TranscriptRecordKindV1.ASSISTANT
     )
     record = TranscriptRecordV1(kind, _bounded(text), record_id, resource_ids, submission_id)
     return record, len(text) > _TEXT_LIMIT
+
+
+def _matches_text(messages: Iterable[object], query: str) -> bool | None:
+    """Search selected transcript text only. A budget cut is never an exhaustive miss."""
+    needle = query.casefold()
+    remaining = 2_000_000
+    for index, message in enumerate(messages):
+        if index >= 8192:
+            return None
+        if isinstance(message, UserMessage | AssistantMessage):
+            text = _message_text(message)
+            if needle in text[:remaining].casefold():
+                return True
+            remaining -= len(text)
+            if remaining < 0:
+                return None
+    return False
 
 
 def _message_text(message: UserMessage | AssistantMessage) -> str:
@@ -656,7 +701,7 @@ def _bounded(text: str, *, limit: int = _TEXT_LIMIT) -> str:
 class _HostedApprovalPresentation:
     """Present broker requests without exposing their underlying action IDs."""
 
-    _interactions: dict[str, str]
+    _interactions: dict[str, PendingApproval]
     _approval_action: str
     _approval_publish_rollback: bool
 
@@ -688,17 +733,19 @@ class _HostedApprovalPresentation:
             raise RuntimeError("hosted_approval_unavailable")
         text = "\n".join(
             (
-                str(request.get("action", self._approval_action)),
-                str(request.get("risk", "")),
+                redact_text(str(request.get("action", self._approval_action))),
+                redact_text(str(request.get("risk", ""))),
                 json.dumps(
-                    request.get("arguments", {}), ensure_ascii=False, sort_keys=True
+                    redact_json_value(request.get("arguments", {})), ensure_ascii=False, sort_keys=True
                 ),
             )
         )
-        if len(text) > _TEXT_LIMIT:
+        # Approval events carry the entire review for Mux clients. Keep the
+        # SessionEvent limit and reserve 8 KiB of the wire frame for its envelope.
+        if len(text) > MAX_APPROVAL_CHARS or len(json.dumps(text, ensure_ascii=False).encode()) > 1016 * 1024:
             raise RuntimeError("hosted_approval_too_large")
         interaction_id = token_hex(16)
-        self._interactions[interaction_id] = action_id
+        self._interactions[interaction_id] = PendingApproval.from_request(action_id, request, text)
         rollback_on_failure = self._approval_publish_rollback
         try:
             await self._publish_approval_event(interaction_id, text=text)
@@ -722,7 +769,7 @@ class _HostedApprovalPresentation:
 
     async def _dismiss_approval(self, action_id: str) -> None:
         for interaction_id, pending in tuple(self._interactions.items()):
-            if pending == action_id:
+            if pending.action_id == action_id:
                 self._interactions.pop(interaction_id, None)
                 await self._publish_approval_event(interaction_id)
 
@@ -809,12 +856,25 @@ class _HostedLivePresentation(
             )
         return self._resource_access
 
+    def matches_text(self, query: str) -> bool | None:
+        manager = self._session.session_manager
+        if isinstance(manager, self._transcript_manager_type) and manager.persist:
+            return _matches_text((e.payload for e in reversed(manager.get_active_entries()) if not is_restore_receipt(e)), query)
+        return _matches_text(reversed(self._session.messages), query)
+
     def canonical_records(self) -> list[AgentTranscriptRecord]:
         return self._session.session_manager.entries
 
     @property
     def control(self) -> SessionControlPort:
         return self._session
+
+    def permission_context(self) -> PermissionContext:
+        """Bind permission operations to this Session, including during tool approval."""
+        return PermissionContext(
+            self._approval, self._interactions, self._session.get_permission_profile_snapshot,
+            self._session.apply_approval_permission_action,
+        )
 
     def _command_session(self) -> _LiveSessionT:
         return self._session
@@ -892,11 +952,12 @@ class _HostedLivePresentation(
         )
 
     async def respond_interaction(self, interaction_id: str, outcome: str) -> bool:
-        action_id = self._interactions.get(interaction_id)
-        if action_id is None or outcome not in _APPROVAL_RESPONSES:
+        pending = self._interactions.get(interaction_id)
+        if pending is None or outcome not in pending.outcomes:
             return False
         return await self._session.handle_screen_approval(
-            {"action_id": action_id, "outcome": outcome}
+            {"action_id": pending.action_id, "outcome": outcome,
+             "reason": _DENIED_REASON if outcome == "deny" else None}
         )
 
     async def close(self) -> None:
@@ -964,6 +1025,7 @@ class _HostedDeferredPresentation(
             self.create_resource_access() if resource_tools else self._resource_access,
             tools, workspace=workspace, resource_tools=resource_tools,
         )
+        self._interactions = {}
         self._approval = InteractiveApprovalResolver(fallback=DenyApprovalResolver())
         self._approval.open_session()
         self._approval.set_request_presenter(
@@ -996,6 +1058,14 @@ class _HostedDeferredPresentation(
     @property
     def _active(self) -> _HostedLivePresentation[Any, _SnapshotT, _LiveEventT] | None:
         raise NotImplementedError
+
+    def matches_text(self, query: str) -> bool | None:
+        self._require_snapshot_open()
+        active = self._active
+        if active is not None:
+            return active.matches_text(query)
+        history = self._history_presentation().resume_history
+        return _matches_text((e.payload for e in reversed(history.selected_records) if not is_restore_receipt(e)), query)
 
     def _command_session(self) -> AgentProductSession | None:
         active = self._active
@@ -1052,12 +1122,12 @@ class _HostedDeferredPresentation(
         active = self._active
         if active is not None:
             return await active.respond_interaction(interaction_id, outcome)
-        action_id = self._interactions.get(interaction_id)
-        allowed = outcome in _APPROVAL_RESPONSES
-        if action_id is None or not allowed:
+        pending = self._interactions.get(interaction_id)
+        if pending is None or outcome not in pending.outcomes:
             return False
         return await self._approval.handle_result(
-            action_id, outcome=cast(ApprovalOutcome, outcome)
+            pending.action_id, outcome=cast(ApprovalOutcome, outcome),
+            reason=_DENIED_REASON if outcome == "deny" else None,
         )
 
 

@@ -2,6 +2,8 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { HarnessGui } from "../../src/App";
+import { i18n } from "../../src/i18n";
+import { ToolApproval } from "../../src/ToolApproval";
 import { MessageMarkdown } from "../../src/markdown/MessageMarkdown";
 import { projectNativeInitialSnapshot } from "../../src/client/nativeLiveClient";
 import { createMockAppClient } from "../support/mockAppClient";
@@ -752,6 +754,46 @@ describe("GUI-B1 Workspace / Task / Review fixture", () => {
     expect(screen.getByRole("textbox")).toHaveValue("Keep this draft");
   });
 
+  it("keeps the Work Dock closed after creating a Session from a draft", async () => {
+    const seed = await createMockAppClient().snapshot();
+    let snapshot: ClientSnapshot = {
+      ...seed, connection: "connected",
+      source: { kind: "live", serviceInstanceId: "create-host", muxSpaceId: "create-mux", connectionEpoch: "1" },
+      sessions: [], selectedSessionId: "", recentSessionIds: [],
+    };
+    let feed: ((value: ClientSnapshot) => void) | undefined;
+    const createSession = vi.fn(async (input: { continuityId?: string }): Promise<CreateSessionReceipt> => {
+      const created = {
+        ...seed.sessions[0], id: "session-created", title: "New Session", messages: [],
+        context: { ...seed.sessions[0].context, sessionId: "session-created", continuityId: input.continuityId ?? "created" },
+      };
+      snapshot = { ...snapshot, sessions: [created], selectedSessionId: created.id };
+      feed?.(snapshot);
+      return { sessionId: created.id };
+    });
+    render(<HarnessGui client={{
+      snapshot: async () => snapshot,
+      subscribe: () => () => {},
+      subscribeSnapshots: (listener) => { feed = listener; return () => {}; },
+      submitText: async ({ submissionId }) => ({ accepted: true, submissionId, executionId: "execution-created" }),
+      createSession, interrupt: async () => ({ accepted: false }),
+    }} />);
+    const start = await screen.findByRole("button", { name: "New Session" });
+    await waitFor(() => expect(start).toBeEnabled());
+    fireEvent.click(start);
+    fireEvent.change(await screen.findByRole("textbox"), { target: { value: "First message" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(createSession).toHaveBeenCalledOnce());
+    await screen.findByRole("heading", { name: "First message" });
+    expect(screen.getByRole("button", { name: "Open Work Dock" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByRole("complementary", { name: /Work Dock|Environment summary/ })).not.toBeInTheDocument();
+    const created = snapshot.sessions[0];
+    const message = { id: "created-user", role: "user", phase: "sent", content: "First message" } as const;
+    act(() => feed?.({ ...snapshot, sessions: [{ ...created, cursor: "created-user", messages: [message] }] }));
+    expect(screen.getByRole("button", { name: "Open Work Dock" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByRole("complementary", { name: /Work Dock|Environment summary/ })).not.toBeInTheDocument();
+  });
+
   it("stages a remote desktop directory before the first Session is created", async () => {
     const createChat = vi.fn(async () => null);
     const pickClientDirectory = vi.fn(async () => ({ grantId: "a".repeat(32), name: "shared-source" }));
@@ -1174,13 +1216,68 @@ describe("GUI-B1 Workspace / Task / Review fixture", () => {
   });
 });
 
+it("localizes built-in approval risks without translating arguments", async () => {
+  const risk = "Filesystem content would be deleted or truncated";
+  await act(() => i18n.changeLanguage("zh-CN"));
+  try {
+    render(<ToolApproval enabled remaining={1} onRespond={vi.fn()}
+      approval={{ sessionId: "s", interactionId: "one", status: "pending", text: ["rm file", risk, "args: " + risk].join("\n") }}
+      port={{ sessionId: "s", serviceInstanceId: "host", connectionEpoch: "1",
+        request: async () => ({ data: { approval: { action: "rm file", risk, choices: {} } } }) }} />);
+    await screen.findByText("将删除文件或目录，或截断文件内容");
+    expect(screen.getByText("args: " + risk)).toBeInTheDocument();
+  } finally {
+    await act(() => i18n.changeLanguage("en-US"));
+  }
+});
+
+it("reviews a matching command once while retaining its exact arguments", async () => {
+  render(<ToolApproval enabled remaining={1} onRespond={vi.fn()}
+    approval={{ sessionId: "s", interactionId: "one", status: "pending",
+      text: 'run me\nrisk\n{"command": "run me", "timeout": 123}' }}
+    port={{ sessionId: "s", serviceInstanceId: "host", connectionEpoch: "1",
+      request: async () => ({ data: { approval: { action: "run me", risk: "risk", choices: {} } } }) }} />);
+  const block = (await screen.findByText("run me")).closest("pre")!;
+  expect(block.textContent).toBe('run me\n{"timeout": 123}');
+});
+
+it("requires contiguous review of long approval arguments before allowing", async () => {
+  const respond = vi.fn();
+  const height = vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(function (this: Element) {
+    return this.textContent?.includes("long arguments") ? 300 : 0;
+  });
+  try {
+    render(<ToolApproval enabled remaining={1} onRespond={respond}
+      approval={{ sessionId: "s", interactionId: "one", status: "pending", text: "long arguments" }}
+      port={{ sessionId: "s", serviceInstanceId: "host", connectionEpoch: "1",
+        request: async (_, op) => ({ data: op.action === "permissions" && op.command === "inspect:one"
+          ? { part: '{"approval":{"action":"Read ', version: "one", more: true }
+          : { part: 'file","choices":{}}}', version: "one", more: false } }) }} />);
+    await screen.findByText("Read file");
+    const args = screen.getByText("long arguments").closest("pre")!;
+    Object.defineProperty(args, "clientHeight", { value: 100 });
+    const allow = screen.getByRole("button", { name: "Allow once" });
+    fireEvent.scroll(args, { target: { scrollTop: 200 } });
+    fireEvent.keyDown(args, { key: "y" });
+    expect(respond).not.toHaveBeenCalled();
+    expect(allow).toBeDisabled();
+    for (const scrollTop of [0, 100, 200]) fireEvent.scroll(args, { target: { scrollTop } });
+    expect(allow).toBeEnabled();
+  } finally {
+    height.mockRestore();
+  }
+});
+
 it("keeps approvals in their own session and removes them on dismissal or disconnect", async () => {
   const fixture = await createMockAppClient().snapshot();
   const [a, b] = fixture.sessions;
   const session = {
     ...a,
     status: "idle" as const,
-    pendingApprovals: [{ sessionId: a.id, interactionId: "test-approval", text: "Preview operation", status: "pending" as const }],
+    pendingApprovals: [
+      { sessionId: a.id, interactionId: "test-approval", text: "Preview operation", status: "pending" as const },
+      { sessionId: a.id, interactionId: "another", text: "Second operation", status: "pending" as const },
+    ],
   };
   const snapshot: ClientSnapshot = {
     ...fixture, connection: "connected", selectedSessionId: a.id,
@@ -1198,18 +1295,55 @@ it("keeps approvals in their own session and removes them on dismissal or discon
     submitText: async ({ submissionId }) => ({ submissionId, accepted: false }),
     interrupt: async () => ({ accepted: false }),
     respondInteraction,
+    sessionOperation: async (_, operation) => {
+      if (operation.action !== "permissions") return null;
+      if (operation.command === "inspect:another") {
+        return { data: { approval: { choices: { allow_session: "Push to origin" } } } };
+      }
+      if (operation.command) return null;
+      return { data: { permissions: {
+        current: "standard", profiles: [{ id: "standard", enabled: true }], scopes: ["session"],
+        pending: session.pendingApprovals.map(({ interactionId }) => ({ id: interactionId, actor: "root", capability: "read" })),
+      } } };
+    },
   };
   render(<HarnessGui client={client} />);
   const approval = await screen.findByRole("region", { name: "Tool approval" });
   fireEvent.click(screen.getByRole("button", { name: "Execution" }));
   fireEvent.click(screen.getByRole("button", { name: "Go to tool approval" }));
   expect(approval).toHaveFocus();
+  fireEvent.keyDown(approval, { key: "y" });
+  expect(respondInteraction).not.toHaveBeenCalled();
+  expect(screen.queryByText("Second operation")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "More approval options" })).not.toBeInTheDocument();
+  fireEvent.click(await screen.findByText("Permissions · Standard"));
+  const review = await screen.findAllByRole("button", { name: "Review request" });
+  fireEvent.click(review[1]);
+  const second = screen.getByRole("region", { name: "Tool approval" });
+  expect(second).toHaveFocus();
+  expect(second).toHaveTextContent("Second operation");
+  await screen.findByRole("button", { name: "More approval options" });
+  fireEvent.keyDown(second, { key: "ArrowDown" });
+  expect(document.activeElement).toHaveTextContent("Push to origin");
+  fireEvent.keyDown(document.activeElement!, { key: "End" });
+  expect(document.activeElement).toHaveTextContent("Deny and continue");
+  fireEvent.keyDown(document.activeElement!, { key: "Home" });
+  expect(document.activeElement).toHaveTextContent("Allow once");
+  fireEvent.keyDown(document.body, { key: "y" });
+  fireEvent.keyDown(second, { key: "p" });
+  expect(respondInteraction).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: `${b.title} · Idle` }));
   expect(screen.queryByRole("button", { name: "Go to tool approval" })).not.toBeInTheDocument();
   expect(screen.queryByRole("region", { name: "Tool approval" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: `${a.title} · Idle` }));
-  fireEvent.click(screen.getByRole("button", { name: "Cancel operation" }));
-  expect(respondInteraction).toHaveBeenCalledExactlyOnceWith(a.id, "test-approval", "cancel");
+  expect(screen.queryByRole("button", { name: "Cancel operation" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Deny and continue" }));
+  expect(respondInteraction).toHaveBeenCalledExactlyOnceWith(a.id, "test-approval", "deny");
+  act(() => feed({ ...snapshot, sessions: [{ ...session, pendingApprovals: session.pendingApprovals.slice(1) }, snapshot.sessions[1]] }));
+  fireEvent.click(await screen.findByRole("button", { name: "More approval options" }));
+  expect(screen.queryByText("Always allow for this project")).not.toBeInTheDocument();
+  fireEvent.keyDown(screen.getByRole("region", { name: "Tool approval" }), { key: "s" });
+  expect(respondInteraction).toHaveBeenLastCalledWith(a.id, "another", "allow_session");
   act(() => feed({ ...snapshot, sessions: [{ ...session, pendingApprovals: [] }, snapshot.sessions[1]] }));
   expect(screen.queryByRole("region", { name: "Tool approval" })).not.toBeInTheDocument();
   act(() => feed(snapshot));

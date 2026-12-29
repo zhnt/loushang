@@ -1,15 +1,20 @@
+"""Route prepared workspace actions through session admission, policy and audit."""
+
 from __future__ import annotations
 
 import hashlib
 import inspect
 import json
 import logging
+import re
+import shlex
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Protocol, TypeVar, cast
 
+from loushang.agent.types import current_tool_run
 from loushang.harness.approval import ApprovalResolver, approval_actor_id
 from loushang.harness.authorization import (
     EffectiveExecutionProfile,
@@ -19,6 +24,7 @@ from loushang.harness.authorization import (
 from loushang.harness.authorization.execution_profile import execution_path_is_covered
 from loushang.harness.effects import (
     FilesystemEffect,
+    ProcessEffect,
     ToolEffect,
     effect_snapshot,
 )
@@ -49,7 +55,12 @@ WorkspaceActionObservation = Callable[
     object | Awaitable[object],
 ]
 
+
 class CommandScope(Protocol):
+    async def wait_for_batch_command(
+        self, action: PreparedToolAction, context: AuthorizedToolContext,
+    ) -> None: ...
+
     async def execute(
         self, action: AuthorizedToolAction, context: AuthorizedToolContext,
         invoke: Callable[[AuthorizedToolContext], Awaitable[T]],
@@ -74,6 +85,8 @@ class WorkspaceToolAuthorizationGateway:
         ],
         context: AuthorizedToolContext,
     ) -> T:
+        if self.commands is not None:
+            await self.commands.wait_for_batch_command(prepared, context)
         action = await _authorize_workspace_tool_action(
             self.policy_evaluator,
             tool_name=prepared.tool_name,
@@ -190,6 +203,7 @@ async def _authorize_workspace_tool_action(
         tool_call_id=tool_call_id,
         audit_sink=audit_sink,
         audit_context=audit_context,
+        refusal_key=lambda: _refusal_key(action, policy_subject),
         execution_environment=execution_environment,
     )
     effective = (
@@ -275,6 +289,10 @@ async def _run_authorized_action(
             if inspect.isawaitable(hook_result):
                 await hook_result
         _revalidate_authorized_action(action)
+        # A review may have taken minutes. Its real decision remains in the audit log.
+        run = current_tool_run.get()
+        if run is not None and run.steering_pending():
+            raise RuntimeError("Not executed. Read the new user input before proceeding.")
     except BaseException as error:
         await _emit_audit_event(
             audit_sink,
@@ -354,6 +372,10 @@ async def _execute_authorized_workspace_tool_action(
     """Revalidate one immutable action immediately before invoking its executor."""
 
     _revalidate_authorized_action(action)
+    # The audit sink above may itself have suspended.
+    run = current_tool_run.get()
+    if run is not None and run.steering_pending():
+        raise RuntimeError("Not executed. Read the new user input before proceeding.")
     result = executor(action)
     if inspect.isawaitable(result):
         return await cast(Awaitable[T], result)
@@ -426,6 +448,55 @@ async def _emit_audit_event(
     result = audit_sink(snapshot_audit_event(event))
     if inspect.isawaitable(result):
         await result
+
+
+def _relative_name(path: str) -> str:
+    """Drop only redundant leading ./, never resolve links or collapse .. components."""
+    while path.startswith("./") and len(path) > 2 and path[2] != "/":
+        path = path[2:]
+    return path
+
+
+def _refusal_key(action: AuthorizedToolAction, subject: ToolPolicySubject | None) -> str:
+    """Match narrowly equivalent refusals. Never use this key for grants or execution."""
+    args = dict(action.authorization_arguments)
+    effects = action.effects
+    path = args.get("path")
+    if action.tool_name in {"read", "write", "edit"} and isinstance(path, str):
+        args["path"] = _relative_name(path)
+        effects = tuple(
+            FilesystemEffect(e.operation, tuple(map(_relative_name, e.paths)))
+            if isinstance(e, FilesystemEffect) else e for e in effects
+        )
+    elif action.tool_name == "bash" and isinstance(command := args.get("command"), str):
+        # Expansions, redirections, compound commands and ambiguous quoting stay exact.
+        if not re.fullmatch(r"""[a-zA-Z0-9_./ ,=+'":-]+""", command):
+            return action.fingerprint
+        try:
+            words = shlex.split(command)
+        except ValueError:
+            return action.fingerprint
+        if not words or not re.fullmatch(r"[a-zA-Z0-9_./+-]+", words[0]):
+            return action.fingerprint
+        if subject and subject.command and (
+            not subject.command.normalization_complete or subject.command.dialect != "posix"
+        ):
+            return action.fingerprint
+        for key in ("timeout", "timeout_seconds", "timeoutSeconds"):
+            args.pop(key, None)
+        if words[0] == "rm" and len(words) >= 2 and words[1:-1] in ([], ["--"]):
+            # Only one non-option operand. A second -- can itself be a filename.
+            target = _relative_name(words[-1])
+            if target and not target.startswith("-"):
+                words = ["rm", target]
+        args["command"] = shlex.join(words)
+        if effects:
+            if len(effects) != 1 or not isinstance(effects[0], ProcessEffect) or effects[0].command[-1] != command:
+                return action.fingerprint
+            effects = (ProcessEffect((*effects[0].command[:-1], args["command"])),)
+    else:
+        return action.fingerprint
+    return _fingerprint(action.tool_name, args, action.cwd, effects=effects)
 
 
 def _fingerprint(

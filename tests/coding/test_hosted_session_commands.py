@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
 import shlex
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -22,6 +24,7 @@ from loushang.appserver.protocol import (
     AppServiceError,
     MuxAttachV1,
     MuxCreateV1,
+    MuxListV1,
     MuxMemberOpenV1,
     MuxReadV1,
     MuxSelectorV1,
@@ -39,6 +42,7 @@ from loushang.coding.hosted.execution import (
     create_coding_execution_service_binding,
 )
 from loushang.coding.session.manager import SessionManager
+from loushang.harness.approval import ApprovalGrantProposal, ApprovalRequest
 from loushang.harness.model_catalog import ModelCatalog
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.execution import direct_execution
@@ -146,6 +150,129 @@ def _tool(name):
         parameters={"type": "object"},
         execution=direct_execution(invoke),
     )
+
+
+def test_directory_search_matches_only_admitted_session_text(tmp_path):
+    """The search path uses the same directory and never opens a new Session."""
+    async def scenario():
+        binding, session = await _binding(tmp_path, persist=True)
+        await session.prompt("A receipt for cashier Q789")
+        async with _service(binding) as (_, scope, _, _):
+            async with _remote(scope) as remote:
+                original = await remote.list_muxes()
+                page = await remote.list_muxes(MuxListV1("q789", (session.session_id, "missing")))
+                assert page.matches == (session.session_id,)
+                assert page.complete is False
+                miss = await remote.list_muxes(MuxListV1("absent", (session.session_id,)))
+                assert not miss.matches and miss.complete
+                assert await remote.list_muxes() == original
+
+    asyncio.run(scenario())
+
+
+def test_permission_control_uses_current_session_without_submitting_a_turn(tmp_path):
+    async def scenario():
+        settings = SettingsManager(ControlConfig())
+        binding, session = await _binding(tmp_path, settings_manager=settings)
+        async with _service(binding) as (_, scope, selector, member):
+            async with _remote(scope) as remote:
+                attached = await remote.attach_mux(MuxAttachV1(selector))
+                control = SessionSnapshotRequestV1(
+                    attached.attachment_id, attached.controller_generation, member
+                )
+
+                async def permissions(action):
+                    return await remote.execution_client.control_command(
+                        control, "instance", SessionCommandInvocationV1("permissions", action)
+                    )
+
+                assert (await permissions("")).data["permissions"]["current"] == "standard"
+                receipt = "12345678-1234-4321-8123-123456789abc"
+                change = f"change:{receipt}:set-profile:session:cautious"
+                changed = await permissions(change)
+                assert (await permissions("")).data["permissions"]["changeId"] == receipt
+                with pytest.raises(AppServiceError):
+                    await permissions(change.replace("cautious", "standard"))
+                assert changed.data["permissions"]["current"] == "cautious"
+                assert session.get_permission_profile_snapshot().effective_profile.profile_id == "cautious"
+                for invalid in ("inspect:stale", "set-profile:session:unknown", "reopen:unknown"):
+                    with pytest.raises(AppServiceError):
+                        await permissions(invalid)
+                context = binding.permission_context()
+                task = asyncio.create_task(context.resolver.resolve(ApprovalRequest(
+                    tool_name="bash", arguments={"command": "git push origin main", "note": "x" * 15000},
+                    reason="测试" * 3000,
+                    action_id="private-action", actor_id="worker",
+                    session_grant=ApprovalGrantProposal("git.push", (), "Push to origin"),
+                )))
+                async with asyncio.timeout(2):
+                    while not context.pending:
+                        if task.done():
+                            await task
+                            pytest.fail("approval was not presented")
+                        await asyncio.sleep(0.01)
+                alias, = context.pending
+                # A full list would overflow the 16 KiB command and break approval recovery.
+                for n in range(100):
+                    context.resolver.grant_store.issue(ApprovalRequest(
+                        tool_name="bash", arguments={}, action_id=f"grant-{n}",
+                        session_grant=ApprovalGrantProposal("git.push", (("remote", str(n)),), "推送" * 200),
+                    ))
+                state = await permissions("")
+                assert "grants" not in state.data["permissions"]
+                first = (await permissions("inspect:grants:0")).data["grantPage"]
+                assert first["total"] == 100 and len(first["items"]) == 10
+                assert "private-action" not in state.data_json
+                assert state.data["permissions"]["pending"] == [
+                    {"id": alias, "actor": "worker", "capability": "git.push"}
+                ]
+                async def inspect(target):
+                    reply = (await permissions("inspect:" + target)).data
+                    if "part" not in reply:
+                        return reply
+                    parts = [reply["part"]]
+                    while reply["more"]:
+                        reply = (await permissions(f"inspect:part:{len(parts)}:{target}")).data
+                        parts.append(reply["part"])
+                    return json.loads("".join(parts))
+
+                row = first["items"][0]
+                assert row["truncated"]
+                full = await inspect("grant:session:" + row["id"])
+                assert full["grant"]["summary"] == "推送" * 200
+                with pytest.raises(AppServiceError):
+                    await permissions("inspect:grant:project:" + row["id"])
+                detail = (await inspect(alias))["approval"]
+                assert detail["risk"] == "测试" * 3000
+                assert detail["actor"] == "worker" and detail["environment"] == "local"
+                assert detail["tool"] == "bash"
+                page = (await permissions(f"inspect:{alias}:0")).data
+                assert "git push origin main" in page["approvalText"]
+                assert "private-action" not in page["approvalText"]
+                assert page["more"] is True
+                end = (await permissions(f"inspect:{alias}:10")).data
+                assert end["approvalText"].endswith('"}') and not end["more"]
+                assert await binding.respond_interaction(alias, "allow_session")
+                await task
+                updated = (await permissions("")).data["permissions"]
+                assert not updated["pending"]
+                with pytest.raises(AppServiceError):
+                    await permissions(f"inspect:{alias}:0")
+                last = (await permissions("inspect:grants:10")).data["grantPage"]
+                grant, = last["items"]
+                assert grant["actor"] == "worker" and grant["capability"] == "git.push"
+                revoke = "revoke:" + grant["id"]
+                token = "22345678-1234-4321-8123-123456789abc"
+                command = f"change:{token}:{revoke}"
+                assert (await permissions(command)).data["permissions"]["revoked"]
+                assert (await permissions(command)).data["permissions"]["revoked"]
+                assert (await permissions("")).data["permissions"]["changeId"] == token
+                last = (await permissions("inspect:grants:10")).data["grantPage"]
+                assert last["page"] == 9 and last["total"] == 100
+                assert (await permissions(revoke)).data["permissions"]["revoked"] is False
+                assert not session.messages
+
+    asyncio.run(scenario())
 
 
 def test_model_free_session_and_governed_tool_selection_in_hosted_tui(tmp_path):
@@ -330,7 +457,7 @@ def test_hosted_compaction_survives_detach_and_same_id_never_replays(
     asyncio.run(asyncio.wait_for(scenario(), 10))
 
 
-@pytest.mark.parametrize("terminal", ["failed", "interrupted"])
+@pytest.mark.parametrize("terminal", ["failed", "interrupted", "short"])
 def test_hosted_tui_reports_compaction_failure_and_targeted_interrupt(
     tmp_path, monkeypatch, terminal
 ):
@@ -356,7 +483,7 @@ def test_hosted_tui_reports_compaction_failure_and_targeted_interrupt(
         )
         await manager.append_message(_message())
         settings = SettingsManager(
-            ControlConfig(compaction=CompactionSettings(keep_recent_tokens=1))
+            ControlConfig(compaction=CompactionSettings(keep_recent_tokens=10000 if terminal == "short" else 1))
         )
         binding, session = await _binding(
             tmp_path, manager=manager, settings_manager=settings
@@ -374,6 +501,12 @@ def test_hosted_tui_reports_compaction_failure_and_targeted_interrupt(
                 )
                 try:
                     await shell.start()
+                    if terminal == "short":
+                        await _submit(shell, "/compact")
+                        assert "nothing_to_compact" in shell.notice
+                        assert not started.is_set()
+                        assert len(manager.get_entries()) == record_count
+                        return
                     if terminal == "failed":
                         await _submit(shell, "/compact")
                     else:
@@ -519,9 +652,35 @@ def test_phase_two_model_rename_and_extension_commands(tmp_path):
                     ).title == "Saved title"
                     shell.handle(InputEvent(kind="key", key="esc"))
 
+                    for prefix, expected in (
+                        ("/extensions exec", "execution-test"),
+                        ("/lsp sta", "status"),
+                    ):
+                        choices = await remote.execution_client.session_command_catalog(
+                            control, "instance", prefix
+                        )
+                        assert expected in choices.completions
+
                     await _submit(shell, "/extensions execution-test")
                     assert "execution-test" in _screen(shell)
                     assert str(tmp_path) not in _screen(shell)
+                    shell.handle(InputEvent(kind="key", key="esc"))
+                    await _submit(shell, "/tree")
+                    assert "nodes" in _screen(shell)
+                    shell.handle(InputEvent(kind="key", key="esc"))
+                    source_id = session.session_id
+                    await _submit(shell, "/fork")
+                    assert "createdSessionId" in _screen(shell), shell.notice
+                    assert session.session_id == source_id
+                    shell.handle(InputEvent(kind="key", key="esc"))
+                    archive = tmp_path / "roundtrip.zip"
+                    await _submit(shell, f"/export {tmp_path}/missing/report.zip")
+                    assert shell.notice == "Session file operation failed"
+                    await _submit(shell, f"/export {archive}")
+                    assert archive.is_file(), shell.notice
+                    shell.handle(InputEvent(kind="key", key="esc"))
+                    await _submit(shell, f"/import {archive}")
+                    assert "createdSessionId" in _screen(shell), shell.notice
                     shell.handle(InputEvent(kind="key", key="esc"))
                     await _submit(shell, "/extensions missing")
                     assert "Unknown extension" in _screen(shell)
@@ -835,6 +994,12 @@ def test_hosted_agent_command_survives_observer_reconnect_and_can_be_stopped(tmp
                                 await client.submit_execution(control, "instance", "start", "different")
                             assert conflict.value.code is ExecutionErrorCodeV1.SUBMISSION_CONFLICT
                             assert len(session.command_jobs()["commands"]) == 1
+                            if mode == "steer":
+                                pending = await client.control_command(
+                                    control, "instance", SessionCommandInvocationV1("queue", ""),
+                                )
+                                assert pending.data["steering"] == []
+                                assert pending.data["followUp"] == ["after settlement"]
                             invocation = SessionCommandInvocationV1("jobs", f"output {key}")
                             output = await client.control_command(control, "instance", invocation)
                             assert output.data["execution_elapsed"] >= output.data["commands"][0]["elapsed"]
@@ -920,3 +1085,340 @@ async def _observe_in_child(root, owner, identity, selector, member, key):
     finally:
         await server.close()
         directory.close()
+
+
+def test_hosted_queue_take_checks_pending_input_and_preserves_mailbox(tmp_path):
+    """Only withdraw the user messages the controller actually inspected."""
+    async def scenario():
+        binding, session = await _binding(tmp_path)
+        async with _service(binding) as (_, scope, selector, member):
+            async with _remote(scope) as remote:
+                attached = await remote.attach_mux(MuxAttachV1(selector))
+                control = SessionSnapshotRequestV1(
+                    attached.attachment_id, attached.controller_generation, member
+                )
+
+                async def queue(args=""):
+                    result = await remote.execution_client.control_command(
+                        control, "instance", SessionCommandInvocationV1("queue", args)
+                    )
+                    return result.data
+
+                session.steer("now")
+                first = await queue()
+                assert first["steering"] == ["now"]
+                session.follow_up("later")
+                assert (await queue("take " + first["version"]))["changed"]
+                current = await queue()
+                assert current["followUp"] == ["later"]
+                session.agent.enqueue_mailbox(UserMessage(role="user", content="system", timestamp=0))
+                assert (await queue("take " + current["version"]))["taken"]
+                assert (await queue())["steering"] == []
+                assert not session.agent.steering_queue.has_items()
+                assert not session.agent.follow_up_queue.has_items()
+                assert session.agent.mailbox_queue.has_items()
+                session.steer("already consumed")
+                stale = await queue()
+                session.agent.steering_queue.drain()
+                assert (await queue("take " + stale["version"]))["changed"]
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("body", ["short", "汉" * 6000, "\n" * 9000 + "end"], ids=["short", "utf8", "escaped"])
+def test_tree_restores_unabridged_input_in_hosted_editor(tmp_path, body):
+    """Navigation must survive the command result limit without moving twice."""
+    async def scenario():
+        manager = await SessionManager.new(session_dir=tmp_path / "sessions", cwd=str(tmp_path), persist=True)
+        for text in ("first", body, "last"):
+            await manager.append_message(UserMessage(role="user", content=text, timestamp=0))
+        first, target, _ = manager.get_entries()[-3:]
+        binding, _ = await _binding(tmp_path, manager=manager)
+        async with _service(binding) as (_, scope, selector, _):
+            async with _remote(scope) as remote:
+                shell = HostedMuxShellV1(remote, selector=selector, product_id="coding",
+                                         scopes=((binding.identity.scope, binding.identity.scope_fingerprint),))
+                try:
+                    await shell.start()
+                    await _submit(shell, "/tree " + target.record_id)
+                    assert manager.get_leaf_id() == first.record_id
+                    assert shell.screen.composer.value == body
+                    assert shell.state.active_window.draft == body
+                finally:
+                    await shell.close()
+    asyncio.run(scenario())
+
+
+def test_tree_rejects_hidden_receipts_and_stale_draft_pages(tmp_path):
+    async def scenario():
+        manager = await SessionManager.new(session_dir=tmp_path / "sessions", cwd=str(tmp_path), persist=True)
+        hidden = await manager.append_message(
+            UserMessage(role="user", content="/restore", timestamp=0), metadata={"session.restore.v1": True}
+        )
+        visible = await manager.append_message(UserMessage(role="user", content="hello", timestamp=0))
+        binding, _ = await _binding(tmp_path, manager=manager)
+        async with _service(binding) as (_, scope, selector, member):
+            async with _remote(scope) as remote:
+                attached = await remote.attach_mux(MuxAttachV1(selector))
+                control = SessionSnapshotRequestV1(attached.attachment_id, attached.controller_generation, member)
+                for source, text, offset in ((hidden, "/restore", 0), (visible, "wrong", 0), (visible, "hello", 1)):
+                    digest = hashlib.sha256(text.encode()).hexdigest()
+                    page = SessionCommandInvocationV1("tree", f"draft-v1:{offset}:{digest}:{source}")
+                    reply = await remote.execution_client.read_session_command(control, "instance", page)
+                    assert reply.data["status"] == "error"
+                    assert "chunk" not in reply.data
+                assert manager.get_leaf_id() == visible
+
+    asyncio.run(scenario())
+
+
+def test_export_cleanup_failure_preserves_published_file(tmp_path):
+    from loushang.harnesstui.conversation.session_exchange import SessionExchange
+
+    async def exchange(channel, args):
+        assert channel == "archive"
+        if args == "end test":
+            raise OSError("cleanup failed")
+        return {"chunk": "YWJj"}
+
+    files = SessionExchange(exchange, lambda: True)
+    path = tmp_path / "save.zip"
+    files.export_format(str(path))
+    data = {"token": "test", "size": 3, "sha256": hashlib.sha256(b"abc").hexdigest()}
+    assert "saved" in asyncio.run(files.save(data))
+    assert path.read_bytes() == b"abc"
+    with pytest.raises(ValueError, match="already exists"):
+        files.export_format(str(path))
+
+
+def test_hosted_export_retries_only_after_negative_lookup_with_same_id(tmp_path, monkeypatch):
+    async def scenario():
+        binding, _ = await _binding(tmp_path, persist=True)
+        async with _service(binding) as (_, scope, selector, _):
+            async with _remote(scope) as remote:
+                shell = HostedMuxShellV1(remote, selector=selector, product_id="coding",
+                                         scopes=((binding.identity.scope, binding.identity.scope_fingerprint),))
+                client_type = type(remote.execution_client)
+                submit = client_type.submit_session_command
+                attempts = []
+
+                async def lose_first(client, control, instance, sid, command):
+                    attempts.append((sid, command))
+                    if len(attempts) == 1:
+                        raise OSError("not delivered")
+                    return await submit(client, control, instance, sid, command)
+
+                monkeypatch.setattr(client_type, "submit_session_command", lose_first)
+                try:
+                    await shell.start()
+                    await _submit(shell, f"/export {tmp_path}/a.zip")
+                    await _submit(shell, f"/export {tmp_path}/b.zip")
+                    assert len(attempts) == 1
+                    await _submit(shell, "/command-result " + attempts[0][0])
+                    assert len(attempts) == 1
+                    await _submit(shell, f"/export {tmp_path}/b.zip")
+                    assert attempts == [attempts[0]] * 2
+                    assert (tmp_path / "b.zip").is_file()
+                finally:
+                    await shell.close()
+
+    asyncio.run(scenario())
+
+
+def test_hosted_side_question_releases_host_on_view_change(tmp_path, monkeypatch):
+    from loushang.coding.hosted.session_actions import CodingSessionActions
+    from loushang.harnesstui.conversation.session_exchange import SessionExchange
+
+    async def slow_answer(self, question):
+        await asyncio.Event().wait()
+
+    async def scenario():
+        _, session = await _binding(tmp_path, persist=True)
+        actions = CodingSessionActions(session)
+        calls = []
+
+        async def exchange(channel, args):
+            calls.append(args)
+            return actions.control(channel, args)
+
+        try:
+            first = await actions.dispatch("btw", "first")
+            token = first["questionId"]
+            await SessionExchange(exchange, lambda: not calls).answer(token)
+            await asyncio.sleep(0)
+            assert calls == [f"get {token}", f"cancel {token}"]
+            assert "questionId" in await actions.dispatch("btw", "second")
+        finally:
+            await actions.close()
+
+    monkeypatch.setattr(CodingSessionActions, "_ask", slow_answer)
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("end", ["late", "error", "interrupt"])
+def test_steering_belongs_only_to_the_observed_run(tmp_path, end):
+    """A delayed or unconsumed steer must never reach another model call."""
+    from loushang.appserver.protocol import TurnTextV1
+
+    from .test_hosted_execution import (
+        AssistantMessageEventStream,
+        _stream,
+        synthetic_model_transport,
+    )
+
+    async def scenario():
+        entered = [asyncio.Event(), asyncio.Event()]
+        release = [asyncio.Event(), asyncio.Event()]
+        inputs = []
+
+        @synthetic_model_transport
+        async def stream(model, context, options=None):
+            index = len(inputs)
+            inputs.append(str(context.messages))
+            if index < 2:
+                entered[index].set()
+                await release[index].wait()
+            if index == 0 and end == "error":
+                events = AssistantMessageEventStream()
+                events.push({"type": "error", "reason": "error", "error": _message("error")})
+                return events
+            return await _stream(model, context, options)
+
+        binding, session = await _binding(tmp_path, stream_fn=stream)
+        async with _service(binding) as (_, scope, selector, member), _remote(scope) as remote:
+            shell = HostedMuxShellV1(
+                remote, selector=selector, product_id="coding",
+                scopes=((binding.identity.scope, binding.identity.scope_fingerprint),),
+            )
+            try:
+                await shell.start()
+                client = remote.execution_client
+                key = (shell.state.attachment_id, shell.state.controller_generation, member)
+                control = SessionSnapshotRequestV1(*key)
+
+                async def start(index):
+                    name = f"task-{index}"
+                    record = await client.submit_execution(control, "instance", name, name)
+                    await entered[index].wait()
+                    await shell.poll()
+                    return record.state.execution_id
+
+                async def finish(index, execution):
+                    release[index].set()
+                    while True:
+                        record = await client.get_execution(control, "instance", execution)
+                        if record.state.status.terminal:
+                            return record.state.status
+                        await asyncio.sleep(.01)
+
+                first = await start(0)
+                cursor = shell.state.active_window.last_cursor
+                if end != "late":
+                    await _submit(shell, "/steer FIRST_ONLY")
+                    assert session.get_steering_messages() == ["FIRST_ONLY"]
+                    await _submit(shell, "/followup KEEP_NEXT")
+                    if end == "interrupt":
+                        await client.interrupt_execution(control, "instance", first)
+                assert await finish(0, first) == {
+                    "late": ExecutionStatusV1.SUCCEEDED,
+                    "error": ExecutionStatusV1.FAILED,
+                    "interrupt": ExecutionStatusV1.INTERRUPTED,
+                }[end]
+                assert session.get_steering_messages() == []
+                assert not session.agent.steering_queue.has_items()
+                if end == "late":
+                    # The TUI has not polled the terminal event yet.
+                    await _submit(shell, "FIRST_ONLY")
+                    assert shell.screen.composer.value == "FIRST_ONLY"
+                else:
+                    assert session.get_follow_up_messages() == ["KEEP_NEXT"]
+                second = await start(1)
+                for observed in (None, cursor, shell.state.active_window.last_cursor + 999):
+                    with pytest.raises(AppServiceError) as denied:
+                        await remote.steer_turn(TurnTextV1(*key, "FIRST_ONLY", observed_cursor=observed))
+                    assert denied.value.code == AppErrorCodeV1.OPERATION_UNAVAILABLE
+                assert await finish(1, second) == ExecutionStatusV1.SUCCEEDED
+                assert "task-1" in inputs[1]
+                assert all("FIRST_ONLY" not in value for value in inputs)
+                if end != "late":
+                    assert "KEEP_NEXT" in inputs[-1]
+            finally:
+                for event in release:
+                    event.set()
+                await shell.close()
+
+    asyncio.run(asyncio.wait_for(scenario(), timeout=10))
+
+
+def test_queue_take_receipt_recovers_only_the_original_withdrawal(tmp_path):
+    """A lost reply can be queried without taking a later queue or another client's text."""
+    async def scenario():
+        binding, session = await _binding(tmp_path)
+        async with _service(binding) as (_, scope, selector, member):
+            async with _remote(scope) as remote:
+                attached = await remote.attach_mux(MuxAttachV1(selector))
+                control = SessionSnapshotRequestV1(
+                    attached.attachment_id, attached.controller_generation, member
+                )
+
+                async def queue(args=""):
+                    result = await remote.execution_client.control_command(
+                        control, "instance", SessionCommandInvocationV1("queue", args)
+                    )
+                    return result.data
+
+                session.follow_up("keep this")
+                original = (await queue())["version"]
+                token = original + " " + "a" * 32
+                await queue("take " + token)  # Drop the reply after Host commit.
+                session.follow_up("later")
+                assert (await queue("receipt " + token))["taken"]
+                assert (await queue("take " + token))["taken"]
+                assert (await queue("receipt " + original + " " + "b" * 32))["changed"]
+                current = (await queue())["version"]
+                assert (await queue("take " + current + " " + "a" * 32))["changed"]
+                late = current + " " + "c" * 32
+                assert (await queue("receipt " + late))["changed"]
+                assert (await queue("take " + late))["changed"]
+                assert (await queue())["followUp"] == ["later"]
+
+    asyncio.run(scenario())
+
+
+def test_hosted_alt_up_recovers_a_paged_queue_after_dropped_reply(tmp_path):
+    """The real command-control bridge withdraws once and preserves local edits."""
+    async def scenario():
+        binding, session = await _binding(tmp_path)
+        async with _service(binding) as (_, scope, selector, _):
+            async with _remote(scope) as remote:
+                shell = HostedMuxShellV1(remote, selector=selector, product_id="coding",
+                                         scopes=((binding.identity.scope, binding.identity.scope_fingerprint),))
+                try:
+                    await shell.start()
+                    client = remote.execution_client
+                    perform = client.control_command
+                    calls = []
+
+                    async def drop_reply(control, instance, command):
+                        result = await perform(control, instance, command)
+                        if command.name == "queue":
+                            calls.append(command.args)
+                            if command.args.startswith("take "):
+                                raise OSError("reply lost")
+                        return result
+
+                    client.control_command = drop_reply
+                    text = "汉" * 6000
+                    session.follow_up(text)
+                    shell.handle(InputEvent(kind="text", text="editing"))
+                    shell.handle(InputEvent(kind="key", key="alt+up"))
+                    async with asyncio.timeout(3):
+                        while shell.pending_actions:
+                            await asyncio.sleep(0.01)
+                    assert shell.screen.composer.value == text + "\n\nediting"
+                    assert not session.agent.follow_up_queue.has_items()
+                    assert calls[-1] == "receipt " + calls[-2].removeprefix("take ")
+                finally:
+                    await shell.close()
+
+    asyncio.run(scenario())

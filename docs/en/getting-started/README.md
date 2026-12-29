@@ -72,6 +72,8 @@ $env:ANTHROPIC_API_KEY = "sk-ant-..."
 
 Project and example catalogs under `.loushang/models/` may declare their own `apiKeyEnv` / `apiKeyEnvs`; those names replace the built-in ones for that catalog entry.
 
+Model catalogs load in ascending priority: built-in, user (`~/.loushang/models/`), then project (`.loushang/models/`). For the same full `provider:endpoint:model` identity across layers, the highest-priority complete model definition wins, including capabilities, defaults, authentication, and adapter settings. Fields from lower-priority definitions are not merged into it. Identical user and project directories load only once, while duplicate full identities in separate JSON files within one directory remain an error.
+
 ## Run A First Prompt
 
 ```bash

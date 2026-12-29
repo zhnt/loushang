@@ -143,3 +143,49 @@ fn pick(
 ) -> Result<Option<String>, String> {
     Err("folder_picker_unavailable".to_owned())
 }
+
+/// Save verified client bytes only inside the directory approved by the native chooser.
+/// No caller-supplied path, basename or overwrite is accepted.
+#[tauri::command]
+pub async fn save_session_archive(
+    window: tauri::WebviewWindow,
+    request: tauri::ipc::Request<'_>,
+) -> Result<bool, String> {
+    use std::io::Write;
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("invalid_archive".into());
+    };
+    let format = request
+        .headers()
+        .get("x-format")
+        .and_then(|h| h.to_str().ok())
+        .filter(|ext| matches!(*ext, "html" | "jsonl" | "zip"))
+        .ok_or("invalid_format")?;
+    if bytes.is_empty() || bytes.len() > 81 * 1024 * 1024 {
+        return Err("invalid_size".into());
+    }
+    let (title, accept, cancel) = if request
+        .headers()
+        .get("x-language")
+        .is_some_and(|h| h == "zh")
+    {
+        ("选择会话导出目录", "保存", "取消")
+    } else {
+        ("Choose export folder", "Save", "Cancel")
+    };
+    let Some(folder) =
+        pick_project_folder(window, title.into(), accept.into(), cancel.into()).await?
+    else {
+        return Ok(false);
+    };
+    let folder = std::path::PathBuf::from(folder);
+    let mut file = tempfile::NamedTempFile::new_in(&folder).map_err(|_| "export_failed")?;
+    file.write_all(bytes).map_err(|_| "export_failed")?;
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|_| "clock_error")?
+        .as_millis();
+    file.persist_noclobber(folder.join(format!("session-{stamp}.{format}")))
+        .map_err(|_| "export_failed")?;
+    Ok(true)
+}

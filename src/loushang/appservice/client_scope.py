@@ -33,6 +33,7 @@ from loushang.appserver.protocol import (
     MuxCreateV1,
     MuxDetachV1,
     MuxListResultV1,
+    MuxListV1,
     MuxMemberCloseV1,
     MuxMemberOpenV1,
     MuxReadV1,
@@ -348,9 +349,9 @@ class AppClientScopeV1:
         task.add_done_callback(release)
         return await asyncio.shield(task)
 
-    async def list_muxes(self) -> MuxListResultV1:
+    async def list_muxes(self, request: MuxListV1 = MuxListV1()) -> MuxListResultV1:
         self._require_open()
-        return await self._service.list_muxes()
+        return await self._service.list_muxes(request)
 
     async def read_mux(self, request: MuxReadV1) -> MuxSpaceV1:
         self._require_open()
@@ -613,7 +614,7 @@ class AppClientScopeV1:
         session = await self._session(
             request.attachment_id, request.controller_generation, request.member_id
         )
-        session.steer_turn(request.text)
+        session.steer_turn(request.text, request.observed_cursor)
         return AckV1()
 
     async def follow_up_turn(self, request: TurnTextV1) -> AckV1:

@@ -159,6 +159,31 @@ def test_hosted_resume_activates_once_from_stable_execution_input(
                 "after resume",
             )
             assert repeated.state.execution_id == accepted.state.execution_id
+
+            # A live Session outlasts the client that activated its history.
+            await client.close()
+            client = app.open_client_scope()
+            attachment = await client.attach_mux(MuxAttachV1(selector))
+            control = SessionSnapshotRequestV1(
+                attachment.attachment_id,
+                attachment.controller_generation,
+                mux.members[0].member_id,
+            )
+            execution = client.execution_client
+            follow_up = await execution.submit_execution(
+                control, execution.service_instance_id, "next-input", "after reconnect",
+            )
+            while not follow_up.state.status.terminal:
+                await asyncio.sleep(0.01)
+                follow_up = await execution.get_execution(
+                    control, execution.service_instance_id, follow_up.state.execution_id,
+                )
+            assert follow_up.state.status is ExecutionStatusV1.SUCCEEDED
+            snapshot = await client.snapshot_session(control)
+            assert [record.text for record in snapshot.records if record.kind.value != "status"] == [
+                "before resume", "after resume", "real Coding response",
+                "after reconnect", "real Coding response",
+            ]
         finally:
             await client.close()
             await app.close()

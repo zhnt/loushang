@@ -9,6 +9,8 @@ This directory contains implementation plans for documentation and development w
 
 ## Current Plans
 
+- [Loushang 分层指令与执行上下文规划](./2026-12-11-instructions-and-context.md) 提议先交付会话角色、单轮指令和动态资料，再扩展工作空间与用户偏好。
+
 - [Skills 发现与启动韧性改良方案](./2026-11-30-skills-discovery-improvement.md)
   提出项目/用户共享与专属技能根、Harness 默认六层及局部发现失败处理；
   [三视角评审](./2026-11-30-skills-discovery-reviews.md)记录独立审查及修订。

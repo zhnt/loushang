@@ -1,3 +1,4 @@
+import { randomId } from "./client/randomId";
 import { type Dispatch, type SetStateAction, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { InteractiveGoalCommandV1, InteractiveGoalCommandViewV1, InteractiveGoalReviewSubmissionV1, InteractiveGoalViewV1 } from "../contracts/generated/bridge";
@@ -108,7 +109,7 @@ export function InteractiveGoal({ client, session, instanceId, epoch, needsProje
     send: (scope: InteractiveGoalScope, commandId: string) => Promise<InteractiveGoalViewV1 | null> | undefined,
   ) {
     if (!scope || scope !== current.current || commandPending.current === scope || unconfirmed) return;
-    const commandId = `gui-${crypto.randomUUID()}`;
+    const commandId = `gui-${randomId()}`;
     commandPending.current = scope;
     ++sequence.current;
     setUnconfirmed(commandId);

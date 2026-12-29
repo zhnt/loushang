@@ -171,7 +171,33 @@
       "failed": "已失败",
       "interrupted": "已中断",
       "unknown": "当前状态暂不可确认"
-    }
+    },
+    "failures": {
+      "model_connection": "模型服务连接失败",
+      "model_authentication": "模型服务认证失败或无访问权限",
+      "model_rate_limit": "模型请求受到限流",
+      "model_timeout": "模型响应超时",
+      "model_context_overflow": "会话上下文超过模型限制",
+      "model_request_too_large": "模型请求过大",
+      "model_service_unavailable": "模型服务暂不可用",
+      "model_configuration": "模型配置有误",
+      "model_not_found": "找不到所选模型",
+      "assistant_response_error": "模型回复失败"
+    },
+    "phases": {
+      "preparing": "正在准备模型请求",
+      "generating": "模型正在响应",
+      "read": "正在读取文件",
+      "write": "正在写入文件",
+      "edit": "正在编辑文件",
+      "bash": "正在处理命令",
+      "wait_for_work": "正在等待后台任务",
+      "tool": "正在处理工具调用",
+      "tools": "正在处理多个工具调用",
+      "running": "执行中",
+      "approval": "等待审批"
+    },
+    "elapsed": "{{phase}} · {{seconds}} 秒"
   },
   "header": {
     "actions": "会话操作",

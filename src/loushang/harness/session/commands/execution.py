@@ -338,7 +338,15 @@ _TOOL_ACTIONS = ("on", "off", "only", "reset")
 def complete_standard_session_arguments(
     name: str, prefix: str, ports: StandardSessionCommandPorts,
 ) -> list[str]:
-    if resolve_standard_session_command_id(name) is not StandardSessionCommandId.TOOLS:
+    """Complete arguments from the same session inventory used by command execution."""
+    command = resolve_standard_session_command_id(name)
+    if command is StandardSessionCommandId.EXTENSIONS and ports.get_extensions is not None:
+        entries = (_extension_entry(item) for item in ports.get_extensions())
+        return list(dict.fromkeys(
+            value for entry in entries for field in ("id", "name", "runtimeName")
+            if (value := _extension_field(entry, field)) and value.startswith(prefix)
+        ))
+    if command is not StandardSessionCommandId.TOOLS:
         return []
     previous, _, partial = prefix.rpartition(" ")
     if not previous:

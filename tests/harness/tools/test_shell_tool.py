@@ -102,7 +102,9 @@ def test_windows_shell_tool_authorizes_plaintext_and_executes_encoded_transport(
         policy_evaluator=policy,
     )
 
-    result = asyncio.run(tool.execute("shell-1", {"command": "Get-Location"}))
+    result = asyncio.run(
+        tool.execute("shell-1", {"command": "Get-Location", "cwd": "."})
+    )
 
     assert result.content[0].text == "ok\n"
     request = operations.requests[0]
@@ -119,6 +121,7 @@ def test_windows_shell_tool_authorizes_plaintext_and_executes_encoded_transport(
 
     subject = policy.subjects[0]
     assert subject.tool_name == "shell"
+    assert subject.cwd == request.cwd == subject.arguments["cwd"]
     assert subject.capability_id == "workspace.command"
     assert subject.command.shell_payload == "Get-Location"
     assert subject.command.dialect == "powershell"

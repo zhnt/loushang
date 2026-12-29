@@ -456,6 +456,12 @@ async def control_managed_service(
         while monotonic() < observe_until:
             try:
                 observed = await control("status", None, deadline=observe_until)
+            except LocalRecordError as record_error:
+                # The winning start can commit before the endpoint record is published.
+                # Only observe readiness again, never replay start or ignore an invalid record.
+                if record_error.code is not LocalRecordErrorCodeV1.NOT_FOUND or getattr(record_error, "__notes__", False):
+                    raise
+                observe_until = max(observe_until, deadline)
             except ManagedStorageError as observation:
                 if observation.code not in _START_CONTENTION:
                     raise
@@ -532,8 +538,8 @@ async def _control_managed_service_once(
                 journal = ManagedServiceJournalV1(registry, namespace, service, Path(paths.lifecycle), defer_open=True)
                 owners.push_async_callback(_settled_native, journal.close)
                 await _settled_native(lambda: journal.open(deadline=deadline, wait_for_lock=True))
-        except ManagedStorageError as error:
-            if error.code == "not_found" and operation != "start":
+        except ManagedStorageError as storage_error:
+            if storage_error.code == "not_found" and operation != "start":
                 return _absent(operation, expected)
             raise
 
@@ -550,7 +556,17 @@ async def _control_managed_service_once(
             finally:
                 await stopper.close()
             if not stopped.cleanly_stopped:
-                raise error_factory("cleanup_incomplete")
+                # 增强诊断信息：明确指出哪些清理步骤未完成
+                evidence = stopped.evidence
+                error = error_factory("cleanup_incomplete")
+                if hasattr(error, 'add_note'):
+                    error.add_note(
+                        f"cleanup_incomplete_details: process_exited={evidence.process_exited}, "
+                        f"application_cleanup_completed={evidence.application_cleanup_completed}, "
+                        f"process_scope_settled={evidence.process_scope_settled}, "
+                        f"instance_id={instance.instance_id}"
+                    )
+                raise error
             if operation == "stop":
                 return {"state": "not_running", "cleanlyStopped": True}
 

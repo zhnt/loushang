@@ -31,6 +31,15 @@ from loushang.harness.resources.packages.product_epoch_guard import (
 from loushang.plugin.__main__ import main as author_cli_main
 
 
+@pytest.fixture(autouse=True)
+def isolated_discovery_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep the user's ~/.agents/skills out of discovery independently of LOUSHANG_HOME."""
+    home = tmp_path / "user-home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+
+
 def _declare_fixture_project(workspace: Path) -> None:
     """Keep legacy resource discovery independent of ancestor context files."""
     (workspace / "AGENTS.md").write_text(

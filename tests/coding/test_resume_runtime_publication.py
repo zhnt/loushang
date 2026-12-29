@@ -60,7 +60,7 @@ pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Linux owned Cod
     "durable_lookup_unknown", "revoked_during_lookup",
     "durable_input_changed", "publication_cancelled",
     "dispatch_completed", "dispatch_error", "dispatch_queued", "dispatch_revoked",
-    "dispatch_revoked_at_barrier", "dispatch_cancelled",
+    "dispatch_revoked_at_barrier", "dispatch_cancelled", "dispatch_interrupted",
     "dispatch_aborted",
 ])
 def test_resume_publication_requires_exact_commit_current_graph_and_owner_checks(tmp_path, monkeypatch, mode):
@@ -177,7 +177,7 @@ def test_resume_publication_requires_exact_commit_current_graph_and_owner_checks
                         prepared.payload_for_transport()
                         assert request.attempt == 1
                         requests.append(request.context)
-                        if mode in {"dispatch_cancelled", "dispatch_aborted"}:
+                        if mode in {"dispatch_cancelled", "dispatch_aborted", "dispatch_interrupted"}:
                             transport_entered.set()
                             await transport_release.wait()
                         if mode == "dispatch_error":
@@ -513,9 +513,10 @@ def test_resume_publication_requires_exact_commit_current_graph_and_owner_checks
                         assert not requests
                         assert path.read_bytes() == before
                     else:
-                        if mode in {"dispatch_cancelled", "dispatch_aborted"}:
+                        if mode in {"dispatch_cancelled", "dispatch_aborted", "dispatch_interrupted"}:
                             task = asyncio.create_task(session._run_published_resume_input(
                                 attempt_id=attempt.attempt_id, input_record_id="record-1",
+                                interrupt_requested=lambda: mode == "dispatch_interrupted",
                             ))
                             waiting = asyncio.create_task(transport_entered.wait())
                             try:
@@ -523,7 +524,7 @@ def test_resume_publication_requires_exact_commit_current_graph_and_owner_checks
                                 if not transport_entered.is_set():
                                     await task
                                     pytest.fail("run returned before transport")
-                                if mode == "dispatch_cancelled":
+                                if mode in {"dispatch_cancelled", "dispatch_interrupted"}:
                                     assert task.cancel()
                                     transport_release.set()
                                     with pytest.raises(asyncio.CancelledError):
@@ -568,6 +569,7 @@ def test_resume_publication_requires_exact_commit_current_graph_and_owner_checks
                             "dispatch_error": "observed_failed",
                             "dispatch_revoked_at_barrier": "unknown",
                             "dispatch_cancelled": "observed_cancelled",
+                            "dispatch_interrupted": "observed_cancelled",
                             "dispatch_aborted": "observed_cancelled",
                         }[mode]
                         assert manager.rebuild_model_input(snapshots[0].snapshot_id).snapshot.purpose == "main"
@@ -575,7 +577,7 @@ def test_resume_publication_requires_exact_commit_current_graph_and_owner_checks
                         with pytest.raises(CodingResumeRecoveryRequired, match="model.dispatch_already_claimed"):
                             await session._run_published_resume_input(attempt_id=attempt.attempt_id, input_record_id="record-1")
                         assert len(requests) == (0 if mode == "dispatch_revoked_at_barrier" else 1)
-                        assert session.execution_available == (mode == "dispatch_completed")
+                        assert session.execution_available == (mode in {"dispatch_completed", "dispatch_interrupted"})
                     assert session.agent.call_options is options_before
                     assert not session._composition.session_runtime._committed_input_recovery_suppressed
                     return

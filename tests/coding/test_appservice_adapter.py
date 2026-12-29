@@ -400,6 +400,9 @@ def test_interaction_outcomes_map_to_existing_harness_approval_vocabulary() -> N
 
         assert factory.bindings[0].interactions == [
             ("interaction-1", "allow_once"),
+            ("interaction-1", "allow_session"),
+            ("interaction-1", "allow_project"),
+            ("interaction-1", "allow_user"),
             ("interaction-1", "deny"),
             ("interaction-1", "abort"),
         ]

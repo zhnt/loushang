@@ -2,6 +2,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { validateGoalProgress } from "../../contracts/goalProgress";
 import { validateUserChoice } from "../../contracts/userChoice";
 import { resourceResult } from "./sessionResources";
+import type { SessionOperationPort } from "./sessionOperations";
 import { ApprovalResponses } from "./approvalResponses";
 import { validateInteractiveGoalRecovery } from "../../contracts/interactiveGoalRecovery";
 import { validateInteractiveGoal, validateInteractiveGoalReview } from "../../contracts/interactiveGoal";
@@ -90,7 +91,9 @@ export function createNativeLiveClient(): HarnessClientUiPort {
   const publish = (value: ClientSnapshot) => {
     for (const listener of snapshotListeners) listener(value);
   };
-  const approvals = new ApprovalResponses(publish);
+  const sessionOperation: SessionOperationPort = (scope, operation) =>
+    invoke("live_session_operation", { input: { ...scope, operation } });
+  const approvals = new ApprovalResponses(publish, sessionOperation);
 
   const notifyConnection = (state: "disconnected" | "resync-required") => {
     approvals.disconnected();
@@ -276,9 +279,8 @@ export function createNativeLiveClient(): HarnessClientUiPort {
         return unknown;
       }
     },
-    sessionOperation(scope, operation) {
-      return invoke("live_session_operation", { input: { ...scope, operation } });
-    },
+    sessionOperation,
+    recheckApproval: approvals.recheck,
     async sessionResource(sessionId, query) {
       return resourceResult(await invoke("live_session_resource", { sessionId, query }));
     },
@@ -593,16 +595,22 @@ function projectSession(
   memberIndex: number,
 ): SessionSnapshot {
   const source = snapshot.source.source;
-  const messages: ConversationMessage[] = source.records.map((record, index) => ({
-    id: record.recordId ?? `live-${source.identity.sessionId}-${index}`,
-    resourceIds: record.resourceIds,
-    submissionId: record.submissionId,
-    role: record.kind === "user" || record.kind === "status" ? record.kind : "assistant",
-    content: record.text,
-    systemNotice: record.kind === "status" && record.text === "Sending a message resumes the session runtime."
-      ? "resumesRuntime" : undefined,
-    phase: record.kind === "error" ? "failed" as const : "complete" as const,
-  }));
+  const messages = source.records.map((record, index): ConversationMessage => {
+    // Interpret only Host notices. Identical text in a normal reply is still a reply.
+    const systemNotice = record.kind === "status" && record.text === "Sending a message resumes the session runtime."
+      ? "resumesRuntime"
+      : record.kind === "status" && record.text === "Turn interrupted." ? "interrupted"
+      : record.kind === "error" && record.text === "Assistant response failed." ? "responseFailed" : undefined;
+    return {
+      id: record.recordId ?? `live-${source.identity.sessionId}-${index}`,
+      resourceIds: record.resourceIds,
+      submissionId: record.submissionId,
+      role: record.kind === "error" ? "status" : record.kind,
+      content: record.text,
+      systemNotice,
+      phase: record.kind === "error" ? "failed" : systemNotice === "interrupted" ? "interrupted" : "complete",
+    };
+  });
   if (snapshot.source.draft) {
     messages.push({
       id: `live-${source.identity.sessionId}-draft`,

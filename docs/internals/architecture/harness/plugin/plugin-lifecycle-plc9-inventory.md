@@ -794,8 +794,8 @@ materializes packages.
 
 PLC9B.0 began with the pre-runtime-migration snapshot at parent `4bd71d63`; A2
 revised the original snapshot. The current accepted source-wide inventories have
-119 ingress/declaration rows with 172 occurrences and 144 effect/capability rows
-with 163 occurrences. The executable
+119 ingress/declaration rows with 172 occurrences and 142 effect/capability rows
+with 161 occurrences. The executable
 guard parses Python syntax across `src/loushang`, including module/class/function
 scope, imports/renamed imports, names, attributes, and exact dynamic strings.
 Any count or qualified-site change must update this canonical inventory and
@@ -1049,8 +1049,6 @@ src/loushang/harness/resources/packages/operations.py::PackageOperationsRuntime.
 src/loushang/harness/resources/packages/operations.py::PackageOperationsRuntime._remove_legacy::remove_remote_source = 1
 src/loushang/harness/resources/packages/operations.py::PackageOperationsRuntime.update::update_remote_source = 1
 src/loushang/harness/resources/packages/operations.py::PackageOperationsRuntime.update_all::update_all_remote_sources = 1
-src/loushang/harness/resources/packages/plugin_bindings.py::<module>::PackageMaterializer = 1
-src/loushang/harness/resources/packages/plugin_bindings.py::PluginBindingRegistry.__init__::PackageMaterializer = 1
 src/loushang/harness/resources/packages/product_legacy_source_wheel.py::_reacquire_legacy_local_plugin_wheel::PluginRevisionStore = 2
 src/loushang/harness/resources/packages/projection.py::<module>::PackageMaterializer = 1
 src/loushang/harness/resources/packages/projection.py::collect_projected_package_entries::PackageMaterializer = 1

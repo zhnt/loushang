@@ -21,6 +21,7 @@ from loushang.appserver.protocol import (
     SessionEventKindV1,
     SessionIdentityV1,
     SessionScopeV1,
+    TranscriptRecordKindV1,
 )
 from loushang.appservice.execution_contract import (
     ExecutionRequestV1,
@@ -349,9 +350,12 @@ def test_real_provider_failure_is_not_successful_coroutine_return(tmp_path):
             result = await hosted.wait_execution("A")
             assert result.status is ExecutionStatusV1.FAILED
             assert result.error_code == "assistant_response_error"
-            assert (
-                await hosted.snapshot_execution()
-            ).observation.status is result.status
+            snapshot = await hosted.snapshot_execution()
+            assert snapshot.observation.status is result.status
+            assert [(r.kind, r.text) for r in snapshot.source.records[-2:]] == [
+                (TranscriptRecordKindV1.USER, "hello"),
+                (TranscriptRecordKindV1.ERROR, "Assistant response failed."),
+            ]
         finally:
             await hosted.close()
 
@@ -493,6 +497,8 @@ def test_real_model_interrupt_and_legacy_scope(tmp_path, mode):
             assert cancelled.is_set()
             assert result.status is ExecutionStatusV1.INTERRUPTED
             assert not session.is_streaming
+            notice = (await hosted.snapshot_execution()).source.records[-1]
+            assert (notice.kind, notice.text) == (TranscriptRecordKindV1.STATUS, "Turn interrupted.")
             assert hosted.execution_state.interrupt_requested == (
                 mode is InterruptModeV1.WHOLE_EXECUTION
             )

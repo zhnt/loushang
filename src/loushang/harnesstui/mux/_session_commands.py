@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 from collections.abc import Awaitable, Callable
+from functools import partial
 from secrets import token_hex
 from typing import TYPE_CHECKING
 
@@ -15,8 +16,10 @@ from loushang.appserver.execution.model import (
 )
 from loushang.appserver.execution.recovery import (
     PendingSubmissionV1,
-    SubmissionDeliveryV1,
     SubmissionRecoveryV1,
+)
+from loushang.appserver.execution.recovery import (
+    SubmissionDeliveryV1 as Delivery,
 )
 from loushang.appserver.execution.session_commands import (
     SessionCommandCatalogV1,
@@ -35,6 +38,7 @@ from loushang.tui import CompletionItem, CompletionProvider
 from loushang.tui.completion import SlashCommand
 
 from ..conversation.jobs import format_jobs
+from ..conversation.session_exchange import QueueWithdrawal, SessionExchange
 from ..selection.catalog import (
     ModelChoice,
     current_model_choice_first,
@@ -50,10 +54,7 @@ if TYPE_CHECKING:
     from .shell import HostedMuxShellV1
 
 
-_MODEL_COMMAND_DESCRIPTIONS = {
-    "model": "Select model",
-    "models": "Show available models",
-}
+_MODEL_COMMAND_DESCRIPTIONS = {"model": "Select model", "models": "Show available models"}
 MODEL_COMMANDS = tuple(_MODEL_COMMAND_DESCRIPTIONS)
 
 
@@ -78,9 +79,20 @@ def command_name(text: str) -> str:
     return name
 
 
+async def _exchange(
+    client: SessionCommandClientV1, control: SessionSnapshotRequestV1, instance: str, name: str, args: str,
+) -> dict[str, object]:
+    """Use the captured member for every page and its final control operation."""
+    perform = getattr(client, "control_command", None)
+    if not callable(perform):
+        raise ValueError("Session control unavailable")
+    return (await perform(control, instance, SessionCommandInvocationV1(name, args))).data
+
+
 class HostedSessionCommandUI:
     def __init__(self, shell: HostedMuxShellV1, local_names: tuple[str, ...]) -> None:
         self._shell, self._local_names = shell, frozenset(local_names)
+        self._withdrawals: dict[SessionIdentityV1, QueueWithdrawal] = {}
         self._jobs_pending = False
         self._jobs_checked = 0.0
         self._jobs_window: HarnessWindowState | None = None
@@ -91,6 +103,7 @@ class HostedSessionCommandUI:
         self._model_request = 0
         self._catalog_pending = False
         self._checked_at = 0.0
+        self._transfers: set[SessionIdentityV1] = set()
         self._submissions: dict[
             tuple[SessionIdentityV1, SessionCommandInvocationV1], SubmissionRecoveryV1
         ] = {}
@@ -114,20 +127,11 @@ class HostedSessionCommandUI:
         self._checked_at = 0.0
 
     def completions(self) -> list[SlashCommand]:
-        model_commands = (
-            [
-                SlashCommand(
-                    name,
-                    description=_MODEL_COMMAND_DESCRIPTIONS[name],
-                    argument_provider=self._model_arguments
-                    if name == "model"
-                    else None,
-                )
-                for name in MODEL_COMMANDS
-            ]
-            if self.models_available and self._shell.state.active_window is not None
-            else []
-        )
+        model_commands = [
+            SlashCommand(name, description=_MODEL_COMMAND_DESCRIPTIONS[name],
+                         argument_provider=self._model_arguments if name == "model" else None)
+            for name in MODEL_COMMANDS
+        ] if self.models_available and self._shell.state.active_window is not None else []
         if self._catalog is None:
             return model_commands
         name, separator, _ = self._prefix.lstrip("/").partition(" ")
@@ -138,9 +142,7 @@ class HostedSessionCommandUI:
             SlashCommand(
                 candidate,
                 description=entry.description,
-                argument_provider=arguments
-                if separator and candidate == name
-                else None,
+                argument_provider=arguments if separator and candidate == name else None,
             )
             for entry in self._catalog.commands
             if entry.unavailable_reason is None
@@ -148,36 +150,24 @@ class HostedSessionCommandUI:
             if candidate not in self._local_names
         ]
 
-    def _target(
-        self,
-    ) -> tuple[
-        SessionCommandClientV1,
-        SessionSnapshotRequestV1,
-        HarnessWindowState,
-        Callable[[], bool],
+    def _target(self) -> tuple[
+        SessionCommandClientV1, SessionSnapshotRequestV1, HarnessWindowState, Callable[[], bool]
     ]:
         client = self.client
         if client is None:
             raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
         return client, *self._view_target()
 
-    def _view_target(
-        self,
-    ) -> tuple[SessionSnapshotRequestV1, HarnessWindowState, Callable[[], bool]]:
+    def _view_target(self) -> tuple[SessionSnapshotRequestV1, HarnessWindowState, Callable[[], bool]]:
         shell = self._shell
         state, window = shell._target()
-        control = SessionSnapshotRequestV1(
-            state.attachment_id, state.controller_generation, window.member_id
-        )
+        control = SessionSnapshotRequestV1(state.attachment_id, state.controller_generation, window.member_id)
         serial = shell._request_serial
 
         def current() -> bool:
             return (
-                not shell._closing
-                and not shell._membership_pending
-                and not shell.state.snapshot_required
-                and shell.state is state
-                and shell.state.active_window is window
+                not shell._closing and not shell._membership_pending and not state.snapshot_required
+                and shell.state is state and state.active_window is window
                 and shell._request_serial == serial
             )
 
@@ -199,48 +189,51 @@ class HostedSessionCommandUI:
             return
         self._jobs_checked = now
         if callable(getattr(self.client, "control_command", None)):
-            self._jobs("", background=True)
+            self.control("jobs", "", background=True)
 
     def job_summary(self) -> str:
         window = self._shell.state.active_window
-        if window is not None and window is self._jobs_window and window.running:
-            return self._jobs_text
-        return ""
+        return self._jobs_text if window is not None and window is self._jobs_window and window.running else ""
 
-    def _jobs(self, args: str, *, background: bool = False) -> None:
-        client, control, _, current = self._target()
-        perform = getattr(client, "control_command", None)
-        if not callable(perform):
-            self._shell.notice = "Command observation unavailable"
-            return
-        instance = client.service_instance_id
-        invocation = SessionCommandInvocationV1("jobs", args)
+    def control(self, name: str, args: str, *, background: bool = False) -> None:
+        """Bind job observation or queue editing to one Hosted Session control."""
+        client, control, window, current = self._target()
+        shell = self._shell
+        exchange = partial(_exchange, client, control, client.service_instance_id, name)
 
         async def run() -> None:
             try:
                 if not current():
                     return
-                result = await perform(control, instance, invocation)
-                if current():
-                    if background:
-                        self._jobs_text = format_jobs(result.data, active_only=True)
-                    else:
-                        self._shell.screen.show_command_details(
-                            "Workspace commands", format_jobs(result.data),
-                        )
-            except (AppServiceError, ExecutionServiceErrorV1):
-                if current():
-                    if background:
-                        self._jobs_text = ""
-                    else:
-                        self._shell.notice = "Command unavailable. Try /jobs"
+                if name == "queue":
+                    queue = self._withdrawals.setdefault(window.identity, QueueWithdrawal())
+                    text = await queue.take(exchange, current, lambda: window.draft, shell._check_draft)
+                    if text is not None:
+                        shell._set_draft(text)
+                        shell.screen.composer.set_text(text)
+                    return
+                data = await exchange(args)
+                if current() and background:
+                    self._jobs_text = format_jobs(data, active_only=True)
+                elif current():
+                    shell.screen.show_command_details("Workspace commands", format_jobs(data))
+            except (OSError, ValueError, AppServiceError, ExecutionServiceErrorV1) as error:
+                if current() and background:
+                    self._jobs_text = ""
+                elif current() and name == "queue":
+                    shell.notice = "draft_limit" if str(error) == "draft_limit" else "Check queue with Alt+Up"
+                elif current():
+                    shell.notice = "Command unavailable. Try /jobs"
             finally:
                 if background:
                     self._jobs_pending = False
 
-        self._shell._actions.submit(run, control=not background)
-        if background:
-            self._jobs_pending = True
+        if name == "queue":
+            if not shell._actions.steering_pending(window.identity):
+                shell._actions.submit(run, steering=window.identity)
+        else:
+            shell._actions.submit(run, control=not background)
+            self._jobs_pending |= background
 
     def refresh(self) -> None:
         shell = self._shell
@@ -321,11 +314,7 @@ class HostedSessionCommandUI:
             return self._model_request == request and view_current()
 
         def update_model_label(models: SessionModelsV1) -> None:
-            selected = next(
-                (item.label for item in models.models if item.id == models.current_id),
-                None,
-            )
-            window.model_label = selected
+            window.model_label = next((item.label for item in models.models if item.id == models.current_id), None)
 
         async def select(model_id: str, level: str | None = None) -> None:
             if not current():
@@ -404,7 +393,7 @@ class HostedSessionCommandUI:
 
         self._run_read(run, current)
 
-    def submit(self, text: str) -> None:
+    def submit(self, text: str, *, uploaded: str | None = None) -> None:
         client, control, window, current = self._target()
         instance = client.service_instance_id
         parts = text[1:].split(maxsplit=1)
@@ -414,22 +403,57 @@ class HostedSessionCommandUI:
         if args.startswith("(MCP)") and (len(args) == 5 or args[5:6].isspace()):
             name, args = name + " (MCP)", args[5:].lstrip()
 
-        async def wait_for_result(record: ExecutionRecordV1) -> None:
+        files = SessionExchange(partial(_exchange, client, control, instance), current)
+        transfer = name in {"import", "export"}
+        if transfer and uploaded is None and window.identity in self._transfers:
+            raise ValueError("Session file transfer in progress")
+        if name == "import" and uploaded is None:
+            async def stage() -> None:
+                try:
+                    token = await files.stage(args)
+                finally:
+                    self._transfers.discard(window.identity)
+                if current():
+                    self.submit(text, uploaded=token)
+            self._run_read(stage, current)
+            self._transfers.add(window.identity)
+            return
+        args = files.export_format(args) if name == "export" else uploaded or args
+
+        picker = self._shell.picker
+        revision = window.draft_revision + 1  # The router clears the submitted command once.
+
+        async def read_page(page: str) -> dict[str, object]:
+            if not current():
+                raise ValueError("Session changed")
+            return (await client.read_session_command(control, instance, SessionCommandInvocationV1("tree", page))).data
+
+        async def wait_for_result(record: ExecutionRecordV1, sid: str) -> None:
             while current() and not record.state.status.terminal:
                 await asyncio.sleep(0.2)
-                record = await client.get_execution(
-                    control, instance, record.state.execution_id
-                )
+                record = await client.get_execution(control, instance, record.state.execution_id)
+            if not record.state.status.terminal:
+                return
+            for key, item in tuple(self._submissions.items()):
+                if (item.pending.service_instance_id, key[0], item.pending.submission_id) == (instance, window.identity, sid):
+                    self._submissions.pop(key)
             if not current():
                 return
-            result = await client.session_command_result(
-                control, instance, record.state.execution_id
-            )
-            if current():
+            result = await client.session_command_result(control, instance, record.state.execution_id)
+            if not current():
+                return
+            if files.destination and result and result.data.get("token"):
+                path = await files.save(result.data)
+                if current():
+                    self._shell.screen.show_command_details("Export", path)
+            elif result and (result.data.get("createdContinuityId") or
+                             result.data.get("command") == "tree" and result.data.get("status") == "ok"):
+                await picker.navigate(self._shell, window.identity, result.data, read_page, current, revision, sid)
+            else:
                 self._present_result(record, result)
 
         if name == "jobs":
-            self._jobs(args)
+            self.control("jobs", args)
             return
 
         if name == "commands" and not args:
@@ -445,20 +469,26 @@ class HostedSessionCommandUI:
         if name == "command-result":
 
             async def find_result() -> None:
-                record = await client.find_execution_by_submission(
-                    control, instance, args
-                )
+                key = next((key for key, item in self._submissions.items() if key[0] == window.identity
+                            and (item.pending.service_instance_id, item.pending.submission_id) == (instance, args)), None)
+                saved = self._submissions.get(key) if key else None
+                if key and saved and saved.delivery in {Delivery.UNKNOWN, Delivery.NOT_FOUND}:
+                    # A concurrent lookup or retry owns its own waiter.
+                    lookup = SubmissionRecoveryV1(saved.pending)
+                    await lookup.recover(client, control)
+                    if self._submissions.get(key) is saved:
+                        self._submissions[key] = saved = lookup
+                    record = lookup.record
+                else:
+                    record = await client.find_execution_by_submission(control, instance, args)
                 if record is not None:
-                    await wait_for_result(record)
-                    if current():
-                        for key, recovery in tuple(self._submissions.items()):
-                            if recovery.pending.submission_id == args:
-                                self._submissions.pop(key)
+                    await wait_for_result(record, args)
                 elif current():
-                    self._shell.notice = (
-                        "Command result unavailable for this Session and Host instance"
-                    )
+                    self._shell.notice = ("Not found; retry the original command"
+                                          if saved and saved.delivery is Delivery.NOT_FOUND
+                                          else "Command result unavailable for this Session and Host instance")
 
+            args = args or picker.last_navigation(instance, window.identity)
             if not args:
                 raise ValueError("submission ID required")
             self._run_read(find_result, current)
@@ -467,38 +497,26 @@ class HostedSessionCommandUI:
         invocation = SessionCommandInvocationV1(name, args)
         key = window.identity, invocation
         prior = self._submissions.get(key)
-        if prior is not None:
-            self._shell.notice = f"Command already submitted; /command-result {prior.pending.submission_id}"
-            return
-        if len(self._submissions) >= 64:
-            raise ValueError("action_queue_full")
-        submission_id = token_hex(16)
-        recovery = SubmissionRecoveryV1(
-            PendingSubmissionV1(
-                instance, window.identity, submission_id, "", invocation
-            )
-        )
+        if prior and prior.pending.service_instance_id == instance:
+            if prior.delivery is not Delivery.NOT_FOUND or prior.record is not None:
+                self._shell.notice = f"Command already submitted; /command-result {prior.pending.submission_id}"
+                return
+            # Only an explicit retry after a negative lookup reuses the exact original request.
+            recovery = SubmissionRecoveryV1(prior.pending)
+        else:
+            if not prior and len(self._submissions) >= 64:
+                raise ValueError("action_queue_full")
+            recovery = SubmissionRecoveryV1(PendingSubmissionV1(instance, window.identity, token_hex(16), "", invocation))
+        submission_id = recovery.pending.submission_id
 
         async def run() -> None:
-            finished = False
             try:
-                catalog = await client.session_command_catalog(
-                    control, instance, f"/{name} {args}"
-                )
-                entry = next(
-                    (
-                        entry
-                        for entry in catalog.commands
-                        if name in (entry.name, *entry.aliases)
-                    ),
-                    None,
-                )
+                catalog = await client.session_command_catalog(control, instance, f"/{name} {args}")
+                entry = next((item for item in catalog.commands if name in (item.name, *item.aliases)), None)
                 if not current():
                     return
                 if entry is None or entry.unavailable_reason:
-                    reason = (
-                        entry.unavailable_reason if entry else "command unavailable"
-                    )
+                    reason = entry.unavailable_reason if entry else "command unavailable"
                     self._shell.notice = f"/{name}: {reason}"
                     return
                 if entry.name == "rename" and not args:
@@ -507,48 +525,54 @@ class HostedSessionCommandUI:
                     self._shell.notice = "Enter the new Session name"
                     return
                 if entry.read_only:
-                    result = await client.read_session_command(
-                        control, instance, invocation
-                    )
+                    result = await client.read_session_command(control, instance, invocation)
+                    editor = self._shell.screen.composer
+                    if name == "recovery" and current() and result.data.get("canContinue") and not (window.draft or editor.value):
+                        suggestion = "Check prior tool results and continue without repeating completed work."
+                        self._shell._set_draft(suggestion)
+                        editor.set_text(suggestion)
+                    if name == "btw" and (token := result.data.get("questionId")):
+                        answer = await files.answer(str(token))
+                        if current():
+                            self._shell.screen.show_command_details("/btw", answer)
+                        return
                     if current():
                         self._show_result(f"/{name}", result)
                     return
-                self._shell.notice = (
-                    f"/{name} submitted; /command-result {submission_id}"
-                )
+                self._shell.notice = f"/{name} submitted; /command-result {submission_id}"
+                if name == "tree":
+                    picker.remember(instance, window.identity, submission_id)
                 await recovery.submit(client, control)
                 if recovery.record is not None:
-                    await wait_for_result(recovery.record)
-                    finished = current()
-            except (AppServiceError, ExecutionServiceErrorV1) as error:
+                    await wait_for_result(recovery.record, submission_id)
+            except (OSError, ValueError, KeyError, AppServiceError, ExecutionServiceErrorV1) as error:
                 if current():
-                    suffix = (
-                        f"; /command-result {submission_id}"
-                        if recovery.delivery
-                        in {
-                            SubmissionDeliveryV1.UNKNOWN,
-                            SubmissionDeliveryV1.KNOWN,
-                        }
-                        else ""
-                    )
-                    self._shell.notice = f"/{name}: {error.code.value}{suffix}"
+                    message = (f"/{name}: {error.code.value}" if isinstance(error, (AppServiceError, ExecutionServiceErrorV1))
+                               else "Session file operation failed")
+                    if self._submissions.get(key) is recovery and recovery.delivery in {Delivery.UNKNOWN, Delivery.KNOWN}:
+                        message += f"; /command-result {submission_id}"
+                    self._shell.notice = message
             finally:
-                if finished or recovery.delivery in {
-                    SubmissionDeliveryV1.READY,
-                    SubmissionDeliveryV1.REJECTED,
-                    SubmissionDeliveryV1.INSTANCE_CHANGED,
-                }:
-                    self._submissions.pop(key, None)
+                if transfer:
+                    self._transfers.discard(window.identity)
+                if self._submissions.get(key) is recovery:
+                    if prior and recovery.delivery is Delivery.READY:
+                        self._submissions[key] = prior
+                    elif recovery.delivery in {Delivery.READY, Delivery.REJECTED, Delivery.INSTANCE_CHANGED}:
+                        self._submissions.pop(key)
 
         self._shell._actions.submit(run)
         self._submissions[key] = recovery
+        if transfer:
+            self._transfers.add(window.identity)
 
-    def _run_read(
-        self, operation: Callable[[], Awaitable[None]], current: Callable[[], bool]
-    ) -> None:
+    def _run_read(self, operation: Callable[[], Awaitable[None]], current: Callable[[], bool]) -> None:
         async def run() -> None:
             try:
                 await operation()
+            except (OSError, ValueError, KeyError):
+                if current():
+                    self._shell.notice = "Session file operation failed"
             except (AppServiceError, ExecutionServiceErrorV1) as error:
                 if current():
                     self._shell.notice = error.code.value
@@ -556,44 +580,24 @@ class HostedSessionCommandUI:
         self._shell._actions.submit(run)
 
     def _show_catalog(self, catalog: SessionCommandCatalogV1) -> None:
-        lines = [
-            f"/{name}  {_MODEL_COMMAND_DESCRIPTIONS[name]}"
-            for name in MODEL_COMMANDS
-            if self.models_available
-        ]
+        lines = [f"/{name}  {_MODEL_COMMAND_DESCRIPTIONS[name]}" for name in MODEL_COMMANDS if self.models_available]
         for entry in catalog.commands:
             if entry.name in MODEL_COMMANDS:
                 continue
-            reason = (
-                "reserved by Hosted TUI"
-                if entry.name in self._local_names
-                else entry.unavailable_reason
-            )
+            reason = "reserved by Hosted TUI" if entry.name in self._local_names else entry.unavailable_reason
             suffix = f" ({reason})" if reason else ""
-            lines.append(
-                f"/{entry.name} {entry.argument_hint}  {entry.description}{suffix}"
-            )
+            lines.append(f"/{entry.name} {entry.argument_hint}  {entry.description}{suffix}")
         if catalog.truncated:
             lines.append("Additional commands omitted.")
-        self._shell.screen.show_command_details(
-            "Session commands", "\n".join(lines) or "No Session commands"
-        )
+        self._shell.screen.show_command_details("Session commands", "\n".join(lines) or "No Session commands")
 
     def _show_result(self, title: str, result: SessionCommandResultV1) -> None:
-        self._shell.screen.show_command_details(
-            title, json.dumps(result.data, indent=2, ensure_ascii=False)
-        )
+        self._shell.screen.show_command_details(title, json.dumps(result.data, indent=2, ensure_ascii=False))
 
-    def _present_result(
-        self, record: ExecutionRecordV1, result: SessionCommandResultV1 | None
-    ) -> None:
+    def _present_result(self, record: ExecutionRecordV1, result: SessionCommandResultV1 | None) -> None:
         status = record.state.status.value
         outcome = record.state.outcome
-        reason = (
-            f" ({outcome.error_code})"
-            if outcome is not None and outcome.error_code
-            else ""
-        )
+        reason = f" ({outcome.error_code})" if outcome is not None and outcome.error_code else ""
         self._shell.notice = f"Session command {status}{reason}"
         if result is not None:
             self._show_result("Session command", result)
@@ -602,16 +606,11 @@ class HostedSessionCommandUI:
         client = self.client
         if client is None:
             return False
-        record = next(
-            (
-                recovery.record
-                for (identity, _), recovery in self._submissions.items()
-                if identity == window.identity
-                and recovery.record is not None
-                and not recovery.record.state.status.terminal
-            ),
-            None,
-        )
+        record = next((
+            recovery.record for (identity, _), recovery in self._submissions.items()
+            if identity == window.identity and recovery.record is not None
+            and not recovery.record.state.status.terminal
+        ), None)
         if record is None:
             return False
         _, control, _, current = self._target()

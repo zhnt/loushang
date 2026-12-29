@@ -1,3 +1,4 @@
+import { randomId } from "./client/randomId";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { unknownGoalStart } from "./client/goalStartReceipt";
@@ -35,7 +36,7 @@ export function useGoalStart(
 
   async function submit(sessionId: string) {
     if (locked.current.has(key) || !client.startGoal) return;
-    const submissionId = `gui-${crypto.randomUUID()}`;
+    const submissionId = `gui-${randomId()}`;
     locked.current.add(key);
     const publish = (next: Attempt) => setAttempts((current) => ({ ...current, [key]: next }));
     publish({ submissionId, status: "pending" });

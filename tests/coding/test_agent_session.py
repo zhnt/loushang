@@ -6746,12 +6746,10 @@ def test_session_steer_reaches_model_before_shell_exit_and_preserves_pairing(tmp
         release = asyncio.Event()
         samples = []
         offered = []
-        blocked = asyncio.Event()
-        unblock = asyncio.Event()
+        other_started = asyncio.Event()
 
         async def other_tool(tool_call_id, params, signal=None, on_update=None):
-            blocked.set()
-            await unblock.wait()
+            other_started.set()
             return AgentToolResult(content=[TextPart(type="text", text="other result")], details={})
 
         class Operations:
@@ -6809,12 +6807,9 @@ def test_session_steer_reaches_model_before_shell_exit_and_preserves_pairing(tmp
                 assert session.command_jobs()["commands"][0]["timeout"] == 1800
                 key = session.command_jobs()["commands"][0]["id"]
                 session.steer("continue reviewing")
-                if mixed:
-                    await blocked.wait()
-                    assert session.command_jobs()["commands"][0]["batch_pending"]
-                    assert len(samples) == 1
-                    unblock.set()
                 await task
+                # Steering wakes the running shell but supersedes the next serial tool.
+                assert not other_started.is_set()
                 assert not session.command_jobs()["commands"][0]["batch_pending"]
             assert len(samples) == 3, [str(s)[-180:] for s in samples]
             assert "continue reviewing" in str(samples[1])
@@ -6822,13 +6817,16 @@ def test_session_steer_reaches_model_before_shell_exit_and_preserves_pairing(tmp
             assert str(samples[2]).count("late_output_42") == 1
             results = [m for m in samples[2] if m.role == "toolResult"]
             assert len(results) == 1 + int(explicit_wait) + int(mixed)
+            if mixed:
+                skipped = [m for m in samples[1] if m.role == "toolResult" and m.tool_call_id == "other"]
+                assert len(skipped) == 1 and skipped[0].is_error
+                assert "Not executed" in str(skipped[0].content)
             if explicit_wait:
                 assert "wait_for_work" in offered[1]
                 assert "wait_for_work" not in offered[0] + offered[2]
                 assert results[-1].tool_call_id == "wait-1"
                 assert "late_output_42" in str(results[-1].content)
         finally:
-            unblock.set()
             release.set()
             await session.dispose()
 

@@ -17,12 +17,13 @@ from unittest.mock import patch
 import pytest
 
 from loushang.apphost.integrations.session_control import (
+    CodingExecutionWorkV1,
+    ExecutionStatusV1,
     _HostedResumeInputExecutionWork,
 )
 from loushang.appserver.protocol import AckV1
 from loushang.appservice.client_scope import ScopedAppServicePortV1
 from loushang.appservice.execution_guard import ExecutionControlV1
-from loushang.coding.hosted import _execution_work as ordinary
 from tests.coding.test_hosted_execution import _message
 
 HERE = Path(__file__).resolve().parent
@@ -225,7 +226,7 @@ def observe(case):
                 model_started=mode != "command",
             )
 
-        async def _run_published_resume_input(self, *, attempt_id, input_record_id):
+        async def _run_published_resume_input(self, *, attempt_id, input_record_id, interrupt_requested):
             event("published", attempt_id, input_record_id)
             self.is_streaming = True
             if mode == "turn-interrupt":
@@ -289,7 +290,7 @@ def observe(case):
     session, control = Session(), Control()
     scope, subject_control = object(), object()
     if kind == "ordinary":
-        work = ordinary.CodingExecutionWorkV1(
+        work = CodingExecutionWorkV1(
             session,
             "original input",
             cancel_requested,
@@ -373,11 +374,11 @@ def observe(case):
                 trace,
             )
             expected_status = (
-                ordinary.ExecutionStatusV1.INTERRUPTED
+                ExecutionStatusV1.INTERRUPTED
                 if mode in {"pre-cancel", "aborted"}
-                else ordinary.ExecutionStatusV1.FAILED
+                else ExecutionStatusV1.FAILED
                 if mode in {"missing", "error", "failure", "rejected"}
-                else ordinary.ExecutionStatusV1.SUCCEEDED
+                else ExecutionStatusV1.SUCCEEDED
             )
             assert result.status is expected_status, (name, records, trace)
         records.update(name=name, trace=trace, settlements=settled, fired=fired)
