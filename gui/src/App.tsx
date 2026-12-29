@@ -34,7 +34,7 @@ import { ProjectNavigation } from "./ProjectNavigation";
 import { projectKey, TEMPORARY_WORKSPACE, workspaceName, type ManagedProjectNavigation, type ProjectChat, type ProjectNavigationProps } from "./client/projectDirectory";
 import { UiIcon } from "./UiIcon";
 import { SessionControls, type SessionPanel } from "./SessionControls";
-import type { PendingSessionMutation } from "./client/sessionOperations";
+import { askSideQuestion, type SideQuestion, type PendingSessionMutation } from "./client/sessionOperations";
 import { DesktopFrame, PanelIcon } from "./DesktopFrame";
 import { readLayoutPreferences, saveLayoutPreferences } from "./layoutPreferences";
 import { isTauri } from "@tauri-apps/api/core";
@@ -90,6 +90,7 @@ function copyableReplies(messages: readonly ConversationMessage[], waiting: bool
   return copies;
 }
 type Notice =
+  | { key: "history.draftFailed" }
   | { key: Exclude<NoticeKey, "notice.rejected" | "notice.interruptReason" | "notice.playback" | "notice.modelChanged"> }
   | { key: "notice.rejected" | "notice.interruptReason"; params: { reason: string } }
   | { key: "notice.playback"; params: { label: string } }
@@ -182,7 +183,16 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
   const [markdown, setMarkdown] = useState(readMarkdownPreferences);
   const settingsDialog = useRef<HTMLDialogElement>(null);
   const sessionMutations = useRef(new Map<string, PendingSessionMutation>());
-  const [sessionControls, setSessionControls] = useState<SessionPanel & { scope: string } | null>(null);
+  const [sessionControls, setSessionControls] = useState<SessionPanel & {
+    scope: string; owner: typeof client; serial: number; side?: SideQuestion;
+  } | null>(null);
+  const panelSerial = useRef(0);
+  const historyReceipts = useRef(new Map<string, string>());
+  const inputVersion = useRef(0);
+  const [restore, setRestore] = useState<{
+    target: string; source: string; host: string; selection: string | null;
+    continuity?: string; text: string; version: number; serial: number;
+  } | null>(null);
   function openSettings() {
     const dialog = settingsDialog.current;
     if (dialog && !dialog.open) dialog.showModal();
@@ -486,6 +496,7 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
   const operationScope = selected ? JSON.stringify([selectionKey, selected.id]) : null;
   const selectedImages = operationScope ? imageDrafts[operationScope] ?? [] : [];
   function changeSelectedImages(images: readonly AttachmentDraft[]) {
+    inputVersion.current++;
     if (operationScope) setImageDrafts((prior) => {
       const { [operationScope]: _, ...other } = prior;
       return images.length ? { ...other, [operationScope]: images } : other;
@@ -626,8 +637,36 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
   const sessionControlKey = sessionControlSource && selected
     ? JSON.stringify([selectionKey, sessionControlSource.serviceInstanceId, selected.id])
     : null;
-  const openSessionControls = modelScope && sessionControls?.scope === modelScope
+  const openSessionControls = modelScope && sessionControls?.owner === client && sessionControls.scope === modelScope
     ? sessionControls : null;
+  function closeControls() {
+    sessionControls?.side?.close();
+    setSessionControls(null);
+  }
+  // Synchronization can hide the panel without ending the user's question.
+  useEffect(() => {
+    if (sessionControls && (sessionControls.owner !== client || draft || connection === "disconnected"
+      || (modelScope && modelScope !== sessionControls.scope))) closeControls();
+  }, [client, draft, connection, modelScope, sessionControls]);
+
+  useLayoutEffect(() => {
+    if (!restore) return;
+    const { source, target, continuity, text, version, serial } = restore;
+    if (draft || serial !== panelSerial.current || (selectedId && selectedId !== source && selectedId !== target)
+      || (serviceInstanceId && restore.host !== serviceInstanceId) || (selectionKey && restore.selection !== selectionKey)) {
+      setRestore(null);
+      return;
+    }
+    if (!connected || !selectionReady || !selected || selected.id !== target || !controlsAllowed) return;
+    setRestore(null);
+    if ((continuity && selected.context.continuityId !== continuity) || version !== inputVersion.current
+      || state.local.drafts[target] || selectedImages.length) {
+      reportFailure({ key: "history.draftFailed" });
+      return;
+    }
+    dispatch({ type: "draft.changed", sessionId: target, value: text });
+  }, [restore, selected, selectedId, connected, selectionReady, controlsAllowed, draft, serviceInstanceId,
+    selectionKey, selectedImages, state.local.drafts]);
   const goalStart = useGoalStart(client, selected, goalSource, mutationsAllowed && !goalBusy);
   const interruptAllowed = controlsAllowed && !goalBusy && !selected?.execution?.interruptRequested;
   const submitAllowed = mutationsAllowed && !goalBusy && !failure?.pending && (
@@ -1080,7 +1119,7 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
     pickClientDirectory: client.pickClientDirectory,
     revokeClientDirectory: client.revokeClientDirectory,
     onImagesChange: client.sessionResource && !controlPending && !failure?.pending ? changeSelectedImages : undefined,
-    onChange: (value: string) => dispatch({ type: "draft.changed", sessionId: selected.id, value }),
+    onChange: (value: string) => { inputVersion.current++; dispatch({ type: "draft.changed", sessionId: selected.id, value }); },
     queue: turn.queue,
     onRunningInput: turn.onRunningInput,
     onTakeQueue: turn.onTakeQueue,
@@ -1319,7 +1358,13 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
                   messages={draft ? undefined : selected?.messages}
                   commands={!draft && sessionControlKey && modelScope && permissionPort ? {
                     port: permissionPort,
-                    open: (panel) => setSessionControls({ scope: modelScope, ...panel }),
+                    open: (panel) => {
+                      sessionControls?.side?.close();
+                      const side = panel.name === "btw" && client.sessionOperation && serviceInstanceId && connectionEpoch && selected
+                        ? askSideQuestion({ sessionId: selected.id, serviceInstanceId, connectionEpoch }, client.sessionOperation, panel.args ?? "")
+                        : undefined;
+                      setSessionControls({ scope: modelScope, owner: client, serial: ++panelSerial.current, side, ...panel });
+                    },
                   } : undefined}
                   goalAction={goalPanelScope || draftGoalScope ? {
                     label: t("panels:interactiveGoal.shortcut"),
@@ -1350,12 +1395,17 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
           ) : null}
         </section>
         {openSessionControls && sessionControlSource && sessionControlKey && selected && client.sessionOperation
-          ? <SessionControls key={openSessionControls.scope} page={openSessionControls.page}
+          ? <SessionControls key={openSessionControls.serial} side={openSessionControls.side} historyReceipts={historyReceipts.current} page={openSessionControls.page}
             name={openSessionControls.name} command={openSessionControls.command} args={openSessionControls.args}
-            onClose={() => setSessionControls(null)}
+            onClose={closeControls}
             request={client.sessionOperation}
             approvalPending={!!pendingApproval}
             onHistoryChange={async (id, text, continuityId) => {
+              const target = id ?? selected.id;
+              const version = inputVersion.current;
+              if (text && (state.local.drafts[target] || imageDrafts[JSON.stringify([selectionKey, target])]?.length)) {
+                throw Error("draft_occupied");
+              }
               if (id && projectNavigation?.openCreated && workspaceContext) {
                 if (!continuityId) throw Error("missing_identity");
                 await projectNavigation.openCreated(workspaceContext, id, continuityId, t("workspace:sidebar.newSession"));
@@ -1363,9 +1413,10 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
                 await client.requestResync?.();
                 if (id) selectSession(id);
               }
-              if (text && !state.local.drafts[id ?? selected.id]) {
-                dispatch({ type: "draft.changed", sessionId: id ?? selected.id, value: text });
-              }
+              if (panelSerial.current !== openSessionControls.serial) throw Error("selection_changed");
+              // openCreated initiates a Mux rebind. Only the committed target may receive text.
+              if (text) setRestore({ target, source: selected.id, host: sessionControlSource.serviceInstanceId,
+                selection: selectionKey, continuity: continuityId, version, serial: openSessionControls.serial, text });
               setSessionControls(null);
             }}
             scope={{ sessionId: selected.id, serviceInstanceId: sessionControlSource.serviceInstanceId,

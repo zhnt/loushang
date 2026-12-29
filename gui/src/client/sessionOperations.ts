@@ -134,6 +134,7 @@ export interface SessionCommandData {
   readonly createdContinuityId?: string;
   readonly selected?: string;
   readonly draft?: string;
+  readonly draftRef?: { version: number; source: string; size: number; sha256: string };
   readonly output?: string;
   readonly exitCode?: number;
   readonly command?: string;
@@ -248,3 +249,46 @@ export interface PendingSessionMutation {
   readonly action: SessionMutation["action"];
   readonly id: string;
 }
+
+/** One explicit panel opening owns one question across temporary React unmounts. */
+export function askSideQuestion(scope: SessionOperationScope, request: SessionOperationPort, args: string) {
+  let closed = false;
+  let finished = false;
+  let questionId: string | undefined;
+  let answer: SessionOperationReply | undefined;
+  let polling: Promise<SessionOperationReply> | undefined;
+  const control = (verb: string) => request(scope, { action: "command", name: "aside", args: verb + " " + questionId });
+  function cancelIfPending() {
+    if (!closed || !questionId || finished) return;
+    finished = true;
+    void control("cancel").catch(() => {});
+  }
+  async function start(): Promise<SessionOperationReply> {
+    const catalog = await request(scope, { action: "catalog", prefix: "/btw " + args });
+    const entry = catalog?.data?.catalog?.find((item) => item.name === "btw");
+    if (closed || !entry?.readOnly || entry.unavailableReason != null) {
+      return { error: catalog?.error ?? "operation_unavailable" };
+    }
+    const reply = await request(scope, { action: "command", name: "btw", args });
+    questionId = reply?.data?.questionId;
+    cancelIfPending();
+    return reply;
+  }
+  return {
+    receipt: start().catch(() => ({ error: "connection_failed" })),
+    async poll() {
+      if (closed || !questionId) throw Error("question_closed");
+      if (finished) return answer;
+      polling ??= control("get").finally(() => { polling = undefined; });
+      const reply = await polling;
+      if (reply?.data && !reply.data.pending) {
+        finished = true;
+        answer = reply;
+      }
+      return reply;
+    },
+    close() { closed = true; cancelIfPending(); },
+  };
+}
+
+export type SideQuestion = ReturnType<typeof askSideQuestion>;

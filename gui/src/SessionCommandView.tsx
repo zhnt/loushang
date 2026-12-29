@@ -1,11 +1,12 @@
 /** Presentation and client file selection for shared Hosted history and side actions. */
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { archivePort } from "./client/sessionArchive";
-import type { SessionCommandData, SessionOperationPort, SessionOperationScope } from "./client/sessionOperations";
+import { archivePort, readHistoryDraft } from "./client/sessionArchive";
+import type { SessionCommandData, SessionOperationPort, SessionOperationScope, SideQuestion } from "./client/sessionOperations";
 
 interface Props {
   data?: SessionCommandData;
+  side?: SideQuestion;
   name: string;
   args: string;
   request: SessionOperationPort;
@@ -15,7 +16,7 @@ interface Props {
   open: (id?: string, text?: string, continuityId?: string) => Promise<void>;
 }
 
-export function SessionCommandView({ data, name, args, request, scope, enabled, submit, open }: Props) {
+export function SessionCommandView({ data, side, name, args, request, scope, enabled, submit, open }: Props) {
   const { t, i18n } = useTranslation("session");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
@@ -25,34 +26,25 @@ export function SessionCommandView({ data, name, args, request, scope, enabled, 
   const picker = useRef<HTMLInputElement>(null);
   const mounted = useRef(false);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-  const { sessionId, serviceInstanceId, connectionEpoch } = scope;
   const question = data?.questionId;
   useEffect(() => {
-    if (!question) return;
+    if (!question || !side) return;
     let active = true;
-    let finished = false;
-    const control = (verb: string) => request({ sessionId, serviceInstanceId, connectionEpoch },
-      { action: "command", name: "aside", args: verb + " " + question });
-    async function poll() {
+    async function poll(owner: SideQuestion) {
       while (active) {
-        const reply = await control("get");
+        const reply = await owner.poll();
         if (!active) return;
         if (!reply?.data?.pending) {
           if (!reply?.data?.answer) throw Error("question_failed");
-          finished = true;
           setAnswer(reply.data.answer);
           return;
         }
         await new Promise((resolve) => setTimeout(resolve, 350));
       }
     }
-    const timer = setTimeout(() => void poll().catch(() => { if (active) setError(true); }), 0);
-    return () => {
-      active = false;
-      clearTimeout(timer);
-      if (!finished) void control("cancel").catch(() => {});
-    };
-  }, [question, sessionId, serviceInstanceId, connectionEpoch, request]);
+    const timer = setTimeout(() => void poll(side).catch(() => { if (active) setError(true); }), 0);
+    return () => { active = false; clearTimeout(timer); };
+  }, [question, side]);
 
   async function run(action: () => Promise<void>) {
     setBusy(true);
@@ -69,10 +61,14 @@ export function SessionCommandView({ data, name, args, request, scope, enabled, 
     {name === "recovery" && data?.results && <p className="session-controls-hint">
       {t("history.results", { ...data.results })}
     </p>}
-    {data?.createdSessionId ? <div className="session-name">
-      <button className="secondary-button" disabled={busy} onClick={() => void run(() => open(data.createdSessionId, data.draft, data.createdContinuityId))}>{t("history.open")}</button>
-    </div> : data?.selected ? <div className="session-name">
-      <button className="secondary-button" disabled={busy} onClick={() => void run(() => open(undefined, data.draft))}>{t("history.resume")}</button>
+    {data?.createdSessionId || data?.selected ? <div className="session-name">
+      <button className="secondary-button" disabled={busy} onClick={() => void run(async () => {
+        const draft = await readHistoryDraft(data, scope, request, () => mounted.current);
+        if (mounted.current) await open(data.createdSessionId, draft, data.createdContinuityId);
+      })}>{t(data.createdSessionId ? "history.open" : "history.resume")}</button>
+      {error && <button className="secondary-button" disabled={busy}
+        onClick={() => void run(() => open(data.createdSessionId, undefined, data.createdContinuityId))}>
+        {t("history.withoutDraft")}</button>}
     </div> : name === "export" ? <>
       {data?.token ? <div className="session-name">
         <button className="secondary-button" disabled={busy || saved}
@@ -100,12 +96,14 @@ export function SessionCommandView({ data, name, args, request, scope, enabled, 
       })}>{t("history.more")}</button></div>}
     </> : name === "btw" ? <>
       <strong>{args}</strong>
-      {answer ? <pre style={{ whiteSpace: "pre-wrap" }}>{answer}</pre> : !error && <p role="status">{t("history.asking")}</p>}
+      {answer ? <pre style={{ whiteSpace: "pre-wrap" }}>{answer}</pre> : question && !error && <p role="status">{t("history.asking")}</p>}
     </> : data?.output != null ? <>
       <pre style={{ whiteSpace: "pre-wrap" }}>{data.output}</pre>
       <small>{t("turn.exit", { code: data.exitCode ?? "—" })} {data.truncated && t("turn.earlier")}</small>
     </> : data && data.status !== "error" && !data.catalog && <pre>{JSON.stringify(data, null, 2)}</pre>}
     {busy && <p role="status">{t("sessionControls.loading")}</p>}
-    {(error || (name === "btw" && data?.status === "error")) && <p role="alert">{t("history.failed")}</p>}
+    {name === "tree" && data?.truncated && <p role="alert">{t("history.incompleteReceipt")}</p>}
+    {error && (data?.createdSessionId || data?.selected) ? <p role="alert">{t("history.draftFailed")}</p>
+      : (error || (name === "btw" && data?.status === "error")) && <p role="alert">{t("history.failed")}</p>}
   </>;
 }

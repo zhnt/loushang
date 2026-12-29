@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import shlex
 from collections.abc import AsyncIterator
@@ -673,6 +674,8 @@ def test_phase_two_model_rename_and_extension_commands(tmp_path):
                     assert session.session_id == source_id
                     shell.handle(InputEvent(kind="key", key="esc"))
                     archive = tmp_path / "roundtrip.zip"
+                    await _submit(shell, f"/export {tmp_path}/missing/report.zip")
+                    assert shell.notice == "Session file operation failed"
                     await _submit(shell, f"/export {archive}")
                     assert archive.is_file(), shell.notice
                     shell.handle(InputEvent(kind="key", key="esc"))
@@ -1120,3 +1123,69 @@ def test_hosted_queue_take_checks_pending_input_and_preserves_mailbox(tmp_path):
                 assert (await queue("take " + stale["version"]))["changed"]
 
     asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("body", ["short", "汉" * 6000, "\n" * 9000 + "end"], ids=["short", "utf8", "escaped"])
+def test_tree_restores_unabridged_input_in_hosted_editor(tmp_path, body):
+    """Navigation must survive the command result limit without moving twice."""
+    async def scenario():
+        manager = await SessionManager.new(session_dir=tmp_path / "sessions", cwd=str(tmp_path), persist=True)
+        for text in ("first", body, "last"):
+            await manager.append_message(UserMessage(role="user", content=text, timestamp=0))
+        first, target, _ = manager.get_entries()[-3:]
+        binding, _ = await _binding(tmp_path, manager=manager)
+        async with _service(binding) as (_, scope, selector, _):
+            async with _remote(scope) as remote:
+                shell = HostedMuxShellV1(remote, selector=selector, product_id="coding",
+                                         scopes=((binding.identity.scope, binding.identity.scope_fingerprint),))
+                try:
+                    await shell.start()
+                    await _submit(shell, "/tree " + target.record_id)
+                    assert manager.get_leaf_id() == first.record_id
+                    assert shell.screen.composer.value == body
+                    assert shell.state.active_window.draft == body
+                finally:
+                    await shell.close()
+    asyncio.run(scenario())
+
+
+def test_tree_rejects_hidden_receipts_and_stale_draft_pages(tmp_path):
+    async def scenario():
+        manager = await SessionManager.new(session_dir=tmp_path / "sessions", cwd=str(tmp_path), persist=True)
+        hidden = await manager.append_message(
+            UserMessage(role="user", content="/restore", timestamp=0), metadata={"session.restore.v1": True}
+        )
+        visible = await manager.append_message(UserMessage(role="user", content="hello", timestamp=0))
+        binding, _ = await _binding(tmp_path, manager=manager)
+        async with _service(binding) as (_, scope, selector, member):
+            async with _remote(scope) as remote:
+                attached = await remote.attach_mux(MuxAttachV1(selector))
+                control = SessionSnapshotRequestV1(attached.attachment_id, attached.controller_generation, member)
+                for source, text, offset in ((hidden, "/restore", 0), (visible, "wrong", 0), (visible, "hello", 1)):
+                    digest = hashlib.sha256(text.encode()).hexdigest()
+                    page = SessionCommandInvocationV1("tree", f"draft-v1:{offset}:{digest}:{source}")
+                    reply = await remote.execution_client.read_session_command(control, "instance", page)
+                    assert reply.data["status"] == "error"
+                    assert "chunk" not in reply.data
+                assert manager.get_leaf_id() == visible
+
+    asyncio.run(scenario())
+
+
+def test_export_cleanup_failure_preserves_published_file(tmp_path):
+    from loushang.harnesstui.conversation.session_exchange import SessionExchange
+
+    async def exchange(channel, args):
+        assert channel == "archive"
+        if args == "end test":
+            raise OSError("cleanup failed")
+        return {"chunk": "YWJj"}
+
+    files = SessionExchange(exchange, lambda: True)
+    path = tmp_path / "save.zip"
+    files.export_format(str(path))
+    data = {"token": "test", "size": 3, "sha256": hashlib.sha256(b"abc").hexdigest()}
+    assert "saved" in asyncio.run(files.save(data))
+    assert path.read_bytes() == b"abc"
+    with pytest.raises(ValueError, match="already exists"):
+        files.export_format(str(path))

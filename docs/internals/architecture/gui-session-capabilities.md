@@ -120,3 +120,11 @@ GUI 和 Hosted TUI 通过当前会话的 `session/command_catalog` 获取命令�
 Linux Native 使用真实 Tauri WebView 和隔离测试 AppHost 验证了菜单入口、工具关闭与恢复默认、会话身份和压缩终态。Rust Web 进程验证了工具状态回读、成员隔离、旧 epoch 与 Host 拒绝、运行中的压缩准入。共享 Hosted 测试验证了压缩成功、失败、中断和按原 Submission ID 恢复。
 
 基线记录。扩大 Coding 检查中，`tests/coding/test_hosted_interactive_goal.py` 的八个用例超时，停止该轮时已有 1,440 项通过。八项超时在未修改的 `e5a76e4e0` 全部重现。原 Rust Web 测试首次回查提交偶尔返回结果未知，本轮在测试中按原 ID 限时等待实际回执。
+
+## PR 1136
+
+基于 2eab96d1d，Codex 作为受托集成方接受[共享回执与恢复规则](hosted-session-commands.md#pr-1136-recovery-rules)。
+独立评审 pr1136_ownership、pr1136_cohesion、pr1136_recovery 分别核对职责、依赖和异常恢复。
+首轮指出隐藏消息取文和临时卸载后重复提问的风险。修订版统一历史可见性检查，由 App 持有用户提问，
+先保存导航回执再释放在途状态，使用原会话读取并确认目标会话绑定后回填。三方复核 V2
+（SHA-256 `6d3236001d7e2d57a53f9ad3543454f17bdbf424aaa64b613a86bb637d3fd705`）均通过。

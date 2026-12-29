@@ -41,7 +41,7 @@ from .conversation_binding import (
 from .model import HarnessWindowState, HostedMuxState
 from .projection import project_capabilities
 from .reducer import select_next, select_previous, select_window, set_active_draft
-from .session_picker import SessionPickerV1
+from .session_picker import MAX_DRAFT_BYTES, SessionPickerV1
 
 _LOCAL_COMMANDS = (
     "help", "question", "refresh", "sessions", "resume", "new", "close",
@@ -49,7 +49,6 @@ _LOCAL_COMMANDS = (
     "commands", "command-result",
     *MODEL_COMMANDS,
 )
-MAX_DRAFT_BYTES = 64 * 1024
 MAX_SHELL_DRAFT_BYTES = 1024 * 1024
 T = TypeVar("T")
 
@@ -324,11 +323,7 @@ class HostedMuxShellV1:
             key: editor for key, editor in self._editors.items() if key in keys
         }
         window = self.state.active_window
-        key = (
-            (self.state.mux_space_id, window.member_id, window.session_id)
-            if window
-            else None
-        )
+        key = (self.state.mux_space_id, window.member_id, window.session_id) if window else None
         editor = self._editors.get(key) if key else None
         if editor is None:
             editor = Composer(max_undo_depth=16)
@@ -346,19 +341,24 @@ class HostedMuxShellV1:
         editor.clear_completion_items()
         self._router.replace_app(self.screen)
 
-    def _resume_selected(self, spec: SessionOpenSpecV1) -> None:
+    def _resume_selected(self, spec: SessionOpenSpecV1, draft: str = "", hint: str = "") -> None:
         if self.state.snapshot_required:
             raise AppServiceError(AppErrorCodeV1.SNAPSHOT_REQUIRED)
 
         async def resume() -> HostedMuxState:
             state = await self._controller.open_member(spec)
+            # Reattachment preserves a later Tab selection, including A → B → A.
+            if serial != self._request_serial or self._closing:
+                return state
             for index, window in enumerate(state.windows):
                 if window.session_id == spec.session_id:
                     select_window(state, index)
+                    self.picker.restore_created(self, spec, draft, hint)
                     break
             return state
 
         self._membership(resume)
+        serial = self._request_serial
 
     def current_capabilities(self) -> ConversationCapabilities:
         return project_capabilities(self.state, closing=self._closing,
@@ -573,9 +573,9 @@ class HostedMuxShellV1:
 
         async def apply() -> HostedMuxState:
             try:
+                self.notice = "cwd / user_home; /help"
                 result = await operation()
                 self._sync_editor()
-                self.notice = "cwd / user_home; /help"
                 return result
             finally:
                 self._membership_pending = False

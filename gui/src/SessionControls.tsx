@@ -6,7 +6,7 @@ import { SessionCommandView } from "./SessionCommandView";
 import { UiIcon } from "./UiIcon";
 import type {
   PendingSessionMutation, SessionCommandData, SessionMutation, SessionOperationPort,
-  SessionOperationReply, SessionOperationScope,
+  SessionOperationReply, SessionOperationScope, SideQuestion,
 } from "./client/sessionOperations";
 
 export type SessionControlsPage = "info" | "tools" | "extensions" | "lsp" | "command";
@@ -31,6 +31,8 @@ type Feedback = { kind: "succeeded" | "interrupted" | "failed" | "notFound"; rea
 
 interface Props extends SessionPanel {
   scope: SessionOperationScope;
+  side?: SideQuestion;
+  historyReceipts?: Map<string, string>;
   request: SessionOperationPort;
   pending: Map<string, PendingSessionMutation>;
   pendingKey: string;
@@ -42,7 +44,7 @@ interface Props extends SessionPanel {
 }
 
 export function SessionControls({
-  page, name: commandName = "", command, args = "", scope, request, pending, pendingKey, executionKey: revisionKey, canMutate, onClose, approvalPending, onHistoryChange,
+  page, name: commandName = "", command, args = "", scope, side, request, historyReceipts, pending, pendingKey, executionKey: revisionKey, canMutate, onClose, approvalPending, onHistoryChange,
 }: Props) {
   const { t, i18n } = useTranslation("session");
   // A foreground turn can finish while a side question is still answering.
@@ -63,6 +65,7 @@ export function SessionControls({
   const [feedback, setFeedback] = useState<Feedback>();
   const panelKey = JSON.stringify([page, commandName, command, args]);
   const operation = pending.get(pendingKey);
+  const previousTree = commandName === "tree" && !operation && !feedback && historyReceipts?.get(pendingKey);
   const refresh = () => setRevision((value) => value + 1);
 
   useLayoutEffect(() => {
@@ -82,6 +85,12 @@ export function SessionControls({
     let active = true;
     const address = { sessionId, serviceInstanceId, connectionEpoch };
     async function readPanel(): Promise<SessionOperationReply> {
+      if (previousTree) {
+        const prior = await request(address, { action: "lookup", submissionId: previousTree });
+        if (prior?.state?.status === "succeeded" && prior.data) return prior;
+        return { data: { command: "tree", truncated: true } };
+      }
+      if (commandName === "btw") return side?.receipt ?? { error: "operation_unavailable" };
       if (page === "extensions") return request(address, { action: "command", name: page, args: query });
       if (page !== "command") return request(address, { action: page });
       // Like Hosted TUI, resolve access for the full invocation. A command
@@ -124,7 +133,7 @@ export function SessionControls({
       if (active) setRead({ revision, executionKey, error: "connection_failed" });
     });
     return () => { active = false; };
-  }, [request, page, commandName, query, sessionId, serviceInstanceId, connectionEpoch, revision, executionKey]);
+  }, [request, side, previousTree, page, commandName, query, sessionId, serviceInstanceId, connectionEpoch, revision, executionKey]);
 
   useEffect(() => {
     if (!operation || submitting) return;
@@ -151,6 +160,13 @@ export function SessionControls({
         if (state.status === "running" || state.status === "accepted") {
           timer = setTimeout(() => void lookup(), 800);
           return;
+        }
+        if (historyReceipts && state.status === "succeeded" && reply?.data?.command === "tree") {
+          // Keep a bounded lookup identity even when another panel observed completion.
+          historyReceipts.delete(pendingKey);
+          const oldest = historyReceipts.keys().next().value;
+          if (historyReceipts.size >= 64 && oldest) historyReceipts.delete(oldest);
+          historyReceipts.set(pendingKey, operation.id);
         }
         pending.delete(pendingKey);
         if (operation.panelKey !== panelKey) {
@@ -264,10 +280,19 @@ export function SessionControls({
         {t("sessionControls.apply")}
       </button>
     </div>}
+    {previousTree && data && <button className="secondary-button" onClick={() => {
+      historyReceipts?.delete(pendingKey);
+      refresh();
+    }}>{t("history.treeTitle")}</button>}
     {page === "command" && !operation && data && <SessionCommandView name={commandResult?.command ?? commandName}
-      data={commandResult} args={args} request={request} scope={scope} enabled={canApply}
+      data={commandResult} side={side} args={args} request={request} scope={scope} enabled={canApply}
       submit={(value) => void mutate({ action: "command", name: commandName, args: value })}
-      open={onHistoryChange ?? (async () => onClose())} />}
+      open={async (...values) => {
+        const saved = historyReceipts?.get(pendingKey);
+        if (onHistoryChange) await onHistoryChange(...values);
+        else onClose();
+        if (saved && saved === historyReceipts?.get(pendingKey)) historyReceipts.delete(pendingKey);
+      }} />}
     {page === "extensions" && data && <ul className="session-tool-list">
       {(data.extension ? [data.extension] : data.extensions)?.map((item) => <li key={item.id}>
         <strong>{item.name || item.id}</strong>

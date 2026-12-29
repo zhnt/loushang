@@ -31,6 +31,9 @@
     }
   },
   "history": {
+    "withoutDraft": "不恢复草稿，继续打开",
+    "draftFailed": "未能恢复草稿，请检查现有输入或重试。",
+    "incompleteReceipt": "历史操作结果不完整，请先核对会话，避免重复创建。",
     "treeTitle": "会话历史",
     "branchTitle": "创建分支",
     "fork": "复制会话",

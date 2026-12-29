@@ -31,6 +31,9 @@
     }
   },
   "history": {
+    "withoutDraft": "Continue without draft",
+    "draftFailed": "Could not restore the draft. Check the current input or retry.",
+    "incompleteReceipt": "Incomplete history result. Check your sessions before navigating again.",
     "treeTitle": "Session history",
     "branchTitle": "Create branch",
     "fork": "Copy session",

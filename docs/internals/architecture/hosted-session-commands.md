@@ -166,3 +166,22 @@ their own policy-aware entry points. GUI can use the existing model operations
 and the four command operations with the same authority and result handling.
 
 See [GUI Session capabilities](gui-session-capabilities.md) for graphical entries and shared ownership.
+
+## PR 1136 recovery rules
+
+At GUI baseline 2eab96d1d, Codex as delegated integrator accepts the
+[reviewed scope](gui-session-capabilities.md#pr-1136). Host authorization,
+command submission, history ownership and Mux admission remain unchanged.
+Only history-visible user and assistant rows may be targeted by Hosted tree
+navigation. Only user text is restorable. The result retains the selected ID
+or both sibling IDs. If inline draft text would overflow the result, draftRef
+carries v1, source record, UTF-8 size and SHA-256. Read bounded binary pages
+from the authorized source via tree's read-only draft-v1 arguments. Verify
+the whole draft before applying it to the matching, unchanged empty editor.
+Never replay a navigation to recover a draft. Older clients can still open a
+sibling using its IDs. A legacy truncated result requires reconciliation.
+
+The Host owns export execution. The terminal owns its destination, transfer
+and atomic publication. An explicit retry may create a fresh archive.
+The GUI owns a side question until completion or dismissal, independent
+of transient panel mounts. No storage or topology change is required.
