@@ -1,5 +1,7 @@
 # Validating a continuous instance import
 
+[10C–10G placement and surviving behavior](management-consolidation.md#decision-and-scope)
+
 [Management dependency refinement](management-boundaries.md)
 
 - Authority: component design under [admission scaling](admission-scaling.md)

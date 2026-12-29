@@ -1,5 +1,7 @@
 # D1 首切片：Plugin 管理账本装配共享设计 R2
 
+[10C–10G placement and surviving behavior](management-consolidation.md#decision-and-scope)
+
 [Management dependency refinement](management-boundaries.md)
 
 ## 状态与范围
@@ -15,7 +17,7 @@
 
 ## 当前实现
 
-2026-11-22，旧版工作区的生命周期、管理命令和只读查询共用 [Harness Plugin Management 装配](../../../../../src/loushang/harness/plugin_management/assembly.py)。同一操作按原顺序绑定 GC 和 Desired State，检查兼容版本，在可写路径恢复管理操作，再绑定实例和包账本。生命周期路径在恢复后沿用第二次版本查询及迁移协调器。
+在 `86e9f8be7`，旧版工作区的生命周期、管理命令和只读查询共用 [Harness Plugin Management 装配](../../../../../src/loushang/harness/plugin_management/assembly.py)。按顺序绑定 GC、期望状态、退役意图与集合、安全来源和实例账本，再创建管理服务。仅可写路径传入实例索引推进回调。检查兼容版本后，仅可写路径恢复管理操作。生命周期路径随后再次查询版本并创建迁移协调器，最后绑定包账本。
 
 [Harness Package Product](../../../../../src/loushang/harness/package_product/_legacy_runtime.py) 持有启动租约的装配范围。装配失败时释放本次取得的租约，已有进程租约继续由原持有者管理。只读入口使用严格加载策略，无目录准备、租约取得或恢复步骤。Coding 提供布局、产品策略、版本来源和名义生命周期对象。Fenced B 继续使用自己的 epoch 与准入流程。
 

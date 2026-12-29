@@ -1,5 +1,7 @@
 # Loushang Plugin Architecture
 
+[Management consolidation 10C–10G](management-consolidation.md) · [Reviews and delivery](management-consolidation-evidence.md)
+
 [10A preflight reuse](preflight-reuse.md) · [Review and delivery](preflight-reuse-evidence.md)
 
 [Management boundaries](management-boundaries.md) · [Review and verification](management-boundaries-evidence.md)
