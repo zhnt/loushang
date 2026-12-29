@@ -6,6 +6,11 @@
 - Owner — PPT
 - Parent [ARD-037](../../../decisions/accepted/ARD-037-ppt-product.md) and [8B–8E](../../design.md)
 
+[PPT-002](PPT-002-structured-presentations.md) replaces the four-package
+decision, the dependency diagram and the native writer's ownership of
+body positions for both entries. All other clauses survive, including
+the independent readback requirement and the legacy text format.
+
 ## User outcome and decision
 
 An author supplies a bounded outline, can explicitly allow pagination and
@@ -41,7 +46,7 @@ reopen. No new host, dependency, configuration or shared schema.
 | Cross-check the pagination count | programming.check owns the fixed request, bounded child interaction and handle close. The host supplies admission and launcher. | Independent of edit. A count does not certify the delivered slides. |
 | Request a suggestion | delegation owns one explicit handoff, validation and scoped cleanup. The host owns the independent Coding application and final shutdown. | No implicit activation, authority transfer or automatic application of text. |
 
-Direct source dependencies after the change (arrows point to suppliers)
+Historical 9A dependency diagram, retired by [PPT-002](PPT-002-structured-presentations.md)
 
     presentation ─┬─> document (including layout)
                   └─> python-pptx on render

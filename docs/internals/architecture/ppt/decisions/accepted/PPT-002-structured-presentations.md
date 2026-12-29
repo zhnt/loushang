@@ -1,7 +1,7 @@
 # PPT-002 — Structured documents, layout and themes (9B)
 
-- Authority — proposed PPT-local architecture, components and detailed contract
-- Design status — proposed
+- Authority — normative PPT-local architecture, components and detailed contract
+- Design status — accepted, see [review](../../structured-review.md)
 - Implementation status — pending
 - Owner — PPT
 - Parent [ARD-037](../../../decisions/accepted/ARD-037-ppt-product.md) · [8B–8E](../../design.md) · [PPT-001](../accepted/PPT-001-component-boundaries.md)

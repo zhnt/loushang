@@ -10,7 +10,8 @@
 
 ## Accepted PPT decisions
 
-- [PPT-001](decisions/accepted/PPT-001-component-boundaries.md) governs the four components and refines 8C readback. All 8B–8E clauses survive. [Acceptance](component-review.md) · [9A evidence](component-verification.md).
+- [PPT-002](decisions/accepted/PPT-002-structured-presentations.md) governs structured content, the current target dependency diagram, shared body positions and themes. [Acceptance](structured-review.md).
+- [PPT-001](decisions/accepted/PPT-001-component-boundaries.md) retains legacy pagination, encoding and independent readback. Its package count, diagram and body coordinates are superseded by PPT-002. All 8B–8E clauses survive. [Acceptance](component-review.md) · [9A evidence](component-verification.md).
 
 Inherit [system principles](../loushang-architecture-principles.md)
 and [system terminology](../README.md). PPT owns editable documents,
