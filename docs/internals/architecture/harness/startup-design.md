@@ -2,7 +2,7 @@
 
 - Authority: Session internal design under [ARD-038](../decisions/accepted/ARD-038-harness-overall-architecture.md) and [ARD-039](../decisions/accepted/ARD-039-harness-consumer-contracts.md)
 - Design status: accepted
-- Implementation status: planned
+- Implementation status: local
 - Owner: Harness Session with Coding composition
 
 ## 边界和现状

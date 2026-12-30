@@ -139,6 +139,18 @@ Coding selects the Worker query implementations at its existing wiring point.
 The bound controller captures a consumer from the current Session on demand.
 See the [dependency and compatibility checks](assembly-verification.md).
 
+[Session startup](startup-design.md) retains one SessionStartupCustody in
+bootstrap_construction. It coordinates admission, Catalog preparation,
+handoff and rollback. Inside the private [_startup package](../../../../src/loushang/harness/session/_startup/),
+workspace selects the admitted route, tools prepares the root registry,
+managed prepares the original plugin lease and roots tracks partial progress.
+Inputs and publication records carry the same typed authorities.
+Coding chooses its [storage operations](../../../../src/loushang/harness/session/plugin_lifecycle/_coding_startup.py)
+through the existing lifecycle adapter. Only the interactive path attempts
+legacy admission recovery. A pending result suppresses tools in this runtime
+while preserving the recorded choice.
+See the [startup verification](startup-verification.md).
+
 Session startup also configures Skill discovery on the existing Resource
 Loader: selecting the deepest current Host root containing the Session cwd for
 attached workspaces, suppressing project discovery inside private roots, and
