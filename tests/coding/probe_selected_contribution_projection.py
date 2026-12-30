@@ -12,6 +12,7 @@ import loushang.harness.session.product_composition_assembly as core
 from loushang.harness.resources.packages.plugin_lifecycle.commit_records import (
     PluginRevisionRefV1,
 )
+from loushang.harness.resources.plugins.declarations import PluginDeclarationCodecError
 from loushang.harness.resources.plugins.selection import (
     PluginContributionRef,
     PluginEffectiveConfigurationEntry,
@@ -294,7 +295,13 @@ def observe(case, monkeypatch):
                         None
                         if e is None
                         else dict(
-                            type=type(e).__module__ + "." + type(e).__qualname__,
+                            # The original import now aliases the shared protocol class.
+                            # Only the identical exception may use the fixture's old path.
+                            type=(
+                                "loushang.harness.resources.plugins.declarations.PluginDeclarationCodecError"
+                                if type(e) is PluginDeclarationCodecError
+                                else type(e).__module__ + "." + type(e).__qualname__
+                            ),
                             args=list(e.args),
                             code=getattr(e, "code", None),
                             cause=graph(e.__cause__),

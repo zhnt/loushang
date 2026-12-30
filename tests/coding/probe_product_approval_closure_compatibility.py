@@ -25,7 +25,7 @@ from loushang.harness.capabilities import component_host as component_module
 from loushang.harness.plugin_authoring import host as host_module
 from loushang.harness.resources.plugins import selection as values
 from loushang.harness.resources.plugins.import_realm import PluginImportRealm
-from loushang.harness.session import product_composition_assembly
+from loushang.harness.session._product_composition import providers
 from loushang.harness.session.product_composition_assembly import (
     ProductPluginCompositionAssembly,
     ProductPluginPlanSeed,
@@ -398,7 +398,7 @@ def observe(name, base, patch):
 
     if hasattr(code, "CapabilityComponentHost"):
         patch.setattr(code, "CapabilityComponentHost", ComponentHost)
-    patch.setattr(product_composition_assembly, "CapabilityComponentHost", ComponentHost)
+    patch.setattr(providers, "CapabilityComponentHost", ComponentHost)
 
     def owner_snapshot():
         trace.append(["owner-snapshot"])
@@ -554,6 +554,8 @@ def observe(name, base, patch):
         finalize = code._finalize_selection
         approve_inputs = code._approve_activation_and_bind_inputs
     else:
+        # The policy captured the exact parent type when the product was wired.
+        workspace_policy = replace(workspace_policy, resume_parent_type=Parents)
         finalize = workspace_policy.finalize_selection
         approve_inputs = workspace_policy.approve_inputs
     try:

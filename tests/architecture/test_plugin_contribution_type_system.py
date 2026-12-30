@@ -59,7 +59,7 @@ def test_contribution_kinds_have_one_canonical_closed_definition() -> None:
     assert definitions == (CONTRIBUTION_TYPES,)
 
     owner_source = Path(
-        "src/loushang/harness/session/product_composition_assembly.py"
+        "src/loushang/harness/session/_product_composition/contributions.py"
     ).read_text(encoding="utf-8")
     product_source = Path(
         "src/loushang/coding/composition/product_capability_plugins.py"

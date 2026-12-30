@@ -2,15 +2,14 @@
 
 from __future__ import annotations
 
+from abc import ABC, abstractmethod
 from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, ClassVar, Generic, Protocol, Self, TypeVar
+from typing import TYPE_CHECKING, Any, ClassVar, Generic, Self, TypeVar
 
-from loushang.foundation.host_environment import (
-    HostEnvironment,
-)
+from loushang.foundation.host_environment import HostEnvironment
 from loushang.harness.capabilities.contribution_admission import (
     OwnerContributionAuthority,
     OwnerContributionKind,
@@ -22,6 +21,12 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
     PackageProductSelectedPluginManifestV1,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
+from loushang.harness.resource_catalog.product_snapshot_source import (
+    ProductSelectedResourceInput,
+    project_base_resource_inputs,
+    read_captured_resource_body,
+    validate_base_resource_selection,
+)
 from loushang.harness.resources.packages.roots import SelectedPluginPackageInput
 from loushang.harness.resources.plugins.authority import PluginRuntimeResolution
 from loushang.harness.resources.plugins.declarations import (
@@ -39,6 +44,29 @@ from loushang.harness.resources.plugins.types import (
 )
 from loushang.harness.session._product_composition._constants import (
     _BasePluginStartupOptions,
+)
+from loushang.harness.session._product_composition.contributions import (
+    ProductContributionOwnerBinding,
+    ProductPluginSelectionSeed,
+    prepare_compiled_registration_packs,
+)
+from loushang.harness.session._product_composition.data import (
+    ProductDataBaseSelection,
+    ProductDataResourcePolicy,
+    SelectedProductDataCandidatePreparer,
+    _CaptureResourceBodies,
+    assemble_agent_data_composition,
+    selected_data_declarations,
+)
+from loushang.harness.session._product_composition.plan_seed import (
+    ProductPluginPlanSeed,
+)
+from loushang.harness.session._product_composition.providers import (
+    BoundBasePluginSession,
+    ProductPluginCompositionAssembly,
+    ProductPluginCompositionAssemblyRequest,
+    ProductPluginCompositionPreparation,
+    prepare_product_plugin_composition,
 )
 from loushang.harness.session.composition_evidence import _CompositionSetPlanRecord
 from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
@@ -59,6 +87,9 @@ if TYPE_CHECKING:
         _ManagedPluginLifecycle,
     )
     from loushang.harness.plugin_management.records import PluginInstallationKeyV1
+    from loushang.harness.resource_catalog.product_snapshot_source import (
+        CapturedProductResourceBody,
+    )
     from loushang.harness.resources.packages.materializer import PackageMaterializer
     from loushang.harness.session._product_composition._constants import (
         _BaseSessionLease,
@@ -68,21 +99,10 @@ if TYPE_CHECKING:
         _CleanupFlags,
         _PreparedCompositionCleanup,
     )
-    from loushang.harness.session.product_composition_assembly import (
-        BoundBasePluginSession,
-        ProductContributionOwnerBinding,
-        ProductPluginCompositionAssembly,
-        ProductPluginCompositionPreparation,
-        ProductPluginPlanSeed,
-        ProductPluginSelectionSeed,
-        SelectedProductDataCandidatePreparer,
-        StoreBaseSessionCompilation,
-    )
 
 
 _BaseChangeT = TypeVar("_BaseChangeT")
 _BodyT = TypeVar("_BodyT")
-_BodyCo = TypeVar("_BodyCo", covariant=True)
 _PreparedBaseT = TypeVar("_PreparedBaseT", bound="_PreparedBasePluginComposition[Any]")
 _BoundBaseSessionT = TypeVar("_BoundBaseSessionT", bound="BoundBasePluginSession")
 _ToolPackOwnerT = TypeVar("_ToolPackOwnerT")
@@ -334,16 +354,14 @@ class _PreparedBasePluginComposition(
         product_label: str,
     ) -> ProductPluginCompositionPreparation:
         """Compile the pinned base selection for one Agent Session."""
-        import loushang.harness.session.product_composition_assembly as assembly
-
-        if not isinstance(selection_seed, assembly.ProductPluginSelectionSeed):
+        if not isinstance(selection_seed, ProductPluginSelectionSeed):
             raise TypeError(f"{product_label} base Session selection seed is invalid")
         if plugin_id not in selection_seed.selection.plan.selected_plugin_ids:
             raise ValueError(
                 f"{product_label} base Session selection omits {plugin_id}"
             )
-        return assembly.prepare_product_plugin_composition(
-            assembly.ProductPluginCompositionAssemblyRequest.for_agent_session(
+        return prepare_product_plugin_composition(
+            ProductPluginCompositionAssemblyRequest.for_agent_session(
                 selection_seed
             ),
             evaluated_at=evaluated_at,
@@ -549,10 +567,8 @@ class ProductBasePluginPolicy:
     def bind_owners(
         self, owner_ids: Collection[str]
     ) -> tuple[ProductContributionOwnerBinding, ...]:
-        import loushang.harness.session.product_composition_assembly as assembly
-
         return tuple(
-            assembly.ProductContributionOwnerBinding(
+            ProductContributionOwnerBinding(
                 authority=OwnerContributionAuthority.for_direct_session(
                     owner_id=owner,
                     contribution_kind=kind,
@@ -583,9 +599,7 @@ class ProductBasePluginPolicy:
         ],
     ) -> _RegistrationOwnersT:
         """Build both registration owners against the same verified admission gate."""
-        import loushang.harness.session.product_composition_assembly as assembly
-
-        if isinstance(base, assembly.StoreBaseSessionCompilation):
+        if isinstance(base, StoreBaseSessionCompilation):
             plan = base.plan
             product_composition = base.product_composition
             owner_bindings = base.owner_bindings
@@ -600,7 +614,7 @@ class ProductBasePluginPolicy:
             owner_bindings = published.contribution_request.owner_bindings
             scope_id = base.scope_id
         tool_contribution_id = base.tool_contribution_id
-        tool, command, gate = assembly.prepare_compiled_registration_packs(
+        tool, command, gate = prepare_compiled_registration_packs(
             plan,
             product_composition,
             owner_bindings=owner_bindings,
@@ -677,11 +691,9 @@ class ProductBasePluginPolicy:
         tuple[_BodyT, ...],
     ]:
         """Recheck Store declarations, bind their owners and capture only admitted bodies."""
-        import loushang.harness.session.product_composition_assembly as assembly
-
-        compilation, owners = assembly.assemble_agent_data_composition(
+        compilation, owners = assemble_agent_data_composition(
             plan,
-            assembly.selected_data_declarations(selected),
+            selected_data_declarations(selected),
             prepare=prepare_candidate,
             bind_owners=lambda candidates: self.bind_owners(
                 {item.owner_id for item in candidates}
@@ -704,8 +716,6 @@ class ProductBasePluginPolicy:
         specialize_revision: Callable[[str], str] | None = None,
     ) -> tuple[ProductPluginPlanSeed, str | None, tuple[str, ...]]:
         """Use the exact published pair and managed revision."""
-        import loushang.harness.session.product_composition_assembly as assembly
-
         [package] = runtime.packages
         [binding] = runtime.bindings
         owners = select_owners()
@@ -728,7 +738,7 @@ class ProductBasePluginPolicy:
                 else policy_revision
             ),
         )
-        seed = assembly.ProductPluginPlanSeed.from_package_bindings(
+        seed = ProductPluginPlanSeed.from_package_bindings(
             plan,
             ((package, binding),),
             owner_bindings=self.bind_owners({owner for owner, _ in owners}),
@@ -736,12 +746,125 @@ class ProductBasePluginPolicy:
         return seed, tool_id, tools
 
 
-class _CaptureResourceBodies(Protocol[_BodyCo]):
-    def __call__(
-        self,
-        selected: PackageProductSelectedPluginManifestV1 | None,
-        compilation: ProductCompositionCompilation,
-        /,
+_CapturedBodyT = TypeVar("_CapturedBodyT", bound="CapturedProductResourceBody")
+
+
+@dataclass(frozen=True, repr=False, eq=False)
+class StoreBaseSessionCompilation(ABC, Generic[_CapturedBodyT]):
+    """The compiled Store base, its host selection and its admitted Tool and Resource inputs."""
+
+    __slots__ = ()
+    _base_resource_plugin_id: ClassVar[str]
+    _base_resource_changed_authority: ClassVar[str]
+    _maximum_resource_read_bytes: ClassVar[int]
+    plan: PluginSelectionPlanV2
+    product_composition: ProductCompositionCompilation
+    owner_bindings: tuple[ProductContributionOwnerBinding, ...] = field(
+        repr=False, compare=False
+    )
+    host_environment: HostEnvironment
+    selected_manifest: PackageProductSelectedPluginManifestV1 = field(
+        repr=False, compare=False
+    )
+    tool_contribution_id: str | None
+    tool_names: tuple[str, ...]
+    resource_bodies: tuple[_CapturedBodyT, ...] = field(repr=False)
+    selected_capability_manifests: tuple[
+        PackageProductSelectedPluginManifestV1, ...
+    ] = field(default=(), repr=False, compare=False)
+    selected_external_data_manifests: tuple[
+        PackageProductSelectedPluginManifestV1, ...
+    ] = field(default=(), repr=False, compare=False)
+
+    _base_resource_trust_classes: ClassVar[tuple[str, ...]]
+
+    def _data_base_selection(self) -> ProductDataBaseSelection:
+        """Reuse the original Store plan and owner facts when adding resources."""
+        return ProductDataBaseSelection(
+            self.plan,
+            self.selected_manifest,
+            self.owner_bindings,
+            self._base_resource_trust_classes,
+        )
+
+    @classmethod
+    def from_selected_store(
+        cls,
+        selected: PackageProductSelectedPluginManifestV1,
+        composition_set: object,
         *,
-        external_selected: tuple[PackageProductSelectedPluginManifestV1, ...],
-    ) -> tuple[_BodyCo, ...]: ...
+        installation_key: PluginInstallationKeyV1,
+        session_id: str,
+        host_environment: HostEnvironment,
+        evaluated_at: int,
+        include_tool_contribution: bool = True,
+        include_tool_claim_prompt: bool = True,
+        include_skill_contribution: bool = True,
+        include_command_contribution: bool = True,
+        policy: ProductBasePluginPolicy,
+        prepare_plan: Callable[
+            ..., tuple[PluginSelectionPlanV2, str | None, tuple[str, ...]]
+        ],
+        resources: ProductDataResourcePolicy[_CapturedBodyT],
+        incomplete: Callable[[], Exception],
+    ) -> Self:
+        """Keep the admitted plan and its captured resources in one Store compilation."""
+        plan, tool_contribution_id, tool_names = prepare_plan(
+            selected,
+            composition_set,
+            installation_key=installation_key,
+            session_id=session_id,
+            host_environment=host_environment,
+            include_tool_contribution=include_tool_contribution,
+            include_tool_claim_prompt=include_tool_claim_prompt,
+            include_skill_contribution=include_skill_contribution,
+            include_command_contribution=include_command_contribution,
+        )
+        composition, owners, bodies = policy.compile_store_resources(
+            selected,
+            plan,
+            evaluated_at=evaluated_at,
+            prepare_candidate=resources.prepare_candidate,
+            incomplete=incomplete,
+            capture_bodies=resources.capture_bodies,
+        )
+        return cls(
+            plan=plan,
+            product_composition=composition,
+            owner_bindings=owners,
+            host_environment=host_environment,
+            selected_manifest=selected,
+            tool_contribution_id=tool_contribution_id,
+            tool_names=tool_names,
+            resource_bodies=bodies,
+        )
+
+    def __post_init__(self) -> None:
+        validate_base_resource_selection(
+            self,
+            (binding.authority for binding in self.owner_bindings),
+            self.resource_bodies,
+            base_plugin_id=self._base_resource_plugin_id,
+            changed_authority=self._base_resource_changed_authority,
+        )
+
+    @staticmethod
+    @abstractmethod
+    def _resource_body_unavailable() -> Exception:
+        """Return the Product-specific error for an absent or oversized admission."""
+
+    def read_resource_body(
+        self, admission_fingerprint: str, *, max_bytes: int
+    ) -> bytes:
+        """Read only one admitted body from the immutable Product root capture."""
+        return read_captured_resource_body(
+            self.resource_bodies,
+            admission_fingerprint,
+            max_bytes=max_bytes,
+            maximum_bytes=self._maximum_resource_read_bytes,
+            unavailable=self._resource_body_unavailable,
+        )
+
+    def product_resource_inputs(self) -> tuple[ProductSelectedResourceInput, ...]:
+        """Pair captured bytes with their exact Product owner admissions."""
+        return project_base_resource_inputs(self, self.resource_bodies)

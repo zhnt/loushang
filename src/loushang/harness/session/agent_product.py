@@ -324,6 +324,12 @@ class _WorkerSymbolQuery(Protocol):
     async def query(self, *, symbol: str) -> str: ...
 
 
+if TYPE_CHECKING:
+    _WorkerSymbolCapture = Callable[
+        ["AgentProductSession", type[_WorkerSymbolFacetConsumer]], _WorkerSymbolQuery
+    ]
+
+
 class WorkerSymbolQueryToolExecution:
     """Execute a selected Worker Tool exclusively through its bound Session."""
 
@@ -2187,7 +2193,7 @@ class AgentProductSession(AgentSessionAdapterMixin):
     def _worker_query(self) -> SessionWorkerQuery:
         hook = self.__dict__.get("_worker_query_hook")
         if hook is None:
-            hook = SessionWorkerQuery(self)
+            hook = SessionWorkerQuery(self, capture_worker_symbol_consumer)
             self.__dict__["_worker_query_hook"] = hook
         return hook
 

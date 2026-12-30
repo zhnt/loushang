@@ -132,6 +132,12 @@ from loushang.harness.session._cleanup import (
     retain_session_construction_failure,
     run_cleanup_steps,
 )
+from loushang.harness.session._product_composition.inputs import (
+    PreparedAgentSessionOptions as PreparedAgentSessionOptions,
+)
+from loushang.harness.session._product_composition.inputs import (
+    _PreparedSessionManager as _PreparedSessionManager,
+)
 from loushang.harness.session._resume_continuation import _ResumeBootstrapWriter
 from loushang.harness.session.bootstrap_configuration import (
     CatalogBootstrapProjectionPreparer,
@@ -200,7 +206,6 @@ from loushang.harness.workspace.operations import LOCAL_TOOL_OPERATIONS
 
 if TYPE_CHECKING:
     from loushang.agent.types import ThinkingLevel
-    from loushang.ai.api_registry import APIRegistry
     from loushang.ai.model.registry import ModelRegistry
     from loushang.ai.prepared_request import PreparedRequestLimits
     from loushang.foundation.host_environment import (
@@ -251,7 +256,6 @@ if TYPE_CHECKING:
         AgentProductSession,
         BranchSummaryExecutor,
         FooterDataPort,
-        ResourceCatalogRefreshBootstrapFactory,
         WorkerSymbolQueryToolExecution,
     )
     from loushang.harness.session.capability_composition_inputs import (
@@ -1296,7 +1300,6 @@ __all__ = [
 
 
 if TYPE_CHECKING:
-    from loushang.harness.extensions.agent import ExtensionRunner
     from loushang.harness.extensions.types import LoadedExtension
     from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
         _PreparationFailureCleanup,
@@ -1385,55 +1388,12 @@ class _DirectSessionBasePreparation(_PreparedStartupPlugin, Protocol):
 _CompactionCapacityProbe = Callable[["CompactionPreparation", object, "PreparedRequestLimits | None"], bool]
 
 
-class _PreparedSessionManager(Protocol):
-    def get_cwd(self) -> str: ...
-
-    def get_header(self) -> ConversationHeader: ...
-
-
 class SessionCompositionExtension(Protocol):
     """Extend the prepared Product inputs inside startup custody."""
 
     def __call__(
         self, inputs: SessionCapabilityCompositionInputs, /
     ) -> tuple[SessionCapabilityCompositionInputs, CapabilityComponentHost]: ...
-
-
-class PreparedAgentSessionOptions(TypedDict, total=False):
-    """Optional shared inputs for a Session prepared under startup custody."""
-
-    initial_model_override: Model | None
-    use_default_model: bool
-    settings_manager: SettingsManager | None
-    model_registry: ModelCatalog | None
-    resource_loader: ResourceLoader | None
-    resource_bundle: ResourceBundle | None
-    extension_runner: ExtensionRunner | None
-    tool_registry: WorkspaceToolRegistry | None
-    allowed_tool_names: list[str] | ToolSelection | None
-    active_tool_names: list[str] | None
-    default_activate_new_tools: bool | None
-    show_empty_tool_prompt: bool
-    base_prompt: str | None
-    diagnostics_service: DiagnosticsService | None
-    package_materializer: PackageMaterializer | None
-    package_product_lifecycle: PackageProductLifecycleOperationPort | None
-    package_product_inventory: PackageProductLifecycleInventoryPort | None
-    package_product_lifecycle_mode: PackageProductLifecycleMode
-    session_start_event: SessionStartEvent | None
-    api_registry: APIRegistry | None
-    footer_data_provider: FooterDataPort | None
-    exec_service: ExecService | None
-    output_capture_factory: ExecCaptureFactory | None
-    approval_resolver: InteractiveApprovalResolver | None
-    tool_policy_evaluator: PolicyEvaluator | None
-    capability_runtime: StagedResourceCompositionCandidate | None
-    side_question_binding: LegacySideQuestionBinding | None
-    sandbox_runtime: SandboxExecutionRuntime | None
-    workspace_capability_binding: CapabilityBundleProviderBinding | None
-    initial_resource_catalog_bootstrap: InitialSessionResourceCatalogBootstrap | None
-    resource_catalog_refresh_bootstrap_factory: ResourceCatalogRefreshBootstrapFactory | None
-    resource_catalog_refresh_lock: ResourceCatalogRefreshGatePort | None
 
 
 class PreparedAgentSessionInitialization(TypedDict):
@@ -2175,7 +2135,6 @@ class _CatalogSeedSource(_DirectSessionBasePreparation, _WorkspaceToolBase, Prot
     def plan_seed(self) -> ProductPluginPlanSeed: ...
 
     def resource_plan_seed(self) -> ProductPluginPlanSeed | None: ...
-
 
 
 _CatalogSeedSourceT = TypeVar("_CatalogSeedSourceT", bound=_CatalogSeedSource)

@@ -27,6 +27,8 @@ SESSION_BOOTSTRAP_CONSTRUCTION_PATH = Path(
 PRODUCT_COMPOSITION_ASSEMBLY_PATH = Path(
     "src/loushang/harness/session/product_composition_assembly.py"
 )
+COMPOSITION_COMPONENTS = PRODUCT_COMPOSITION_ASSEMBLY_PATH.parent / "_product_composition"
+CONSTRUCTION_INPUTS_PATH = COMPOSITION_COMPONENTS / "inputs.py"
 EXTENSION_RESOURCE_SOURCE_PATH = RESOURCE_ROOT / "_catalog_extension_source.py"
 EXTENSION_RESOURCE_RUNTIME_PATH = Path("src/loushang/harness/extensions/resources.py")
 CODING_SHADOW_ADAPTER_PATH = Path('src/loushang/coding/resources/catalog.py')
@@ -140,6 +142,7 @@ def test_rcp2_shadow_runner_is_private_and_has_no_production_importer() -> None:
         allowed = set()
         if path in {
             AGENT_PRODUCT_SESSION_PATH,
+            CONSTRUCTION_INPUTS_PATH,
             SESSION_BOOTSTRAP_CONSTRUCTION_PATH,
             Path("src/loushang/harness/session/session_graph_lifecycle.py"),
         }:
@@ -150,7 +153,9 @@ def test_rcp2_shadow_runner_is_private_and_has_no_production_importer() -> None:
         }:
             allowed.add("loushang.harness.resource_catalog.product_inputs")
         if path == CODING_SHADOW_ADAPTER_PATH:
-            # KD009 §12: the existing Catalog owner binds the loader receipt.
+            # KD009 §12: the product reaches the receipt through the Catalog contract.
+            allowed.add("loushang.harness.resource_catalog.catalog_inputs")
+        if path == ORCHESTRATION_ROOT / "catalog_inputs.py":
             allowed.add("loushang.harness.resource_catalog._loader_inputs")
         if path == SESSION_BOOTSTRAP_CONSTRUCTION_PATH:
             # Startup uses the loader's source policy type during Catalog admission.
@@ -174,7 +179,8 @@ def test_rcp2_shadow_runner_is_private_and_has_no_production_importer() -> None:
             CODING_EXTERNAL_DATA_PRODUCT_COMPOSITION_PATH,
             CODING_SHADOW_ADAPTER_PATH,
             CODING_BOOTSTRAP_PATH,
-            PRODUCT_COMPOSITION_ASSEMBLY_PATH,
+            COMPOSITION_COMPONENTS / "base_plugin.py",
+            COMPOSITION_COMPONENTS / "data.py",
         }:
             allowed.add("loushang.harness.resource_catalog.product_snapshot_source")
         restricted = {
@@ -251,6 +257,7 @@ def test_rcp4_joint_generation_has_one_private_session_bootstrap_adapter() -> No
     assert session_bootstrap_importers == {
         AGENT_PRODUCT_SESSION_PATH,
         PRODUCT_INPUTS_PATH,
+        CONSTRUCTION_INPUTS_PATH,
         SESSION_BOOTSTRAP_CONSTRUCTION_PATH,
         Path("src/loushang/harness/session/session_graph_lifecycle.py"),
     }
@@ -350,19 +357,19 @@ def test_rcp4_plc5_product_composition_assembly_is_one_private_product_root() ->
         CODING_SHADOW_ADAPTER_PATH,
         # Resume types its staged base Session using the same prepared input.
         Path("src/loushang/harness/session/_resume_continuation.py"),
-        Path("src/loushang/harness/session/_worker_provider.py"),
         Path("src/loushang/harness/session/agent_product.py"),
         Path("src/loushang/harness/session/bootstrap_construction.py"),
         Path("src/loushang/harness/session/plugin_lifecycle/_composition_cleanup.py"),
-        Path("src/loushang/harness/session/_product_composition/workspace.py"),
-        Path("src/loushang/harness/session/_product_composition/base_plugin.py"),
-        Path("src/loushang/harness/session/_product_composition/plan_seed.py"),
-        Path("src/loushang/harness/session/_product_composition/catalog.py"),
-        Path("src/loushang/harness/session/_product_composition/data.py"),
     }
     tool_owner_binding = Path("src/loushang/harness/session/tool_owner_binding.py")
     assert importers == common_importers | {tool_owner_binding}
-    imports = _imported_modules(PRODUCT_COMPOSITION_ASSEMBLY_PATH)
+    # Follow the same admission and activation logic at its current definitions.
+    sources = (
+        PRODUCT_COMPOSITION_ASSEMBLY_PATH,
+        COMPOSITION_COMPONENTS / "contributions.py",
+        COMPOSITION_COMPONENTS / "providers.py",
+    )
+    imports = set().union(*(_imported_modules(path) for path in sources))
     assert not imports & {
         "time",
         "loushang.coding",
@@ -395,7 +402,7 @@ def test_rcp4_plc5_product_composition_assembly_is_one_private_product_root() ->
         "loushang.harness.approval.plugin_activation",
     }
     assert all("mcp" not in name.lower() for name in imports)
-    source = PRODUCT_COMPOSITION_ASSEMBLY_PATH.read_text(encoding="utf-8")
+    source = "\n".join(path.read_text(encoding="utf-8") for path in sources)
     assert "PluginSelection" in source
     assert "prepare_owner_contribution_candidate" in source
     assert "ProductCompositionCompiler" in source

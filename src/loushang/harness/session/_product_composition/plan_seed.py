@@ -26,14 +26,17 @@ from loushang.harness.resources.plugins.types import (
     PluginSourceBinding,
     PublishedPluginPackage,
 )
+from loushang.harness.session._product_composition.contributions import (
+    ProductContributionOwnerBinding,
+    _validate_product_plugin_seed_evidence,
+)
 
 if TYPE_CHECKING:
     from loushang.harness.session._product_composition.data import (
         ProductDataBaseSelection,
         ProductDataResourcePolicy,
     )
-    from loushang.harness.session.product_composition_assembly import (
-        ProductContributionOwnerBinding,
+    from loushang.harness.session.plugin_lifecycle._session_lease import (
         _PluginSessionLease,
     )
 
@@ -263,8 +266,6 @@ class ProductPluginPlanSeed:
         base: PluginSelectionPlanV2 | ProductPluginPlanSeed | None = None,
     ) -> ProductPluginPlanSeed:
         """Bind capability configuration, package evidence and Tool custody in one seed."""
-        import loushang.harness.session.product_composition_assembly as assembly
-
         extend_seed = base if isinstance(base, ProductPluginPlanSeed) else None
         plan = build_product_plugin_selection_plan(
             product_id=product_id,
@@ -295,7 +296,7 @@ class ProductPluginPlanSeed:
             package_bindings,
             owner_bindings=(
                 *owner_bindings,
-                assembly.ProductContributionOwnerBinding(authority=tool_authority),
+                ProductContributionOwnerBinding(authority=tool_authority),
             ),
             extend_seed=extend_seed,
         )
@@ -363,51 +364,3 @@ class ProductPluginPlanSeed:
         object.__setattr__(self, "packages", packages)
         object.__setattr__(self, "bindings", bindings)
         object.__setattr__(self, "owner_bindings", owners)
-
-
-def _validate_product_plugin_seed_evidence(
-    *,
-    plugin_ids: tuple[str, ...],
-    packages: tuple[PublishedPluginPackage, ...],
-    bindings: tuple[PluginSourceBinding, ...],
-    owner_bindings: tuple[ProductContributionOwnerBinding, ...],
-) -> tuple[
-    tuple[PublishedPluginPackage, ...],
-    tuple[PluginSourceBinding, ...],
-    tuple[ProductContributionOwnerBinding, ...],
-]:
-    """Validate lineage shared by inert and finalized Product seeds."""
-
-    import loushang.harness.session.product_composition_assembly as assembly
-
-    packages = tuple(packages)
-    bindings = tuple(bindings)
-    owners = tuple(owner_bindings)
-    if not packages or any(
-        not isinstance(item, PublishedPluginPackage) for item in packages
-    ):
-        raise TypeError("Product Plugin seed packages are invalid")
-    if len(packages) != len(bindings) or any(
-        not isinstance(item, PluginSourceBinding) for item in bindings
-    ):
-        raise TypeError("Product Plugin seed bindings are invalid")
-    if tuple(item.manifest.name for item in packages) != plugin_ids:
-        raise ValueError("Product Plugin seed packages do not match plan")
-    if tuple(item.plugin_id for item in bindings) != plugin_ids:
-        raise ValueError("Product Plugin seed bindings do not match plan")
-    for package, binding in zip(packages, bindings, strict=True):
-        if (
-            binding.content_digest != package.content_digest
-            or binding.manifest_digest != package.manifest_digest
-            or binding.dependency_lock != package.dependency_lock
-        ):
-            raise ValueError("Product Plugin seed binding lineage is invalid")
-    if any(
-        not isinstance(item, assembly.ProductContributionOwnerBinding)
-        for item in owners
-    ):
-        raise TypeError("Product Plugin seed contribution owners are invalid")
-    owner_keys = tuple(item.owner_key for item in owners)
-    if len(owner_keys) != len(set(owner_keys)):
-        raise ValueError("Product Plugin seed contribution owners repeat")
-    return packages, bindings, owners
