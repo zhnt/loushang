@@ -103,7 +103,7 @@ if TYPE_CHECKING:
     from loushang.harness.package_product.product_runtime import (
         PackageProductRuntimeBindingV1,
     )
-    from loushang.harness.session.bootstrap_construction import (
+    from loushang.harness.session._startup.publication import (
         CatalogPreparedSessionPlugins,
     )
     from loushang.harness.session.product_composition_assembly import (

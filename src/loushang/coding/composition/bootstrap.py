@@ -146,6 +146,10 @@ from loushang.harness.session.extension_profiles import (
 from loushang.harness.session.plugin_lifecycle.coding import (
     bind_coding_managed_plugin_startup,
     coding_capability_plugin_failure_custodian,
+    coding_interactive_admission,
+    coding_managed_private_root,
+    coding_persistent_capability_root,
+    reconcile_coding_startup_compatibility,
 )
 from loushang.harness.session.resume import (
     ResumeBootstrapAdmission,
@@ -275,6 +279,7 @@ class _CodingResumeBootstrapAdmission(
 
 
 _PACKAGE_STARTUP = PackageStartupProfile(
+    interactive_admission=coding_interactive_admission,
     base_plugin_id="coding.base",
     standard_catalog=CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY,
     empty_product_catalog=CODING_PRODUCT_BASE_DISABLED_RESOURCE_CATALOG_SOURCE_POLICY,
@@ -511,6 +516,7 @@ _construct_admitted = partial(
     prepare_legacy_base=prepare_coding_base_plugin_session,
     bind_catalog_adapter=build_coding_initial_resource_catalog_adapter,
     legacy=LegacyCatalogPreparation(
+        reconcile_compatibility=reconcile_coding_startup_compatibility,
         default_revision=capability_plugins._CAPABILITY_WORKSPACE.default_policy_revision,
         make_request=create_coding_capability_plugin_composition_request,
         management_disabled=partial(
@@ -527,6 +533,8 @@ _construct_admitted = partial(
     ),
     prepare_managed=prepare_managed_plugins,
     capability_startup=CatalogCapabilityStartup(
+        persistent_root=coding_persistent_capability_root,
+        managed_private_root=coding_managed_private_root,
         temporary_prefix="loushang-coding-",
         private_plugin_id="coding.arch.default",
         private_directory="arch-private",

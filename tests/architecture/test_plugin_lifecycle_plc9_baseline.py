@@ -63,7 +63,7 @@ SOURCE_ROOTS = (Path("src/loushang"),)
 
 LEGACY_DISABLED_PLUGIN_FILES = {
     Path("src/loushang/harness/package_product/_coding_legacy_records.py"),
-    Path("src/loushang/harness/session/bootstrap_construction.py"),
+    Path("src/loushang/harness/session/_startup/workspace.py"),
     Path("src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py"),
     Path("src/loushang/harness/package_product/_coding_source_snapshot.py"),
     Path("src/loushang/harness/config/agent/_settings_codec.py"),
@@ -113,7 +113,7 @@ LEGACY_DISABLED_PLUGIN_SCOPE_COUNTS = Counter(
             "_ConfiguredContinuitySelection",
         ): 1,
         (
-            Path("src/loushang/harness/session/bootstrap_construction.py"),
+            Path("src/loushang/harness/session/_startup/workspace.py"),
             "PackageStartupProfile.select",
         ): 1,
         (Path("src/loushang/harness/package_product/_coding_legacy_records.py"), "<module>"): 3,

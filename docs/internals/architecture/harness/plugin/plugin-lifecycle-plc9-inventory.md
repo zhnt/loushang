@@ -794,8 +794,8 @@ materializes packages.
 
 PLC9B.0 began with the pre-runtime-migration snapshot at parent `4bd71d63`; A2
 revised the original snapshot. The current accepted source-wide inventories have
-119 ingress/declaration rows with 172 occurrences and 142 effect/capability rows
-with 161 occurrences. The executable
+119 ingress/declaration rows with 172 occurrences and 144 effect/capability rows
+with 163 occurrences. The executable
 guard parses Python syntax across `src/loushang`, including module/class/function
 scope, imports/renamed imports, names, attributes, and exact dynamic strings.
 Any count or qualified-site change must update this canonical inventory and
@@ -962,6 +962,12 @@ admitted route. Coding supplies the materializer type and package security polic
 The A204 Worker Product authority is also an accepted consumer of the existing
 Worker primitives, without enabling a new execution path.
 
+11C1 moved the prepared options annotation into composition inputs. 11C2
+placed the two materializer bounds and layout check in startup inputs.
+Each module imports the type once. Only the admitted workspace selection
+constructs the legacy backend. Managed preparation retains the supplied
+materializer type and opens it through the selected layout.
+
 <!-- plc9b-effect-inventory:start -->
 ```text
 src/loushang/coding/composition/base_plugin.py::<module>::CodingPackageMaterializer = 2
@@ -1080,8 +1086,14 @@ src/loushang/harness/resources/plugins/revisions.py::PluginRevisionStore.reopen:
 src/loushang/harness/session/_product_composition/base_plugin.py::<module>::PackageMaterializer = 1
 src/loushang/harness/session/_product_composition/base_plugin.py::ProductBasePluginPolicy::PackageMaterializer = 1
 src/loushang/harness/session/_product_composition/base_plugin.py::_PreparedBasePluginComposition.prepare_managed_base::PackageMaterializer = 1
+src/loushang/harness/session/_product_composition/inputs.py::<module>::PackageMaterializer = 1
+src/loushang/harness/session/_product_composition/inputs.py::PreparedAgentSessionOptions::PackageMaterializer = 1
 src/loushang/harness/session/_product_composition/workspace.py::<module>::PackageMaterializer = 1
 src/loushang/harness/session/_product_composition/workspace.py::CapabilityWorkspacePlanPolicy.prepare_managed::PackageMaterializer = 1
+src/loushang/harness/session/_startup/inputs.py::<module>::PackageMaterializer = 3
+src/loushang/harness/session/_startup/inputs.py::_ManagedStartupLayout.matches_package_materializer::PackageMaterializer = 1
+src/loushang/harness/session/_startup/workspace.py::<module>::GitPackageMaterializerBackend = 1
+src/loushang/harness/session/_startup/workspace.py::PackageStartupSelection.resolve_materializer::GitPackageMaterializerBackend = 1
 src/loushang/harness/session/agent_adapter.py::<module>::PackageMaterializer = 1
 src/loushang/harness/session/agent_adapter.py::AgentSessionAdapterMixin::PackageMaterializer = 1
 src/loushang/harness/session/agent_product.py::<module>::PackageMaterializer = 1
@@ -1090,13 +1102,9 @@ src/loushang/harness/session/bootstrap_configuration.py::<module>::PackageMateri
 src/loushang/harness/session/bootstrap_configuration.py::<module>::PackageSourceResolver = 1
 src/loushang/harness/session/bootstrap_configuration.py::StandardAgentSessionConfigurationRequest::PackageMaterializer = 1
 src/loushang/harness/session/bootstrap_configuration.py::StandardAgentSessionConfigurationRuntime._package_sources::PackageSourceResolver = 1
-src/loushang/harness/session/bootstrap_construction.py::<module>::GitPackageMaterializerBackend = 1
-src/loushang/harness/session/bootstrap_construction.py::<module>::PackageMaterializer = 3
+src/loushang/harness/session/bootstrap_construction.py::<module>::PackageMaterializer = 1
 src/loushang/harness/session/bootstrap_construction.py::AgentProductConstructionBinding.construct::PackageMaterializer = 1
-src/loushang/harness/session/bootstrap_construction.py::PackageStartupSelection.resolve_materializer::GitPackageMaterializerBackend = 1
-src/loushang/harness/session/bootstrap_construction.py::PreparedAgentSessionOptions::PackageMaterializer = 1
 src/loushang/harness/session/bootstrap_construction.py::_CatalogSessionArguments::PackageMaterializer = 1
-src/loushang/harness/session/bootstrap_construction.py::_ManagedStartupLayout.matches_package_materializer::PackageMaterializer = 1
 src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py::<module>::PackageMaterializer = 1
 src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py::InstalledContinuityInputs::PackageMaterializer = 1
 src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py::InstalledContinuityLifecycle.prepare_configured_installation::PackageMaterializer = 2
@@ -1385,7 +1393,7 @@ The listed scopes track the corresponding Product settings references.
 The nominal review fields and schema registrations now share
 `src/loushang/harness/package_product/_coding_legacy_records.py`.
 The package startup selection reads the legacy setting in
-`src/loushang/harness/session/bootstrap_construction.py::PackageStartupProfile.select`.
+`src/loushang/harness/session/_startup/workspace.py::PackageStartupProfile.select`.
 The configured selection and its handoff into installed Continuity live in
 `src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py`.
 

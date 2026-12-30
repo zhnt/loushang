@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     )
     from loushang.harness.capabilities.providers import CapabilityBundleProvider
     from loushang.harness.sandbox import SandboxExecutionRuntime
-    from loushang.harness.session.bootstrap_construction import (
+    from loushang.harness.session._startup.publication import (
         PreparedSessionPluginTypes,
     )
     from loushang.harness.session.cwd_audit import CwdBoundServicesAudit

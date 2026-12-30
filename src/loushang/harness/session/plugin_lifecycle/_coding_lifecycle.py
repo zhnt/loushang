@@ -148,7 +148,7 @@ def bind_coding_managed_plugin_startup(
     make_deferred_request, independent_providers=frozenset(),
 ):
     """Use the original Session startup lease and Coding's installed layout."""
-    from loushang.harness.session.bootstrap_construction import (
+    from loushang.harness.session._startup.managed import (
         prepare_managed_plugin_startup,
     )
 

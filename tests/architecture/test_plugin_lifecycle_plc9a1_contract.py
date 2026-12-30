@@ -277,15 +277,15 @@ def test_plc9a1_documents_and_tests_the_compatibility_floor() -> None:
 
 def test_plc9a1_all_durable_coding_callers_bind_the_fence() -> None:
     binding = _source(CODING_BINDING)
-    bootstrap = _source(Path("src/loushang/harness/session/bootstrap_construction.py"))
+    bootstrap = _source(Path("src/loushang/harness/session/plugin_lifecycle/_coding_startup.py"))
     continuity = _source(CODING_CONTINUITY)
     lifetime = _source(Path("src/loushang/harness/continuity/_binding_lifetime.py"))
 
     assert "bind_coding_plugin_enablement_compatibility(" in binding
-    assert "self.session_manager, resolve=resolve_coding_plugin_lifecycle_state_layout" in bootstrap
-    assert "self._plugin_lifecycle_layout(), self.services.settings_manager" in bootstrap
+    assert "session, resolve=resolve_coding_plugin_lifecycle_state_layout" in bootstrap
+    assert "_plugin_lifecycle_layout(session), settings_manager" in bootstrap
     assert "bind_coding_plugin_enablement_compatibility(" in bootstrap
-    assert "self._plugin_lifecycle_layout(), product_runtime, session_id=self.session_id" in bootstrap
+    assert "_plugin_lifecycle_layout(session), product_runtime, session_id=session_id" in bootstrap
     assert "bind_coding_configured_continuity = _CONFIGURED_CONTINUITY.bind" in continuity
     assert "retry_coding_continuity_bootstrap = _CONFIGURED_CONTINUITY.retry" in continuity
     assert "hold_installed_continuity_runtime(" not in continuity
