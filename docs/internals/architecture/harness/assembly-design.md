@@ -3,7 +3,7 @@
 - Authority: normative — Harness Session 内部组件与详细设计
 - Design status: accepted
 - [三视角评审和接受](assembly-review.md)
-- Implementation status: not-started
+- Implementation status: implemented locally · [验证与限制](assembly-verification.md)
 - Owner: Harness Session
 - Scope: [ARD-038](../decisions/accepted/ARD-038-harness-overall-architecture.md) 和 [ARD-039](../decisions/accepted/ARD-039-harness-consumer-contracts.md) 内部细化，基线 `634e3f06c`
 

@@ -131,6 +131,14 @@ finalization, and exact owner completion using original Seed/selection values,
 Host, and owner grouping. No generic startup engine, second coordinator, or
 registry is introduced merely to forward callbacks.
 
+[Session assembly](assembly-design.md) consumes shared construction options
+and reads the original Catalog handoff through a narrow protocol.
+The private _product_composition package owns contribution admission,
+provider binding, data compilation, plan completion and workspace preparation.
+Coding selects the Worker query implementations at its existing wiring point.
+The bound controller captures a consumer from the current Session on demand.
+See the [dependency and compatibility checks](assembly-verification.md).
+
 Session startup also configures Skill discovery on the existing Resource
 Loader: selecting the deepest current Host root containing the Session cwd for
 attached workspaces, suppressing project discovery inside private roots, and

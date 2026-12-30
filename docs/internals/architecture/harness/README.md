@@ -1,6 +1,6 @@
 # Loushang Harness Architecture
 
-[11C1 · Session assembly](assembly-design.md) · [Independent reviews](assembly-review.md)
+[11C1 · Session assembly](assembly-design.md) · [Independent reviews](assembly-review.md) · [Verification](assembly-verification.md)
 
 [ARD-039 · Harness consumer contracts](../decisions/accepted/ARD-039-harness-consumer-contracts.md) · [Review](consumer-review.md) · [Inventory](consumer-inventory.md) · [Verification](consumer-verification.md)
 
