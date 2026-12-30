@@ -2,7 +2,7 @@
 
 - Authority: [ARD-038 §3.1](../decisions/accepted/ARD-038-harness-overall-architecture.md) · [ARD-039](../decisions/accepted/ARD-039-harness-consumer-contracts.md) · [ARD-008](../decisions/accepted/ARD-008-workspace-upgrade-compatibility.md)
 - Design status: accepted
-- Implementation status: pending
+- Implementation status: local
 - Owner: Harness Session with Coding and HarnessTUI
 
 ## 整体与范围

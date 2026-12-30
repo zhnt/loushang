@@ -166,6 +166,14 @@ for both inspection and Session callbacks, including pending retirements.
 Installed Continuity binding and Coding's concrete layout share paths and
 directory preparation through `plugin_lifecycle._continuity_layout`.
 
+[Standard packs and the committed history view](session-consolidation-design.md)
+use separate consumer contracts. Coding supplies the workspace Tool and standard
+Command declarations. Session validates them against the admitted contributions
+and binds the original, distinct generation families. HarnessTUI calls
+`session.resume_view` to project committed records. The original Transcript
+checks the proof and selected branch inside its synchronous operation scope.
+The screen owns query observation and recovery presentation.
+
 ### AgentProductSession as the composition root
 
 `harness.session.agent_product.AgentProductSession` is a **Product-neutral
