@@ -1,5 +1,7 @@
 # Loushang AppServer Architecture
 
+[ARD-038 · Harness responsibilities and cross-Product execution](../decisions/accepted/ARD-038-harness-overall-architecture.md) · [Review](../harness/overall-review.md)
+
 ## First-message model selection (2026-11-17)
 
 Codex, acting as the implementation agent, accepts the AppServer, AppService,

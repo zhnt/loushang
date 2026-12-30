@@ -78,16 +78,11 @@ if TYPE_CHECKING:
     from loushang.harness.package_product.product_local_wheel_runtime import (
         PackageProductSelectedPluginManifestV1,
     )
-    from loushang.harness.session.product_composition_assembly import (
-        OrdinaryWorkerSessionPreparation,
-        _PreparedBaseSession,
-        _WorkerBindingT,
+    from loushang.harness.session._product_composition.worker import (
         _WorkerSessionComposition,
     )
-    from loushang.harness.transcript.product_session import ProductTranscriptSession
     from loushang.harness.worker.contracts import WorkerLaunchIdentityV1
     from loushang.harness.worker.facet_owner import WorkerSymbolQueryProfile
-    from loushang.harness.worker.facet_proxy import _WorkerSymbolFacetConsumer
     from loushang.harness.worker.native_executable_format import (
         WorkerNativeExecutablePlatform,
     )
@@ -911,7 +906,7 @@ class WorkerSessionInputPreparation:
         from loushang.harness.package_product._worker_product_authority import (
             bind_coding_worker_query_authorities,
         )
-        from loushang.harness.session.product_composition_assembly import (
+        from loushang.harness.session._product_composition.worker import (
             _WorkerSessionComposition,
         )
 
@@ -938,43 +933,6 @@ class WorkerSessionInputPreparation:
             invalid_inputs_message="Coding Worker Session composition inputs are invalid",
             query_profile=profile,
             bind_authority=capability_authority_type._bind_query_authority,
-        )
-
-    def bind_coding_ordinary(
-        self,
-        *,
-        transcript_type: type[ProductTranscriptSession],
-        ordinary_type: type[_PreparedBaseSession],
-        startup_type: str,
-        error_type: type[WorkerOperationError],
-        binding_type: type[_WorkerBindingT],
-        query_consumer_type: type[_WorkerSymbolFacetConsumer],
-        turn_tool_name: str,
-        turn_tool_description: str,
-    ) -> OrdinaryWorkerSessionPreparation[_WorkerBindingT]:
-        """Use the same pending platform preparations for startup and SDK calls."""
-        from loushang.harness.session.product_composition_assembly import (
-            OrdinaryWorkerSessionPreparation,
-        )
-
-        posix_owner, windows_owner = self.provider_type._provider_receipt_owner_types
-        return OrdinaryWorkerSessionPreparation(
-            session_inputs=self,
-            transcript_type=transcript_type,
-            ordinary_type=ordinary_type,
-            posix=self.bind_pending(receipt_owner_type=posix_owner),
-            windows=self.bind_pending(receipt_owner_type=windows_owner),
-            invalid_inputs="Coding Worker ordinary Product inputs are invalid",
-            startup_type=startup_type,
-            startup_label="Coding Session",
-            startup_failure=lambda code: error_type(f"coding_worker_ordinary_{code}"),
-            eligibility_duration=300_000,
-            admission_duration=180_000,
-            binding_type=binding_type,
-            query_consumer_type=query_consumer_type,
-            product_label="Coding",
-            turn_tool_name=turn_tool_name,
-            turn_tool_description=turn_tool_description,
         )
 
     def bind_pending(

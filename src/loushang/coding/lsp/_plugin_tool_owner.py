@@ -16,7 +16,8 @@ from loushang.harness.coding.lsp import semantic_tool_pack
 from loushang.harness.session.tool_owner_binding import (
     DeferredToolRegistrationSlot,
     ReservedToolPackDisposalError,
-    _ReservedToolPackOwner,
+    ReservedToolPackOwner,
+    ReservedToolPackSpec,
 )
 from loushang.harness.tools.core import ToolDefinition
 
@@ -31,28 +32,31 @@ class CodingLspToolRegistrationSlot(DeferredToolRegistrationSlot):
 class CodingLspToolOwnerError(ReservedToolPackDisposalError):
     """Stable Product error for one exact LSP Tool owner generation."""
 
+
 @dataclass(slots=True)
-class CodingLspToolOwner(_ReservedToolPackOwner[InspectSymbolRuntime]):
+class CodingLspToolOwner(ReservedToolPackOwner[InspectSymbolRuntime]):
     """Bind one admitted Tool pack to one future live Session registration port."""
 
-    _owner_id = "coding.tools"
-    _plugin_id = "coding.lsp.default"
-    _contribution_id = "coding-lsp-tools"
-    _catalog_id = "coding.lsp.tools"
-    _tool_names = _PACK.names
-    _requirement = CODING_LSP_TOOL_RUNTIME_REQUIREMENT
-    _label = "Coding LSP Tool"
-    _tool_runtime_facet = CODING_LSP_TOOL_RUNTIME_FACET
-    _disposal_error_type = CodingLspToolOwnerError
-    _disposal_error_code = "coding_lsp_tool_generation_disposal_failed"
+    spec = ReservedToolPackSpec(
+        owner_id="coding.tools",
+        plugin_id="coding.lsp.default",
+        contribution_id="coding-lsp-tools",
+        catalog_id="coding.lsp.tools",
+        tool_names=_PACK.names,
+        requirement=CODING_LSP_TOOL_RUNTIME_REQUIREMENT,
+        label="Coding LSP Tool",
+        tool_runtime_facet=CODING_LSP_TOOL_RUNTIME_FACET,
+        disposal_error_type=CodingLspToolOwnerError,
+        disposal_error_code="coding_lsp_tool_generation_disposal_failed",
+    )
 
     @classmethod
-    def _definitions_for_runtime(cls, runtime: InspectSymbolRuntime) -> tuple[ToolDefinition, ...]:
+    def definitions_for_runtime(cls, runtime: InspectSymbolRuntime) -> tuple[ToolDefinition, ...]:
         return _PACK.definitions(runtime)
 
-    def _definitions_for_capture(self, facets: CapabilityFacetSet) -> tuple[ToolDefinition, ...]:
+    def definitions_for_capture(self, facets: CapabilityFacetSet) -> tuple[ToolDefinition, ...]:
         consumer = CodingLspToolRuntimeCapabilityConsumer(facets)
-        facets.require(self._tool_runtime_facet)
+        facets.require(self.spec.tool_runtime_facet)
         return _PACK.bind(lambda: consumer.runtime)
 
 

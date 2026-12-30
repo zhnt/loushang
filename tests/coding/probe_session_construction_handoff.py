@@ -15,6 +15,7 @@ from loushang.coding.control import ControlConfig, SettingsManager
 from loushang.coding.session.agent_session import AgentSession
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.session import bootstrap_services as shared_bootstrap
+from loushang.harness.session._cleanup import get_session_construction_cleanup
 from tests.coding.test_bootstrap import _model
 
 pytestmark = pytest.mark.skipif(
@@ -110,7 +111,7 @@ def test_direct_failed_handoff_retains_same_actual_owner(
                 enable_multiagent=True,
             )
         assert caught.value is failure and len(sessions) == 1
-        cleanup = product.get_session_construction_cleanup(caught.value)
+        cleanup = get_session_construction_cleanup(caught.value)
         assert cleanup is not None and not _lease(sessions[0])._released
         return cleanup
 

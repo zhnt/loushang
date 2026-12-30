@@ -11,6 +11,7 @@ if TYPE_CHECKING:
         AgentProductSession,
         _WorkerOrdinarySessionBindingMethods,
         _WorkerQueryTool,
+        _WorkerSymbolCapture,
         _WorkerSymbolQuery,
     )
 
@@ -18,7 +19,12 @@ if TYPE_CHECKING:
 class SessionWorkerQuery:
     """Stage the selected Worker query Tool and bind its Session consumer."""
 
-    def __init__(self, session: AgentProductSession) -> None:
+    def __init__(
+        self,
+        session: AgentProductSession,
+        capture: _WorkerSymbolCapture,
+    ) -> None:
+        self._capture = capture
         self._session = session
 
     def stage_worker_query_tool(
@@ -50,13 +56,9 @@ class SessionWorkerQuery:
         return await self.bind_worker_symbol_consumer().query(symbol=symbol)
 
     def bind_worker_symbol_consumer(self) -> _WorkerSymbolQuery:
-        from loushang.harness.session.agent_product import (
-            capture_worker_symbol_consumer,
-        )
-
         load = self._session._load_worker_preparation
         if load is None:
             raise NotImplementedError(
                 "Session does not provide a Worker query consumer"
             )
-        return capture_worker_symbol_consumer(self._session, load().query_consumer_type)
+        return self._capture(self._session, load().query_consumer_type)

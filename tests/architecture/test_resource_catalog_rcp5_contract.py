@@ -57,6 +57,7 @@ CODING_CATALOG_BINDING_PATH = Path("src/loushang/coding/resources/catalog.py")
 CATALOG_RECEIPT_PREPARATION_PATH = Path(
     "src/loushang/harness/session/bootstrap_construction.py"
 )
+STARTUP_WORKSPACE_PATH = Path("src/loushang/harness/session/_startup/workspace.py")
 RESOURCE_REFRESH_PATH = Path("src/loushang/harness/session/resource_refresh.py")
 RESOURCE_OWNER_AUTHORITY_PATH = Path(
     "src/loushang/harness/resource_catalog/_owner_authority.py"
@@ -348,7 +349,8 @@ def test_rcp54_refresh_has_one_async_catalog_publication_authority() -> None:
     binding_source = CODING_CATALOG_BINDING_PATH.read_text(encoding="utf-8")
     assert "_PACKAGE_STARTUP.construct_session," in coding_source
     assert "SessionStartupCustody.from_admission," in coding_source
-    startup = preparation_source.split("    def construct_session(", 1)[1].split(
+    workspace_source = STARTUP_WORKSPACE_PATH.read_text(encoding="utf-8")
+    startup = workspace_source.split("    def construct_session(", 1)[1].split(
         "    def select(", 1
     )[0]
     assert startup.index("admission = self.select(") < startup.index("return construct_admitted(")

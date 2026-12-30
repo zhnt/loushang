@@ -131,10 +131,48 @@ finalization, and exact owner completion using original Seed/selection values,
 Host, and owner grouping. No generic startup engine, second coordinator, or
 registry is introduced merely to forward callbacks.
 
+[Session assembly](assembly-design.md) consumes shared construction options
+and reads the original Catalog handoff through a narrow protocol.
+The private _product_composition package owns contribution admission,
+provider binding, data compilation, plan completion and workspace preparation.
+Coding selects the Worker query implementations at its existing wiring point.
+The bound controller captures a consumer from the current Session on demand.
+See the [dependency and compatibility checks](assembly-verification.md).
+
+[Session startup](startup-design.md) retains one SessionStartupCustody in
+bootstrap_construction. It coordinates admission, Catalog preparation,
+handoff and rollback. Inside the private [_startup package](../../../../src/loushang/harness/session/_startup/),
+workspace selects the admitted route, tools prepares the root registry,
+managed prepares the original plugin lease and roots tracks partial progress.
+Inputs and publication records carry the same typed authorities.
+Coding chooses its [storage operations](../../../../src/loushang/harness/session/plugin_lifecycle/_coding_startup.py)
+through the existing lifecycle adapter. Only the interactive path attempts
+legacy admission recovery. A pending result suppresses tools in this runtime
+while preserving the recorded choice.
+See the [startup verification](startup-verification.md).
+
 Session startup also configures Skill discovery on the existing Resource
 Loader: selecting the deepest current Host root containing the Session cwd for
 attached workspaces, suppressing project discovery inside private roots, and
 rejecting a cwd outside both root sets.
+
+[Runtime and recovery](lifecycle-design.md) share read-only history comparison,
+first-input validation and immutable effect inputs in `session._resume.admission`.
+The continuation owns writer negotiation, preparation and publication.
+The original Session retains the refresh and cleanup obligations.
+`session_graph_lifecycle` defines the retirement error shared by initial
+publication and refresh. `session_runtime_inspection` projects registrations
+for both inspection and Session callbacks, including pending retirements.
+Installed Continuity binding and Coding's concrete layout share paths and
+directory preparation through `plugin_lifecycle._continuity_layout`.
+
+[Standard packs and the committed history view](session-consolidation-design.md)
+use separate consumer contracts. Coding supplies the workspace Tool and standard
+Command declarations. Session validates them against the admitted contributions
+and binds the original, distinct generation families. HarnessTUI calls
+`session.resume_view` to project committed records. The original Transcript
+checks the proof and selected branch inside its synchronous operation scope.
+The screen owns query observation and recovery presentation.
 
 ### AgentProductSession as the composition root
 

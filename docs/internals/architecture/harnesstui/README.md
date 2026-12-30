@@ -1,5 +1,9 @@
 # Loushang Harness TUI
 
+[ARD-039 · Harness consumer contracts](../decisions/accepted/ARD-039-harness-consumer-contracts.md) · [Review](../harness/consumer-review.md)
+
+[ARD-038 · Harness responsibilities and cross-Product execution](../decisions/accepted/ARD-038-harness-overall-architecture.md) · [Review](../harness/overall-review.md)
+
 [Local Plugin diagnostics](../decisions/accepted/ARD-030-plugin-diagnostics.md)
 
 [Plugin selection and browser](../decisions/accepted/ARD-029-plugin-session-awareness.md)

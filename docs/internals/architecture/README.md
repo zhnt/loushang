@@ -25,6 +25,10 @@ verification. Check observed behavior against source and tests.
 
 [ARD-022](decisions/accepted/ARD-022-command-execution-lifetime.md) · [Delivery goal](harness/command-execution-goal.md) · [Design review](command-execution-review.md) · [Implementation review and validation](harness/command-execution-progress.md)
 
+## Harness overall architecture
+
+[ARD-038](decisions/accepted/ARD-038-harness-overall-architecture.md) · [Baseline and independent goals](harness/overall-roadmap.md) · [Review](harness/overall-review.md)
+
 ## Start Here
 
 For a whole-system architecture reading:

@@ -66,6 +66,10 @@ if TYPE_CHECKING:
     from loushang.harness.session.agent_product import AgentProductSession
 
 
+class ResourceCatalogRefreshRetirementError(RuntimeError):
+    """Published Catalog refresh has retryable old-generation cleanup debt."""
+
+
 class SessionGraphLifecycle:
     """Prepare and publish the pinned Session Capability graph under live admission."""
 
@@ -383,10 +387,6 @@ class SessionGraphLifecycle:
                     session._pending_resource_catalog_retirements.append(retirement)
                     retirement_reports = await retirement.retire()
                     if any(report.has_failures for report in retirement_reports):
-                        from loushang.harness.session.agent_product import (
-                            ResourceCatalogRefreshRetirementError,
-                        )
-
                         raise ResourceCatalogRefreshRetirementError(
                             "Initial Extension generation retirement remains pending"
                         )

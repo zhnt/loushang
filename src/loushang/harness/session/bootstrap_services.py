@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from functools import partial, wraps
 from inspect import signature
@@ -19,7 +19,12 @@ from loushang.harness.diagnostics.service import DiagnosticsService
 from loushang.harness.diagnostics.types import DiagnosticRecord
 from loushang.harness.model_catalog import ModelCatalog
 from loushang.harness.resources.types import ResourceBundle
-from loushang.harness.session._cleanup import guard_session_construction_handoff
+from loushang.harness.session._cleanup import (
+    SessionConstructionCleanup,
+    _ConstructedSession,
+    get_session_construction_cleanup,
+    guard_session_construction_handoff,
+)
 from loushang.harness.session.bootstrap_configuration import ExtensionFlagValues
 from loushang.harness.session.bootstrap_utils import _BasePluginStartupProfile
 from loushang.harness.session.resource_refresh_gate import (
@@ -69,6 +74,21 @@ class BootstrapServices(
         repr=False,
         compare=False,
     )
+
+
+def retain_session_disposal(session: _ConstructedSession) -> Callable[[], Awaitable[None]]:
+    """Keep one failed handoff alive for the caller to settle and retry."""
+    return SessionConstructionCleanup(session).retry_cleanup
+
+
+def construction_cleanup_for_manager(
+    error: BaseException, manager: object,
+) -> Callable[[], Awaitable[None]] | None:
+    """Expose only the cleanup operation belonging to this exact manager."""
+    cleanup = get_session_construction_cleanup(error)
+    if cleanup is None or getattr(cleanup.candidate, "session_manager", None) is not manager:
+        return None
+    return cleanup.retry_cleanup
 
 
 class _AttachedWorkspaceExecutionRoots(Protocol):
@@ -659,6 +679,8 @@ __all__ = [
     "CreateAgentSessionResult",
     "build_agent_product_session_runtime",
     "build_standard_agent_session_result",
+    "construction_cleanup_for_manager",
     "create_standard_agent_bootstrap_services",
+    "retain_session_disposal",
     "prepare_agent_session_services",
 ]

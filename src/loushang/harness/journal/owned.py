@@ -16,6 +16,7 @@ from loushang.harness.journal._directory_lease import (
 from loushang.harness.journal._directory_lease import (
     DirectoryWriterLease as DirectoryWriterLease,
 )
+from loushang.harness.journal._owned_io import settled_io as settled_io
 from loushang.harness.journal._rooted_io import RootedFileIO as RootedFileIO
 
 
@@ -37,4 +38,5 @@ __all__ = [
     "DirectoryWriterLease",
     "RootedFileIO",
     "borrow_root_io",
+    "settled_io",
 ]

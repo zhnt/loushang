@@ -32,22 +32,20 @@ from loushang.apphost.integrations._session_projection import (
 from loushang.apphost.integrations.session_control import CodingHostedSessionBindingV1
 from loushang.harness.runtime import ResolvedRuntimeProfile, RuntimeProfileBinding
 from loushang.harness.sdk_surface import _restore_identity
-from loushang.harness.session._coding_resume_history import (
+from loushang.harness.session.resume_history import (
     MAX_CODING_RESUME_HISTORY_BYTES,
     CodingResumeHeaderPreview,
     CodingResumeHistoryPreview,
-    inspect_coding_resume_header,
-    read_coding_resume_snapshot,
-)
-from loushang.harness.session._coding_resume_model_outcome import (
     CodingResumeModelOutcomeObservationV1,
+    inspect_coding_resume_header,
     observe_coding_resume_model_outcome,
+    read_coding_resume_snapshot,
 )
 from loushang.harness.transcript import (
     AgentTranscriptSessionFactory,
     ProductTranscriptSession,
 )
-from loushang.harness.transcript._coding_resume_input_lookup import (
+from loushang.harness.transcript.resume_contracts import (
     CodingResumeInputLookupQueryV1,
 )
 

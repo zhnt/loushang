@@ -1,5 +1,7 @@
 # Loushang AppService Architecture
 
+[ARD-038 · Harness responsibilities and cross-Product execution](../decisions/accepted/ARD-038-harness-overall-architecture.md) · [Review](../harness/overall-review.md)
+
 [Architecture](../README.md) · [AppServer](../appserver/README.md) ·
 [G11 In-Process Hosted Application](../appserver/hosted-application-g11.md) ·
 [G12 Foreground Hosted Application](../apphost/foreground-hosted-application-g12.md) ·

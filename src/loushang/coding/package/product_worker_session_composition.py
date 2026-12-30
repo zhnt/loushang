@@ -32,6 +32,10 @@ from loushang.harness.session.product_composition_assembly import (
 from loushang.harness.session.product_composition_assembly import (
     _WorkerOrdinarySessionBindingMethods,
 )
+from loushang.harness.session.session_worker_query.preparation import (
+    load_operator_query,
+    load_query_tool,
+)
 
 from .product_worker_ordinary_error import CodingWorkerOrdinaryBootstrapError
 from .product_worker_query_consumer import (
@@ -69,11 +73,25 @@ class CodingProductWorkerOrdinarySessionBinding(_WorkerOrdinarySessionBindingMet
     _worker_session_label = "Coding"
 
 
-_ORDINARY_WORKER = _WORKER_SESSION_INPUT_PREPARATION.bind_coding_ordinary(
+_ORDINARY_WORKER = OrdinaryWorkerSessionPreparation(
+    session_inputs=_WORKER_SESSION_INPUT_PREPARATION,
+    posix=_WORKER_SESSION_INPUT_PREPARATION.bind_pending(
+        receipt_owner_type=_WORKER_RECEIPTS.posix_owner,
+    ),
+    windows=_WORKER_SESSION_INPUT_PREPARATION.bind_pending(
+        receipt_owner_type=_WORKER_RECEIPTS.windows_owner,
+    ),
+    invalid_inputs="Coding Worker ordinary Product inputs are invalid",
+    startup_label="Coding Session",
+    eligibility_duration=300_000,
+    admission_duration=180_000,
+    product_label="Coding",
+    load_query_tool=load_query_tool,
+    load_operator_query=load_operator_query,
     transcript_type=SessionManager,
     ordinary_type=CodingBaseProductSessionAssembly,
     startup_type=CODING_COMPOSITION_STARTUP_TYPE,
-    error_type=CodingWorkerOrdinaryBootstrapError,
+    startup_failure=lambda code: CodingWorkerOrdinaryBootstrapError(f"coding_worker_ordinary_{code}"),
     binding_type=CodingProductWorkerOrdinarySessionBinding,
     query_consumer_type=CodingWorkerQueryCapabilityConsumer,
     turn_tool_name=CODING_WORKER_QUERY_TOOL_NAME,

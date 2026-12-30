@@ -694,7 +694,7 @@ def test_windows_public_ordinary_session_enters_fresh_b_product(
             side_effect=AssertionError("legacy base assembly"),
         ),
         patch(
-            'loushang.harness.session.bootstrap_construction.resolve_session_package_install_root',
+            'loushang.harness.session._startup.workspace.resolve_session_package_install_root',
             side_effect=AssertionError("legacy package materializer"),
         ),
     ):
@@ -742,7 +742,7 @@ def test_windows_public_runtime_session_enters_fresh_b_product(
             side_effect=AssertionError("legacy base assembly"),
         ),
         patch(
-            'loushang.harness.session.bootstrap_construction.resolve_session_package_install_root',
+            'loushang.harness.session._startup.workspace.resolve_session_package_install_root',
             side_effect=AssertionError("legacy package materializer"),
         ),
     ):
@@ -893,7 +893,7 @@ def test_windows_candidate_ordinary_session_uses_fresh_b_product(
             side_effect=AssertionError("legacy base assembly"),
         ),
         patch(
-            'loushang.harness.session.bootstrap_construction.resolve_session_package_install_root',
+            'loushang.harness.session._startup.workspace.resolve_session_package_install_root',
             side_effect=AssertionError("legacy package materializer"),
         ),
     ):

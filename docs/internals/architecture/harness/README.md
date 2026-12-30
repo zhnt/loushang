@@ -1,5 +1,17 @@
 # Loushang Harness Architecture
 
+[11C · Session consolidation](session-consolidation-design.md) · [Independent reviews](session-consolidation-review.md) · [11C verification](session-consolidation-verification.md)
+
+[11C3 · Session lifecycle and recovery](lifecycle-design.md) · [Independent reviews](lifecycle-review.md) · [Verification](lifecycle-verification.md)
+
+[11C2 · Session startup](startup-design.md) · [Independent reviews](startup-review.md) · [Verification](startup-verification.md)
+
+[11C1 · Session assembly](assembly-design.md) · [Independent reviews](assembly-review.md) · [Verification](assembly-verification.md)
+
+[ARD-039 · Harness consumer contracts](../decisions/accepted/ARD-039-harness-consumer-contracts.md) · [Review](consumer-review.md) · [Inventory](consumer-inventory.md) · [Verification](consumer-verification.md)
+
+[ARD-038 · Harness responsibilities and cross-Product execution](../decisions/accepted/ARD-038-harness-overall-architecture.md) · [Review](../harness/overall-review.md) · [Baseline and roadmap](overall-roadmap.md)
+
 [Independent programming capability selection](../decisions/accepted/ARD-036-programming-selection.md) · [Acceptance](../harness/plugin/programming-selection-review.md)
 [7A programming capability inventory](programming-inventory.md)
 [7F verification](programming-verification.md) · [Review](programming-verification-review.md)

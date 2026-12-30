@@ -3,15 +3,19 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import Field, dataclass, replace
 from itertools import chain
-from typing import TYPE_CHECKING, Generic, TypeVar
+from typing import TYPE_CHECKING, Any, ClassVar, Generic, Protocol, TypeVar
 
 from loushang.harness.capabilities.consumer_requirements import (
     ProductCompositionCompilation,
 )
 from loushang.harness.capabilities.contribution_admission import (
     OwnerContributionCandidateEnvelope,
+)
+from loushang.harness.resources.plugins.declarations import (
+    PluginContributionReservation,
+    PluginDeclaration,
 )
 from loushang.harness.resources.plugins.selection import (
     PluginContributionRef,
@@ -22,8 +26,10 @@ from loushang.harness.session._product_composition._constants import (
     _AGENT_HOST_DEFINITIONS,
     _AGENT_HOST_REQUIRED_ROOTS,
 )
-from loushang.harness.session._product_composition.base_plugin import (
-    _CaptureResourceBodies,
+from loushang.harness.session._product_composition.contributions import (
+    ProductContributionOwnerBinding,
+    _assemble_product_contribution_candidates,
+    _rebind_resource_owner_trust,
 )
 
 if TYPE_CHECKING:
@@ -33,17 +39,99 @@ if TYPE_CHECKING:
     from loushang.harness.resource_catalog.product_snapshot_source import (
         CapturedProductResourceBody,
     )
-    from loushang.harness.session.product_composition_assembly import (
-        ProductBasePluginPolicy,
-        ProductContributionOwnerBinding,
-        SelectedProductDataCandidatePreparer,
-        SelectedProductDataDeclaration,
-        _FencedBaseT,
-    )
+    from loushang.harness.session.composition_evidence import _CompositionSetPlanRecord
 
 
 _BodyT = TypeVar("_BodyT", bound="CapturedProductResourceBody")
 _DataCompilationT = TypeVar("_DataCompilationT")
+
+
+SelectedProductDataDeclaration = tuple[
+    "PackageProductSelectedPluginManifestV1",
+    PluginContributionReservation,
+    PluginDeclaration,
+]
+
+
+SelectedProductDataCandidatePreparer = Callable[
+    [
+        "PackageProductSelectedPluginManifestV1",
+        PluginSelectionPlanV2,
+        PluginContributionReservation,
+        PluginDeclaration,
+    ],
+    OwnerContributionCandidateEnvelope,
+]
+
+
+_BodyCo = TypeVar("_BodyCo", covariant=True)
+
+
+class _CaptureResourceBodies(Protocol[_BodyCo]):
+    def __call__(
+        self,
+        selected: PackageProductSelectedPluginManifestV1 | None,
+        compilation: ProductCompositionCompilation,
+        /,
+        *,
+        external_selected: tuple[PackageProductSelectedPluginManifestV1, ...],
+    ) -> tuple[_BodyCo, ...]: ...
+
+
+class _DataBasePolicy(Protocol):
+    @property
+    def product_id(self) -> str: ...
+    @property
+    def product_label(self) -> str: ...
+    def require_composition(
+        self, value: object, message: str
+    ) -> _CompositionSetPlanRecord: ...
+
+
+class _FencedBaseCompilation(Protocol):
+    __dataclass_fields__: ClassVar[dict[str, Field[Any]]]
+
+    @property
+    def plan(self) -> PluginSelectionPlanV2: ...
+    @property
+    def selected_manifest(self) -> PackageProductSelectedPluginManifestV1: ...
+
+    @property
+    def product_composition(self) -> ProductCompositionCompilation: ...
+    def _data_base_selection(self) -> ProductDataBaseSelection: ...
+
+
+_FencedBaseT = TypeVar("_FencedBaseT", bound=_FencedBaseCompilation)
+
+
+def _complete_product_base_compilation(
+    base: _FencedBaseT,
+    selected: PackageProductSelectedPluginManifestV1,
+    external: tuple[PackageProductSelectedPluginManifestV1, ...],
+    *,
+    plan: PluginSelectionPlanV2,
+    compilation: ProductCompositionCompilation,
+    owners: tuple[ProductContributionOwnerBinding, ...],
+    capture_bodies: _CaptureResourceBodies[CapturedProductResourceBody],
+    read_capabilities: Callable[[], tuple[PackageProductSelectedPluginManifestV1, ...]]
+    | None = None,
+) -> _FencedBaseT:
+    """Capture admitted bytes before delivering the new immutable base selection."""
+    bodies = capture_bodies(selected, compilation, external_selected=external)
+    changes = (
+        {"selected_capability_manifests": read_capabilities()}
+        if read_capabilities is not None
+        else {}
+    )
+    return replace(
+        base,
+        plan=plan,
+        product_composition=compilation,
+        owner_bindings=owners,
+        resource_bodies=bodies,
+        **changes,
+        selected_external_data_manifests=external,
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,8 +175,6 @@ def assemble_agent_data_composition(
     incomplete: Callable[[], Exception] | None = None,
 ) -> tuple[ProductCompositionCompilation, tuple[ProductContributionOwnerBinding, ...]]:
     """Compile exact Store declarations and their owners against the Agent host."""
-    import loushang.harness.session.product_composition_assembly as assembly
-
     selected_refs = set(plan.selected_contributions)
     candidates = tuple(
         prepare(item, plan, reservation, declaration)
@@ -106,7 +192,7 @@ def assemble_agent_data_composition(
     ):
         raise incomplete()
     owners = bind_owners(candidates)
-    compilation = assembly._assemble_product_contribution_candidates(
+    compilation = _assemble_product_contribution_candidates(
         plan=plan,
         candidates=candidates,
         owner_bindings=owners,
@@ -136,8 +222,6 @@ class ProductDataResourcePolicy(Generic[_BodyT]):
         bindings: tuple[ProductContributionOwnerBinding, ...],
         trust_by_owner: Mapping[str, tuple[str, ...]],
     ) -> tuple[ProductContributionOwnerBinding, ...]:
-        import loushang.harness.session.product_composition_assembly as assembly
-
         missing = trust_by_owner.keys() - {item.owner_key[0] for item in bindings}
         if missing:
             bindings = (
@@ -145,7 +229,7 @@ class ProductDataResourcePolicy(Generic[_BodyT]):
                 *self.make_resource_owners(missing & self.resource_owners),
             )
         return tuple(
-            assembly._rebind_resource_owner_trust(
+            _rebind_resource_owner_trust(
                 binding, trust_by_owner[binding.owner_key[0]]
             )
             if binding.owner_key[0] in trust_by_owner
@@ -161,8 +245,6 @@ class ProductDataResourcePolicy(Generic[_BodyT]):
         base_id: str,
         evaluated_at: int,
     ) -> _FencedBaseT:
-        import loushang.harness.session.product_composition_assembly as assembly
-
         if not external:
             return base
         if base.plan.selected_plugin_ids != (base_id,):
@@ -174,7 +256,7 @@ class ProductDataResourcePolicy(Generic[_BodyT]):
         plan, compilation, owners = self.compile(
             external, base._data_base_selection, evaluated_at=evaluated_at
         )
-        return assembly._complete_product_base_compilation(
+        return _complete_product_base_compilation(
             base,
             base.selected_manifest,
             external,
@@ -189,7 +271,7 @@ class ProductDataResourcePolicy(Generic[_BodyT]):
         selected: tuple[PackageProductSelectedPluginManifestV1, ...],
         *,
         composition_set: object,
-        base_policy: ProductBasePluginPolicy,
+        base_policy: _DataBasePolicy,
         policy_revision_prefix: str,
         session_id: str,
         evaluated_at: int,
@@ -202,8 +284,6 @@ class ProductDataResourcePolicy(Generic[_BodyT]):
             _DataCompilationT,
         ],
     ) -> _DataCompilationT:
-        import loushang.harness.session.product_composition_assembly as assembly
-
         if not selected or tuple(
             sorted(item.manifest.name for item in selected)
         ) != tuple(item.manifest.name for item in selected):
@@ -220,7 +300,7 @@ class ProductDataResourcePolicy(Generic[_BodyT]):
             raise ValueError(f"{label} Product Session id is invalid")
         if type(evaluated_at) is not int or evaluated_at < 0:
             raise ValueError(f"{label} Product evaluation time is invalid")
-        context = assembly.StandaloneProductDataSelection(
+        context = StandaloneProductDataSelection(
             product_id=base_policy.product_id,
             scope_id=f"session:{session_id.strip()}",
             policy_revision_prefix=f"{policy_revision_prefix}:{composition.set_id}:{composition.fingerprint}",
@@ -249,7 +329,6 @@ class ProductDataResourcePolicy(Generic[_BodyT]):
         tuple[ProductContributionOwnerBinding, ...],
     ]:
         """Capture typed declarations before compiling or binding their owners."""
-        import loushang.harness.session.product_composition_assembly as assembly
         from loushang.harness.package_product._selected_plugin_revisions import (
             capture_external_data_declarations,
             fingerprint_external_data_selection,
@@ -309,7 +388,7 @@ class ProductDataResourcePolicy(Generic[_BodyT]):
         inputs: Iterable[SelectedProductDataDeclaration] = declarations
         if base is not None:
             inputs = chain(
-                assembly.selected_data_declarations(base.manifest), declarations
+                selected_data_declarations(base.manifest), declarations
             )
 
         def bind_owners(
@@ -336,7 +415,7 @@ class ProductDataResourcePolicy(Generic[_BodyT]):
                 else owners
             )
 
-        compilation, owners = assembly.assemble_agent_data_composition(
+        compilation, owners = assemble_agent_data_composition(
             plan,
             inputs,
             prepare=self.prepare_candidate,

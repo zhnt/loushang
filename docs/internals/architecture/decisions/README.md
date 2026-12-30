@@ -100,6 +100,8 @@ draft/proposed and superseded groups only when they contain records.
 | [ARD-033: Plugin team adoption](accepted/ARD-033-plugin-team-adoption.md) | Accepted | Plugin, Harness and Coding | Project environments, author tooling and the local center. [Review](../harness/plugin/adoption-evidence.md) |
 | [ARD-036: Programming capability selection](accepted/ARD-036-programming-selection.md) | Accepted | Harness, Coding and Plugin | Independent selection including none. [Review](../harness/plugin/programming-selection-review.md) |
 | [ARD-037: PPT Product](accepted/ARD-037-ppt-product.md) | Accepted | PPT, Harness, AppHost and Coding | Optional programming and explicit delegation. [Review](../ppt/review.md) |
+| [ARD-038: Harness overall architecture](accepted/ARD-038-harness-overall-architecture.md) | Accepted | Harness, Products, AppHost, AppService, AppServer and clients | Responsibility, dependency and execution boundaries. [Review](../harness/overall-review.md) |
+| [ARD-039: Harness consumer contracts](accepted/ARD-039-harness-consumer-contracts.md) | Accepted | Harness, AppHost, Coding, HarnessTUI and HarnessWork | Scoped operations and tool contributions. [Review](../harness/consumer-review.md) |
 
 ### Superseded
 

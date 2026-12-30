@@ -185,7 +185,7 @@ from loushang.foundation.reasoning import ThinkingLevel
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.config.agent._settings_patch import UNSET
 from loushang.harness.events import RuntimeEvent
-from loushang.harness.journal._owned_io import settled_io
+from loushang.harness.journal.owned import settled_io
 from loushang.harness.policy import PolicyEvaluator
 from loushang.harness.runtime import await_owned_task
 from loushang.harness.runtime._owned_tasks import _get_close_task
@@ -195,7 +195,6 @@ from loushang.harness.session import (
     SessionOperationRuntime,
     SessionPromptRequest,
 )
-from loushang.harness.session._cleanup import SessionConstructionCleanup
 from loushang.harness.session.model_preferences import save_session_model_preference
 from loushang.harness.session.model_resolution import (
     load_models_from_workspace_preview,
@@ -207,16 +206,16 @@ from loushang.harness.session.model_selection import (
     iter_available_model_details,
     model_choice_data_from_details,
 )
-from loushang.harness.transcript._coding_resume_attempt import CodingActivationAttemptV1
-from loushang.harness.transcript._coding_resume_input_lookup import (
-    CodingResumeInputLookupQueryV1,
-    CodingResumeInputLookupResultV1,
-)
 from loushang.harness.transcript._resume_continuation import (
     _SourcedResumeHistory,
-    observe_detached_resume_input,
 )
 from loushang.harness.transcript.profile import RESTORE_RECEIPT
+from loushang.harness.transcript.resume_contracts import (
+    CodingActivationAttemptV1,
+    CodingResumeInputLookupQueryV1,
+    CodingResumeInputLookupResultV1,
+    observe_coding_resume_input,
+)
 from loushang.harnesswork.integrations.session import _RetainedSessionPlan
 
 if TYPE_CHECKING:
@@ -3410,7 +3409,7 @@ class _DeferredSessionControl(Generic[_HostedLiveBindingT, _HostedWriterT]):
         self._closed_message = closed_message
         self._invalid_activation = invalid_activation
         self._resume_handoff_failed = False
-        self._resume_handoff_cleanup: SessionConstructionCleanup | None = None
+        self._resume_handoff_cleanup: Callable[[], Awaitable[None]] | None = None
         self.transition_lock = asyncio.Lock()
         self._session_close_task: asyncio.Task[None] | None = None
         self.resume_binding: _HostedLiveBindingT | None = None
@@ -3439,24 +3438,13 @@ class _DeferredSessionControl(Generic[_HostedLiveBindingT, _HostedWriterT]):
     async def lookup_resume_input(
         self, query: CodingResumeInputLookupQueryV1,
     ) -> CodingResumeInputLookupResultV1:
-        from loushang.harness.transcript._coding_resume_input_lookup import (
-            coding_resume_input_record_digest,
-        )
-        from loushang.harness.transcript._coding_resume_projection import (
-            project_coding_activation_attempt_path_v2,
-        )
-
         binding = self.resume_binding
         if binding is not None:
             return await cast(_HostedResumeInputReader, binding).lookup_resume_input(query)
-        observation = observe_detached_resume_input(
+        return observe_coding_resume_input(
             lambda: self._source.history.selected_records, query,
-            current_session_id=self.session_id,
-            digest=coding_resume_input_record_digest,
-            project=project_coding_activation_attempt_path_v2,
-            retained=self._retained_resume_input,
+            current_session_id=self.session_id, retained=self._retained_resume_input,
         )
-        return CodingResumeInputLookupResultV1(query.input_id, *observation)
 
     async def _open_detached_writer(self, require_current: Callable[[], None]) -> _HostedWriterT:
         from loushang.harness.session._resume_continuation import (
@@ -3688,13 +3676,15 @@ class _DeferredSessionControl(Generic[_HostedLiveBindingT, _HostedWriterT]):
         text: str | None,
     ) -> None:
         """Deliver one prepared Session through the original deferred control."""
+        from loushang.harness.session.bootstrap_services import retain_session_disposal
+
         try:
             await close_history()
             binding = bind()
             self.activate(cast(SessionControlPort, binding.control))
         except BaseException as error:
             self._resume_handoff_failed = True
-            self._resume_handoff_cleanup = SessionConstructionCleanup(session)
+            self._resume_handoff_cleanup = retain_session_disposal(session)
             try:
                 await self.settle_resume_handoff()
             except BaseException as cleanup_error:
@@ -3717,7 +3707,7 @@ class _DeferredSessionControl(Generic[_HostedLiveBindingT, _HostedWriterT]):
     async def settle_resume_handoff(self) -> None:
         cleanup = self._resume_handoff_cleanup
         if cleanup is not None:
-            await cleanup.retry_cleanup()
+            await cleanup()
             self._resume_handoff_cleanup = None
 
     @property
@@ -3969,14 +3959,11 @@ class _HostedDeferredSession(
         if self._active is not None:
             return self._active.permission_context()
         from loushang.harness.session.approval_interaction import (
-            _RootResumeApprovalPresentation,
+            bind_resume_permissions,
         )
 
-        owner = _RootResumeApprovalPresentation(self._approval, self._services.settings_manager)
-        return PermissionContext(
-            self._approval, self._interactions, owner.permission_profile_snapshot,
-            owner.apply_permission_action,
-        )
+        profile, apply = bind_resume_permissions(self._approval, self._services.settings_manager)
+        return PermissionContext(self._approval, self._interactions, profile, apply)
 
     def _history_presentation(self) -> _HostedHistoryDisplay[Any, SnapshotT]:
         return self._source.history_binding

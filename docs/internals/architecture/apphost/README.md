@@ -1,5 +1,9 @@
 # Loushang AppHost Architecture
 
+[ARD-039 · Harness consumer contracts](../decisions/accepted/ARD-039-harness-consumer-contracts.md) · [Review](../harness/consumer-review.md)
+
+[ARD-038 · Harness responsibilities and cross-Product execution](../decisions/accepted/ARD-038-harness-overall-architecture.md) · [Review](../harness/overall-review.md)
+
 [Architecture](../README.md) ·
 [ARD-003](../decisions/ARD-003-apphost-top-level-placement.md) ·
 [A0 Contract Model](contract-model-a0.md) ·

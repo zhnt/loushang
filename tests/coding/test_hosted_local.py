@@ -114,7 +114,7 @@ def test_local_command_product_selection_failure_never_uses_legacy_materializer(
         selected.append(manager.get_header().conversation_id)
         return None
 
-    monkeypatch.setattr("loushang.harness.session.bootstrap_construction.resolve_session_package_install_root", reject_legacy)
+    monkeypatch.setattr("loushang.harness.session._startup.workspace.resolve_session_package_install_root", reject_legacy)
 
     async def scenario():
         root = tmp_path.resolve()

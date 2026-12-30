@@ -1,5 +1,7 @@
 # Loushang HarnessWork Architecture
 
+[ARD-039 · Harness consumer contracts](../decisions/accepted/ARD-039-harness-consumer-contracts.md) · [Review](../harness/consumer-review.md)
+
 [Architecture](../README.md)
 
 ## Status

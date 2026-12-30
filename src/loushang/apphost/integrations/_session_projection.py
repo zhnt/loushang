@@ -64,14 +64,14 @@ from loushang.harness.events.runtime_projection import project_session_runtime_e
 from loushang.harness.runtime._owned_tasks import _get_close_task
 from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.session import SessionControlPort
-from loushang.harness.session._coding_resume_history import CodingResumeHistoryPreview
+from loushang.harness.session.resume_history import CodingResumeHistoryPreview
 from loushang.harness.transcript import assistant_message_text
-from loushang.harness.transcript._coding_resume_input_lookup import (
+from loushang.harness.transcript._resume_continuation import WriterHistoryT
+from loushang.harness.transcript.profile import is_restore_receipt
+from loushang.harness.transcript.resume_contracts import (
     CodingResumeInputLookupQueryV1,
     CodingResumeInputLookupResultV1,
 )
-from loushang.harness.transcript._resume_continuation import WriterHistoryT
-from loushang.harness.transcript.profile import is_restore_receipt
 from loushang.harness.transcript.session_catalog import (
     build_agent_transcript_session_context,
     load_agent_transcript_session_metadata,
@@ -87,18 +87,19 @@ if TYPE_CHECKING:
     from loushang.apphost.integrations._resource_host_reference import (
         WorkspaceReferencePaths,
     )
+    from loushang.apphost.integrations.resource_tools import WorkspaceToolRoots
     from loushang.apphost.integrations.session_control import _HostedPromptExecutionWork
     from loushang.harness.capabilities.tools import ToolSelection
     from loushang.harness.session.agent_product import AgentProductSession
-    from loushang.harness.session.bootstrap_construction import (
-        _AttachedWorkspaceExecutionRoots,
-    )
     from loushang.harness.session.bootstrap_utils import NoToolsMode
     from loushang.harness.tools.core import ToolDefinition
     from loushang.harness.transcript.product_session import ProductTranscriptSession
     from loushang.harnesswork.goal.controller import GoalController
     from loushang.harnesswork.runtime import WorkRuntime
     from loushang.harnesswork.types import WorkRun
+
+    class _ResumeWorkspace(WorkspaceToolRoots, WorkspaceReferencePaths, Protocol):
+        """Both initial selection and live resource path validation."""
 
 
 _TEXT_LIMIT = 16_384
@@ -1015,7 +1016,7 @@ class _HostedDeferredPresentation(
 
     def _start_detached_presentation(
         self, identity: SessionIdentityV1, session_dir: Path, *,
-        workspace: _AttachedWorkspaceExecutionRoots | None,
+        workspace: _ResumeWorkspace | None,
         read_history: Callable[[], Iterable[AgentTranscriptRecord]],
         tools: list[ToolDefinition] | None,
         resource_tools: bool,

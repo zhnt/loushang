@@ -433,7 +433,7 @@ def session_operation_resolver(
     )
 
 
-def _bind_session_operations(
+def bind_session_operations(
     *,
     session: object,
     runtime: object | None,
@@ -449,7 +449,11 @@ def _bind_session_operations(
     return lambda: session, session_operation_resolver(lambda: control, availability=availability)
 
 
+_bind_session_operations = bind_session_operations
+
+
 __all__ = [
+    "bind_session_operations",
     "SessionInputCapabilities",
     "SessionInputCapability",
     "SessionOperationResolver",

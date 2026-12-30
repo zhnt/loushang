@@ -396,7 +396,7 @@ def test_create_agent_session_activates_and_reuses_package_product_runtime(
         raise AssertionError("Product runtime constructed a legacy materializer")
 
     monkeypatch.setattr(
-        "loushang.harness.session.bootstrap_construction.resolve_session_package_install_root", forbid_default_materializer
+        "loushang.harness.session._startup.workspace.resolve_session_package_install_root", forbid_default_materializer
     )
     session = create_agent_session(
         session_manager=manager,
@@ -477,7 +477,7 @@ def test_product_base_missing_selected_manifest_cannot_fall_back(
         coding_bootstrap, "prepare_managed_coding_base_plugin_assembly", reject_legacy
     )
     monkeypatch.setattr(
-        "loushang.harness.session.bootstrap_construction.resolve_session_package_install_root", reject_legacy
+        "loushang.harness.session._startup.workspace.resolve_session_package_install_root", reject_legacy
     )
     with pytest.raises(PackageProductRuntimeActivationError) as failure:
         create_agent_session(
@@ -1420,7 +1420,7 @@ def test_standalone_runtime_fenced_default_refuses_without_legacy_fallback(
         product_runtime, "open_coding_fenced_product_application_owner", refuse_product
     )
     monkeypatch.setattr(
-        "loushang.harness.session.bootstrap_construction.resolve_session_package_install_root", reject_legacy
+        "loushang.harness.session._startup.workspace.resolve_session_package_install_root", reject_legacy
     )
 
     async def scenario() -> None:
@@ -1478,7 +1478,7 @@ def test_direct_session_fenced_default_refuses_without_legacy_fallback(
         product_runtime, "open_coding_fenced_product_application_owner", refuse_product
     )
     monkeypatch.setattr(
-        "loushang.harness.session.bootstrap_construction.resolve_session_package_install_root", reject_legacy
+        "loushang.harness.session._startup.workspace.resolve_session_package_install_root", reject_legacy
     )
     manager = asyncio.run(
         SessionManager.new(

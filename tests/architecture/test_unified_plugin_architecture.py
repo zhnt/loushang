@@ -1085,7 +1085,7 @@ EXPECTED_LIVE_BINDING_SINK_INVENTORY = {
         "register_tool",
     ),
     (
-        Path("src/loushang/harness/session/bootstrap_construction.py"),
+        Path("src/loushang/harness/session/_startup/tools.py"),
         "prepare_root_session_startup_tools",
         "register_tool",
     ),

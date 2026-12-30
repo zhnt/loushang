@@ -6010,7 +6010,7 @@ def _exercise_posix_local_wheel_product_composition(
                             side_effect=AssertionError("legacy coding.base assembly"),
                         ),
                         patch(
-                            'loushang.harness.session.bootstrap_construction.resolve_session_package_install_root',
+                            'loushang.harness.session._startup.workspace.resolve_session_package_install_root',
                             side_effect=AssertionError("legacy package materializer"),
                         ),
                     ):
@@ -6140,7 +6140,7 @@ def _exercise_posix_local_wheel_product_composition(
                                     ),
                                 ),
                                 patch(
-                                    'loushang.harness.session.bootstrap_construction.resolve_session_package_install_root',
+                                    'loushang.harness.session._startup.workspace.resolve_session_package_install_root',
                                     side_effect=AssertionError(
                                         "legacy package materializer"
                                     ),
@@ -7285,7 +7285,7 @@ def _exercise_posix_local_wheel_product_composition(
                             side_effect=AssertionError("legacy base assembly"),
                         ),
                         patch(
-                            'loushang.harness.session.bootstrap_construction.resolve_session_package_install_root',
+                            'loushang.harness.session._startup.workspace.resolve_session_package_install_root',
                             side_effect=AssertionError("legacy package materializer"),
                         ),
                     ):
@@ -7977,7 +7977,7 @@ def _exercise_posix_local_wheel_product_composition(
                                     ),
                                 ),
                                 patch(
-                                    'loushang.harness.session.bootstrap_construction.resolve_session_package_install_root',
+                                    'loushang.harness.session._startup.workspace.resolve_session_package_install_root',
                                     side_effect=AssertionError("legacy materializer"),
                                 ),
                             ):
@@ -8046,7 +8046,7 @@ def _exercise_posix_local_wheel_product_composition(
                                     ),
                                 ),
                                 patch(
-                                    'loushang.harness.session.bootstrap_construction.resolve_session_package_install_root',
+                                    'loushang.harness.session._startup.workspace.resolve_session_package_install_root',
                                     side_effect=AssertionError(
                                         "legacy materializer fallback"
                                     ),
@@ -8109,7 +8109,7 @@ def _exercise_posix_local_wheel_product_composition(
                                     ),
                                 ),
                                 patch(
-                                    'loushang.harness.session.bootstrap_construction.resolve_session_package_install_root',
+                                    'loushang.harness.session._startup.workspace.resolve_session_package_install_root',
                                     side_effect=AssertionError("legacy materializer"),
                                 ),
                             ):
@@ -8208,7 +8208,7 @@ def _exercise_posix_local_wheel_product_composition(
                                         ),
                                     ),
                                     patch(
-                                        'loushang.harness.session.bootstrap_construction.resolve_session_package_install_root',
+                                        'loushang.harness.session._startup.workspace.resolve_session_package_install_root',
                                         side_effect=AssertionError(
                                             "legacy standalone materializer"
                                         ),
@@ -8260,7 +8260,7 @@ def _exercise_posix_local_wheel_product_composition(
                                 side_effect=AssertionError("legacy direct Capability"),
                             ),
                             patch(
-                                'loushang.harness.session.bootstrap_construction.resolve_session_package_install_root',
+                                'loushang.harness.session._startup.workspace.resolve_session_package_install_root',
                                 side_effect=AssertionError(
                                     "legacy direct materializer"
                                 ),
@@ -8426,7 +8426,7 @@ def _exercise_posix_local_wheel_product_composition(
                                 return_value="2.0.0",
                             ),
                             patch(
-                                'loushang.harness.session.bootstrap_construction.resolve_session_package_install_root',
+                                'loushang.harness.session._startup.workspace.resolve_session_package_install_root',
                                 side_effect=AssertionError(
                                     "legacy startup materializer"
                                 ),

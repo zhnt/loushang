@@ -121,74 +121,7 @@ class SessionRuntimeInspection:
     def effective_registration_entries(
         self,
     ) -> tuple[RegistrationInventoryEntry, ...]:
-        session = self._session
-        tool_registry = session._tool_registry
-        if tool_registry is None:
-            tool_registry = session._composition.tool_controller.tool_registry
-        raw = [
-            (*item, "effective")
-            for item in (
-                tool_registry.registration_inventory
-                if tool_registry is not None
-                else ()
-            )
-        ]
-        command_generations = getattr(
-            session,
-            "_command_generation_registry",
-            None,
-        )
-        raw.extend(
-            (*item, "effective")
-            for item in (
-                command_generations.registration_inventory
-                if command_generations is not None
-                else ()
-            )
-        )
-        raw.extend(
-            (*item, "effective")
-            for item in getattr(
-                session._extension_runner,
-                "registration_inventory",
-                (),
-            )
-        )
-        raw.extend(
-            (*item, "pending_retirement")
-            for item in getattr(
-                session._extension_runner,
-                "retired_registration_inventory",
-                (),
-            )
-        )
-        entries: dict[str, RegistrationInventoryEntry] = {}
-        for owner, identity, state, attachment in raw:
-            if state == "disposed":
-                continue
-            entry = RegistrationInventoryEntry(
-                registration_id=identity.registration_id,
-                surface=identity.surface,
-                public_key=identity.public_key,
-                owner_kind=owner.owner_kind,
-                owner_id=owner.owner_id,
-                runtime_id=owner.runtime_id,
-                owner_generation=owner.generation,
-                attachment=cast(Literal["effective", "pending_retirement"], attachment),
-                state=state,
-            )
-            existing = entries.get(entry.registration_id)
-            if existing is not None:
-                from loushang.harness.session.agent_product import (
-                    _same_registration_identity,
-                )
-
-                if not _same_registration_identity(existing, entry):
-                    raise RuntimeError(
-                        "registration id maps to conflicting Session inventory entries"
-                    )
-            entries[entry.registration_id] = entry
-        return tuple(entries.values())
+        return effective_registration_entries(self._session)
 
     def evaluate_capability_composition_change(
         self,
@@ -199,3 +132,96 @@ class SessionRuntimeInspection:
         if current is None or candidate is None:
             return "no_change" if current is candidate else "restart_required"
         return current.compare(candidate)
+
+
+def effective_registration_entries(
+    session: AgentProductSession,
+) -> tuple[RegistrationInventoryEntry, ...]:
+    """Read current registrations and pending retirement facts in attachment order."""
+    tool_registry = session._tool_registry
+    if tool_registry is None:
+        tool_registry = session._composition.tool_controller.tool_registry
+    raw = [
+        (*item, "effective")
+        for item in (
+            tool_registry.registration_inventory
+            if tool_registry is not None
+            else ()
+        )
+    ]
+    command_generations = getattr(
+        session,
+        "_command_generation_registry",
+        None,
+    )
+    raw.extend(
+        (*item, "effective")
+        for item in (
+            command_generations.registration_inventory
+            if command_generations is not None
+            else ()
+        )
+    )
+    raw.extend(
+        (*item, "effective")
+        for item in getattr(
+            session._extension_runner,
+            "registration_inventory",
+            (),
+        )
+    )
+    raw.extend(
+        (*item, "pending_retirement")
+        for item in getattr(
+            session._extension_runner,
+            "retired_registration_inventory",
+            (),
+        )
+    )
+    entries: dict[str, RegistrationInventoryEntry] = {}
+    for owner, identity, state, attachment in raw:
+        if state == "disposed":
+            continue
+        entry = RegistrationInventoryEntry(
+            registration_id=identity.registration_id,
+            surface=identity.surface,
+            public_key=identity.public_key,
+            owner_kind=owner.owner_kind,
+            owner_id=owner.owner_id,
+            runtime_id=owner.runtime_id,
+            owner_generation=owner.generation,
+            attachment=cast(Literal["effective", "pending_retirement"], attachment),
+            state=state,
+        )
+        existing = entries.get(entry.registration_id)
+        if existing is not None and not _same_registration_identity(
+            existing, entry
+        ):
+            raise RuntimeError(
+                "registration id maps to conflicting Session inventory entries"
+            )
+        entries[entry.registration_id] = entry
+    return tuple(entries.values())
+
+
+def _same_registration_identity(
+    left: RegistrationInventoryEntry,
+    right: RegistrationInventoryEntry,
+) -> bool:
+    return (
+        left.registration_id,
+        left.surface,
+        left.public_key,
+        left.owner_kind,
+        left.owner_id,
+        left.runtime_id,
+        left.owner_generation,
+    ) == (
+        right.registration_id,
+        right.surface,
+        right.public_key,
+        right.owner_kind,
+        right.owner_id,
+        right.runtime_id,
+        right.owner_generation,
+    )

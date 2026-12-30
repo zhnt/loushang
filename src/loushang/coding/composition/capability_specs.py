@@ -90,11 +90,11 @@ class CodingCapabilityPluginSpec:
 
     @property
     def tool_catalog_id(self) -> str:
-        return self.tool_pack.owner_type._catalog_id
+        return self.tool_pack.owner_type.spec.catalog_id
 
     @property
     def tool_contribution_id(self) -> str:
-        return self.tool_pack.owner_type._contribution_id
+        return self.tool_pack.owner_type.spec.contribution_id
 
 
 CODING_CAPABILITY_PLUGIN_SPECS: tuple[CodingCapabilityPluginSpec, ...] = (

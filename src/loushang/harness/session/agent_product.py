@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     )
     from loushang.harness.capabilities.providers import CapabilityBundleProvider
     from loushang.harness.sandbox import SandboxExecutionRuntime
-    from loushang.harness.session.bootstrap_construction import (
+    from loushang.harness.session._startup.publication import (
         PreparedSessionPluginTypes,
     )
     from loushang.harness.session.cwd_audit import CwdBoundServicesAudit
@@ -242,9 +242,18 @@ from loushang.harness.session.session_composition_binding import (
 from loushang.harness.session.session_extension_lifecycle import (
     SessionExtensionLifecycle,
 )
-from loushang.harness.session.session_graph_lifecycle import SessionGraphLifecycle
+from loushang.harness.session.session_graph_lifecycle import (
+    ResourceCatalogRefreshRetirementError as ResourceCatalogRefreshRetirementError,
+)
+from loushang.harness.session.session_graph_lifecycle import (
+    SessionGraphLifecycle,
+)
 from loushang.harness.session.session_runtime_inspection import (
     SessionRuntimeInspection,
+    effective_registration_entries,
+)
+from loushang.harness.session.session_runtime_inspection import (
+    _same_registration_identity as _same_registration_identity,
 )
 from loushang.harness.session.session_skill_queries import SessionSkillQueries
 from loushang.harness.session.session_transcript_capability_ports import (
@@ -280,10 +289,6 @@ from loushang.harness.workspace.process import AuthorizedProcessLauncher
 ResourceCatalogRefreshBootstrapFactory = Callable[
     [int], InitialSessionResourceCatalogBootstrap
 ]
-
-
-class ResourceCatalogRefreshRetirementError(RuntimeError):
-    """Published Catalog refresh has retryable old-generation cleanup debt."""
 
 
 BranchSummaryExecutor = Callable[..., Awaitable[BranchSummaryOutput]]
@@ -322,6 +327,12 @@ class _WorkerQuerySession(Protocol):
 
 class _WorkerSymbolQuery(Protocol):
     async def query(self, *, symbol: str) -> str: ...
+
+
+if TYPE_CHECKING:
+    _WorkerSymbolCapture = Callable[
+        ["AgentProductSession", type[_WorkerSymbolFacetConsumer]], _WorkerSymbolQuery
+    ]
 
 
 class WorkerSymbolQueryToolExecution:
@@ -1367,70 +1378,7 @@ class AgentProductSession(AgentSessionAdapterMixin):
     def _effective_registration_entries(
         self,
     ) -> tuple[RegistrationInventoryEntry, ...]:
-        tool_registry = self._tool_registry
-        if tool_registry is None:
-            tool_registry = self._composition.tool_controller.tool_registry
-        raw = [
-            (*item, "effective")
-            for item in (
-                tool_registry.registration_inventory
-                if tool_registry is not None
-                else ()
-            )
-        ]
-        command_generations = getattr(
-            self,
-            "_command_generation_registry",
-            None,
-        )
-        raw.extend(
-            (*item, "effective")
-            for item in (
-                command_generations.registration_inventory
-                if command_generations is not None
-                else ()
-            )
-        )
-        raw.extend(
-            (*item, "effective")
-            for item in getattr(
-                self._extension_runner,
-                "registration_inventory",
-                (),
-            )
-        )
-        raw.extend(
-            (*item, "pending_retirement")
-            for item in getattr(
-                self._extension_runner,
-                "retired_registration_inventory",
-                (),
-            )
-        )
-        entries: dict[str, RegistrationInventoryEntry] = {}
-        for owner, identity, state, attachment in raw:
-            if state == "disposed":
-                continue
-            entry = RegistrationInventoryEntry(
-                registration_id=identity.registration_id,
-                surface=identity.surface,
-                public_key=identity.public_key,
-                owner_kind=owner.owner_kind,
-                owner_id=owner.owner_id,
-                runtime_id=owner.runtime_id,
-                owner_generation=owner.generation,
-                attachment=cast(Literal["effective", "pending_retirement"], attachment),
-                state=state,
-            )
-            existing = entries.get(entry.registration_id)
-            if existing is not None and not _same_registration_identity(
-                existing, entry
-            ):
-                raise RuntimeError(
-                    "registration id maps to conflicting Session inventory entries"
-                )
-            entries[entry.registration_id] = entry
-        return tuple(entries.values())
+        return effective_registration_entries(self)
 
     def _composition_ports(
         self,
@@ -2187,7 +2135,7 @@ class AgentProductSession(AgentSessionAdapterMixin):
     def _worker_query(self) -> SessionWorkerQuery:
         hook = self.__dict__.get("_worker_query_hook")
         if hook is None:
-            hook = SessionWorkerQuery(self)
+            hook = SessionWorkerQuery(self, capture_worker_symbol_consumer)
             self.__dict__["_worker_query_hook"] = hook
         return hook
 
@@ -2693,29 +2641,6 @@ class AgentProductSession(AgentSessionAdapterMixin):
         from_hook: bool,
     ) -> None:
         await self._compaction_hook.after_compaction(result, record_id, from_hook)
-
-
-def _same_registration_identity(
-    left: RegistrationInventoryEntry,
-    right: RegistrationInventoryEntry,
-) -> bool:
-    return (
-        left.registration_id,
-        left.surface,
-        left.public_key,
-        left.owner_kind,
-        left.owner_id,
-        left.runtime_id,
-        left.owner_generation,
-    ) == (
-        right.registration_id,
-        right.surface,
-        right.public_key,
-        right.owner_kind,
-        right.owner_id,
-        right.runtime_id,
-        right.owner_generation,
-    )
 
 
 def _validate_durable_session_executors(
