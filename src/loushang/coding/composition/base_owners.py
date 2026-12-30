@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import ClassVar
 
 from loushang.coding.resources.tool_pack import (
@@ -13,8 +14,10 @@ from loushang.coding.resources.tool_pack import (
 from loushang.harness.session.commands.catalog import STANDARD_SESSION_COMMANDS
 from loushang.harness.session.tool_owner_binding import (
     DeferredToolRegistrationSlot,
-    _StandardCommandPackOwner,
-    _WorkspaceToolPackOwner,
+    StandardCommandPackOwner,
+    StandardCommandPackSpec,
+    WorkspaceToolPackOwner,
+    WorkspaceToolPackSpec,
 )
 from loushang.harness.tools.workspace.selection import workspace_tool_pack_identities
 
@@ -45,27 +48,32 @@ class CodingBaseOwnerError(RuntimeError):
 
 
 @dataclass(slots=True)
-class CodingBaseToolOwner(_WorkspaceToolPackOwner):
-    _owner_id = _TOOL_OWNER_ID
-    _plugin_id = _PLUGIN_ID
-    _catalog_id = _TOOL_CATALOG_ID
-    _label = _REGISTRATION_LABEL
-    _generation_family = _TOOL_GENERATION
-    _disposal_error = staticmethod(lambda: _generation_disposal_error("tool"))
-    _tool_packs = _TOOL_PACK_IDENTITIES
-    _tool_profile = CODING_WORKSPACE_TOOL_PROFILE
+class CodingBaseToolOwner(WorkspaceToolPackOwner):
+    spec: ClassVar[WorkspaceToolPackSpec] = WorkspaceToolPackSpec(
+        owner_id=_TOOL_OWNER_ID,
+        plugin_id=_PLUGIN_ID,
+        catalog_id=_TOOL_CATALOG_ID,
+        label=_REGISTRATION_LABEL,
+        generation_family=_TOOL_GENERATION,
+        disposal_error=lambda: _generation_disposal_error("tool"),
+        tool_packs=MappingProxyType(_TOOL_PACK_IDENTITIES),
+        tool_profile=CODING_WORKSPACE_TOOL_PROFILE,
+    )
 
 
 @dataclass(slots=True)
-class CodingBaseCommandOwner(_StandardCommandPackOwner):
-    _owner_id = _COMMAND_OWNER_ID
-    _plugin_id = _PLUGIN_ID
-    _contribution_id = _COMMAND_CONTRIBUTION_ID
-    _catalog_id = _COMMAND_CATALOG_ID
-    _command_names = _COMMAND_NAMES
-    _label = _REGISTRATION_LABEL
-    _generation_family = _COMMAND_GENERATION
-    _disposal_error = staticmethod(lambda: _generation_disposal_error("command"))
+class CodingBaseCommandOwner(StandardCommandPackOwner):
+    spec: ClassVar[StandardCommandPackSpec] = StandardCommandPackSpec(
+        owner_id=_COMMAND_OWNER_ID,
+        plugin_id=_PLUGIN_ID,
+        contribution_id=_COMMAND_CONTRIBUTION_ID,
+        catalog_id=_COMMAND_CATALOG_ID,
+        command_names=_COMMAND_NAMES,
+        label=_REGISTRATION_LABEL,
+        generation_family=_COMMAND_GENERATION,
+        disposal_error=lambda: _generation_disposal_error("command"),
+    )
+
 
 def _generation_disposal_error(kind: str) -> CodingBaseOwnerError:
     return CodingBaseOwnerError(

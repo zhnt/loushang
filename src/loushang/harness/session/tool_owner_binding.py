@@ -251,9 +251,9 @@ def prepare_session_owner_bindings(
 
 class _BaseOwnerPacks(Protocol):
     @property
-    def tool(self) -> _WorkspaceToolPackOwner | None: ...
+    def tool(self) -> WorkspaceToolPackOwner | None: ...
     @property
-    def command(self) -> _StandardCommandPackOwner | None: ...
+    def command(self) -> StandardCommandPackOwner | None: ...
 
 
 class _RegistrationPluginAssembly(Protocol):
@@ -500,6 +500,30 @@ def require_owner_scope(
         raise ValueError(f"{label} owner scope does not match admission")
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _StandardPackSpec:
+    """Product facts checked against independent Session admission evidence."""
+
+    owner_id: str
+    plugin_id: str
+    catalog_id: str
+    label: str
+    generation_family: object
+    disposal_error: Callable[[], Exception]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class StandardCommandPackSpec(_StandardPackSpec):
+    contribution_id: str
+    command_names: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class WorkspaceToolPackSpec(_StandardPackSpec):
+    tool_packs: Mapping[str, tuple[str, ...]]
+    tool_profile: WorkspaceToolProfile
+
+
 class _StandardPackOwner:
     """Use one authority and retirement contract for standard Session packs."""
 
@@ -508,17 +532,12 @@ class _StandardPackOwner:
     authority_gate: SessionCapabilityOwnerAuthorityGate
     scope_id: str
     _bound: bool
-    _owner_id: ClassVar[str]
-    _plugin_id: ClassVar[str]
-    _catalog_id: ClassVar[str]
-    _label: ClassVar[str]
-    _generation_family: ClassVar[object]
-    _disposal_error: ClassVar[Callable[[], Exception]]
+    spec: ClassVar[_StandardPackSpec]
 
     def _require_authority(self) -> None:
         if not isinstance(self.authority_gate, SessionCapabilityOwnerAuthorityGate):
-            raise TypeError(f"{self._label} owner requires an authority gate")
-        require_owner_scope(self.admission, self.scope_id, label=self._label)
+            raise TypeError(f"{self.spec.label} owner requires an authority gate")
+        require_owner_scope(self.admission, self.scope_id, label=self.spec.label)
 
     def _bind_scope(
         self,
@@ -532,43 +551,42 @@ class _StandardPackOwner:
             self.admission,
             self.authority_gate,
             stage=stage,
-            generation_family=self._generation_family,
-            label=self._label,
+            generation_family=self.spec.generation_family,
+            label=self.spec.label,
             disposal_label=label,
-            disposal_error=type(self)._disposal_error,
-            inactive_retirement_message=f"{self._label} retirement evidence requires a live generation",
+            disposal_error=self.spec.disposal_error,
+            inactive_retirement_message=f"{self.spec.label} retirement evidence requires a live generation",
         )
 
 
 @dataclass(slots=True)
-class _StandardCommandPackOwner(_StandardPackOwner):
+class StandardCommandPackOwner(_StandardPackOwner):
     """Stage the shared standard Command catalog for an exact Product admission."""
 
     admission: OwnerContributionAdmissionRecord
     authority_gate: SessionCapabilityOwnerAuthorityGate = field(repr=False)
     scope_id: str
     _bound: bool = field(default=False, init=False, repr=False)
-    _contribution_id: ClassVar[str]
-    _command_names: ClassVar[tuple[str, ...]]
+    spec: ClassVar[StandardCommandPackSpec]
 
     def __post_init__(self) -> None:
         require_reserved_owner_admission(
             self.admission,
-            owner_id=self._owner_id,
-            plugin_id=self._plugin_id,
+            owner_id=self.spec.owner_id,
+            plugin_id=self.spec.plugin_id,
             kind="command_pack",
-            contribution_id=self._contribution_id,
-            collection_id=self._catalog_id,
-            identities=self._command_names,
+            contribution_id=self.spec.contribution_id,
+            collection_id=self.spec.catalog_id,
+            identities=self.spec.command_names,
             requirements=(),
-            label=self._label,
+            label=self.spec.label,
         )
         self._require_authority()
 
     def bind(
         self, registry: SessionCommandGenerationRegistry
     ) -> SessionCapabilityOwnerGenerationBinding:
-        label = f"{self._label} Command"
+        label = f"{self.spec.label} Command"
         if self._bound:
             raise RuntimeError(f"{label} owner was already bound")
         if not isinstance(registry, SessionCommandGenerationRegistry):
@@ -582,21 +600,21 @@ class _StandardCommandPackOwner(_StandardPackOwner):
         *,
         registry: SessionCommandGenerationRegistry,
     ) -> RegistrationScopeGeneration:
-        label = f"{self._label} Command"
+        label = f"{self.spec.label} Command"
         if captures:
             raise ValueError(f"{label} owner declares no Consumers")
         scope = registry.stage_standard_pack_scope(
             self.admission,
             scope_id=self.scope_id,
-            pack_id=self._catalog_id,
-            expected_names=self._command_names,
+            pack_id=self.spec.catalog_id,
+            expected_names=self.spec.command_names,
             label=label,
         )
-        return RegistrationScopeGeneration(scope, self._generation_family)
+        return RegistrationScopeGeneration(scope, self.spec.generation_family)
 
 
 @dataclass(slots=True)
-class _WorkspaceToolPackOwner(_StandardPackOwner):
+class WorkspaceToolPackOwner(_StandardPackOwner):
     """Bind an admitted Workspace pack to revocable Session operations."""
 
     admission: OwnerContributionAdmissionRecord
@@ -604,8 +622,7 @@ class _WorkspaceToolPackOwner(_StandardPackOwner):
     options: ToolsOptions = field(default_factory=ToolsOptions, repr=False)
     scope_id: str = ""
     _bound: bool = field(default=False, init=False, repr=False)
-    _tool_packs: ClassVar[Mapping[str, tuple[str, ...]]]
-    _tool_profile: ClassVar[WorkspaceToolProfile]
+    spec: ClassVar[WorkspaceToolPackSpec]
     _requirement: ClassVar[CapabilityRequirement] = replace(
         WORKSPACE_SESSION_COMPOSITION_REQUIREMENT,
         facets=tuple(sorted(WORKSPACE_SESSION_COMPOSITION_REQUIREMENT.facets)),
@@ -616,23 +633,23 @@ class _WorkspaceToolPackOwner(_StandardPackOwner):
         names = self._tool_identities()
         require_reserved_owner_admission(
             self.admission,
-            owner_id=self._owner_id,
-            plugin_id=self._plugin_id,
+            owner_id=self.spec.owner_id,
+            plugin_id=self.spec.plugin_id,
             kind="tool_pack",
             contribution_id=self.admission.contribution_id,
-            collection_id=self._catalog_id,
+            collection_id=self.spec.catalog_id,
             identities=names,
             requirements=(self._requirement,),
-            label=self._label,
+            label=self.spec.label,
         )
         if not isinstance(self.options, ToolsOptions):
-            raise TypeError(f"{self._label} Tool owner options are invalid")
+            raise TypeError(f"{self.spec.label} Tool owner options are invalid")
         self._require_authority()
 
     def bind(
         self, registration: SessionToolRegistrationPort
     ) -> SessionCapabilityOwnerGenerationBinding:
-        label = f"{self._label} Tool"
+        label = f"{self.spec.label} Tool"
         _claim_tool_registration(self, registration, label=label)
         return self._bind_scope(partial(self._stage, registration=registration), label=label)
 
@@ -643,8 +660,8 @@ class _WorkspaceToolPackOwner(_StandardPackOwner):
         registration: SessionToolRegistrationPort,
     ) -> RegistrationScopeGeneration:
         admission, scope_id = self.admission, self.scope_id
-        label = f"{self._label} Tool"
-        stale_message = f"{self._label} workspace operation generation is stale."
+        label = f"{self.spec.label} Tool"
+        stale_message = f"{self.spec.label} workspace operation generation is stale."
         capture = _require_tool_consumer(
             captures,
             admission,
@@ -674,7 +691,7 @@ class _WorkspaceToolPackOwner(_StandardPackOwner):
                 )
         except BaseException as error:
             operation_set.invalidate(
-                f"{self._label} workspace operation generation failed staging."
+                f"{self.spec.label} workspace operation generation failed staging."
             )
             rollback_registration_scope(
                 scope, error, incomplete_note=f"{label} rollback remains incomplete"
@@ -682,18 +699,23 @@ class _WorkspaceToolPackOwner(_StandardPackOwner):
             raise
         return RegistrationScopeGeneration(
             scope,
-            self._generation_family,
+            self.spec.generation_family,
             invalidate=partial(operation_set.invalidate, stale_message),
         )
 
     def _tool_identities(self) -> tuple[str, ...]:
-        identities = self._tool_packs.get(self.admission.contribution_id)
+        identities = self.spec.tool_packs.get(self.admission.contribution_id)
         if identities is None:
-            raise ValueError(f"{self._label} Tool owner admission is not a reserved pack")
+            raise ValueError(f"{self.spec.label} Tool owner admission is not a reserved pack")
         return identities
 
     def _tool_definitions(self, options: ToolsOptions) -> list[ToolDefinition]:
-        return create_builtin_workspace_tool_definitions(self._tool_profile, options=options)
+        return create_builtin_workspace_tool_definitions(self.spec.tool_profile, options=options)
+
+
+# Keep the original extension points as aliases of the same generation owners.
+_StandardCommandPackOwner = StandardCommandPackOwner
+_WorkspaceToolPackOwner = WorkspaceToolPackOwner
 
 
 class ReservedToolPackDisposalError(RuntimeError):

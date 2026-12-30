@@ -37,11 +37,6 @@ from loushang.harness.session import (
     SessionOperationCapability,
     SessionOperationResolver,
 )
-from loushang.harness.session._resume_continuation import (
-    _DisplayedResumeHistory,
-    _PublishedResumeInput,
-    _ResumeContinuationSession,
-)
 from loushang.harness.session.model_resolution import get_resume_model_recovery
 from loushang.harness.session.model_selection import (
     current_session_builtin_sdk,
@@ -51,8 +46,11 @@ from loushang.harness.session.model_selection import (
     load_sdk_symbols,
     model_identity_data,
 )
-from loushang.harness.transcript._resume_continuation import (
-    _ResumeViewHistory,
+from loushang.harness.session.resume_view import (
+    DisplayedResumeHistory,
+    ObservedResumeInput,
+    SelectedResumeHistory,
+    project_committed_resume_history,
     require_resume_history_extension,
 )
 from loushang.harnesstui.approval import build_permissions_surface_view
@@ -1431,17 +1429,6 @@ class AgentTerminalApplication(Generic[_ScreenAppT, SurfaceT]):
         )
 
 
-class _ScreenResumeHistory(_DisplayedResumeHistory, _ResumeViewHistory, Protocol):
-    pass
-
-
-class _ObservedResumeInput(
-    _PublishedResumeInput[_ResumeContinuationSession[Any]], Protocol
-):
-    @property
-    def input_lookup_query(self) -> object: ...
-
-
 class _ResumeOutcome(Protocol):
     @property
     def input_record_id(self) -> str | None: ...
@@ -1452,7 +1439,7 @@ class _ResumeOutcome(Protocol):
 
 class _PreparedResume(Protocol):
     @property
-    def continuation(self) -> _ObservedResumeInput: ...
+    def continuation(self) -> ObservedResumeInput: ...
 
     @property
     def session(self) -> AgentProductSession: ...
@@ -1465,8 +1452,8 @@ class _PreparedResume(Protocol):
     async def run_first_input(self) -> None: ...
 
 
-_HistoryT = TypeVar("_HistoryT", bound=_ScreenResumeHistory)
-_HistoryCo = TypeVar("_HistoryCo", bound=_ScreenResumeHistory, covariant=True)
+_HistoryT = TypeVar("_HistoryT", bound=SelectedResumeHistory)
+_HistoryCo = TypeVar("_HistoryCo", bound=SelectedResumeHistory, covariant=True)
 _QueryT = TypeVar("_QueryT")
 
 
@@ -1481,7 +1468,7 @@ class _ResumeRuntime(Protocol[_HistoryCo]):
     async def preview_resume_history(self, session_id: str | Path) -> _HistoryCo: ...
 
     def resume_history_view_scope(
-        self, session_ref: str | Path, history: _DisplayedResumeHistory, *,
+        self, session_ref: str | Path, history: DisplayedResumeHistory, *,
         require_current_view: Callable[[], None] | None = None,
     ) -> AbstractContextManager[None]: ...
 
@@ -1582,9 +1569,8 @@ class ResumeHistoryActions(Generic[_PreparedT, _HistoryT, _QueryT]):
         history = self._history
         assert history is not None
         continuation = prepared.continuation
-        return continuation.session._resume_transcript._project_committed_resume_history_view(
-            continuation.attempt_id,
-            continuation.input_record_id,
+        return project_committed_resume_history(
+            continuation,
             target=self._target,
             history=history,
             input_changed=lambda: self._query != continuation.input_lookup_query,

@@ -26,12 +26,6 @@ CODING_PRIVATE_HARNESS_IMPORT_BASELINE: tuple[
         ("_EarlyCommand", "_EarlyScreenWorkspace"),
     ),
     (
-        "src/loushang/coding/composition/base_owners.py",
-        "loushang.harness.session.tool_owner_binding",
-        False,
-        ("_StandardCommandPackOwner", "_WorkspaceToolPackOwner"),
-    ),
-    (
         "src/loushang/coding/composition/base_plugin.py",
         "loushang.harness.plugin_management.assembly",
         False,
