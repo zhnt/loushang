@@ -24,12 +24,13 @@ Coding 从一次 Catalog 交接构造会话。启动方需要按原顺序校验�
 
 整体方向为 bootstrap_construction → product_composition_assembly → 工作区、基础插件、Catalog → 计划、资源、Provider → 贡献。图为允许方向的摘要，平级模块按实际输入单向引用。纯类型依赖优先 TYPE_CHECKING。保留已存在的延迟加载边界，尤其是 Worker 和可选专业能力。沿用原 Callable、Protocol 和具体数据类型。所有移出定义从原入口直接别名导出，不引入包装类、双份状态或动态反向导入。旧引用和新实现必须指向同一对象。旧导入可恢复，内部源码位置可以变化，不改变任何落盘格式、产品异常码或版本化身份。
 
-## Worker 查询的回引补充 · 第二版
+## Worker 查询的回引补充 · 第三版
 
-计入延迟导入，基线的 18 模块连通组还有经过 agent_product、_worker_operator_query 和 _worker_provider 的间接路径。只删除五个子模块的回引，入口仍能绕回构造。第二版一并切断该路径。
+计入延迟导入，基线的 18 模块连通组还有经过 agent_product、_worker_operator_query 和 _worker_provider 的间接路径。只删除五个子模块的回引，入口仍能绕回构造。一并切断该路径。
 
 - WorkerSessionInputPreparation 从已存在的 _product_composition.worker 取得同一 _WorkerSessionComposition。原私有 bind_coding_ordinary 只有 Coding 的 product_worker_session_composition 一个调用点。将该处的产品选择参数与普通准备对象的构造合并到这个产品接线点。原平台准备仍由同一 session_inputs.bind_pending 以原顺序和原 POSIX、Windows 回执类型各绑定一次。沿用相同 duration、错误、名称、标签、transcript、consumer 和绑定子类。保持 _OrdinaryWorkerPlatform 历史锚点和对外调用方法。
-- OrdinaryWorkerSessionPreparation 显式接收两个零参数类型加载操作，分别用于 make_query_tool 和 bind_operator_query。由现有 session_worker_query 提供惰性加载，在原方法内、原参数读取之前才加载真实 WorkerSymbolQueryToolExecution 和 SelectedWorkerOperatorQuery。只新增不可持久化的内部接线参数，不改变 Session、凭据、命令及用户工作区契约。保留原入口的实际类型，禁止通过产品回查、动态模块名或缓存模拟依赖倒置。
+- OrdinaryWorkerSessionPreparation 显式接收两个零参数类型加载操作，分别用于 make_query_tool 和 bind_operator_query。将 session_worker_query 变为同名包，原 SessionWorkerQuery 仍在原路径，产品接线点从独立的 session_worker_query.preparation 取得两个加载函数。该子模块提供惰性加载，在原方法内、原参数读取之前才加载真实 WorkerSymbolQueryToolExecution 和 SelectedWorkerOperatorQuery。只新增不可持久化的内部接线参数，不改变 Session、凭据、命令及用户工作区契约。保留原入口的实际类型，禁止通过产品回查、动态模块名或缓存模拟依赖倒置。
+- 第二版若从控制器直接加载操作员查询，会经 agent_product 形成新回路。第三版保证包入口和控制器均不导入 preparation 或操作员实现。AgentProductSession 在原唯一创建点把 capture_worker_symbol_consumer 作为操作传给控制器，绑定时才执行，沿用原 isinstance 和 facet 捕获。移除控制器对 agent_product 的运行时回读。
 - 复核运行时入口不再进入任何强连通组，_worker_provider 不再回引装配。还原原工具名、绑定前拒绝、同对象、显式查询、无 Worker 的控制组与选中回执路径。对照原架构断言，不启动真实平台 Worker 或联网。
 
 ## 交互、验证与退出
