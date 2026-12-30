@@ -4,15 +4,12 @@ import json
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Literal, Protocol
 
 from loushang.harness.resources.packages.inventory import summarize_package_inventory
 from loushang.harness.resources.packages.manifest import (
     project_plugin_diagnostics,
     resolve_package_manifest,
-)
-from loushang.harness.resources.packages.materializer import (
-    PackageMaterializer,
 )
 from loushang.harness.resources.packages.source import (
     PackageSourceConfig,
@@ -23,6 +20,7 @@ from loushang.harness.resources.packages.source import (
     remote_package_name,
 )
 from loushang.harness.resources.plugins.authority import (
+    PluginBindingValidator,
     PluginResolutionAuthority,
 )
 from loushang.harness.resources.plugins.types import PluginSource
@@ -30,6 +28,16 @@ from loushang.harness.resources.types import PackageResourceSummary
 
 if TYPE_CHECKING:
     from loushang.harness.resources.loader import ResourceLoaderProfile
+    from loushang.harness.resources.packages.materializer import (
+        PackageMaterializationRecord,
+    )
+
+
+class PackageCatalogReader(PluginBindingValidator, Protocol):
+    """Read installation status and validate bindings without changing either."""
+
+    def get_record(self, source: str) -> PackageMaterializationRecord | None: ...
+
 
 PackageCatalogKind = Literal["package_root", "plugin", "remote_package", "catalog"]
 PackageCatalogScope = Literal["user", "project", "session", "merged", "catalog"]
@@ -114,7 +122,7 @@ class PackageCatalogBuilder:
         disabled_plugins: tuple[str, ...] = (),
         cwd: Path,
         catalog_path: Path | None = None,
-        materializer: PackageMaterializer | None = None,
+        materializer: PackageCatalogReader | None = None,
     ) -> tuple[PackageCatalogEntry, ...]:
         entries: list[PackageCatalogEntry] = []
         for root, scope in sources.package_roots:
@@ -192,7 +200,7 @@ class PackageCatalogBuilder:
         scope: PackageCatalogScope,
         cwd: Path,
         plugin_authority: PluginResolutionAuthority,
-        materializer: PackageMaterializer | None,
+        materializer: PackageCatalogReader | None,
     ) -> PackageCatalogEntry:
         configured_root = Path(source).expanduser().resolve()
         inspection = plugin_authority.inspect(
@@ -247,7 +255,7 @@ class PackageCatalogBuilder:
         source: str,
         scope: PackageCatalogScope,
         cwd: Path | None = None,
-        materializer: PackageMaterializer | None = None,
+        materializer: PackageCatalogReader | None = None,
         package_source: PackageSourceConfig | None = None,
         plugin_authority: PluginResolutionAuthority | None = None,
     ) -> PackageCatalogEntry:
@@ -417,7 +425,7 @@ def collect_package_catalog(
     package_sources: tuple[PackageSourceConfig, ...] = (),
     settings_manager: object | None = None,
     catalog_path: Path | None = None,
-    materializer: PackageMaterializer | None = None,
+    materializer: PackageCatalogReader | None = None,
     summary_provider: PackageSummaryProvider | None = None,
 ) -> tuple[PackageCatalogEntry, ...]:
     """Collect a package catalog with Product resource semantics injected."""
@@ -442,7 +450,7 @@ def collect_configured_package_catalog(
     read_settings: Callable[[], object],
     get_cwd: Callable[[], Path],
     catalog_path: str | None,
-    get_materializer: Callable[[], PackageMaterializer | None],
+    get_materializer: Callable[[], PackageCatalogReader | None],
     summary_provider: PackageSummaryProvider | None = None,
     allow_missing_fields: bool = False,
 ) -> tuple[PackageCatalogEntry, ...]:
@@ -461,7 +469,9 @@ def collect_configured_package_catalog(
         disabled_plugins=values("disabled_plugins"),
         cwd=get_cwd(),
         settings_manager=settings_manager,
-        catalog_path=Path(catalog_path).expanduser().resolve() if catalog_path else None,
+        catalog_path=Path(catalog_path).expanduser().resolve()
+        if catalog_path
+        else None,
         materializer=get_materializer(),
         summary_provider=summary_provider,
     )
