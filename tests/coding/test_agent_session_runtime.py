@@ -603,6 +603,7 @@ async def test_runtime_lists_all_session_summaries_across_session_dirs(
     project_a.mkdir()
     project_b.mkdir()
     sessions_root = tmp_path / "sessions"
+    sessions_root.mkdir(mode=0o700)
     runtime_a = create_agent_session_runtime(
         session_dir=sessions_root / "project-a", model=_model(), persist=True
     )
@@ -639,6 +640,7 @@ async def test_runtime_finds_all_session_summaries_across_session_dirs(
     project_a.mkdir()
     project_b.mkdir()
     sessions_root = tmp_path / "sessions"
+    sessions_root.mkdir(mode=0o700)
     runtime_a = create_agent_session_runtime(
         session_dir=sessions_root / "project-a", model=_model(), persist=True
     )
@@ -668,6 +670,7 @@ async def test_runtime_exposes_indexed_session_summary_facades(tmp_path) -> None
     project_a.mkdir()
     project_b.mkdir()
     sessions_root = tmp_path / "sessions"
+    sessions_root.mkdir(mode=0o700)
     runtime_a = create_agent_session_runtime(
         session_dir=sessions_root / "project-a", model=_model(), persist=True
     )
@@ -922,12 +925,21 @@ async def test_runtime_list_sessions_skips_invalid_session_files(tmp_path) -> No
     assert [record.session_id for record in records] == [session.session_id]
 
 
+@pytest.fixture
+def isolated_project_root():
+    # Project context includes every ancestor, including the checkout above pytest scratch.
+    with TemporaryDirectory(prefix="loushang-fork-project-") as directory:
+        yield Path(directory).resolve()
+
+
 @_async_test
-async def test_runtime_fork_session_switches_to_selected_branch(tmp_path) -> None:
+async def test_runtime_fork_session_switches_to_selected_branch(
+    tmp_path, isolated_project_root,
+) -> None:
     from loushang.coding.composition.bootstrap import create_agent_session_runtime
     from loushang.coding.prompt import CODING_STANDARD_SYSTEM_PROMPT_FRAGMENT
 
-    project_root = tmp_path / "project"
+    project_root = isolated_project_root
     nested = project_root / "app"
     nested.mkdir(parents=True)
     (project_root / "AGENTS.md").write_text("Keep edits minimal.", encoding="utf-8")
