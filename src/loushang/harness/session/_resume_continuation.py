@@ -71,9 +71,26 @@ from loushang.harness.resume_effects import (
     valid_resume_effect_codes,
 )
 from loushang.harness.sdk_surface import _restore_identity
+from loushang.harness.session._resume.admission import (
+    ResumePluginEffectInputs as ResumePluginEffectInputs,
+)
+from loushang.harness.session._resume.admission import (
+    _ActivationPlanSource as _ActivationPlanSource,
+)
+from loushang.harness.session._resume.admission import (
+    _ActivationSourcePlan as _ActivationSourcePlan,
+)
+from loushang.harness.session._resume.admission import (
+    _DisplayedResumeHistory as _DisplayedResumeHistory,
+)
+from loushang.harness.session._resume.admission import (
+    require_first_resume_input_plan as require_first_resume_input_plan,
+)
+from loushang.harness.session._resume.admission import (
+    resume_plan_matches_history as resume_plan_matches_history,
+)
 from loushang.harness.transcript._resume_continuation import (
     _ResumeContinuationTranscript,
-    _ResumeHistoryHeader,
     _ResumeIntentRead,
     _ResumePlanRead,
     _ResumeProjector,
@@ -214,42 +231,6 @@ class _ActivationOwnerInputRecord:
 
 
 _RefT = TypeVar("_RefT", bound=_ActivationOwnerRef)
-
-
-class _ActivationPlanSource(Protocol):
-    @property
-    def selected_leaf_id(self) -> str | None: ...
-    @property
-    def source_fingerprint(self) -> str: ...
-    @property
-    def source_content_digest(self) -> str: ...
-    @property
-    def selected_ancestry_digest(self) -> str | None: ...
-
-
-class _DisplayedResumeHistory(_ActivationPlanSource, Protocol):
-    @property
-    def header_preview(self) -> _ResumeHistoryHeader: ...
-
-
-class _ActivationSourcePlan(_ResumePlanRead, Protocol):
-    @property
-    def source_fingerprint(self) -> str: ...
-
-    @property
-    def source_content_digest(self) -> str: ...
-
-
-def resume_plan_matches_history(
-    plan: _ActivationSourcePlan, history: _ActivationPlanSource, *, session_id: str
-) -> bool:
-    return (
-        plan.session_id == session_id
-        and plan.selected_leaf_id == history.selected_leaf_id
-        and plan.source_fingerprint == history.source_fingerprint
-        and plan.source_content_digest == history.source_content_digest
-        and plan.ancestry_digest == history.selected_ancestry_digest
-    )
 
 
 def require_native_resume_journal_writers(*, unavailable: Callable[[], Exception]) -> None:
@@ -925,13 +906,6 @@ async def open_detached_resume_writer(
     )
 
 
-def require_first_resume_input_plan(
-    plan: _ResumePlanRead, *, recovery_error: Callable[[str], RuntimeError],
-) -> None:
-    if plan.status != "needs_final_validation" or plan.ancestry_digest is None:
-        raise recovery_error("input.plan_unavailable")
-
-
 _StartupEffectOwnerT = TypeVar("_StartupEffectOwnerT", covariant=True)
 
 
@@ -944,16 +918,6 @@ class _BindStartupEffectOwners(Protocol[_StartupEffectOwnerT]):
     def __call__(
         self, *, session_id: str, state_root: Path,
     ) -> tuple[_StartupEffectOwnerT, ...]: ...
-
-
-@dataclass(frozen=True, slots=True)
-class ResumePluginEffectInputs:
-    """Inputs read during the first-input admission, after the epoch is prepared."""
-
-    history: object
-    session_dir: Path
-    settings_manager: object | None
-    no_tools: object
 
 
 async def prepare_first_resume_input(

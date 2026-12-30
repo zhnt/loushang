@@ -1,0 +1,1 @@
+"""Session resume admission contracts."""

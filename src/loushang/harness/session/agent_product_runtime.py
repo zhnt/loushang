@@ -90,11 +90,13 @@ if TYPE_CHECKING:
     from loushang.harness.policy import PolicyEvaluator
     from loushang.harness.resources.loader import ResourceLoader
     from loushang.harness.runtime import ResolvedRuntimeProfile, RuntimeProfileBinding
+    from loushang.harness.session._resume.admission import (
+        _ActivationSourcePlan,
+        _DisplayedResumeHistory,
+    )
     from loushang.harness.session._resume_continuation import (
         ResumeContinuationCleanupFailure,
         _ActivationOwnerRef,
-        _ActivationSourcePlan,
-        _DisplayedResumeHistory,
         _PublishedResumeInput,
         _RecordedActivationPlan,
         _ResumeCleanupSession,
@@ -462,7 +464,7 @@ class DetachedResumePlanning(
         await self.configuration(policy).plan(self._slot.start, history)
 
     async def current(self) -> _DetachedPlanT:
-        from loushang.harness.session._resume_continuation import (
+        from loushang.harness.session._resume.admission import (
             require_first_resume_input_plan,
         )
 
@@ -1294,7 +1296,7 @@ class AgentProductSessionRuntime(
         continuation_options: _EmbeddedResumeContinuationOptions,
     ) -> _PreparedAgentProductResume[SessionT]:
         """Prepare the displayed plan using the original Root and Approval owner."""
-        from loushang.harness.session._resume_continuation import (
+        from loushang.harness.session._resume.admission import (
             ResumePluginEffectInputs,
             require_first_resume_input_plan,
         )
@@ -1381,7 +1383,7 @@ class AgentProductSessionRuntime(
     def _prepare_resume_history_view(
         self, session_ref: str | Path, plan: _ActivationSourcePlan,
     ) -> Callable[[], None]:
-        from loushang.harness.session._resume_continuation import (
+        from loushang.harness.session._resume.admission import (
             resume_plan_matches_history,
         )
 

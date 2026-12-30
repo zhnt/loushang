@@ -51,7 +51,7 @@ from loushang.harness.session._continuity_index import (
     _PreparedIndexedSession,
     _StagedSessionContinuityActivation,
 )
-from loushang.harness.session.plugin_lifecycle._continuity_installed_plugins import (
+from loushang.harness.session.plugin_lifecycle._continuity_layout import (
     InstalledContinuityStateLayout,
 )
 
