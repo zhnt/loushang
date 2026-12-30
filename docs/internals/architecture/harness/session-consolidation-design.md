@@ -1,7 +1,7 @@
 # 11C · Session 整体收口设计
 
 - Authority: [ARD-038 §3.1](../decisions/accepted/ARD-038-harness-overall-architecture.md) · [ARD-039](../decisions/accepted/ARD-039-harness-consumer-contracts.md) · [ARD-008](../decisions/accepted/ARD-008-workspace-upgrade-compatibility.md)
-- Design status: proposed
+- Design status: accepted
 - Implementation status: pending
 - Owner: Harness Session with Coding and HarnessTUI
 

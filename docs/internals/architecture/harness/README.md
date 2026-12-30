@@ -1,5 +1,7 @@
 # Loushang Harness Architecture
 
+[11C · Session consolidation](session-consolidation-design.md) · [Independent reviews](session-consolidation-review.md)
+
 [11C3 · Session lifecycle and recovery](lifecycle-design.md) · [Independent reviews](lifecycle-review.md) · [Verification](lifecycle-verification.md)
 
 [11C2 · Session startup](startup-design.md) · [Independent reviews](startup-review.md) · [Verification](startup-verification.md)
