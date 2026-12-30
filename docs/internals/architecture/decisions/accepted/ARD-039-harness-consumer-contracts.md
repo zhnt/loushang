@@ -1,7 +1,8 @@
 # ARD-039 — Harness 跨产品操作与工具贡献契约
 
 - Authority: normative — cross-scope refinement of [ARD-038](../accepted/ARD-038-harness-overall-architecture.md)
-- Design status: proposed
+- Design status: accepted
+- [三视角评审记录](../../harness/consumer-review.md)
 - Implementation status: not-started
 - Owner: Loushang architecture · Harness, AppHost, Coding, HarnessTUI, HarnessWork
 
