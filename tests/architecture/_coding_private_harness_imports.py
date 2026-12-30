@@ -14,12 +14,6 @@ CODING_PRIVATE_HARNESS_IMPORT_BASELINE: tuple[
         ("_CliAgentInvocationAdapter",),
     ),
     (
-        "src/loushang/coding/arch/_plugin_tool_owner.py",
-        "loushang.harness.session.tool_owner_binding",
-        False,
-        ("_ReservedToolPackOwner",),
-    ),
-    (
         "src/loushang/coding/cli/__init__.py",
         "loushang.harness.host.product_host",
         False,
@@ -120,12 +114,6 @@ CODING_PRIVATE_HARNESS_IMPORT_BASELINE: tuple[
         "loushang.harness.session.tool_owner_binding",
         False,
         ("_DeferredSessionCapabilityGeneration",),
-    ),
-    (
-        "src/loushang/coding/lsp/_plugin_tool_owner.py",
-        "loushang.harness.session.tool_owner_binding",
-        False,
-        ("_ReservedToolPackOwner",),
     ),
     (
         "src/loushang/coding/package/product_preview.py",

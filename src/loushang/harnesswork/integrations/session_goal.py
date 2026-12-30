@@ -32,7 +32,7 @@ from loushang.harness.artifacts import (
     SessionBlobStore,
     resolve_session_blob_data_root,
 )
-from loushang.harness.journal._owned_io import settled_io
+from loushang.harness.journal.owned import settled_io
 from loushang.harness.multiagent import MultiAgentError
 from loushang.harness.policy import PolicyEvaluatorChain
 from loushang.harness.session.call_allowance import read_standard_stream

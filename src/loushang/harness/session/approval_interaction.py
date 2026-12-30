@@ -187,6 +187,14 @@ class _ResumeApprovalSettings(Protocol):
     def set_permission_profile(self, profile_id: str, *, scope: PermissionProfileScope) -> None: ...
 
 
+def bind_resume_permissions(
+    resolver: InteractiveApprovalResolver, settings: _ResumeApprovalSettings,
+) -> tuple[Callable[[], PermissionProfileSnapshot], Callable[[str], Awaitable[bool]]]:
+    """Bind profile read and action together while a live Session is absent."""
+    owner = _RootResumeApprovalPresentation(resolver, settings)
+    return owner.permission_profile_snapshot, owner.apply_permission_action
+
+
 @dataclass
 class AgentSessionApprovalRuntime(_ApprovalInteractionPresentation):
     """Own approval presentation, response, and lifecycle state for a session."""
@@ -345,4 +353,4 @@ class AgentSessionApprovalRuntime(_ApprovalInteractionPresentation):
         self.unbind_presenter(reason=reason)
 
 
-__all__ = ["AgentSessionApprovalRuntime"]
+__all__ = ["AgentSessionApprovalRuntime", "bind_resume_permissions"]

@@ -46,11 +46,14 @@ from loushang.harness.tools.core import project_tool_definition
 def build_owner(domain, *, mode="on_demand", scope_id="workspace:sample", revision=7):
     """Mint an inert real authority decision, rather than bypass its constructor."""
     module = importlib.import_module(f"loushang.coding.{domain}._plugin_tool_owner")
+    cls = getattr(
+        module, "CodingLspToolOwner" if domain == "lsp" else "CodingArchToolOwner"
+    )
     requirement = getattr(module, f"CODING_{domain.upper()}_TOOL_RUNTIME_REQUIREMENT")
     plugin_id = f"coding.{domain}.default"
     contribution_id = f"coding-{domain}-tools"
     contribution = CatalogConsumerContributionSpec(
-        "tool_pack", f"coding.{domain}.tools", 1, module._TOOL_NAMES, (requirement,)
+        "tool_pack", f"coding.{domain}.tools", 1, cls.spec.tool_names, (requirement,)
     )
     candidate = OwnerContributionCandidateEnvelope(
         owner_id="coding.tools",
@@ -120,9 +123,6 @@ def build_owner(domain, *, mode="on_demand", scope_id="workspace:sample", revisi
     capture = SessionCapabilityConsumerCapture(
         entry,
         CapabilityFacetSet(requirement, _lease=RuntimeBindingState(facets).capture()),
-    )
-    cls = getattr(
-        module, "CodingLspToolOwner" if domain == "lsp" else "CodingArchToolOwner"
     )
     return cls(admission, gate, mode, scope_id), capture
 
@@ -317,11 +317,14 @@ def observe_projection_failure():
     port = RecordingPort()
     binding = owner.bind(port)
     module = importlib.import_module("loushang.coding.lsp._plugin_tool_owner")
-    with patch.object(
-        module,
-        "create_inspect_symbol_tool_definition",
-        side_effect=ValueError("second definition rejected"),
-    ):
+    from loushang.harness.coding.lsp.tools import SemanticToolPack
+
+    first, (name, _) = module._PACK.entries
+
+    def reject(runtime):
+        raise ValueError("second definition rejected")
+
+    with patch.object(module, "_PACK", SemanticToolPack((first, (name, reject)))):
         try:
             binding.stage((capture,))
         except ValueError as error:
@@ -416,13 +419,7 @@ async def observe_live_inputs(domain, change):
 
         port.stage_runtime_tool = stage_and_change
 
-    module = importlib.import_module(f"loushang.coding.{domain}._plugin_tool_owner")
-    name = (
-        "create_inspect_symbol_tool_definition"
-        if domain == "lsp"
-        else "create_inspect_import_graph_tool_definition"
-    )
-    original_factory = getattr(module, name)
+    original_factory = type(owner).definitions_for_capture
 
     def project_then_change(*args, **kwargs):
         definition = original_factory(*args, **kwargs)
@@ -433,7 +430,7 @@ async def observe_live_inputs(domain, change):
         return definition
 
     if change == "metadata_after_projection":
-        with patch.object(module, name, side_effect=project_then_change):
+        with patch.object(type(owner), "definitions_for_capture", project_then_change):
             value = binding.stage((capture,))
     else:
         value = binding.stage((capture,))

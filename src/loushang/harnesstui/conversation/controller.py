@@ -18,7 +18,7 @@ from loushang.harness.session import (
     SessionPromptRequest,
     command_execution_record_from_result,
 )
-from loushang.harness.session.operations import _bind_session_operations
+from loushang.harness.session.operations import bind_session_operations
 from loushang.harnesstui.commands.catalog import (
     ConversationCommandCatalog,
     SessionCommandsProvider,
@@ -456,7 +456,7 @@ def _build_session_conversation_ui_controller(
     restart_plain: Callable[[object], None] | None = None,
 ) -> ConversationUiController:
     """Attach Session command, shell and cancellation actions together."""
-    current, operations = _bind_session_operations(session=session, runtime=runtime)
+    current, operations = bind_session_operations(session=session, runtime=runtime)
     dispatch_local = bind_local_session_command_dispatch(
         current,
         read_session_command=read_session_command,

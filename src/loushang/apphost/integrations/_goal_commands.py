@@ -410,7 +410,7 @@ class _HostedGoalAttachment(Generic[AttachedOwnerT, _HostedGoalSessionT]):
 
     async def interactive_goal_view(self) -> InteractiveGoalViewV1:
         goal_type = self._goal_type()
-        from loushang.harness.journal._owned_io import settled_io
+        from loushang.harness.journal.owned import settled_io
         from loushang.harness.session.execution_admission import (
             SessionExecutionUnavailable,
         )

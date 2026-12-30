@@ -6,7 +6,7 @@ import json
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from loushang.agent.types import AgentToolResult
 from loushang.ai.types import TextPart, ToolCall
@@ -52,9 +52,6 @@ from ._resource_client_reference import ClientDirectoryOffline
 from .resource_access import HostedResourceAccess
 
 if TYPE_CHECKING:
-    from loushang.harness.session.bootstrap_construction import (
-        _AttachedWorkspaceExecutionRoots,
-    )
     from loushang.harness.session.bootstrap_utils import NoToolsMode
     from loushang.harness.workspace.hosted import HostedWorkspace
 
@@ -199,7 +196,14 @@ def hosted_tool_selected(name: str, active: list[str] | None, allowed: list[str]
     return (active is None or name in active) and (allowed is None or name in allowed)
 
 
-def workspace_tools_available(workspace: _AttachedWorkspaceExecutionRoots | None) -> bool:
+class WorkspaceToolRoots(Protocol):
+    """Initial roots select tools. Execution still checks the current workspace."""
+
+    @property
+    def roots(self) -> tuple[Path, ...]: ...
+
+
+def workspace_tools_available(workspace: WorkspaceToolRoots | None) -> bool:
     return workspace is None or bool(workspace.roots)
 
 
@@ -216,7 +220,7 @@ def bind_hosted_session_tools(
     access: HostedResourceAccess,
     tools: list[ToolDefinition] | None,
     *,
-    workspace: _AttachedWorkspaceExecutionRoots | None,
+    workspace: WorkspaceToolRoots | None,
     resource_tools: bool,
     allowed: list[str] | None = None,
 ) -> tuple[list[ToolDefinition] | None, NoToolsMode | None, list[str] | ToolSelection]:
