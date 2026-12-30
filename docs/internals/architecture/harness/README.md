@@ -1,6 +1,6 @@
 # Loushang Harness Architecture
 
-[ARD-039 · Harness consumer contracts](../decisions/accepted/ARD-039-harness-consumer-contracts.md) · [Review](../harness/consumer-review.md)
+[ARD-039 · Harness consumer contracts](../decisions/accepted/ARD-039-harness-consumer-contracts.md) · [Review](consumer-review.md) · [Inventory](consumer-inventory.md) · [Verification](consumer-verification.md)
 
 [ARD-038 · Harness responsibilities and cross-Product execution](../decisions/accepted/ARD-038-harness-overall-architecture.md) · [Review](../harness/overall-review.md) · [Baseline and roadmap](overall-roadmap.md)
 

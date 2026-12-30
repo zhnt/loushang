@@ -3,7 +3,7 @@
 - Authority: normative — cross-scope refinement of [ARD-038](../accepted/ARD-038-harness-overall-architecture.md)
 - Design status: accepted
 - [三视角评审记录](../../harness/consumer-review.md)
-- Implementation status: not-started
+- Implementation status: implemented locally — [verification and limits](../../harness/consumer-verification.md)
 - Owner: Loushang architecture · Harness, AppHost, Coding, HarnessTUI, HarnessWork
 
 ## 目标与选择

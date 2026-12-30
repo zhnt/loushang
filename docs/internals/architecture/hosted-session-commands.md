@@ -15,7 +15,10 @@ including new descriptors after resource refresh.
 `ToolDefinition` describes a model-callable operation. The existing
 `ToolRegistry` supplies registered definitions, and
 `ToolActivationCoordinator` resolves the available, allowed and active tool
-sets. The `/tools` slash command queries these sets or changes the Session's
+sets. The [11B entrypoint observations](harness/consumer-verification.md)
+show that a cold Hosted catalog can omit `/tools` even when workspace tools
+reach the first model request. Once the standard command pack publishes
+`/tools`, the command queries these sets or changes the Session's
 selection through its existing operation. Its result reads back the effective
 selection after refresh. Runtime Tool Policy and Approval still govern each
 tool invocation. An allowed tool in this inventory has passed the Session
