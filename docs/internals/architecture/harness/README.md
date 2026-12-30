@@ -1,5 +1,7 @@
 # Loushang Harness Architecture
 
+[11D · Resource discovery and binding](resource-binding-design.md) · [Independent reviews](resource-binding-review.md)
+
 [11C · Session consolidation](session-consolidation-design.md) · [Independent reviews](session-consolidation-review.md) · [11C verification](session-consolidation-verification.md)
 
 [11C3 · Session lifecycle and recovery](lifecycle-design.md) · [Independent reviews](lifecycle-review.md) · [Verification](lifecycle-verification.md)

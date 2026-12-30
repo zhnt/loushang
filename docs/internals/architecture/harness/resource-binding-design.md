@@ -1,7 +1,7 @@
 # 11D · Resources 发现、绑定与物化设计
 
 - Authority: [ARD-038 §3.2](../decisions/accepted/ARD-038-harness-overall-architecture.md) · [ARD-021](../decisions/accepted/ARD-021-bounded-skill-discovery.md) · [ARD-008](../decisions/accepted/ARD-008-workspace-upgrade-compatibility.md)
-- Design status: proposed
+- Design status: accepted
 - Implementation status: pending
 - Owner: Harness Resources
 
