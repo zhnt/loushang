@@ -2,7 +2,7 @@
 
 - Authority: [ARD-038 §3.2](../decisions/accepted/ARD-038-harness-overall-architecture.md) · [ARD-021](../decisions/accepted/ARD-021-bounded-skill-discovery.md) · [ARD-008](../decisions/accepted/ARD-008-workspace-upgrade-compatibility.md)
 - Design status: accepted
-- Implementation status: pending
+- Implementation status: local
 - Owner: Harness Resources
 
 ## 整体设计
