@@ -1,7 +1,7 @@
 # 11C2 · Session 启动解耦
 
 - Authority: Session internal design under [ARD-038](../decisions/accepted/ARD-038-harness-overall-architecture.md) and [ARD-039](../decisions/accepted/ARD-039-harness-consumer-contracts.md)
-- Design status: proposed
+- Design status: accepted
 - Implementation status: planned
 - Owner: Harness Session with Coding composition
 
