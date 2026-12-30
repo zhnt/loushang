@@ -1,7 +1,7 @@
 # 11C3 · Session 运行期生命周期与恢复依赖
 
 - Authority: [ARD-038](../decisions/accepted/ARD-038-harness-overall-architecture.md) · [ARD-039](../decisions/accepted/ARD-039-harness-consumer-contracts.md) · [ARD-008](../decisions/accepted/ARD-008-workspace-upgrade-compatibility.md)
-- Design status: proposed
+- Design status: accepted
 - Implementation status: pending
 - Owner: Harness Session
 
