@@ -11,6 +11,7 @@ import loushang.coding.composition.bootstrap as product
 import loushang.harness.session.bootstrap_construction as core
 from loushang.coding.session.agent_session import AgentSession
 from loushang.coding.session.manager import SessionManager
+from loushang.harness.session._cleanup import get_session_construction_cleanup
 from tests.coding import probe_session_construction_handoff as handoff
 from tests.coding.probe_session_construction_handoff import (
     _finish,
@@ -79,7 +80,7 @@ def test_direct_suffix_failure_keeps_native_lease_until_session_close(
                 session_manager=manager, model=_model(), services=services
             )
         assert caught.value is failure and len(sessions) == 1
-        cleanup = product.get_session_construction_cleanup(failure)
+        cleanup = get_session_construction_cleanup(failure)
         assert cleanup is not None and cleanup.owns_session(sessions[0])
         assert not cleanup.owns_session(None) and not cleanup.owns_session(object())
         assert not _lease(sessions[0])._released
@@ -187,7 +188,7 @@ def test_foreign_error_custody_does_not_skip_new_root_cleanup(tmp_path, monkeypa
                         session_manager=manager, model=_model(), services=services
                     )
                 assert caught.value is failure
-                current = product.get_session_construction_cleanup(failure)
+                current = get_session_construction_cleanup(failure)
                 if not index:
                     cleanup = current
                     assert cleanup is not None and cleanup.owns_session(sessions[0])
@@ -307,7 +308,7 @@ def test_generic_session_preserves_original_cleanup_policy(monkeypatch, cancelle
         core.AgentProductConstructionRuntime().construct(request)
     assert caught.value is failure
     assert calls == ([] if cancelled else ["dispose"])
-    assert product.get_session_construction_cleanup(failure) is None
+    assert get_session_construction_cleanup(failure) is None
 
 
 def test_same_error_reused_for_completed_sessions_keeps_independent_custody(
@@ -343,14 +344,14 @@ def test_same_error_reused_for_completed_sessions_keeps_independent_custody(
                         type(caught.value) is SessionConstructionCleanupAttachmentError
                     )
                     assert caught.value.original_error is failure
-                cleanup = product.get_session_construction_cleanup(caught.value)
+                cleanup = get_session_construction_cleanup(caught.value)
                 assert cleanup is not None and cleanup.owns_session(sessions[index])
                 cleanups.append(cleanup)
             assert cleanups[0] is not cleanups[1]
             assert all(not _lease(session)._released for session in sessions)
             await cleanups[1].retry_cleanup()
             assert _lease(sessions[1])._released and not _lease(sessions[0])._released
-            assert product.get_session_construction_cleanup(failure) is cleanups[0]
+            assert get_session_construction_cleanup(failure) is cleanups[0]
             await cleanups[0].retry_cleanup()
             assert _lease(sessions[0])._released
         finally:
