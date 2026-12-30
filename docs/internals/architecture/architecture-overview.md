@@ -194,6 +194,7 @@ or default activation. Those extensions require their own accepted contracts.
 
 Accepted Target directions include:
 
+- [ARD-038](decisions/accepted/ARD-038-harness-overall-architecture.md) keeps Harness composition optional and locates execution authority across local and hosted paths. Existing Mux exclusivity remains in force.
 - [ARD-036](decisions/accepted/ARD-036-programming-selection.md) allows a Harness Session with no programming adapters or an independent selection of them.
 - [ARD-037](decisions/accepted/ARD-037-ppt-product.md) defines PPT with optional workspace operations and explicit Coding delegation.
 
@@ -248,6 +249,7 @@ acceptance evidence and owners; candidate extensions are kept separately.
 
 | Target | Current delta |
 | --- | --- |
+| Harness composition and consumer boundaries | [Baseline](harness/overall-roadmap.md) identifies assembly back-references and consumer reliance on private operations. Installed tool journeys still need evidence. |
 | accepted owner-scoped Capability bundle rollout | Planner, Binder, Runtime, Projector and selected production bundles are implemented; the Capability boundary records remaining Process-scoped continuity rollout; broader refresh is a candidate extension |
 | accepted observable WorkHandle and persisted typed-result boundaries | HarnessWork has an implemented kernel; these accepted boundaries remain partial, while crash-resume design requires a separate decision |
 | Ontology ARD-012 source-backed write-back and reconciliation | ontology-owned Action planning and Fact commits are implemented; Product-hosted source mutation remains unimplemented |

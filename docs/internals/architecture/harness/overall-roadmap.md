@@ -1,7 +1,8 @@
 # Harness 整体设计的证据与独立目标
 
 - Authority: descriptive — Phase 11A evidence and delivery options
-- Design status: proposed
+- Design status: accepted for planning only
+- [整体架构](../decisions/accepted/ARD-038-harness-overall-architecture.md) · [评审与接受](overall-review.md)
 - Implementation status: partial
 - Owner: Harness architecture
 

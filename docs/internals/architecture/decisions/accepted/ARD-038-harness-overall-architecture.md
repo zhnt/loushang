@@ -1,7 +1,8 @@
 # ARD-038 — Harness 整体架构与跨产品执行边界
 
 - Authority: normative — cross-scope target
-- Design status: proposed
+- Design status: accepted
+- [评审与接受](../../harness/overall-review.md)
 - Implementation status: partial
 - Owner: Loushang architecture · Harness, Products, AppHost, AppService, AppServer and clients
 - Scope: Phase 11A · [基线与后续独立目标](../../harness/overall-roadmap.md)

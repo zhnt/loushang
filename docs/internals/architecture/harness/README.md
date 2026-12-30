@@ -1,5 +1,7 @@
 # Loushang Harness Architecture
 
+[ARD-038 · Harness responsibilities and cross-Product execution](../decisions/accepted/ARD-038-harness-overall-architecture.md) · [Review](../harness/overall-review.md) · [Baseline and roadmap](overall-roadmap.md)
+
 [Independent programming capability selection](../decisions/accepted/ARD-036-programming-selection.md) · [Acceptance](../harness/plugin/programming-selection-review.md)
 [7A programming capability inventory](programming-inventory.md)
 [7F verification](programming-verification.md) · [Review](programming-verification-review.md)
