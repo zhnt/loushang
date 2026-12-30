@@ -156,6 +156,16 @@ Loader: selecting the deepest current Host root containing the Session cwd for
 attached workspaces, suppressing project discovery inside private roots, and
 rejecting a cwd outside both root sets.
 
+[Runtime and recovery](lifecycle-design.md) share read-only history comparison,
+first-input validation and immutable effect inputs in `session._resume.admission`.
+The continuation owns writer negotiation, preparation and publication.
+The original Session retains the refresh and cleanup obligations.
+`session_graph_lifecycle` defines the retirement error shared by initial
+publication and refresh. `session_runtime_inspection` projects registrations
+for both inspection and Session callbacks, including pending retirements.
+Installed Continuity binding and Coding's concrete layout share paths and
+directory preparation through `plugin_lifecycle._continuity_layout`.
+
 ### AgentProductSession as the composition root
 
 `harness.session.agent_product.AgentProductSession` is a **Product-neutral
