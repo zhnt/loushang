@@ -1,7 +1,8 @@
 # 11C1 · 会话装配的依赖方向
 
-- Authority: proposed — Harness Session 内部组件与详细设计
-- Design status: proposed
+- Authority: normative — Harness Session 内部组件与详细设计
+- Design status: accepted
+- [三视角评审和接受](assembly-review.md)
 - Implementation status: not-started
 - Owner: Harness Session
 - Scope: [ARD-038](../decisions/accepted/ARD-038-harness-overall-architecture.md) 和 [ARD-039](../decisions/accepted/ARD-039-harness-consumer-contracts.md) 内部细化，基线 `634e3f06c`
