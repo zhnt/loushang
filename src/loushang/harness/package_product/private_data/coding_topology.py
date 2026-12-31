@@ -13,6 +13,12 @@ from functools import partial
 from pathlib import Path
 from typing import Literal as Literal
 
+from loushang.harness.package_product.execution.local_wheel import (
+    PosixLocalWheelProductSessionOwner as PosixLocalWheelProductSessionOwner,
+)
+from loushang.harness.package_product.execution.local_wheel import (
+    WindowsLocalWheelProductSessionOwner,
+)
 from loushang.harness.package_product.private_data.topology import (
     _CODING_BACKUP_TOPOLOGY_FILE as _FILE_NAME,  # noqa: F401 (legacy topology probe)
 )
@@ -21,12 +27,6 @@ from loushang.harness.package_product.private_data.topology import (
 )
 from loushang.harness.package_product.private_data.topology import (
     bind_coding_backup_topology,
-)
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    PosixLocalWheelProductSessionOwner as PosixLocalWheelProductSessionOwner,
-)
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    WindowsLocalWheelProductSessionOwner,
 )
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationJournal as PluginPackageGcReservationJournal,

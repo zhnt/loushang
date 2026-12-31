@@ -1,22 +1,11 @@
 """Compatibility exports for private_data.windows.restore."""
 
-from .private_data.windows.restore import (
-    CodingArchPrivateDataRestorePlanV1 as CodingArchPrivateDataRestorePlanV1,
-)
-from .private_data.windows.restore import (
-    CodingArchPrivateDataRestoreResultV1 as CodingArchPrivateDataRestoreResultV1,
-)
-from .private_data.windows.restore import (
-    CodingWindowsArchPrivateDataRestoreJournal as CodingWindowsArchPrivateDataRestoreJournal,
-)
-from .private_data.windows.restore import (
-    CodingWindowsArchPrivateDataRestoreOwner as CodingWindowsArchPrivateDataRestoreOwner,
-)
-from .private_data.windows.restore import (
-    _bind_arch_private_data_product as _bind_arch_private_data_product,
-)
-from .private_data.windows.restore import (
-    coding_arch_installation_private_data_root as coding_arch_installation_private_data_root,
-)
+from .private_data.windows import restore as _impl
+from .private_data.windows.restore import __all__ as __all__
 
-__all__ = ["CodingWindowsArchPrivateDataRestoreOwner"]
+CodingArchPrivateDataRestorePlanV1 = _impl.CodingArchPrivateDataRestorePlanV1
+CodingArchPrivateDataRestoreResultV1 = _impl.CodingArchPrivateDataRestoreResultV1
+CodingWindowsArchPrivateDataRestoreJournal = _impl.CodingWindowsArchPrivateDataRestoreJournal
+CodingWindowsArchPrivateDataRestoreOwner = _impl.CodingWindowsArchPrivateDataRestoreOwner
+_bind_arch_private_data_product = _impl._bind_arch_private_data_product
+coding_arch_installation_private_data_root = _impl.coding_arch_installation_private_data_root

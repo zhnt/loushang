@@ -1,20 +1,10 @@
 """Compatibility exports for private_data.posix.deletion_journal."""
 
-from .private_data.posix.deletion_journal import (
-    CodingArchPrivateDataDeletionEventV1 as CodingArchPrivateDataDeletionEventV1,
-)
-from .private_data.posix.deletion_journal import (
-    CodingArchPrivateDataDeletionJournal as CodingArchPrivateDataDeletionJournal,
-)
-from .private_data.posix.deletion_journal import (
-    PluginPrivateDataDeletionConfirmationV1 as PluginPrivateDataDeletionConfirmationV1,
-)
-from .private_data.posix.deletion_journal import (
-    PluginPrivateDataDeletionPlanV1 as PluginPrivateDataDeletionPlanV1,
-)
-from .private_data.posix.deletion_journal import _tombstone_name as _tombstone_name
+from .private_data.posix import deletion_journal as _impl
+from .private_data.posix.deletion_journal import __all__ as __all__
 
-__all__ = [
-    "CodingArchPrivateDataDeletionEventV1",
-    "CodingArchPrivateDataDeletionJournal",
-]
+CodingArchPrivateDataDeletionEventV1 = _impl.CodingArchPrivateDataDeletionEventV1
+CodingArchPrivateDataDeletionJournal = _impl.CodingArchPrivateDataDeletionJournal
+PluginPrivateDataDeletionConfirmationV1 = _impl.PluginPrivateDataDeletionConfirmationV1
+PluginPrivateDataDeletionPlanV1 = _impl.PluginPrivateDataDeletionPlanV1
+_tombstone_name = _impl._tombstone_name

@@ -44,14 +44,14 @@ if TYPE_CHECKING:
 
 from loushang.harness.journal._lookup import interactive_session_start
 from loushang.harness.journal._rooted_io import RootedFileIO
-from loushang.harness.package_product._application_runtime import (
-    _ProductSessionOwner,
+from loushang.harness.package_product.application.admission import (
     require_current_product_admission,
 )
-from loushang.harness.package_product.migration.runtime import _FencedRuntime
-from loushang.harness.package_product.product_local_wheel_runtime import (
+from loushang.harness.package_product.application.runtime import _ProductSessionOwner
+from loushang.harness.package_product.execution.local_wheel import (
     WindowsLocalWheelProductSessionOwner,
 )
+from loushang.harness.package_product.migration.runtime import _FencedRuntime
 from loushang.harness.plugin_management._private_data_records import (
     private_data_identity_digest,
 )

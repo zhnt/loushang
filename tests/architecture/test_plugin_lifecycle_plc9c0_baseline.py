@@ -341,8 +341,8 @@ def test_plc9c1_through_c4_runtime_is_present_but_default_dark() -> None:
         HARNESS_ROOT / "package_product/worker/authority/receipts.py",
         # Existing authoring, Session and Package Product consumers, including
         # the native history and recovery owners that moved from Coding.
-        HARNESS_ROOT / "package_product/_application_runtime.py",
-        HARNESS_ROOT / "package_product/_coding_product_state.py",
+        HARNESS_ROOT / "package_product/application/runtime.py",
+        HARNESS_ROOT / "package_product/application/state.py",
         HARNESS_ROOT / "package_product/worker/windows/activation_state_journal.py",
         HARNESS_ROOT / "package_product/worker/windows/c5_base.py",
         HARNESS_ROOT / "package_product/worker/windows/checkpoint.py",
@@ -415,9 +415,9 @@ def test_plc9c1_through_c4_runtime_is_present_but_default_dark() -> None:
         HARNESS_ROOT / "package_product/worker/windows/recovery.py",
         HARNESS_ROOT / "package_product/worker/windows/retirement.py",
         HARNESS_ROOT / "package_product/worker/windows/attempt.py",
-        HARNESS_ROOT / "package_product/product_worker_candidate.py",
+        HARNESS_ROOT / "package_product/execution/worker_candidate.py",
         HARNESS_ROOT / "package_product/sources/worker.py",
-        HARNESS_ROOT / "package_product/product_worker_wheel_admission.py",
+        HARNESS_ROOT / "package_product/execution/worker_admission.py",
         HARNESS_ROOT / "session/_resume_continuation.py",
         HARNESS_ROOT / "session/_worker_operator_query.py",
         HARNESS_ROOT / "session/_worker_provider.py",

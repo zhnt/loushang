@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol, TypeVar
 
-from loushang.harness.package_product.product_local_wheel_runtime import (
+from loushang.harness.package_product.execution.local_wheel import (
     PosixLocalWheelProductSessionOwner,
     WindowsLocalWheelProductSessionOwner,
 )

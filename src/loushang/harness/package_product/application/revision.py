@@ -8,8 +8,10 @@ from hashlib import sha256
 from pathlib import Path, PurePosixPath
 from typing import BinaryIO, Literal, Self
 
-from loushang.harness.package_product.product_runtime import (
+from loushang.harness.package_product.execution.contracts import (
     PackageProductRuntimeActivationError,
+)
+from loushang.harness.package_product.execution.runtime import (
     PackageProductRuntimeBindingV1,
 )
 from loushang.harness.package_product.sources.manifest import (

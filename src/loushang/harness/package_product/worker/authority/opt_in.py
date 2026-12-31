@@ -18,11 +18,11 @@ from loushang.harness.package_product._coding_worker_installed_native import (
 from loushang.harness.package_product._coding_worker_windows_installed_backend import (
     CodingWindowsWorkerInstalledBackendV1,
 )
-from loushang.harness.package_product.product_local_wheel_runtime import (
+from loushang.harness.package_product.execution.local_wheel import (
     PosixLocalWheelProductSessionOwner,
     WindowsLocalWheelProductSessionOwner,
 )
-from loushang.harness.package_product.product_worker_candidate import (
+from loushang.harness.package_product.execution.worker_candidate import (
     _capture_worker_opt_in_selection,
 )
 from loushang.harness.package_product.worker.authority.selection import (

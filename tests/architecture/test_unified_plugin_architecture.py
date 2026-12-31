@@ -76,7 +76,7 @@ EXPECTED_PLUGIN_JSON_STATIC_SITES = {
     # Builtin publication and selected Product Wheel verification name an exact
     # member; the shared PluginManifestParser remains the only parser owner.
     Path("src/loushang/coding/package/builtin_wheel.py"),
-    Path("src/loushang/harness/package_product/_selected_plugin_revisions.py"),
+    Path("src/loushang/harness/package_product/application/selection.py"),
     Path("src/loushang/harness/package_product/sources/manifest.py"),
     Path("src/loushang/harness/package_product/sources/worker.py"),
     Path("src/loushang/harness/resources/packages/product_local_wheel_policy.py"),

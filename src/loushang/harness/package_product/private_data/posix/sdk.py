@@ -5,14 +5,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Self
 
-from loushang.harness.package_product._application_runtime import (
-    FencedOrdinaryProductApplication,
-    open_workspace_product_client,
-)
 from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
     coding_fenced_product_exists,
     matches_coding_workspace_layout,
+)
+from loushang.harness.package_product.application.runtime import (
+    FencedOrdinaryProductApplication,
+    open_workspace_product_client,
 )
 from loushang.harness.package_product.private_data.installation import (
     coding_arch_workspace_installation_key,

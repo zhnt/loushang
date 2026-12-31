@@ -583,7 +583,7 @@ def test_G14_PRODUCT_real_agent_session_streams_and_persists_messages(
 ) -> None:
     import loushang.coding.composition.product_capability_plugins as product_capability_plugins
     import loushang.coding.hosted.session as hosted_module
-    import loushang.harness.package_product._plugin_bootstrap as plugin_bootstrap_module
+    import loushang.harness.package_product.application.bootstrap as plugin_bootstrap_module
     from loushang.harness.capabilities.component_runtime import (
         CapabilityOwnerComponentBinder,
     )
@@ -1207,7 +1207,7 @@ def test_G14_OWNERSHIP_failed_session_construction_retains_cleanup_for_retry(
 ) -> None:
     import loushang.coding.composition.product_capability_plugins as product_capability_plugins
     import loushang.coding.hosted.session as module
-    import loushang.harness.package_product._plugin_bootstrap as plugin_bootstrap_module
+    import loushang.harness.package_product.application.bootstrap as plugin_bootstrap_module
 
     began = time.perf_counter()
     cpu_began = time.process_time()

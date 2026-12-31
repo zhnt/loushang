@@ -55,24 +55,25 @@ execution authority.
 The [11E1 inventory](package-product-inventory.md) records the baseline.
 The [implementation](../../../../src/loushang/harness/package_product/) follows
 the [accepted design](package-product-design.md) and [component detail](package-product-detail.md).
-[Local verification](package-product-verification.md) covers the five former runtime cycles,
-remaining type dependencies and compatibility anchors.
+[11E2–5 verification](package-product-verification.md) covers the five former runtime cycles.
+The [ownership detail](package-product-ownership.md) and [11E6–9 verification](package-product-ownership-verification.md)
+track the remaining type dependencies, compatibility exports and native release paths.
 
 | Component | Responsibility |
 | --- | --- |
-| `sources` | Compare approved source evidence, validate captured manifests and read inert Worker candidates. |
-| `migration` | Project stable legacy settings under their original locks. |
-| `application` | Recheck pinned Product selections before exposing captured bytes. |
-| `execution` | Route project intents through the bound lifecycle. |
-| `private_data` | Bind Windows archive IO and read deletion history for installation lineage. |
-| `worker` | Assemble native receipt preparation and expose retained platform history. |
-| `recovery` | Observe source, lease and cleanup evidence for stage-specific rebind decisions. |
+| `sources` | Compare approved source and Wheel identities, validate captured manifests and read inert Worker candidates. |
+| `migration` | Read legacy inventories, verify first-cutover evidence and replay accepted installations under existing locks. |
+| `application` | Bind bootstrap, admission, management state, revision selection, preview and session ownership. |
+| `execution` | Own runtime contracts, binding, disposal, local Wheel factories and source publication through the bound lifecycle. |
+| `private_data` | Bind installation custody, backup topology and platform-specific confirmation, archive, deletion, expiry and restore operations. |
+| `worker` | Prepare and issue receipts, check selected Worker evidence and settle retained attempts through POSIX and Windows bindings. |
+| `recovery` | Observe rollback, lease and cleanup evidence and route pinned and staging adoption through existing owners. |
 | `gc` | Hold offline guards, execute root collection and project guarded status. |
 | `release_trust` | Bind Product release trust and signed policy evidence. |
 
-The root still hosts Product sessions and their assembly, old state transitions,
-platform-specific adapters and compatibility exports. Coding binds receipt preparation
-once at session composition. Installation lineage borrows a read-only deletion history.
+The root keeps legacy import and pickle paths, layout and enablement bindings, and
+the native approval, release and retirement files named by tooling and backend material checks.
+Coding binds receipt preparation once at session composition. Installation lineage borrows a read-only deletion history.
 The mutation journal keeps write authority.
 
 PackageProduct is the Harness-side owner for Package-level orchestration over

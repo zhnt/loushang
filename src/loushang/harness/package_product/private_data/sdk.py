@@ -19,10 +19,16 @@ from typing import (
     TypeVar,
 )
 
-from loushang.harness.package_product._application_runtime import (
+from loushang.harness.package_product.application.admission import (
+    _SourceLayoutT,
+)
+from loushang.harness.package_product.application.runtime import (
     FencedOrdinaryProductApplication,
     FencedProductSourceCatalogs,
-    _SourceLayoutT,
+)
+from loushang.harness.package_product.execution.local_wheel import (
+    PosixLocalWheelProductSessionOwner,
+    WindowsLocalWheelProductSessionOwner,
 )
 from loushang.harness.package_product.private_data.custody import (
     WindowsPrivateDataReadProduct,
@@ -52,10 +58,6 @@ from loushang.harness.package_product.private_data.windows.owners import (
     WindowsProductRestoreOwner,
     _RestoreConfirmationCo,
     _WindowsRestoreConfirmationReader,
-)
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    PosixLocalWheelProductSessionOwner,
-    WindowsLocalWheelProductSessionOwner,
 )
 from loushang.harness.plugin_management._private_data_expiry import (
     _ConfirmationT,

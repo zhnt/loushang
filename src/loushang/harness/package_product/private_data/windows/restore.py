@@ -11,6 +11,9 @@ from dataclasses import dataclass
 from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
 )
+from loushang.harness.package_product.execution.local_wheel import (
+    WindowsLocalWheelProductSessionOwner,
+)
 from loushang.harness.package_product.private_data.installation import (
     coding_arch_installation_private_data_root as coding_arch_installation_private_data_root,
 )
@@ -28,9 +31,6 @@ from loushang.harness.package_product.private_data.windows.restore_preview impor
 )
 from loushang.harness.package_product.private_data.windows.target import (
     _bind_arch_private_data_product as _bind_arch_private_data_product,
-)
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    WindowsLocalWheelProductSessionOwner,
 )
 from loushang.harness.plugin_management._arch_private_data_records import (
     CodingArchPrivateDataRestoreConfirmationV1,

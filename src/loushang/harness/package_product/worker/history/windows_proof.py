@@ -8,11 +8,11 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Generic, NamedTuple, Protocol, TypeVar, cast
 
+from loushang.harness.package_product.execution.local_wheel import (
+    WindowsLocalWheelProductSessionOwner,
+)
 from loushang.harness.package_product.migration.runtime import (
     windows_fenced_runtime_quiescence,
-)
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    WindowsLocalWheelProductSessionOwner,
 )
 from loushang.harness.package_product.worker.history.access import (
     WORKER_OPT_IN_JOURNAL_NAME,

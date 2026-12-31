@@ -13,14 +13,14 @@ from dataclasses import dataclass
 from typing import Generic, Literal, TypeVar, cast
 
 import loushang.harness.worker.payload._recovery as _recovery
-from loushang.harness.package_product.gc.custody import hold_offline_product_gc_guard
-from loushang.harness.package_product.product_local_wheel_runtime import (
+from loushang.harness.package_product.execution.local_wheel import (
     PosixLocalWheelProductSessionOwner as PosixLocalWheelProductSessionOwner,
 )
-from loushang.harness.package_product.product_worker_candidate import (
+from loushang.harness.package_product.execution.worker_candidate import (
     ProductWorkerNativeLaunchMaterialFacts,
     ProductWorkerSelectedPayloadFacts,
 )
+from loushang.harness.package_product.gc.custody import hold_offline_product_gc_guard
 from loushang.harness.package_product.worker.authority.receipts import (
     _PosixWorkerProductReceiptAuthority,
 )

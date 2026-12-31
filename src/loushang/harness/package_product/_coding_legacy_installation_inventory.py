@@ -1,21 +1,11 @@
 """Compatibility exports for migration.coding.installation_inventory."""
 
-from .migration.coding.installation_inventory import _BUILTINS as _BUILTINS
-from .migration.coding.installation_inventory import (
-    _MAX_REMOVAL_BINDINGS as _MAX_REMOVAL_BINDINGS,
-)
-from .migration.coding.installation_inventory import (
-    CodingLegacyBuiltinIntentV1 as CodingLegacyBuiltinIntentV1,
-)
-from .migration.coding.installation_inventory import (
-    CodingLegacyInstalledState as CodingLegacyInstalledState,
-)
-from .migration.coding.installation_inventory import (
-    CodingLegacyInventoryError as CodingLegacyInventoryError,
-)
-from .migration.coding.installation_inventory import (
-    _legacy_inventory_reader as _legacy_inventory_reader,
-)
-from .migration.coding.installation_inventory import (
-    _read_legacy_inventory as _read_legacy_inventory,
-)
+from .migration.coding import installation_inventory as _impl
+
+CodingLegacyBuiltinIntentV1 = _impl.CodingLegacyBuiltinIntentV1
+CodingLegacyInstalledState = _impl.CodingLegacyInstalledState
+CodingLegacyInventoryError = _impl.CodingLegacyInventoryError
+_BUILTINS = _impl._BUILTINS
+_MAX_REMOVAL_BINDINGS = _impl._MAX_REMOVAL_BINDINGS
+_legacy_inventory_reader = _impl._legacy_inventory_reader
+_read_legacy_inventory = _impl._read_legacy_inventory

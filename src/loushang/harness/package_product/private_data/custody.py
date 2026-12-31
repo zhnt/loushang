@@ -17,13 +17,26 @@ from typing import (
     TypeVar,
 )
 
-from loushang.harness.package_product._application_runtime import (
-    FencedProductSourceCatalogs,
+from loushang.harness.package_product.application.admission import (
     _SourceLayoutT,
+)
+from loushang.harness.package_product.application.runtime import (
+    FencedProductSourceCatalogs,
     bind_read_only_product_management,
 )
-from loushang.harness.package_product._application_runtime import (
+from loushang.harness.package_product.application.runtime import (
     hold_fenced_application_product as hold_private_data_product,
+)
+from loushang.harness.package_product.execution.local_wheel import (
+    PackageProductSelectedPluginManifestV1,
+    PosixLocalWheelProductSessionOwner,
+    WindowsLocalWheelProductSessionOwner,
+    _windows_workspace_identities,
+    assert_windows_private_data_read_authority,
+    bind_read_only_product_desired_state,
+)
+from loushang.harness.package_product.execution.runtime import (
+    PackageProductRuntimeBindingV1,
 )
 from loushang.harness.package_product.gc.custody import hold_offline_product_gc_guard
 from loushang.harness.package_product.migration.layout import LegacyProductEpochLayout
@@ -33,17 +46,6 @@ from loushang.harness.package_product.migration.runtime import (
 )
 from loushang.harness.package_product.private_data.topology import (
     ProductBackupTopology,
-)
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    PackageProductSelectedPluginManifestV1,
-    PosixLocalWheelProductSessionOwner,
-    WindowsLocalWheelProductSessionOwner,
-    _windows_workspace_identities,
-    assert_windows_private_data_read_authority,
-    bind_read_only_product_desired_state,
-)
-from loushang.harness.package_product.product_runtime import (
-    PackageProductRuntimeBindingV1,
 )
 from loushang.harness.plugin_management._installation_root_windows import (
     _RootDeletionTarget,

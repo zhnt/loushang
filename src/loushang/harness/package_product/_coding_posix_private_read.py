@@ -3,5 +3,4 @@
 from .private_data.posix.read import (
     CodingArchPrivateDataReadOwner as CodingArchPrivateDataReadOwner,
 )
-
-__all__ = ["CodingArchPrivateDataReadOwner"]
+from .private_data.posix.read import __all__ as __all__

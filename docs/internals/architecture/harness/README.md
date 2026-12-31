@@ -1,6 +1,6 @@
 # Loushang Harness Architecture
 
-[11E6–9 · PackageProduct ownership](package-product-ownership.md) · [Independent reviews](package-product-ownership-review.md)
+[11E6–9 · PackageProduct ownership](package-product-ownership.md) · [Independent reviews](package-product-ownership-review.md) · [Local verification](package-product-ownership-verification.md)
 
 [11E2–5 · PackageProduct component detail](package-product-detail.md) · [Independent reviews](package-product-detail-review.md) · [Local verification](package-product-verification.md)
 

@@ -88,7 +88,7 @@ MANIFEST_ENABLED_FILES = {
     Path("src/loushang/coding/composition/base_plugin.py"),
     Path("src/loushang/coding/composition/capability_plugins.py"),
     Path("src/loushang/coding/composition/product_capability_plugins.py"),
-    Path("src/loushang/harness/package_product/_selected_plugin_revisions.py"),
+    Path("src/loushang/harness/package_product/application/selection.py"),
     Path("src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py"),
     Path("src/loushang/harness/plugin_management/boundary/configured_sources.py"),
     Path("src/loushang/harness/resources/plugins/authority.py"),
@@ -339,7 +339,7 @@ MANIFEST_ENABLED_SCOPE_COUNTS = Counter(
             "_validate_product_lineage",
         ): 1,
         (
-            Path("src/loushang/harness/package_product/_selected_plugin_revisions.py"),
+            Path("src/loushang/harness/package_product/application/selection.py"),
             "_validate_builtin_selection.identity_matches",
         ): 1,
         (
@@ -985,7 +985,7 @@ _PREPARATION_LINEAGE_OPTIONAL_MANIFEST_FILES = {
 }
 _PREPARATION_LINEAGE_OPTIONAL_SOURCE_FILES = {
     Path("src/loushang/coding/composition/product_capability_plugins.py"),
-    Path("src/loushang/harness/package_product/_selected_plugin_revisions.py"),
+    Path("src/loushang/harness/package_product/application/selection.py"),
 }
 _PREPARATION_LINEAGE_OPTIONAL_SCOPES = Counter(
     {
@@ -994,7 +994,7 @@ _PREPARATION_LINEAGE_OPTIONAL_SCOPES = Counter(
             "_validate_product_lineage",
         ): 1,
         (
-            Path("src/loushang/harness/package_product/_selected_plugin_revisions.py"),
+            Path("src/loushang/harness/package_product/application/selection.py"),
             "validate_preparation_lineage",
         ): 1,
     }
@@ -1059,12 +1059,12 @@ def test_plc9_keeps_one_desired_state_writer_and_exact_composition_sites() -> No
         # Fresh B state is opened only behind the fenced Coding Product owner;
         # the management service remains the sole desired-state mutation site.
         (
-            Path("src/loushang/harness/package_product/_application_runtime.py"),
+            Path("src/loushang/harness/package_product/application/runtime.py"),
             "open_fenced_product_management_state",
         ),
         # P1 transition-status reads keep the CLI on the same read-only ledger.
         (
-            Path("src/loushang/harness/package_product/_application_runtime.py"),
+            Path("src/loushang/harness/package_product/application/management_state.py"),
             "read_fenced_product_desired_transition",
         ),
     }

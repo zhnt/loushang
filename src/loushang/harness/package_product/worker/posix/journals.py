@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from loushang.harness.package_product.product_local_wheel_runtime import (
+from loushang.harness.package_product.execution.local_wheel import (
     PosixLocalWheelProductSessionOwner as PosixLocalWheelProductSessionOwner,
 )
 from loushang.harness.package_product.worker.authority.receipts import (

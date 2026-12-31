@@ -7,7 +7,7 @@ from collections.abc import Callable
 from typing import TypeVar, cast
 
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
-from loushang.harness.package_product.product_local_wheel_runtime import (
+from loushang.harness.package_product.execution.local_wheel import (
     WindowsLocalWheelProductSessionOwner,
 )
 from loushang.harness.package_product.worker.history.access import (

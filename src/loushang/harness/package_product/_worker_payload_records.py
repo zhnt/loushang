@@ -1,59 +1,25 @@
 """Compatibility exports for worker.recovery.payload_records."""
 
-from .worker.recovery.payload_records import (
-    _CODING_PAYLOAD_STORAGE as _CODING_PAYLOAD_STORAGE,
-)
-from .worker.recovery.payload_records import (
-    CodingProductWorkerPayloadLeaseV1 as CodingProductWorkerPayloadLeaseV1,
-)
-from .worker.recovery.payload_records import (
-    CodingProductWorkerPendingLaunchV1 as CodingProductWorkerPendingLaunchV1,
-)
-from .worker.recovery.payload_records import (
-    CodingWindowsProductWorkerPendingLaunchV1 as CodingWindowsProductWorkerPendingLaunchV1,
-)
-from .worker.recovery.payload_records import (
-    CodingWindowsWorkerPayloadLeaseV1 as CodingWindowsWorkerPayloadLeaseV1,
-)
-from .worker.recovery.payload_records import (
-    CodingWindowsWorkerPayloadMaterializationError as CodingWindowsWorkerPayloadMaterializationError,
-)
-from .worker.recovery.payload_records import (
-    CodingWorkerEmptyPayloadDebtPlanV1 as CodingWorkerEmptyPayloadDebtPlanV1,
-)
-from .worker.recovery.payload_records import (
-    CodingWorkerNativeLaunchMaterialV1 as CodingWorkerNativeLaunchMaterialV1,
-)
-from .worker.recovery.payload_records import (
-    CodingWorkerPayloadDebtPlanV1 as CodingWorkerPayloadDebtPlanV1,
-)
-from .worker.recovery.payload_records import (
-    CodingWorkerPayloadMaterializationError as CodingWorkerPayloadMaterializationError,
-)
-from .worker.recovery.payload_records import (
-    CodingWorkerPayloadRecoveryReviewV1 as CodingWorkerPayloadRecoveryReviewV1,
-)
-from .worker.recovery.payload_records import (
-    CodingWorkerRegisteredOrphanReviewV1 as CodingWorkerRegisteredOrphanReviewV1,
-)
-from .worker.recovery.payload_records import (
-    CodingWorkerRegisteredPayloadRepairError as CodingWorkerRegisteredPayloadRepairError,
-)
-from .worker.recovery.payload_records import (
-    CodingWorkerRegisteredPayloadRepairIntentV1 as CodingWorkerRegisteredPayloadRepairIntentV1,
-)
-from .worker.recovery.payload_records import (
-    CodingWorkerRegisteredRecoveryError as CodingWorkerRegisteredRecoveryError,
-)
-from .worker.recovery.payload_records import (
-    CodingWorkerUnmarkedPayloadDebtReviewV1 as CodingWorkerUnmarkedPayloadDebtReviewV1,
-)
-from .worker.recovery.payload_records import (
-    CodingWorkerUnmarkedPayloadMemberV1 as CodingWorkerUnmarkedPayloadMemberV1,
-)
-from .worker.recovery.payload_records import (
-    decode_registered_payload_repair_record as decode_registered_payload_repair_record,
-)
+from .worker.recovery import payload_records as _impl
 from .worker.recovery.payload_records import (
     registered_payload_repair_matches_no_effect_closure as registered_payload_repair_matches_no_effect_closure,
 )
+
+CodingProductWorkerPayloadLeaseV1 = _impl.CodingProductWorkerPayloadLeaseV1
+CodingProductWorkerPendingLaunchV1 = _impl.CodingProductWorkerPendingLaunchV1
+CodingWindowsProductWorkerPendingLaunchV1 = _impl.CodingWindowsProductWorkerPendingLaunchV1
+CodingWindowsWorkerPayloadLeaseV1 = _impl.CodingWindowsWorkerPayloadLeaseV1
+CodingWindowsWorkerPayloadMaterializationError = _impl.CodingWindowsWorkerPayloadMaterializationError
+CodingWorkerEmptyPayloadDebtPlanV1 = _impl.CodingWorkerEmptyPayloadDebtPlanV1
+CodingWorkerNativeLaunchMaterialV1 = _impl.CodingWorkerNativeLaunchMaterialV1
+CodingWorkerPayloadDebtPlanV1 = _impl.CodingWorkerPayloadDebtPlanV1
+CodingWorkerPayloadMaterializationError = _impl.CodingWorkerPayloadMaterializationError
+CodingWorkerPayloadRecoveryReviewV1 = _impl.CodingWorkerPayloadRecoveryReviewV1
+CodingWorkerRegisteredOrphanReviewV1 = _impl.CodingWorkerRegisteredOrphanReviewV1
+CodingWorkerRegisteredPayloadRepairError = _impl.CodingWorkerRegisteredPayloadRepairError
+CodingWorkerRegisteredPayloadRepairIntentV1 = _impl.CodingWorkerRegisteredPayloadRepairIntentV1
+CodingWorkerRegisteredRecoveryError = _impl.CodingWorkerRegisteredRecoveryError
+CodingWorkerUnmarkedPayloadDebtReviewV1 = _impl.CodingWorkerUnmarkedPayloadDebtReviewV1
+CodingWorkerUnmarkedPayloadMemberV1 = _impl.CodingWorkerUnmarkedPayloadMemberV1
+_CODING_PAYLOAD_STORAGE = _impl._CODING_PAYLOAD_STORAGE
+decode_registered_payload_repair_record = _impl.decode_registered_payload_repair_record

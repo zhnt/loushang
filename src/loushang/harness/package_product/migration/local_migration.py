@@ -25,18 +25,24 @@ from typing import (
 )
 
 from loushang.harness.config.agent import SettingsManager
-from loushang.harness.package_product._application_runtime import (
-    FencedOrdinaryProductApplication,
-    _FencedProductManifestCustody,
-    hold_accepted_product_adoption,
-)
-from loushang.harness.package_product._plugin_bootstrap import (
+from loushang.harness.package_product.application.bootstrap import (
     ReviewedPluginChoices,
     _PluginBootstrapPolicy,
     _ProductOwner,
     replay_reviewed_product_plugins,
 )
+from loushang.harness.package_product.application.runtime import (
+    FencedOrdinaryProductApplication,
+    _FencedProductManifestCustody,
+    hold_accepted_product_adoption,
+)
+from loushang.harness.package_product.execution.local_wheel import (
+    local_wheel_product_desired_command,
+)
 from loushang.harness.package_product.execution.project import route_project_package
+from loushang.harness.package_product.execution.runtime import (
+    hold_local_wheel_product_runtime,
+)
 from loushang.harness.package_product.execution.source_catalog import (
     _LegacyLocalSourceCatalog,
 )
@@ -102,12 +108,6 @@ from loushang.harness.package_product.migration.runtime import (
     handoff_product_open,
     legacy_product_state_has_inputs,
     read_fresh_product_source_snapshot,
-)
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    local_wheel_product_desired_command,
-)
-from loushang.harness.package_product.product_runtime import (
-    hold_local_wheel_product_runtime,
 )
 from loushang.harness.package_product.sources.legacy import (
     _AcceptedReview as _AcceptedReview,

@@ -1,51 +1,20 @@
 """Compatibility exports for migration.coding.snapshot_member."""
 
-from .migration.coding.snapshot_member import _EVIDENCE_DOMAINS as _EVIDENCE_DOMAINS
-from .migration.coding.snapshot_member import _INVENTORY_DOMAINS as _INVENTORY_DOMAINS
-from .migration.coding.snapshot_member import (
-    CodingFencedEpochRuntime as CodingFencedEpochRuntime,
-)
-from .migration.coding.snapshot_member import (
-    CodingFirstBLegacyStateObserver as CodingFirstBLegacyStateObserver,
-)
-from .migration.coding.snapshot_member import (
-    CodingLegacyEvidenceDomain as CodingLegacyEvidenceDomain,
-)
-from .migration.coding.snapshot_member import (
-    CodingLegacyInventoryDomain as CodingLegacyInventoryDomain,
-)
-from .migration.coding.snapshot_member import (
-    CodingLegacySnapshotError as CodingLegacySnapshotError,
-)
-from .migration.coding.snapshot_member import (
-    CodingPackagePreBCutover as CodingPackagePreBCutover,
-)
-from .migration.coding.snapshot_member import (
-    CodingPreBSnapshotPreparation as CodingPreBSnapshotPreparation,
-)
-from .migration.coding.snapshot_member import (
-    _LegacyInventoryOnlyDomain as _LegacyInventoryOnlyDomain,
-)
-from .migration.coding.snapshot_member import _snapshot_reader as _snapshot_reader
-from .migration.coding.snapshot_member import (
-    bind_coding_fresh_product_bootstrap as bind_coding_fresh_product_bootstrap,
-)
-from .migration.coding.snapshot_member import (
-    list_coding_first_b_snapshot_domain_members as list_coding_first_b_snapshot_domain_members,
-)
-from .migration.coding.snapshot_member import (
-    read_coding_first_b_snapshot_member as read_coding_first_b_snapshot_member,
-)
-from .migration.coding.snapshot_member import (
-    resolve_coding_plugin_lifecycle_state_layout as resolve_coding_plugin_lifecycle_state_layout,
-)
+from .migration.coding import snapshot_member as _impl
+from .migration.coding.snapshot_member import __all__ as __all__
 
-__all__ = [
-    "CodingFencedEpochRuntime",
-    "CodingLegacyEvidenceDomain",
-    "CodingLegacyInventoryDomain",
-    "CodingLegacySnapshotError",
-    "CodingFirstBLegacyStateObserver",
-    "list_coding_first_b_snapshot_domain_members",
-    "read_coding_first_b_snapshot_member",
-]
+CodingFencedEpochRuntime = _impl.CodingFencedEpochRuntime
+CodingFirstBLegacyStateObserver = _impl.CodingFirstBLegacyStateObserver
+CodingLegacyEvidenceDomain = _impl.CodingLegacyEvidenceDomain
+CodingLegacyInventoryDomain = _impl.CodingLegacyInventoryDomain
+CodingLegacySnapshotError = _impl.CodingLegacySnapshotError
+CodingPackagePreBCutover = _impl.CodingPackagePreBCutover
+CodingPreBSnapshotPreparation = _impl.CodingPreBSnapshotPreparation
+_EVIDENCE_DOMAINS = _impl._EVIDENCE_DOMAINS
+_INVENTORY_DOMAINS = _impl._INVENTORY_DOMAINS
+_LegacyInventoryOnlyDomain = _impl._LegacyInventoryOnlyDomain
+_snapshot_reader = _impl._snapshot_reader
+bind_coding_fresh_product_bootstrap = _impl.bind_coding_fresh_product_bootstrap
+list_coding_first_b_snapshot_domain_members = _impl.list_coding_first_b_snapshot_domain_members
+read_coding_first_b_snapshot_member = _impl.read_coding_first_b_snapshot_member
+resolve_coding_plugin_lifecycle_state_layout = _impl.resolve_coding_plugin_lifecycle_state_layout

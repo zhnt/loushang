@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 from typing import ClassVar, Protocol, Self, cast
 
-from loushang.harness.package_product.product_local_wheel_runtime import (
+from loushang.harness.package_product.execution.local_wheel import (
     WindowsLocalWheelProductSessionOwner,
 )
 from loushang.harness.plugin_management.journal_codecs import (

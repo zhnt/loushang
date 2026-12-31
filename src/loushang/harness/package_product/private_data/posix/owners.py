@@ -18,8 +18,12 @@ from typing import (
     cast,
 )
 
-from loushang.harness.package_product._application_runtime import (
+from loushang.harness.package_product.application.admission import (
     private_product_state_identity,
+)
+from loushang.harness.package_product.execution.local_wheel import (
+    PosixLocalWheelProductSessionOwner,
+    bind_read_only_product_desired_state,
 )
 from loushang.harness.package_product.migration.runtime import (
     matches_epoch_layout,
@@ -40,10 +44,6 @@ from loushang.harness.package_product.private_data.custody import (
 from loushang.harness.package_product.private_data.topology import (
     BackupRetentionProjection,
     require_private_backup_installation_history,
-)
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    PosixLocalWheelProductSessionOwner,
-    bind_read_only_product_desired_state,
 )
 from loushang.harness.plugin_management._private_data_expiry import (
     PrivateDataBackupExpiryEventWire,

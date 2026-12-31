@@ -1,13 +1,10 @@
 """Compatibility exports for private_data.windows.confirmation."""
 
-from .private_data.windows.confirmation import (
-    _ARCH_TARGET_ACCESS as _ARCH_TARGET_ACCESS,
-)
-from .private_data.windows.confirmation import _MAX_RECEIPT_BYTES as _MAX_RECEIPT_BYTES
-from .private_data.windows.confirmation import _OWNER_ID as _OWNER_ID
-from .private_data.windows.confirmation import (
-    CodingWindowsArchPrivateDataConfirmationOwner as CodingWindowsArchPrivateDataConfirmationOwner,
-)
-from .private_data.windows.confirmation import _receipt_io as _receipt_io
+from .private_data.windows import confirmation as _impl
+from .private_data.windows.confirmation import __all__ as __all__
 
-__all__ = ["CodingWindowsArchPrivateDataConfirmationOwner"]
+CodingWindowsArchPrivateDataConfirmationOwner = _impl.CodingWindowsArchPrivateDataConfirmationOwner
+_ARCH_TARGET_ACCESS = _impl._ARCH_TARGET_ACCESS
+_MAX_RECEIPT_BYTES = _impl._MAX_RECEIPT_BYTES
+_OWNER_ID = _impl._OWNER_ID
+_receipt_io = _impl._receipt_io

@@ -1,9 +1,7 @@
 """Compatibility exports for worker.windows.checkpoint."""
 
-from .worker.windows.checkpoint import _HISTORY_COMMANDS as _HISTORY_COMMANDS
-from .worker.windows.checkpoint import (
-    CodingWindowsWorkerHistoryCheckpointV1 as CodingWindowsWorkerHistoryCheckpointV1,
-)
-from .worker.windows.checkpoint import (
-    bind_windows_worker_history_commands as bind_windows_worker_history_commands,
-)
+from .worker.windows import checkpoint as _impl
+
+CodingWindowsWorkerHistoryCheckpointV1 = _impl.CodingWindowsWorkerHistoryCheckpointV1
+_HISTORY_COMMANDS = _impl._HISTORY_COMMANDS
+bind_windows_worker_history_commands = _impl.bind_windows_worker_history_commands

@@ -15,11 +15,11 @@ from loushang.harness.package_product._coding_package_layout import (
 from loushang.harness.package_product._coding_package_layout import (
     resolve_coding_package_epoch_layout as resolve_coding_package_epoch_layout,
 )
+from loushang.harness.package_product.execution.runtime import (
+    PackageProductRuntimeBindingV1,
+)
 from loushang.harness.package_product.private_data.custody import (
     PrivateDataInstallationRoots,
-)
-from loushang.harness.package_product.product_runtime import (
-    PackageProductRuntimeBindingV1,
 )
 from loushang.harness.plugin_management._installation_root_windows import (
     WindowsInstallationRootGeneration,

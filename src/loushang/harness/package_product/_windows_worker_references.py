@@ -1,17 +1,9 @@
 """Compatibility exports for worker.windows.references."""
 
-from .worker.windows.references import (
-    _WindowsDesiredReferenceMethods as _WindowsDesiredReferenceMethods,
-)
-from .worker.windows.references import (
-    _WindowsPackageReferenceMethods as _WindowsPackageReferenceMethods,
-)
-from .worker.windows.references import (
-    _WindowsProductHistorySemanticFacts as _WindowsProductHistorySemanticFacts,
-)
-from .worker.windows.references import (
-    capture_windows_product_worker_desired_history as capture_windows_product_worker_desired_history,
-)
-from .worker.windows.references import (
-    windows_worker_desired_history_digest as windows_worker_desired_history_digest,
-)
+from .worker.windows import references as _impl
+
+_WindowsDesiredReferenceMethods = _impl._WindowsDesiredReferenceMethods
+_WindowsPackageReferenceMethods = _impl._WindowsPackageReferenceMethods
+_WindowsProductHistorySemanticFacts = _impl._WindowsProductHistorySemanticFacts
+capture_windows_product_worker_desired_history = _impl.capture_windows_product_worker_desired_history
+windows_worker_desired_history_digest = _impl.windows_worker_desired_history_digest

@@ -1,36 +1,16 @@
 """Compatibility exports for private_data.windows.restore_journal."""
 
-from .private_data.windows.restore_journal import _CONFIRM_PREFIX as _CONFIRM_PREFIX
-from .private_data.windows.restore_journal import _EVENT_PREFIX as _EVENT_PREFIX
-from .private_data.windows.restore_journal import (
-    _PUBLICATION_PREFIX as _PUBLICATION_PREFIX,
-)
-from .private_data.windows.restore_journal import (
-    _RESTORE_STAGE_PREFIX as _RESTORE_STAGE_PREFIX,
-)
-from .private_data.windows.restore_journal import (
-    CodingWindowsArchPrivateDataRestoreJournal as CodingWindowsArchPrivateDataRestoreJournal,
-)
-from .private_data.windows.restore_journal import (
-    CodingWindowsArchPrivateDataRestoreTransaction as CodingWindowsArchPrivateDataRestoreTransaction,
-)
-from .private_data.windows.restore_journal import (
-    CodingWindowsArchRestorePublicationV1 as CodingWindowsArchRestorePublicationV1,
-)
-from .private_data.windows.restore_journal import (
-    _CodingRestoreHistoryPreview as _CodingRestoreHistoryPreview,
-)
-from .private_data.windows.restore_journal import (
-    _CodingWindowsRestoreEvidence as _CodingWindowsRestoreEvidence,
-)
-from .private_data.windows.restore_journal import (
-    _CodingWindowsRestoreHistory as _CodingWindowsRestoreHistory,
-)
-from .private_data.windows.restore_journal import (
-    _CodingWindowsRestoreReader as _CodingWindowsRestoreReader,
-)
+from .private_data.windows import restore_journal as _impl
+from .private_data.windows.restore_journal import __all__ as __all__
 
-__all__ = [
-    "CodingWindowsArchPrivateDataRestoreJournal",
-    "CodingWindowsArchPrivateDataRestoreTransaction",
-]
+CodingWindowsArchPrivateDataRestoreJournal = _impl.CodingWindowsArchPrivateDataRestoreJournal
+CodingWindowsArchPrivateDataRestoreTransaction = _impl.CodingWindowsArchPrivateDataRestoreTransaction
+CodingWindowsArchRestorePublicationV1 = _impl.CodingWindowsArchRestorePublicationV1
+_CONFIRM_PREFIX = _impl._CONFIRM_PREFIX
+_CodingRestoreHistoryPreview = _impl._CodingRestoreHistoryPreview
+_CodingWindowsRestoreEvidence = _impl._CodingWindowsRestoreEvidence
+_CodingWindowsRestoreHistory = _impl._CodingWindowsRestoreHistory
+_CodingWindowsRestoreReader = _impl._CodingWindowsRestoreReader
+_EVENT_PREFIX = _impl._EVENT_PREFIX
+_PUBLICATION_PREFIX = _impl._PUBLICATION_PREFIX
+_RESTORE_STAGE_PREFIX = _impl._RESTORE_STAGE_PREFIX

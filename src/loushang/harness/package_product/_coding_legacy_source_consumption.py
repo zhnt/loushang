@@ -1,38 +1,17 @@
 """Compatibility exports for migration.coding.source_consumption."""
 
-from .migration.coding.source_consumption import _INSTALL_POLICY as _INSTALL_POLICY
-from .migration.coding.source_consumption import (
-    _MAX_RECEIPT_BYTES as _MAX_RECEIPT_BYTES,
-)
-from .migration.coding.source_consumption import (
-    CodingLegacyLocalDataAdoptionV1 as CodingLegacyLocalDataAdoptionV1,
-)
-from .migration.coding.source_consumption import (
-    CodingLegacyLocalEnablementReceiptV1 as CodingLegacyLocalEnablementReceiptV1,
-)
-from .migration.coding.source_consumption import (
-    CodingLegacyLocalInstallationError as CodingLegacyLocalInstallationError,
-)
-from .migration.coding.source_consumption import (
-    CodingLegacyLocalInstallReceiptV1 as CodingLegacyLocalInstallReceiptV1,
-)
-from .migration.coding.source_consumption import (
-    CodingLegacyLocalSkillAdoptionV1 as CodingLegacyLocalSkillAdoptionV1,
-)
-from .migration.coding.source_consumption import (
-    CodingLegacySourceConsumptionError as CodingLegacySourceConsumptionError,
-)
-from .migration.coding.source_consumption import (
-    _consumption_protocol as _consumption_protocol,
-)
-from .migration.coding.source_consumption import (
-    _project_local_adoption_receipt as _project_local_adoption_receipt,
-)
-from .migration.coding.source_consumption import (
-    bind_coding_legacy_product_replay as bind_coding_legacy_product_replay,
-)
-from .migration.coding.source_consumption import (
-    read_coding_legacy_source_evidence as read_coding_legacy_source_evidence,
-)
+from .migration.coding import source_consumption as _impl
+from .migration.coding.source_consumption import __all__ as __all__
 
-__all__ = ["CodingLegacySourceConsumptionError"]
+CodingLegacyLocalDataAdoptionV1 = _impl.CodingLegacyLocalDataAdoptionV1
+CodingLegacyLocalEnablementReceiptV1 = _impl.CodingLegacyLocalEnablementReceiptV1
+CodingLegacyLocalInstallReceiptV1 = _impl.CodingLegacyLocalInstallReceiptV1
+CodingLegacyLocalInstallationError = _impl.CodingLegacyLocalInstallationError
+CodingLegacyLocalSkillAdoptionV1 = _impl.CodingLegacyLocalSkillAdoptionV1
+CodingLegacySourceConsumptionError = _impl.CodingLegacySourceConsumptionError
+_INSTALL_POLICY = _impl._INSTALL_POLICY
+_MAX_RECEIPT_BYTES = _impl._MAX_RECEIPT_BYTES
+_consumption_protocol = _impl._consumption_protocol
+_project_local_adoption_receipt = _impl._project_local_adoption_receipt
+bind_coding_legacy_product_replay = _impl.bind_coding_legacy_product_replay
+read_coding_legacy_source_evidence = _impl.read_coding_legacy_source_evidence

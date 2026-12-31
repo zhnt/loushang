@@ -1,10 +1,7 @@
 """Compatibility exports for private_data.windows.deletion."""
 
-from .private_data.windows.deletion import (
-    CodingWindowsArchPrivateDataConfirmationOwner as CodingWindowsArchPrivateDataConfirmationOwner,
-)
-from .private_data.windows.deletion import (
-    CodingWindowsArchPrivateDataDeletionOwner as CodingWindowsArchPrivateDataDeletionOwner,
-)
+from .private_data.windows import deletion as _impl
+from .private_data.windows.deletion import __all__ as __all__
 
-__all__ = ["CodingWindowsArchPrivateDataDeletionOwner"]
+CodingWindowsArchPrivateDataConfirmationOwner = _impl.CodingWindowsArchPrivateDataConfirmationOwner
+CodingWindowsArchPrivateDataDeletionOwner = _impl.CodingWindowsArchPrivateDataDeletionOwner

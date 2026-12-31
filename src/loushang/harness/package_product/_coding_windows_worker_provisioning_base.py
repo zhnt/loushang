@@ -1,17 +1,13 @@
 """Compatibility exports for worker.windows.provisioning_base."""
 
-from .worker.windows.provisioning_base import (
-    CodingWindowsWorkerHistorySemanticReadV1 as CodingWindowsWorkerHistorySemanticReadV1,
-)
+from .worker.windows import provisioning_base as _impl
 from .worker.windows.provisioning_base import (
     CodingWindowsWorkerNativeProvisioningRetainedAttemptV1 as CodingWindowsWorkerNativeProvisioningRetainedAttemptV1,
 )
 from .worker.windows.provisioning_base import (
     CodingWindowsWorkerNativeProvisioningSemanticBaseV1 as CodingWindowsWorkerNativeProvisioningSemanticBaseV1,
 )
-from .worker.windows.provisioning_base import _seen as _seen
+from .worker.windows.provisioning_base import __all__ as __all__
 
-__all__ = [
-    "CodingWindowsWorkerNativeProvisioningRetainedAttemptV1",
-    "CodingWindowsWorkerNativeProvisioningSemanticBaseV1",
-]
+CodingWindowsWorkerHistorySemanticReadV1 = _impl.CodingWindowsWorkerHistorySemanticReadV1
+_seen = _impl._seen

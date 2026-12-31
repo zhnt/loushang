@@ -14,6 +14,7 @@ from unittest.mock import patch
 
 import pytest
 
+import loushang.harness.package_product.application.bootstrap as _plugin_bootstrap
 from loushang.ai.model import Capabilities, Model
 from loushang.coding.cli.package_cutover import main as cutover_main
 from loushang.coding.composition.bootstrap import create_agent_session, create_services
@@ -36,7 +37,6 @@ from loushang.harness.cli.package_lifecycle import (
     bind_coding_package_cutover_operations,
 )
 from loushang.harness.config.agent import SettingsManager
-from loushang.harness.package_product import _plugin_bootstrap
 from loushang.harness.package_product._coding_legacy_builtin_review import (
     CodingLegacyBuiltinOnlyReviewV1,
 )
@@ -3780,7 +3780,7 @@ def test_builtin_only_cli_review_is_frozen_and_does_not_claim_adoption(
         review["reviewId"],
     )
     with patch(
-        "loushang.harness.package_product._application_runtime.open_native_fenced_product_epoch",
+        "loushang.harness.package_product.application.runtime.open_native_fenced_product_epoch",
         side_effect=RuntimeError("interrupted after acceptance"),
     ):
         assert cutover_main(adoption) == 1
@@ -3811,7 +3811,7 @@ def test_builtin_only_cli_review_is_frozen_and_does_not_claim_adoption(
             )
 
         with patch(
-            "loushang.harness.package_product._plugin_bootstrap.bootstrap_product_plugin",
+            "loushang.harness.package_product.application.bootstrap.bootstrap_product_plugin",
             side_effect=fail_after_base,
         ):
             assert cutover_main(adoption) == 1
@@ -6385,7 +6385,7 @@ def test_disabled_only_review_command_reads_frozen_first_b_without_writes(
         first["reviewId"],
     )
     with patch(
-        "loushang.harness.package_product._application_runtime.open_native_fenced_product_epoch",
+        "loushang.harness.package_product.application.runtime.open_native_fenced_product_epoch",
         side_effect=RuntimeError("interrupted after acceptance"),
     ):
         assert cutover_main(adoption) == 1

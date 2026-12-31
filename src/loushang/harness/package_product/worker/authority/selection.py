@@ -12,15 +12,15 @@ from typing import (
     TypeVar,
 )
 
-from loushang.harness.package_product.product_local_wheel_runtime import (
+from loushang.harness.package_product.execution.local_wheel import (
     PackageProductSelectedPluginManifestV1,
     PosixLocalWheelProductSessionOwner,
     WindowsLocalWheelProductSessionOwner,
 )
-from loushang.harness.package_product.product_runtime import (
+from loushang.harness.package_product.execution.runtime import (
     PackageProductRuntimeBindingV1,
 )
-from loushang.harness.package_product.product_worker_candidate import (
+from loushang.harness.package_product.execution.worker_candidate import (
     ProductWorkerNativeLaunchMaterialFacts,
     ProductWorkerSelectedPayloadFacts,
     verify_product_selected_worker_candidate,

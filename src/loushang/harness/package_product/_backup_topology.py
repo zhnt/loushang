@@ -1,41 +1,21 @@
 """Compatibility exports for private_data.topology."""
 
-from .private_data.topology import _ATTEMPT_ID as _ATTEMPT_ID
-from .private_data.topology import (
-    _CODING_BACKUP_REVISION_PREFIX as _CODING_BACKUP_REVISION_PREFIX,
-)
-from .private_data.topology import (
-    _CODING_BACKUP_TOPOLOGY_FILE as _CODING_BACKUP_TOPOLOGY_FILE,
-)
-from .private_data.topology import (
-    _CODING_BACKUP_TOPOLOGY_MAX_BYTES as _CODING_BACKUP_TOPOLOGY_MAX_BYTES,
-)
-from .private_data.topology import (
-    _CODING_BACKUP_TOPOLOGY_MAX_INVENTORY as _CODING_BACKUP_TOPOLOGY_MAX_INVENTORY,
-)
-from .private_data.topology import (
-    BackupRetentionProjection as BackupRetentionProjection,
-)
-from .private_data.topology import (
-    CodingWorkerBackupReferenceObservationV1 as CodingWorkerBackupReferenceObservationV1,
-)
-from .private_data.topology import ProductBackupTopology as ProductBackupTopology
-from .private_data.topology import (
-    WorkerBackupAbsenceFields as WorkerBackupAbsenceFields,
-)
-from .private_data.topology import _BackupRetentionLayout as _BackupRetentionLayout
+from .private_data import topology as _impl
 from .private_data.topology import _ObservationT as _ObservationT
-from .private_data.topology import _observe_retention as _observe_retention
 from .private_data.topology import _RetentionReceiptT as _RetentionReceiptT
-from .private_data.topology import (
-    _validate_worker_backup_absence as _validate_worker_backup_absence,
-)
-from .private_data.topology import (
-    bind_coding_backup_topology as bind_coding_backup_topology,
-)
-from .private_data.topology import (
-    inspect_windows_product_private_directory_identity as inspect_windows_product_private_directory_identity,
-)
-from .private_data.topology import (
-    require_private_backup_installation_history as require_private_backup_installation_history,
-)
+
+BackupRetentionProjection = _impl.BackupRetentionProjection
+CodingWorkerBackupReferenceObservationV1 = _impl.CodingWorkerBackupReferenceObservationV1
+ProductBackupTopology = _impl.ProductBackupTopology
+WorkerBackupAbsenceFields = _impl.WorkerBackupAbsenceFields
+_ATTEMPT_ID = _impl._ATTEMPT_ID
+_BackupRetentionLayout = _impl._BackupRetentionLayout
+_CODING_BACKUP_REVISION_PREFIX = _impl._CODING_BACKUP_REVISION_PREFIX
+_CODING_BACKUP_TOPOLOGY_FILE = _impl._CODING_BACKUP_TOPOLOGY_FILE
+_CODING_BACKUP_TOPOLOGY_MAX_BYTES = _impl._CODING_BACKUP_TOPOLOGY_MAX_BYTES
+_CODING_BACKUP_TOPOLOGY_MAX_INVENTORY = _impl._CODING_BACKUP_TOPOLOGY_MAX_INVENTORY
+_observe_retention = _impl._observe_retention
+_validate_worker_backup_absence = _impl._validate_worker_backup_absence
+bind_coding_backup_topology = _impl.bind_coding_backup_topology
+inspect_windows_product_private_directory_identity = _impl.inspect_windows_product_private_directory_identity
+require_private_backup_installation_history = _impl.require_private_backup_installation_history

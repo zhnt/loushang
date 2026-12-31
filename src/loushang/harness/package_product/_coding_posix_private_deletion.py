@@ -1,8 +1,7 @@
 """Compatibility exports for private_data.posix.deletion."""
 
-from .private_data.posix.deletion import (
-    CodingArchPrivateDataDeletionOwner as CodingArchPrivateDataDeletionOwner,
-)
-from .private_data.posix.deletion import _tombstone_name as _tombstone_name
+from .private_data.posix import deletion as _impl
+from .private_data.posix.deletion import __all__ as __all__
 
-__all__ = ["CodingArchPrivateDataDeletionOwner"]
+CodingArchPrivateDataDeletionOwner = _impl.CodingArchPrivateDataDeletionOwner
+_tombstone_name = _impl._tombstone_name

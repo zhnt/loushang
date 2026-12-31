@@ -40,13 +40,15 @@ from loushang.harness.resources.packages.plugin_lifecycle._record_schema import 
 from loushang.harness.sdk_surface import _restore_module_identities
 
 if TYPE_CHECKING:
-    from loushang.harness.package_product._application_runtime import (
-        _SessionManagerT,
-    )
     from loushang.harness.package_product._coding_package_layout import (
         CodingPluginLifecycleStateLayout,
     )
-    from loushang.harness.package_product._plugin_bootstrap import FreshProductBootstrap
+    from loushang.harness.package_product.application.bootstrap import (
+        FreshProductBootstrap,
+    )
+    from loushang.harness.package_product.application.runtime import (
+        _SessionManagerT,
+    )
     from loushang.harness.package_product.migration.coding.records import (
         CodingLegacyLocalAdoptionReviewV1,
     )
@@ -131,7 +133,7 @@ def bind_coding_legacy_product_replay(
     CodingLegacyLocalSkillAdoptionV1,
 ]:
     """Share current Package source custody between reviewed installation and replay."""
-    from loushang.harness.package_product._application_runtime import (
+    from loushang.harness.package_product.application.runtime import (
         open_fenced_product_settlement_reader,
     )
     from loushang.harness.package_product.migration.coding.builtin_acceptance import (

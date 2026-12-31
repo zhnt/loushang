@@ -1,16 +1,10 @@
 """Compatibility exports for private_data.posix.archive."""
 
-from .private_data.posix.archive import (
-    CodingArchPrivateDataBackupOwner as CodingArchPrivateDataBackupOwner,
-)
-from .private_data.posix.archive import (
-    CodingArchPrivateDataBackupReadSource as CodingArchPrivateDataBackupReadSource,
-)
-from .private_data.posix.archive import (
-    CodingArchPrivateDataBackupReceiptV1 as CodingArchPrivateDataBackupReceiptV1,
-)
-from .private_data.posix.archive import _archive_codec as _archive_codec
-from .private_data.posix.archive import (
-    _ArchPrivateBackupStorage as _ArchPrivateBackupStorage,
-)
-from .private_data.posix.archive import _private_io as _private_io
+from .private_data.posix import archive as _impl
+
+CodingArchPrivateDataBackupOwner = _impl.CodingArchPrivateDataBackupOwner
+CodingArchPrivateDataBackupReadSource = _impl.CodingArchPrivateDataBackupReadSource
+CodingArchPrivateDataBackupReceiptV1 = _impl.CodingArchPrivateDataBackupReceiptV1
+_ArchPrivateBackupStorage = _impl._ArchPrivateBackupStorage
+_archive_codec = _impl._archive_codec
+_private_io = _impl._private_io

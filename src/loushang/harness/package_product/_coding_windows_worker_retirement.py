@@ -7,11 +7,11 @@ from functools import partial
 from hashlib import sha256
 from typing import Generic, TypeVar, cast
 
+from loushang.harness.package_product.execution.local_wheel import (
+    WindowsLocalWheelProductSessionOwner,
+)
 from loushang.harness.package_product.private_data.coding_topology import (
     observe_coding_worker_backup_references_under_gc_guard,
-)
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    WindowsLocalWheelProductSessionOwner,
 )
 from loushang.harness.package_product.worker.authority.receipts import (
     _WindowsWorkerProductReceiptAuthority,

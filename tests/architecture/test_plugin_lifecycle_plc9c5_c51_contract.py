@@ -638,7 +638,7 @@ def test_c51_has_only_the_accepted_product_consumers() -> None:
     }
     relocated_consumers = {
         Path("src/loushang/apphost/integrations/session_product.py"),
-        Path("src/loushang/harness/package_product/_application_runtime.py"),
+        Path("src/loushang/harness/package_product/application/runtime.py"),
         Path("src/loushang/harness/package_product/worker/windows/receipt_base.py"),
         Path("src/loushang/harness/package_product/worker/windows/attempt.py"),
         Path("src/loushang/harness/package_product/worker/authority/selection.py"),

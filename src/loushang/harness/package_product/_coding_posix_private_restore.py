@@ -1,42 +1,23 @@
 """Compatibility exports for private_data.posix.restore."""
 
-from .private_data.posix.restore import _RESTORE_STAGE_PREFIX as _RESTORE_STAGE_PREFIX
-from .private_data.posix.restore import _RESTORE_STAGE_SUFFIX as _RESTORE_STAGE_SUFFIX
-from .private_data.posix.restore import _ROOTS as _ROOTS
-from .private_data.posix.restore import (
-    CodingArchPrivateDataDeletionJournal as CodingArchPrivateDataDeletionJournal,
-)
-from .private_data.posix.restore import (
-    CodingArchPrivateDataRestoreConfirmationJournal as CodingArchPrivateDataRestoreConfirmationJournal,
-)
-from .private_data.posix.restore import (
-    CodingArchPrivateDataRestoreJournal as CodingArchPrivateDataRestoreJournal,
-)
-from .private_data.posix.restore import (
-    CodingArchPrivateDataRestoreOwner as CodingArchPrivateDataRestoreOwner,
-)
-from .private_data.posix.restore import (
-    CodingArchPrivateDataRestorePlanV1 as CodingArchPrivateDataRestorePlanV1,
-)
-from .private_data.posix.restore import (
-    CodingArchPrivateDataRestoreResultV1 as CodingArchPrivateDataRestoreResultV1,
-)
-from .private_data.posix.restore import _archive_codec as _archive_codec
-from .private_data.posix.restore import _archive_restore as _archive_restore
-from .private_data.posix.restore import _backup_parent as _backup_parent
-from .private_data.posix.restore import (
-    _capture_target_snapshot as _capture_target_snapshot,
-)
-from .private_data.posix.restore import _CodingArchiveRestore as _CodingArchiveRestore
-from .private_data.posix.restore import _prepare_private_tree as _prepare_private_tree
-from .private_data.posix.restore import _private_io as _private_io
-from .private_data.posix.restore import (
-    coding_arch_installation_private_data_root as coding_arch_installation_private_data_root,
-)
-from .private_data.posix.restore import restore_id_for as restore_id_for
+from .private_data.posix import restore as _impl
+from .private_data.posix.restore import __all__ as __all__
 
-__all__ = [
-    "CodingArchPrivateDataRestoreOwner",
-    "CodingArchPrivateDataRestorePlanV1",
-    "CodingArchPrivateDataRestoreResultV1",
-]
+CodingArchPrivateDataDeletionJournal = _impl.CodingArchPrivateDataDeletionJournal
+CodingArchPrivateDataRestoreConfirmationJournal = _impl.CodingArchPrivateDataRestoreConfirmationJournal
+CodingArchPrivateDataRestoreJournal = _impl.CodingArchPrivateDataRestoreJournal
+CodingArchPrivateDataRestoreOwner = _impl.CodingArchPrivateDataRestoreOwner
+CodingArchPrivateDataRestorePlanV1 = _impl.CodingArchPrivateDataRestorePlanV1
+CodingArchPrivateDataRestoreResultV1 = _impl.CodingArchPrivateDataRestoreResultV1
+_CodingArchiveRestore = _impl._CodingArchiveRestore
+_RESTORE_STAGE_PREFIX = _impl._RESTORE_STAGE_PREFIX
+_RESTORE_STAGE_SUFFIX = _impl._RESTORE_STAGE_SUFFIX
+_ROOTS = _impl._ROOTS
+_archive_codec = _impl._archive_codec
+_archive_restore = _impl._archive_restore
+_backup_parent = _impl._backup_parent
+_capture_target_snapshot = _impl._capture_target_snapshot
+_prepare_private_tree = _impl._prepare_private_tree
+_private_io = _impl._private_io
+coding_arch_installation_private_data_root = _impl.coding_arch_installation_private_data_root
+restore_id_for = _impl.restore_id_for

@@ -69,7 +69,7 @@ EXPECTED_CURRENT_SOURCE_PATHS = {
     "src/loushang/harness/resources/packages/product_activation.py",
     "src/loushang/harness/resources/packages/product_composition.py",
     "src/loushang/harness/resources/packages/product_contract.py",
-    "src/loushang/harness/package_product/product_runtime.py",
+    "src/loushang/harness/package_product/execution/runtime.py",
     "src/loushang/harness/resources/plugins/declarations.py",
     "src/loushang/harness/resources/plugins/selection.py",
     "src/loushang/harness/sandbox/runtime.py",
@@ -880,11 +880,11 @@ def test_c50_guard_transitions_are_exact_through_c54() -> None:
     }
     worker = "loushang.harness.worker"
     optional_product_edges = {
-        HARNESS_ROOT / "package_product/_coding_product_state.py": {
+        HARNESS_ROOT / "package_product/application/state.py": {
             f"{worker}.history._opt_in_store",
             f"{worker}.history._opt_in_store.CodingWorkerOptInJournal",
         },
-        HARNESS_ROOT / "package_product/_application_runtime.py": {
+        HARNESS_ROOT / "package_product/application/runtime.py": {
             f"{worker}.package_candidate",
             f"{worker}.package_candidate.WorkerPackageCandidateV1",
             f"{worker}.product_activation",
@@ -1017,9 +1017,9 @@ def test_c50_guard_transitions_are_exact_through_c54() -> None:
     ) == {
         SANDBOX_RUNTIME,
         HARNESS_ROOT / "cli/worker_candidate.py",
-        HARNESS_ROOT / "package_product/product_worker_candidate.py",
+        HARNESS_ROOT / "package_product/execution/worker_candidate.py",
         HARNESS_ROOT / "package_product/sources/worker.py",
-        HARNESS_ROOT / "package_product/product_worker_wheel_admission.py",
+        HARNESS_ROOT / "package_product/execution/worker_admission.py",
         HARNESS_ROOT / "package_product/worker/authority/opt_in.py",
         HARNESS_ROOT / "package_product/worker/authority/selection.py",
         HARNESS_ROOT / "package_product/worker/history/persisted.py",

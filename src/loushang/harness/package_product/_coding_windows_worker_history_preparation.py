@@ -1,10 +1,7 @@
 """Compatibility exports for worker.windows.history_preparation."""
 
-from .worker.windows.history_preparation import (
-    CodingWindowsWorkerHistoryPreparationV1 as CodingWindowsWorkerHistoryPreparationV1,
-)
-from .worker.windows.history_preparation import _receipt_io as _receipt_io
+from .worker.windows import history_preparation as _impl
+from .worker.windows.history_preparation import __all__ as __all__
 
-__all__ = [
-    "CodingWindowsWorkerHistoryPreparationV1",
-]
+CodingWindowsWorkerHistoryPreparationV1 = _impl.CodingWindowsWorkerHistoryPreparationV1
+_receipt_io = _impl._receipt_io

@@ -6230,7 +6230,7 @@ def _exercise_posix_local_wheel_product_composition(
                         )
                     )
                     with patch(
-                        "loushang.harness.package_product.product_local_wheel_runtime.PosixLocalWheelProductRuntimeFactory",
+                        "loushang.harness.package_product.execution.local_wheel.PosixLocalWheelProductRuntimeFactory",
                         side_effect=RuntimeError("factory construction failed"),
                     ):
                         with pytest.raises(

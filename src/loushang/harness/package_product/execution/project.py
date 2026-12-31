@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from loushang.harness.package_product.product_runtime import (
+from loushang.harness.package_product.execution.runtime import (
     PackageProductRuntimeBindingV1,
 )
 from loushang.harness.resources.packages.product_contract import (

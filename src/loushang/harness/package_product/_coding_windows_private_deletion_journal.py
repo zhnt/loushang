@@ -1,30 +1,15 @@
 """Compatibility exports for private_data.windows.deletion_journal."""
 
-from .private_data.windows.deletion_journal import _EVENT_PREFIX as _EVENT_PREFIX
-from .private_data.windows.deletion_journal import _OWNER_ID as _OWNER_ID
-from .private_data.windows.deletion_journal import (
-    CodingWindowsArchPrivateDataConfirmationOwner as CodingWindowsArchPrivateDataConfirmationOwner,
-)
-from .private_data.windows.deletion_journal import (
-    CodingWindowsArchPrivateDataDeletionJournal as CodingWindowsArchPrivateDataDeletionJournal,
-)
-from .private_data.windows.deletion_journal import (
-    CodingWindowsArchPrivateDataDeletionTransaction as CodingWindowsArchPrivateDataDeletionTransaction,
-)
-from .private_data.windows.deletion_journal import (
-    _capture_windows_target_snapshot as _capture_windows_target_snapshot,
-)
-from .private_data.windows.deletion_journal import _native_io as _native_io
-from .private_data.windows.deletion_journal import _tombstone_name as _tombstone_name
-from .private_data.windows.deletion_journal import (
-    _windows_root_lineage as _windows_root_lineage,
-)
-from .private_data.windows.deletion_journal import (
-    windows_arch_deletion_receipt_id as windows_arch_deletion_receipt_id,
-)
+from .private_data.windows import deletion_journal as _impl
+from .private_data.windows.deletion_journal import __all__ as __all__
 
-__all__ = [
-    "CodingWindowsArchPrivateDataDeletionJournal",
-    "CodingWindowsArchPrivateDataDeletionTransaction",
-    "windows_arch_deletion_receipt_id",
-]
+CodingWindowsArchPrivateDataConfirmationOwner = _impl.CodingWindowsArchPrivateDataConfirmationOwner
+CodingWindowsArchPrivateDataDeletionJournal = _impl.CodingWindowsArchPrivateDataDeletionJournal
+CodingWindowsArchPrivateDataDeletionTransaction = _impl.CodingWindowsArchPrivateDataDeletionTransaction
+_EVENT_PREFIX = _impl._EVENT_PREFIX
+_OWNER_ID = _impl._OWNER_ID
+_capture_windows_target_snapshot = _impl._capture_windows_target_snapshot
+_native_io = _impl._native_io
+_tombstone_name = _impl._tombstone_name
+_windows_root_lineage = _impl._windows_root_lineage
+windows_arch_deletion_receipt_id = _impl.windows_arch_deletion_receipt_id

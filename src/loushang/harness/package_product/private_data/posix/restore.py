@@ -17,6 +17,9 @@ from loushang.harness.package_product._coding_package_layout import (
 from loushang.harness.package_product._coding_package_layout import (
     prepare_coding_plugin_private_tree as _prepare_private_tree,
 )
+from loushang.harness.package_product.execution.local_wheel import (
+    PosixLocalWheelProductSessionOwner,
+)
 from loushang.harness.package_product.private_data.backup_records import (
     backup_parent as _backup_parent,  # noqa: F401 (legacy restore probe)
 )
@@ -38,9 +41,6 @@ from loushang.harness.package_product.private_data.posix.owners import (
 )
 from loushang.harness.package_product.private_data.snapshot import (
     _capture_target_snapshot as _capture_target_snapshot,
-)
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    PosixLocalWheelProductSessionOwner,
 )
 from loushang.harness.plugin_management._arch_private_data_records import (
     CodingArchPrivateDataBackupReceiptV1,

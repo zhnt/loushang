@@ -1,13 +1,7 @@
 """Compatibility exports for migration.coding.cutover_backup."""
 
-from .migration.coding.cutover_backup import (
-    CodingPackageCutoverBackupStatusV1 as CodingPackageCutoverBackupStatusV1,
-)
-from .migration.coding.cutover_backup import (
-    inspect_coding_package_cutover_backup as inspect_coding_package_cutover_backup,
-)
+from .migration.coding import cutover_backup as _impl
+from .migration.coding.cutover_backup import __all__ as __all__
 
-__all__ = [
-    "CodingPackageCutoverBackupStatusV1",
-    "inspect_coding_package_cutover_backup",
-]
+CodingPackageCutoverBackupStatusV1 = _impl.CodingPackageCutoverBackupStatusV1
+inspect_coding_package_cutover_backup = _impl.inspect_coding_package_cutover_backup

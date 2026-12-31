@@ -116,7 +116,7 @@ from loushang.harness.resources.packages.product_windows_epoch_guard import (
 from loushang.harness.sdk_surface import _restore_module_identities
 
 if TYPE_CHECKING:
-    from loushang.harness.package_product._application_runtime import (
+    from loushang.harness.package_product.application.admission import (
         FencedSourceCatalogRoots,
     )
     from loushang.harness.package_product.migration.evidence import (

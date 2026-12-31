@@ -11,6 +11,9 @@ from dataclasses import dataclass
 from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
 )
+from loushang.harness.package_product.execution.local_wheel import (
+    WindowsLocalWheelProductSessionOwner,
+)
 from loushang.harness.package_product.private_data.installation import _ROOTS
 from loushang.harness.package_product.private_data.windows.confirmation import (
     CodingWindowsArchPrivateDataConfirmationOwner as CodingWindowsArchPrivateDataConfirmationOwner,
@@ -21,9 +24,6 @@ from loushang.harness.package_product.private_data.windows.deletion_journal impo
 )
 from loushang.harness.package_product.private_data.windows.owners import (
     WindowsProductDeletionOwner,
-)
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    WindowsLocalWheelProductSessionOwner,
 )
 from loushang.harness.plugin_management._arch_private_data_records import (
     CodingArchPrivateDataDeletionEventV1,

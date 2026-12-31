@@ -1,81 +1,51 @@
 """Compatibility exports for migration.inventory."""
 
-from .migration.evidence import LEGACY_REVIEW_DIGEST as LEGACY_REVIEW_DIGEST
-from .migration.evidence import LEGACY_REVIEW_ID as LEGACY_REVIEW_ID
-from .migration.evidence import LegacyInventoryEvidence as LegacyInventoryEvidence
-from .migration.evidence import LegacyInventoryFacts as LegacyInventoryFacts
-from .migration.evidence import LegacyRemovedBinding as LegacyRemovedBinding
-from .migration.evidence import LegacyReviewPreparation as LegacyReviewPreparation
+from .migration import evidence as _evidence
+from .migration import inventory as _inventory
 from .migration.evidence import _BindingT as _BindingT
 from .migration.evidence import _BuiltinIntentT as _BuiltinIntentT
-from .migration.evidence import _InstalledState as _InstalledState
-from .migration.evidence import _LegacyReviewConfiguration as _LegacyReviewConfiguration
-from .migration.evidence import _LegacyReviewSource as _LegacyReviewSource
-from .migration.evidence import (
-    _LegacyReviewWorkspaceConfiguration as _LegacyReviewWorkspaceConfiguration,
-)
-from .migration.evidence import _LegacyScopedDisable as _LegacyScopedDisable
-from .migration.inventory import LegacyBuiltinReviewRecord as LegacyBuiltinReviewRecord
-from .migration.inventory import (
-    LegacyDisabledReviewRecord as LegacyDisabledReviewRecord,
-)
-from .migration.inventory import LegacyInventoryReader as LegacyInventoryReader
-from .migration.inventory import (
-    LegacyReviewWireSelections as LegacyReviewWireSelections,
-)
-from .migration.inventory import LegacySnapshotReview as LegacySnapshotReview
-from .migration.inventory import LegacySourceReviewRecord as LegacySourceReviewRecord
-from .migration.inventory import _BindingHead as _BindingHead
-from .migration.inventory import _builtin_snapshot_members as _builtin_snapshot_members
 from .migration.inventory import _BuiltinReviewT as _BuiltinReviewT
 from .migration.inventory import _DisabledReviewT as _DisabledReviewT
-from .migration.inventory import _LegacyBuiltinIntent as _LegacyBuiltinIntent
-from .migration.inventory import _LegacyFencedReviewRecord as _LegacyFencedReviewRecord
-from .migration.inventory import _LegacyReviewSettings as _LegacyReviewSettings
 from .migration.inventory import _LegacySourceT as _LegacySourceT
-from .migration.inventory import _matches_binding as _matches_binding
-from .migration.inventory import _review_wire_list as _review_wire_list
-from .migration.inventory import (
-    admit_legacy_builtin_snapshot as admit_legacy_builtin_snapshot,
-)
-from .migration.inventory import (
-    classify_legacy_builtin_snapshot as classify_legacy_builtin_snapshot,
-)
-from .migration.inventory import (
-    classify_legacy_installations as classify_legacy_installations,
-)
-from .migration.inventory import (
-    legacy_disabled_plugins_wire as legacy_disabled_plugins_wire,
-)
-from .migration.inventory import (
-    legacy_fence_removal_operation_id as legacy_fence_removal_operation_id,
-)
-from .migration.inventory import legacy_operation_digest as legacy_operation_digest
-from .migration.inventory import legacy_record_digest as legacy_record_digest
-from .migration.inventory import (
-    legacy_review_scalar_schema as legacy_review_scalar_schema,
-)
-from .migration.inventory import (
-    legacy_review_selection_wire as legacy_review_selection_wire,
-)
-from .migration.inventory import (
-    prove_removed_legacy_bindings as prove_removed_legacy_bindings,
-)
-from .migration.inventory import (
-    reacquire_legacy_bound_wheel as reacquire_legacy_bound_wheel,
-)
-from .migration.inventory import (
-    reacquire_legacy_inventory_source as reacquire_legacy_inventory_source,
-)
-from .migration.inventory import (
-    read_legacy_disabled_plugins as read_legacy_disabled_plugins,
-)
-from .migration.inventory import (
-    read_legacy_lock_and_desired as read_legacy_lock_and_desired,
-)
-from .migration.inventory import (
-    valid_legacy_builtin_intent as valid_legacy_builtin_intent,
-)
-from .migration.inventory import (
-    valid_legacy_disable_selections as valid_legacy_disable_selections,
-)
+
+LEGACY_REVIEW_DIGEST = _evidence.LEGACY_REVIEW_DIGEST
+LEGACY_REVIEW_ID = _evidence.LEGACY_REVIEW_ID
+LegacyInventoryEvidence = _evidence.LegacyInventoryEvidence
+LegacyInventoryFacts = _evidence.LegacyInventoryFacts
+LegacyRemovedBinding = _evidence.LegacyRemovedBinding
+LegacyReviewPreparation = _evidence.LegacyReviewPreparation
+_InstalledState = _evidence._InstalledState
+_LegacyReviewConfiguration = _evidence._LegacyReviewConfiguration
+_LegacyReviewSource = _evidence._LegacyReviewSource
+_LegacyReviewWorkspaceConfiguration = _evidence._LegacyReviewWorkspaceConfiguration
+_LegacyScopedDisable = _evidence._LegacyScopedDisable
+
+LegacyBuiltinReviewRecord = _inventory.LegacyBuiltinReviewRecord
+LegacyDisabledReviewRecord = _inventory.LegacyDisabledReviewRecord
+LegacyInventoryReader = _inventory.LegacyInventoryReader
+LegacyReviewWireSelections = _inventory.LegacyReviewWireSelections
+LegacySnapshotReview = _inventory.LegacySnapshotReview
+LegacySourceReviewRecord = _inventory.LegacySourceReviewRecord
+_BindingHead = _inventory._BindingHead
+_LegacyBuiltinIntent = _inventory._LegacyBuiltinIntent
+_LegacyFencedReviewRecord = _inventory._LegacyFencedReviewRecord
+_LegacyReviewSettings = _inventory._LegacyReviewSettings
+_builtin_snapshot_members = _inventory._builtin_snapshot_members
+_matches_binding = _inventory._matches_binding
+_review_wire_list = _inventory._review_wire_list
+admit_legacy_builtin_snapshot = _inventory.admit_legacy_builtin_snapshot
+classify_legacy_builtin_snapshot = _inventory.classify_legacy_builtin_snapshot
+classify_legacy_installations = _inventory.classify_legacy_installations
+legacy_disabled_plugins_wire = _inventory.legacy_disabled_plugins_wire
+legacy_fence_removal_operation_id = _inventory.legacy_fence_removal_operation_id
+legacy_operation_digest = _inventory.legacy_operation_digest
+legacy_record_digest = _inventory.legacy_record_digest
+legacy_review_scalar_schema = _inventory.legacy_review_scalar_schema
+legacy_review_selection_wire = _inventory.legacy_review_selection_wire
+prove_removed_legacy_bindings = _inventory.prove_removed_legacy_bindings
+reacquire_legacy_bound_wheel = _inventory.reacquire_legacy_bound_wheel
+reacquire_legacy_inventory_source = _inventory.reacquire_legacy_inventory_source
+read_legacy_disabled_plugins = _inventory.read_legacy_disabled_plugins
+read_legacy_lock_and_desired = _inventory.read_legacy_lock_and_desired
+valid_legacy_builtin_intent = _inventory.valid_legacy_builtin_intent
+valid_legacy_disable_selections = _inventory.valid_legacy_disable_selections

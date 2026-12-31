@@ -1,17 +1,9 @@
 """Compatibility exports for worker.windows.receipt_base."""
 
-from .worker.windows.receipt_base import (
-    CodingWindowsWorkerHistorySemanticReadV1 as CodingWindowsWorkerHistorySemanticReadV1,
-)
-from .worker.windows.receipt_base import (
-    CodingWindowsWorkerReceiptReplayV1 as CodingWindowsWorkerReceiptReplayV1,
-)
-from .worker.windows.receipt_base import (
-    CodingWindowsWorkerReceiptSemanticBaseV1 as CodingWindowsWorkerReceiptSemanticBaseV1,
-)
-from .worker.windows.receipt_base import _seen as _seen
+from .worker.windows import receipt_base as _impl
+from .worker.windows.receipt_base import __all__ as __all__
 
-__all__ = [
-    "CodingWindowsWorkerReceiptReplayV1",
-    "CodingWindowsWorkerReceiptSemanticBaseV1",
-]
+CodingWindowsWorkerHistorySemanticReadV1 = _impl.CodingWindowsWorkerHistorySemanticReadV1
+CodingWindowsWorkerReceiptReplayV1 = _impl.CodingWindowsWorkerReceiptReplayV1
+CodingWindowsWorkerReceiptSemanticBaseV1 = _impl.CodingWindowsWorkerReceiptSemanticBaseV1
+_seen = _impl._seen

@@ -36,15 +36,15 @@ from loushang.harness.resources.packages.product_windows_pre_b_snapshot import (
 from loushang.harness.sdk_surface import _restore_module_identities
 
 if TYPE_CHECKING:
-    from loushang.harness.package_product._application_runtime import (
-        FencedOrdinaryProductApplication,
-        FencedProductSourceCatalogs,
-        _SessionManagerT,
-    )
-    from loushang.harness.package_product._plugin_bootstrap import (
+    from loushang.harness.package_product.application.bootstrap import (
         FreshProductBootstrap,
         _OpenWorkspaceSettings,
         _PluginBootstrapPolicy,
+    )
+    from loushang.harness.package_product.application.runtime import (
+        FencedOrdinaryProductApplication,
+        FencedProductSourceCatalogs,
+        _SessionManagerT,
     )
 
 CodingLegacyEvidenceDomain = Literal[
@@ -159,7 +159,9 @@ def bind_coding_fresh_product_bootstrap(
         resolve_coding_lifecycle_pre_b_members,
         resolve_coding_package_pre_b_store_members,
     )
-    from loushang.harness.package_product._plugin_bootstrap import FreshProductBootstrap
+    from loushang.harness.package_product.application.bootstrap import (
+        FreshProductBootstrap,
+    )
     from loushang.harness.package_product.migration.coding.classification import (
         _bind_legacy_workspace_classification,
     )

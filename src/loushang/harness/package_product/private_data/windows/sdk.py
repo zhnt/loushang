@@ -5,11 +5,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Self
 
-from loushang.harness.package_product._application_runtime import (
-    FencedOrdinaryProductApplication,
-    FencedProductSourceCatalogs,
-    open_workspace_product_client,
-)
 from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
     resolve_coding_plugin_lifecycle_state_layout,
@@ -19,6 +14,11 @@ from loushang.harness.package_product._coding_package_layout import (
 )
 from loushang.harness.package_product._coding_package_layout import (
     coding_fenced_product_exists as coding_fenced_product_exists,
+)
+from loushang.harness.package_product.application.runtime import (
+    FencedOrdinaryProductApplication,
+    FencedProductSourceCatalogs,
+    open_workspace_product_client,
 )
 from loushang.harness.package_product.private_data.coding_topology import (
     _TOPOLOGY as _TOPOLOGY,

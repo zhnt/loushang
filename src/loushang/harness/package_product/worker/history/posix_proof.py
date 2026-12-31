@@ -14,7 +14,7 @@ from loushang.harness.journal._rooted_io import RootedFileIO
 from loushang.harness.package_product._linux_worker_native_release import (
     _LinuxWorkerNativeReleaseCustody,
 )
-from loushang.harness.package_product.product_local_wheel_runtime import (
+from loushang.harness.package_product.execution.local_wheel import (
     PosixLocalWheelProductSessionOwner,
 )
 from loushang.harness.package_product.worker.history.access import (

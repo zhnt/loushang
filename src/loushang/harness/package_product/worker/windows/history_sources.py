@@ -14,7 +14,7 @@ from loushang.harness.package_product._coding_windows_worker_retirement import (
 from loushang.harness.package_product._coding_windows_worker_retirement import (
     CodingWindowsWorkerGcHistoryAuthority as CodingWindowsWorkerGcHistoryAuthority,
 )
-from loushang.harness.package_product.product_local_wheel_runtime import (
+from loushang.harness.package_product.execution.local_wheel import (
     WindowsLocalWheelProductSessionOwner,
 )
 from loushang.harness.package_product.worker.windows.history import (

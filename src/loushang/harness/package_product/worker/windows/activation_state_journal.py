@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from loushang.harness.package_product.product_local_wheel_runtime import (
+from loushang.harness.package_product.execution.local_wheel import (
     WindowsLocalWheelProductSessionOwner,
 )
 from loushang.harness.package_product.worker.history.access import (

@@ -1,14 +1,9 @@
 """Compatibility exports for worker.windows.c5_base."""
 
-from .worker.windows.c5_base import (
-    CodingWindowsWorkerC5ReplayV1 as CodingWindowsWorkerC5ReplayV1,
-)
-from .worker.windows.c5_base import (
-    CodingWindowsWorkerC5SemanticBaseV1 as CodingWindowsWorkerC5SemanticBaseV1,
-)
-from .worker.windows.c5_base import (
-    CodingWindowsWorkerHistorySemanticReadV1 as CodingWindowsWorkerHistorySemanticReadV1,
-)
-from .worker.windows.c5_base import _seen as _seen
+from .worker.windows import c5_base as _impl
+from .worker.windows.c5_base import __all__ as __all__
 
-__all__ = ["CodingWindowsWorkerC5ReplayV1", "CodingWindowsWorkerC5SemanticBaseV1"]
+CodingWindowsWorkerC5ReplayV1 = _impl.CodingWindowsWorkerC5ReplayV1
+CodingWindowsWorkerC5SemanticBaseV1 = _impl.CodingWindowsWorkerC5SemanticBaseV1
+CodingWindowsWorkerHistorySemanticReadV1 = _impl.CodingWindowsWorkerHistorySemanticReadV1
+_seen = _impl._seen

@@ -18,7 +18,7 @@ from loushang.harness.package_product._linux_worker_native_release import (
     _LinuxReleaseRootReadBinding,
     _LinuxWorkerNativeReleaseCustody,
 )
-from loushang.harness.package_product.product_local_wheel_runtime import (
+from loushang.harness.package_product.execution.local_wheel import (
     PosixLocalWheelProductSessionOwner as PosixLocalWheelProductSessionOwner,
 )
 from loushang.harness.package_product.worker.recovery.payload_records import (

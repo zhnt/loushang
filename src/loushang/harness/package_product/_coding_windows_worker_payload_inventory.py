@@ -1,19 +1,11 @@
 """Compatibility exports for worker.windows.payload_inventory."""
 
-from .worker.windows.payload_inventory import _MAX_ATTEMPTS as _MAX_ATTEMPTS
-from .worker.windows.payload_inventory import (
-    CodingWindowsWorkerPayloadAttemptV1 as CodingWindowsWorkerPayloadAttemptV1,
-)
-from .worker.windows.payload_inventory import (
-    CodingWindowsWorkerPayloadInventoryError as CodingWindowsWorkerPayloadInventoryError,
-)
-from .worker.windows.payload_inventory import _legacy_seen as _legacy_seen
-from .worker.windows.payload_inventory import (
-    inspect_windows_worker_payload_stages as inspect_windows_worker_payload_stages,
-)
-from .worker.windows.payload_inventory import os as os
+from .worker.windows import payload_inventory as _impl
+from .worker.windows.payload_inventory import __all__ as __all__
 
-__all__ = [
-    "CodingWindowsWorkerPayloadAttemptV1",
-    "CodingWindowsWorkerPayloadInventoryError",
-]
+CodingWindowsWorkerPayloadAttemptV1 = _impl.CodingWindowsWorkerPayloadAttemptV1
+CodingWindowsWorkerPayloadInventoryError = _impl.CodingWindowsWorkerPayloadInventoryError
+_MAX_ATTEMPTS = _impl._MAX_ATTEMPTS
+_legacy_seen = _impl._legacy_seen
+inspect_windows_worker_payload_stages = _impl.inspect_windows_worker_payload_stages
+os = _impl.os

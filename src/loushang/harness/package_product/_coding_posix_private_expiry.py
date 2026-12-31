@@ -1,14 +1,8 @@
 """Compatibility exports for private_data.posix.expiry."""
 
-from .private_data.posix.expiry import (
-    CodingArchPrivateDataBackupExpiryOwner as CodingArchPrivateDataBackupExpiryOwner,
-)
-from .private_data.posix.expiry import (
-    CodingArchPrivateDataBackupExpiryPlanV1 as CodingArchPrivateDataBackupExpiryPlanV1,
-)
-from .private_data.posix.expiry import _tombstone_name as _tombstone_name
+from .private_data.posix import expiry as _impl
+from .private_data.posix.expiry import __all__ as __all__
 
-__all__ = [
-    "CodingArchPrivateDataBackupExpiryOwner",
-    "CodingArchPrivateDataBackupExpiryPlanV1",
-]
+CodingArchPrivateDataBackupExpiryOwner = _impl.CodingArchPrivateDataBackupExpiryOwner
+CodingArchPrivateDataBackupExpiryPlanV1 = _impl.CodingArchPrivateDataBackupExpiryPlanV1
+_tombstone_name = _impl._tombstone_name

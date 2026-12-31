@@ -1,54 +1,22 @@
 """Compatibility exports for private_data.installation."""
 
-from .private_data.installation import _ARCH_PLUGIN_ID as _ARCH_PLUGIN_ID
-from .private_data.installation import _ROOTS as _ROOTS
-from .private_data.installation import (
-    _WINDOWS_ROOT_RECEIPT_MAX_BYTES as _WINDOWS_ROOT_RECEIPT_MAX_BYTES,
-)
-from .private_data.installation import (
-    _validate_windows_root_generation_names as _validate_windows_root_generation_names,
-)
-from .private_data.installation import (
-    _windows_arch_current_root_generation as _windows_arch_current_root_generation,
-)
-from .private_data.installation import (
-    _windows_arch_generation_intent_payload as _windows_arch_generation_intent_payload,
-)
-from .private_data.installation import (
-    _windows_arch_generation_paths as _windows_arch_generation_paths,
-)
-from .private_data.installation import (
-    _windows_arch_generation_receipt_payload as _windows_arch_generation_receipt_payload,
-)
-from .private_data.installation import (
-    _windows_deletion_records_type as _windows_deletion_records_type,
-)
-from .private_data.installation import _windows_root_lineage as _windows_root_lineage
-from .private_data.installation import (
-    _WindowsArchRootGeneration as _WindowsArchRootGeneration,
-)
-from .private_data.installation import (
-    coding_arch_installation_private_data_root as coding_arch_installation_private_data_root,
-)
-from .private_data.installation import (
-    coding_arch_session_private_data_root as coding_arch_session_private_data_root,
-)
-from .private_data.installation import (
-    coding_arch_workspace_installation_key as coding_arch_workspace_installation_key,
-)
-from .private_data.installation import (
-    inspect_coding_windows_arch_installation_root as inspect_coding_windows_arch_installation_root,
-)
-from .private_data.installation import (
-    prepare_coding_product_arch_private_data_root as prepare_coding_product_arch_private_data_root,
-)
-from .private_data.installation import (
-    resolve_coding_package_epoch_layout as resolve_coding_package_epoch_layout,
-)
+from .private_data import installation as _impl
+from .private_data.installation import __all__ as __all__
 
-__all__ = [
-    "coding_arch_installation_private_data_root",
-    "coding_arch_session_private_data_root",
-    "inspect_coding_windows_arch_installation_root",
-    "prepare_coding_product_arch_private_data_root",
-]
+_ARCH_PLUGIN_ID = _impl._ARCH_PLUGIN_ID
+_ROOTS = _impl._ROOTS
+_WINDOWS_ROOT_RECEIPT_MAX_BYTES = _impl._WINDOWS_ROOT_RECEIPT_MAX_BYTES
+_WindowsArchRootGeneration = _impl._WindowsArchRootGeneration
+_validate_windows_root_generation_names = _impl._validate_windows_root_generation_names
+_windows_arch_current_root_generation = _impl._windows_arch_current_root_generation
+_windows_arch_generation_intent_payload = _impl._windows_arch_generation_intent_payload
+_windows_arch_generation_paths = _impl._windows_arch_generation_paths
+_windows_arch_generation_receipt_payload = _impl._windows_arch_generation_receipt_payload
+_windows_deletion_records_type = _impl._windows_deletion_records_type
+_windows_root_lineage = _impl._windows_root_lineage
+coding_arch_installation_private_data_root = _impl.coding_arch_installation_private_data_root
+coding_arch_session_private_data_root = _impl.coding_arch_session_private_data_root
+coding_arch_workspace_installation_key = _impl.coding_arch_workspace_installation_key
+inspect_coding_windows_arch_installation_root = _impl.inspect_coding_windows_arch_installation_root
+prepare_coding_product_arch_private_data_root = _impl.prepare_coding_product_arch_private_data_root
+resolve_coding_package_epoch_layout = _impl.resolve_coding_package_epoch_layout

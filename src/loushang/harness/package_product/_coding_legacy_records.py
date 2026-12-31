@@ -1,106 +1,42 @@
 """Compatibility exports for migration.coding.records."""
 
-from .migration.coding.records import (
-    _ACCEPTANCE_CODEC_ERROR_CODE as _ACCEPTANCE_CODEC_ERROR_CODE,
-)
-from .migration.coding.records import _ACCEPTANCE_LABEL as _ACCEPTANCE_LABEL
-from .migration.coding.records import (
-    _BUILTIN_ACCEPTANCE_ENVELOPE as _BUILTIN_ACCEPTANCE_ENVELOPE,
-)
-from .migration.coding.records import (
-    _DISABLED_ACCEPTANCE_ENVELOPE as _DISABLED_ACCEPTANCE_ENVELOPE,
-)
-from .migration.coding.records import _MAX_REMOVAL_BINDINGS as _MAX_REMOVAL_BINDINGS
-from .migration.coding.records import _POSIX_DIAGNOSTICS as _POSIX_DIAGNOSTICS
-from .migration.coding.records import _REMOVABLE_BUILTINS as _REMOVABLE_BUILTINS
-from .migration.coding.records import (
-    _REMOVED_ACCEPTANCE_ENVELOPE as _REMOVED_ACCEPTANCE_ENVELOPE,
-)
-from .migration.coding.records import (
-    CODING_LEGACY_BUILTIN_IDS as CODING_LEGACY_BUILTIN_IDS,
-)
-from .migration.coding.records import (
-    CodingLegacyBuiltinIntentV1 as CodingLegacyBuiltinIntentV1,
-)
-from .migration.coding.records import (
-    CodingLegacyBuiltinOnlyAcceptanceError as CodingLegacyBuiltinOnlyAcceptanceError,
-)
-from .migration.coding.records import (
-    CodingLegacyBuiltinOnlyAcceptanceV1 as CodingLegacyBuiltinOnlyAcceptanceV1,
-)
-from .migration.coding.records import (
-    CodingLegacyBuiltinOnlyReviewError as CodingLegacyBuiltinOnlyReviewError,
-)
-from .migration.coding.records import (
-    CodingLegacyBuiltinOnlyReviewV1 as CodingLegacyBuiltinOnlyReviewV1,
-)
-from .migration.coding.records import (
-    CodingLegacyDisabledOnlyAcceptanceError as CodingLegacyDisabledOnlyAcceptanceError,
-)
-from .migration.coding.records import (
-    CodingLegacyDisabledOnlyAcceptanceV1 as CodingLegacyDisabledOnlyAcceptanceV1,
-)
-from .migration.coding.records import (
-    CodingLegacyDisabledOnlyReviewError as CodingLegacyDisabledOnlyReviewError,
-)
-from .migration.coding.records import (
-    CodingLegacyDisabledOnlyReviewV1 as CodingLegacyDisabledOnlyReviewV1,
-)
-from .migration.coding.records import (
-    CodingLegacyInstalledState as CodingLegacyInstalledState,
-)
-from .migration.coding.records import (
-    CodingLegacyInventoryError as CodingLegacyInventoryError,
-)
-from .migration.coding.records import (
-    CodingLegacyLocalAcceptanceError as CodingLegacyLocalAcceptanceError,
-)
-from .migration.coding.records import (
-    CodingLegacyLocalAcceptanceV1 as CodingLegacyLocalAcceptanceV1,
-)
-from .migration.coding.records import (
-    CodingLegacyLocalAdoptionReviewV1 as CodingLegacyLocalAdoptionReviewV1,
-)
-from .migration.coding.records import (
-    CodingLegacyRemovedAcceptanceError as CodingLegacyRemovedAcceptanceError,
-)
-from .migration.coding.records import (
-    CodingLegacyRemovedAcceptanceV1 as CodingLegacyRemovedAcceptanceV1,
-)
-from .migration.coding.records import (
-    CodingLegacyRemovedReviewEntryV1 as CodingLegacyRemovedReviewEntryV1,
-)
-from .migration.coding.records import (
-    CodingLegacyRemovedReviewError as CodingLegacyRemovedReviewError,
-)
-from .migration.coding.records import (
-    CodingLegacyRemovedReviewV1 as CodingLegacyRemovedReviewV1,
-)
-from .migration.coding.records import (
-    CodingLegacySourceConfigurationV1 as CodingLegacySourceConfigurationV1,
-)
-from .migration.coding.records import (
-    CodingLegacyWorkspaceClassificationV1 as CodingLegacyWorkspaceClassificationV1,
-)
-from .migration.coding.records import (
-    CodingLegacyWorkspaceKindV1 as CodingLegacyWorkspaceKindV1,
-)
-from .migration.coding.records import (
-    CodingScopedLegacyDisableV1 as CodingScopedLegacyDisableV1,
-)
-from .migration.coding.records import CodingSourceScopeV1 as CodingSourceScopeV1
-from .migration.coding.records import (
-    bind_coding_legacy_builtin_acceptance as bind_coding_legacy_builtin_acceptance,
-)
-from .migration.coding.records import (
-    bind_coding_legacy_disabled_acceptance as bind_coding_legacy_disabled_acceptance,
-)
-from .migration.coding.records import (
-    bind_coding_legacy_local_acceptance as bind_coding_legacy_local_acceptance,
-)
-from .migration.coding.records import (
-    bind_coding_legacy_removed_acceptance as bind_coding_legacy_removed_acceptance,
-)
-from .migration.coding.records import (
-    shared_coding_legacy_builtin_removal_operation_id as shared_coding_legacy_builtin_removal_operation_id,
-)
+from .migration.coding import records as _impl
+
+CODING_LEGACY_BUILTIN_IDS = _impl.CODING_LEGACY_BUILTIN_IDS
+CodingLegacyBuiltinIntentV1 = _impl.CodingLegacyBuiltinIntentV1
+CodingLegacyBuiltinOnlyAcceptanceError = _impl.CodingLegacyBuiltinOnlyAcceptanceError
+CodingLegacyBuiltinOnlyAcceptanceV1 = _impl.CodingLegacyBuiltinOnlyAcceptanceV1
+CodingLegacyBuiltinOnlyReviewError = _impl.CodingLegacyBuiltinOnlyReviewError
+CodingLegacyBuiltinOnlyReviewV1 = _impl.CodingLegacyBuiltinOnlyReviewV1
+CodingLegacyDisabledOnlyAcceptanceError = _impl.CodingLegacyDisabledOnlyAcceptanceError
+CodingLegacyDisabledOnlyAcceptanceV1 = _impl.CodingLegacyDisabledOnlyAcceptanceV1
+CodingLegacyDisabledOnlyReviewError = _impl.CodingLegacyDisabledOnlyReviewError
+CodingLegacyDisabledOnlyReviewV1 = _impl.CodingLegacyDisabledOnlyReviewV1
+CodingLegacyInstalledState = _impl.CodingLegacyInstalledState
+CodingLegacyInventoryError = _impl.CodingLegacyInventoryError
+CodingLegacyLocalAcceptanceError = _impl.CodingLegacyLocalAcceptanceError
+CodingLegacyLocalAcceptanceV1 = _impl.CodingLegacyLocalAcceptanceV1
+CodingLegacyLocalAdoptionReviewV1 = _impl.CodingLegacyLocalAdoptionReviewV1
+CodingLegacyRemovedAcceptanceError = _impl.CodingLegacyRemovedAcceptanceError
+CodingLegacyRemovedAcceptanceV1 = _impl.CodingLegacyRemovedAcceptanceV1
+CodingLegacyRemovedReviewEntryV1 = _impl.CodingLegacyRemovedReviewEntryV1
+CodingLegacyRemovedReviewError = _impl.CodingLegacyRemovedReviewError
+CodingLegacyRemovedReviewV1 = _impl.CodingLegacyRemovedReviewV1
+CodingLegacySourceConfigurationV1 = _impl.CodingLegacySourceConfigurationV1
+CodingLegacyWorkspaceClassificationV1 = _impl.CodingLegacyWorkspaceClassificationV1
+CodingLegacyWorkspaceKindV1 = _impl.CodingLegacyWorkspaceKindV1
+CodingScopedLegacyDisableV1 = _impl.CodingScopedLegacyDisableV1
+CodingSourceScopeV1 = _impl.CodingSourceScopeV1
+_ACCEPTANCE_CODEC_ERROR_CODE = _impl._ACCEPTANCE_CODEC_ERROR_CODE
+_ACCEPTANCE_LABEL = _impl._ACCEPTANCE_LABEL
+_BUILTIN_ACCEPTANCE_ENVELOPE = _impl._BUILTIN_ACCEPTANCE_ENVELOPE
+_DISABLED_ACCEPTANCE_ENVELOPE = _impl._DISABLED_ACCEPTANCE_ENVELOPE
+_MAX_REMOVAL_BINDINGS = _impl._MAX_REMOVAL_BINDINGS
+_POSIX_DIAGNOSTICS = _impl._POSIX_DIAGNOSTICS
+_REMOVABLE_BUILTINS = _impl._REMOVABLE_BUILTINS
+_REMOVED_ACCEPTANCE_ENVELOPE = _impl._REMOVED_ACCEPTANCE_ENVELOPE
+bind_coding_legacy_builtin_acceptance = _impl.bind_coding_legacy_builtin_acceptance
+bind_coding_legacy_disabled_acceptance = _impl.bind_coding_legacy_disabled_acceptance
+bind_coding_legacy_local_acceptance = _impl.bind_coding_legacy_local_acceptance
+bind_coding_legacy_removed_acceptance = _impl.bind_coding_legacy_removed_acceptance
+shared_coding_legacy_builtin_removal_operation_id = _impl.shared_coding_legacy_builtin_removal_operation_id

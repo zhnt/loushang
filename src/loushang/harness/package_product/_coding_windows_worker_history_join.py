@@ -1,10 +1,7 @@
 """Compatibility exports for worker.windows.history_join."""
 
-from .worker.windows.history_join import (
-    CodingWindowsWorkerHistorySemanticJoinV1 as CodingWindowsWorkerHistorySemanticJoinV1,
-)
-from .worker.windows.history_join import (
-    CodingWindowsWorkerHistorySemanticReadV1 as CodingWindowsWorkerHistorySemanticReadV1,
-)
+from .worker.windows import history_join as _impl
+from .worker.windows.history_join import __all__ as __all__
 
-__all__ = ["CodingWindowsWorkerHistorySemanticJoinV1"]
+CodingWindowsWorkerHistorySemanticJoinV1 = _impl.CodingWindowsWorkerHistorySemanticJoinV1
+CodingWindowsWorkerHistorySemanticReadV1 = _impl.CodingWindowsWorkerHistorySemanticReadV1

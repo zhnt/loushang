@@ -1,21 +1,13 @@
 """Compatibility exports for private_data.windows.target."""
 
-from .private_data.windows.target import _ARCH_TARGET_ACCESS as _ARCH_TARGET_ACCESS
-from .private_data.windows.target import _ROOT_DIRECTORY as _ROOT_DIRECTORY
-from .private_data.windows.target import _SESSION_NAME as _SESSION_NAME
-from .private_data.windows.target import (
-    _absent_windows_target_snapshot as _absent_windows_target_snapshot,
-)
-from .private_data.windows.target import (
-    _bind_arch_private_data_product as _bind_arch_private_data_product,
-)
-from .private_data.windows.target import (
-    _capture_windows_target_snapshot as _capture_windows_target_snapshot,
-)
-from .private_data.windows.target import _native_io as _native_io
-from .private_data.windows.target import (
-    coding_arch_installation_private_data_root as coding_arch_installation_private_data_root,
-)
-from .private_data.windows.target import (
-    inspect_coding_windows_arch_installation_root as inspect_coding_windows_arch_installation_root,
-)
+from .private_data.windows import target as _impl
+
+_ARCH_TARGET_ACCESS = _impl._ARCH_TARGET_ACCESS
+_ROOT_DIRECTORY = _impl._ROOT_DIRECTORY
+_SESSION_NAME = _impl._SESSION_NAME
+_absent_windows_target_snapshot = _impl._absent_windows_target_snapshot
+_bind_arch_private_data_product = _impl._bind_arch_private_data_product
+_capture_windows_target_snapshot = _impl._capture_windows_target_snapshot
+_native_io = _impl._native_io
+coding_arch_installation_private_data_root = _impl.coding_arch_installation_private_data_root
+inspect_coding_windows_arch_installation_root = _impl.inspect_coding_windows_arch_installation_root

@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from loushang.harness.package_product.product_worker_candidate import (
+from loushang.harness.package_product.execution.worker_candidate import (
     ProductWorkerNativeLaunchMaterialFacts,
 )
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (

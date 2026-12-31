@@ -83,11 +83,11 @@ from loushang.harness.resources.packages.product_local_wheel_policy import (
 from loushang.harness.sdk_surface import _restore_module_identities
 
 if TYPE_CHECKING:
-    from loushang.harness.package_product._application_runtime import (
-        FencedProductSourceCatalogs,
-    )
     from loushang.harness.package_product._coding_package_layout import (
         CodingPluginLifecycleStateLayout,
+    )
+    from loushang.harness.package_product.application.runtime import (
+        FencedProductSourceCatalogs,
     )
 
 _MAX_WHEEL_BYTES = 2 * 1024 * 1024
@@ -404,12 +404,12 @@ def bind_coding_fenced_source_catalogs(
     CodingLegacyLocalAcceptanceV1,
 ]:
     """Use the same durable Source families for capture, replay and preview."""
-    from loushang.harness.package_product._application_runtime import (
-        FencedProductSourceCatalogs,
-    )
     from loushang.harness.package_product._coding_package_layout import (
         CodingPluginLifecycleStateLayout,
         resolve_coding_package_epoch_layout,
+    )
+    from loushang.harness.package_product.application.runtime import (
+        FencedProductSourceCatalogs,
     )
     from loushang.harness.package_product.migration.coding.local_acceptance import (
         reopen_coding_legacy_installed_local_acceptance,

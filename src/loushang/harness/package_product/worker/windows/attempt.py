@@ -23,21 +23,21 @@ from weakref import WeakKeyDictionary
 from loushang.foundation.windows_private_acl import (
     WindowsPrivateDirectoryAcl as WindowsPrivateDirectoryAcl,
 )
-from loushang.harness.package_product.migration.runtime import (
-    windows_fenced_runtime_quiescence,
-)
-from loushang.harness.package_product.product_local_wheel_runtime import (
+from loushang.harness.package_product.execution.local_wheel import (
     PackageProductSelectedPluginManifestV1,
 )
-from loushang.harness.package_product.product_local_wheel_runtime import (
+from loushang.harness.package_product.execution.local_wheel import (
     WindowsLocalWheelProductSessionOwner as WindowsLocalWheelProductSessionOwner,
 )
-from loushang.harness.package_product.product_runtime import (
+from loushang.harness.package_product.execution.runtime import (
     PackageProductRuntimeBindingV1,
 )
-from loushang.harness.package_product.product_worker_candidate import (
+from loushang.harness.package_product.execution.worker_candidate import (
     ProductWorkerSelectedPayloadFacts,
     verify_product_selected_worker_candidate,
+)
+from loushang.harness.package_product.migration.runtime import (
+    windows_fenced_runtime_quiescence,
 )
 from loushang.harness.package_product.worker.authority.receipts import (
     _WindowsWorkerProductReceiptAuthority,

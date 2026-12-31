@@ -1,13 +1,10 @@
 """Compatibility exports for worker.windows.launch_intent."""
 
-from .worker.windows.launch_intent import _INTENT_RECORDS as _INTENT_RECORDS
-from .worker.windows.launch_intent import _MAX_BYTES as _MAX_BYTES
-from .worker.windows.launch_intent import (
-    CodingWindowsWorkerLaunchIntentError as CodingWindowsWorkerLaunchIntentError,
-)
-from .worker.windows.launch_intent import (
-    CodingWindowsWorkerLaunchIntentV1 as CodingWindowsWorkerLaunchIntentV1,
-)
-from .worker.windows.launch_intent import _seen as _seen
+from .worker.windows import launch_intent as _impl
+from .worker.windows.launch_intent import __all__ as __all__
 
-__all__ = ["CodingWindowsWorkerLaunchIntentError", "CodingWindowsWorkerLaunchIntentV1"]
+CodingWindowsWorkerLaunchIntentError = _impl.CodingWindowsWorkerLaunchIntentError
+CodingWindowsWorkerLaunchIntentV1 = _impl.CodingWindowsWorkerLaunchIntentV1
+_INTENT_RECORDS = _impl._INTENT_RECORDS
+_MAX_BYTES = _impl._MAX_BYTES
+_seen = _impl._seen

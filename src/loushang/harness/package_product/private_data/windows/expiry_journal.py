@@ -12,6 +12,9 @@ from typing import ClassVar
 from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
 )
+from loushang.harness.package_product.execution.local_wheel import (
+    WindowsLocalWheelProductSessionOwner,
+)
 from loushang.harness.package_product.private_data.archive import _archive_io
 from loushang.harness.package_product.private_data.windows.owners import (
     WindowsBorrowedArchiveExpiryJournal,
@@ -27,9 +30,6 @@ from loushang.harness.package_product.private_data.windows.target import (
 )
 from loushang.harness.package_product.private_data.windows.target import (
     _native_io,
-)
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    WindowsLocalWheelProductSessionOwner,
 )
 from loushang.harness.plugin_management._arch_private_data_records import (
     CodingArchPrivateDataBackupExpiryConfirmationV1,

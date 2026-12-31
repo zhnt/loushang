@@ -1,35 +1,14 @@
 """Compatibility exports for migration.coding.removed_review."""
 
-from .migration.coding.removed_review import _REMOVABLE_BUILTINS as _REMOVABLE_BUILTINS
-from .migration.coding.removed_review import (
-    CodingLegacyBuiltinIntentV1 as CodingLegacyBuiltinIntentV1,
-)
-from .migration.coding.removed_review import (
-    CodingLegacyOperationEvidenceError as CodingLegacyOperationEvidenceError,
-)
-from .migration.coding.removed_review import (
-    CodingLegacyRemovedReviewEntryV1 as CodingLegacyRemovedReviewEntryV1,
-)
-from .migration.coding.removed_review import (
-    CodingLegacyRemovedReviewError as CodingLegacyRemovedReviewError,
-)
-from .migration.coding.removed_review import (
-    CodingLegacyRemovedReviewV1 as CodingLegacyRemovedReviewV1,
-)
-from .migration.coding.removed_review import (
-    CodingScopedLegacyDisableV1 as CodingScopedLegacyDisableV1,
-)
-from .migration.coding.removed_review import (
-    admit_coding_removed_local_snapshot as admit_coding_removed_local_snapshot,
-)
-from .migration.coding.removed_review import (
-    review_coding_first_b_removed_local as review_coding_first_b_removed_local,
-)
+from .migration.coding import removed_review as _impl
+from .migration.coding.removed_review import __all__ as __all__
 
-__all__ = [
-    "CodingLegacyRemovedReviewEntryV1",
-    "CodingLegacyRemovedReviewError",
-    "CodingLegacyRemovedReviewV1",
-    "admit_coding_removed_local_snapshot",
-    "review_coding_first_b_removed_local",
-]
+CodingLegacyBuiltinIntentV1 = _impl.CodingLegacyBuiltinIntentV1
+CodingLegacyOperationEvidenceError = _impl.CodingLegacyOperationEvidenceError
+CodingLegacyRemovedReviewEntryV1 = _impl.CodingLegacyRemovedReviewEntryV1
+CodingLegacyRemovedReviewError = _impl.CodingLegacyRemovedReviewError
+CodingLegacyRemovedReviewV1 = _impl.CodingLegacyRemovedReviewV1
+CodingScopedLegacyDisableV1 = _impl.CodingScopedLegacyDisableV1
+_REMOVABLE_BUILTINS = _impl._REMOVABLE_BUILTINS
+admit_coding_removed_local_snapshot = _impl.admit_coding_removed_local_snapshot
+review_coding_first_b_removed_local = _impl.review_coding_first_b_removed_local

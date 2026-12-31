@@ -1,17 +1,9 @@
 """Compatibility exports for worker.windows.launch_intent_base."""
 
-from .worker.windows.launch_intent_base import (
-    CodingWindowsWorkerHistorySemanticReadV1 as CodingWindowsWorkerHistorySemanticReadV1,
-)
-from .worker.windows.launch_intent_base import (
-    CodingWindowsWorkerLaunchIntentReplayV1 as CodingWindowsWorkerLaunchIntentReplayV1,
-)
-from .worker.windows.launch_intent_base import (
-    CodingWindowsWorkerLaunchIntentSemanticBaseV1 as CodingWindowsWorkerLaunchIntentSemanticBaseV1,
-)
-from .worker.windows.launch_intent_base import _seen as _seen
+from .worker.windows import launch_intent_base as _impl
+from .worker.windows.launch_intent_base import __all__ as __all__
 
-__all__ = [
-    "CodingWindowsWorkerLaunchIntentReplayV1",
-    "CodingWindowsWorkerLaunchIntentSemanticBaseV1",
-]
+CodingWindowsWorkerHistorySemanticReadV1 = _impl.CodingWindowsWorkerHistorySemanticReadV1
+CodingWindowsWorkerLaunchIntentReplayV1 = _impl.CodingWindowsWorkerLaunchIntentReplayV1
+CodingWindowsWorkerLaunchIntentSemanticBaseV1 = _impl.CodingWindowsWorkerLaunchIntentSemanticBaseV1
+_seen = _impl._seen

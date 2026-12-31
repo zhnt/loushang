@@ -18,6 +18,9 @@ from typing import (
 )
 
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
+from loushang.harness.package_product.execution.local_wheel import (
+    WindowsLocalWheelProductSessionOwner,
+)
 from loushang.harness.package_product.private_data.custody import (
     PrivateDataInstallationRoots,
     WindowsPrivateDataTargetAccess,
@@ -34,9 +37,6 @@ from loushang.harness.package_product.private_data.custody import (
 from loushang.harness.package_product.private_data.topology import (
     BackupRetentionProjection,
     require_private_backup_installation_history,
-)
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    WindowsLocalWheelProductSessionOwner,
 )
 from loushang.harness.plugin_management._private_data_backup_windows import (
     WindowsPrivateArchiveIO,

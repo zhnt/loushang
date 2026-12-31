@@ -7,6 +7,9 @@ from dataclasses import dataclass
 from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
 )
+from loushang.harness.package_product.execution.local_wheel import (
+    PosixLocalWheelProductSessionOwner,
+)
 from loushang.harness.package_product.private_data.installation import _ROOTS
 from loushang.harness.package_product.private_data.posix.archive import _private_io
 from loushang.harness.package_product.private_data.posix.deletion_journal import (
@@ -17,9 +20,6 @@ from loushang.harness.package_product.private_data.posix.deletion_journal import
 )
 from loushang.harness.package_product.private_data.posix.owners import (
     PosixProductDeletionOwner,
-)
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    PosixLocalWheelProductSessionOwner,
 )
 from loushang.harness.plugin_management._arch_private_data_records import (
     CodingArchPrivateDataDeletionEventV1,

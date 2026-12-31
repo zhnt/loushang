@@ -1,27 +1,11 @@
 """Compatibility exports for migration.coding.builtin_acceptance."""
 
-from .migration.coding.builtin_acceptance import (
-    CodingLegacyBuiltinOnlyAcceptanceError as CodingLegacyBuiltinOnlyAcceptanceError,
-)
-from .migration.coding.builtin_acceptance import (
-    CodingLegacyBuiltinOnlyAcceptanceV1 as CodingLegacyBuiltinOnlyAcceptanceV1,
-)
-from .migration.coding.builtin_acceptance import (
-    CodingLegacyBuiltinOnlyReviewV1 as CodingLegacyBuiltinOnlyReviewV1,
-)
-from .migration.coding.builtin_acceptance import (
-    _acceptance_journal as _acceptance_journal,
-)
-from .migration.coding.builtin_acceptance import (
-    accept_coding_first_b_builtin_only as accept_coding_first_b_builtin_only,
-)
-from .migration.coding.builtin_acceptance import (
-    read_coding_first_b_builtin_only_acceptance as read_coding_first_b_builtin_only_acceptance,
-)
+from .migration.coding import builtin_acceptance as _impl
+from .migration.coding.builtin_acceptance import __all__ as __all__
 
-__all__ = [
-    "CodingLegacyBuiltinOnlyAcceptanceError",
-    "CodingLegacyBuiltinOnlyAcceptanceV1",
-    "accept_coding_first_b_builtin_only",
-    "read_coding_first_b_builtin_only_acceptance",
-]
+CodingLegacyBuiltinOnlyAcceptanceError = _impl.CodingLegacyBuiltinOnlyAcceptanceError
+CodingLegacyBuiltinOnlyAcceptanceV1 = _impl.CodingLegacyBuiltinOnlyAcceptanceV1
+CodingLegacyBuiltinOnlyReviewV1 = _impl.CodingLegacyBuiltinOnlyReviewV1
+_acceptance_journal = _impl._acceptance_journal
+accept_coding_first_b_builtin_only = _impl.accept_coding_first_b_builtin_only
+read_coding_first_b_builtin_only_acceptance = _impl.read_coding_first_b_builtin_only_acceptance

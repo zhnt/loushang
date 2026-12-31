@@ -3,5 +3,4 @@
 from .private_data.windows.expiry_preview import (
     CodingWindowsArchPrivateDataBackupExpiryPreview as CodingWindowsArchPrivateDataBackupExpiryPreview,
 )
-
-__all__ = ["CodingWindowsArchPrivateDataBackupExpiryPreview"]
+from .private_data.windows.expiry_preview import __all__ as __all__

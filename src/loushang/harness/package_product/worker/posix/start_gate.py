@@ -15,10 +15,10 @@ from typing import (
     cast,
 )
 
-from loushang.harness.package_product.product_local_wheel_runtime import (
+from loushang.harness.package_product.execution.local_wheel import (
     PosixLocalWheelProductSessionOwner,
 )
-from loushang.harness.package_product.product_worker_candidate import (
+from loushang.harness.package_product.execution.worker_candidate import (
     ProductWorkerNativeLaunchMaterialFacts,
 )
 from loushang.harness.package_product.worker.authority.selection import (

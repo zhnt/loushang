@@ -1,34 +1,15 @@
 """Compatibility exports for private_data.windows.expiry_journal."""
 
-from .private_data.windows.expiry_journal import _EVENT_PREFIX as _EVENT_PREFIX
-from .private_data.windows.expiry_journal import _LABEL as _LABEL
-from .private_data.windows.expiry_journal import (
-    CodingArchPrivateDataBackupExpiryReceiptV1 as CodingArchPrivateDataBackupExpiryReceiptV1,
-)
-from .private_data.windows.expiry_journal import (
-    CodingWindowsArchBackupExpiryEventV1 as CodingWindowsArchBackupExpiryEventV1,
-)
-from .private_data.windows.expiry_journal import (
-    CodingWindowsArchBackupExpiryJournal as CodingWindowsArchBackupExpiryJournal,
-)
-from .private_data.windows.expiry_journal import (
-    CodingWindowsArchBackupExpiryTransaction as CodingWindowsArchBackupExpiryTransaction,
-)
-from .private_data.windows.expiry_journal import (
-    CodingWindowsArchPrivateDataRestoreJournal as CodingWindowsArchPrivateDataRestoreJournal,
-)
-from .private_data.windows.expiry_journal import (
-    CodingWindowsArchPrivateDataRestoreTransaction as CodingWindowsArchPrivateDataRestoreTransaction,
-)
-from .private_data.windows.expiry_journal import (
-    _bind_arch_private_data_product as _bind_arch_private_data_product,
-)
-from .private_data.windows.expiry_journal import (
-    _CodingWindowsExpiryEvidence as _CodingWindowsExpiryEvidence,
-)
+from .private_data.windows import expiry_journal as _impl
+from .private_data.windows.expiry_journal import __all__ as __all__
 
-__all__ = [
-    "CodingWindowsArchBackupExpiryEventV1",
-    "CodingWindowsArchBackupExpiryJournal",
-    "CodingWindowsArchBackupExpiryTransaction",
-]
+CodingArchPrivateDataBackupExpiryReceiptV1 = _impl.CodingArchPrivateDataBackupExpiryReceiptV1
+CodingWindowsArchBackupExpiryEventV1 = _impl.CodingWindowsArchBackupExpiryEventV1
+CodingWindowsArchBackupExpiryJournal = _impl.CodingWindowsArchBackupExpiryJournal
+CodingWindowsArchBackupExpiryTransaction = _impl.CodingWindowsArchBackupExpiryTransaction
+CodingWindowsArchPrivateDataRestoreJournal = _impl.CodingWindowsArchPrivateDataRestoreJournal
+CodingWindowsArchPrivateDataRestoreTransaction = _impl.CodingWindowsArchPrivateDataRestoreTransaction
+_CodingWindowsExpiryEvidence = _impl._CodingWindowsExpiryEvidence
+_EVENT_PREFIX = _impl._EVENT_PREFIX
+_LABEL = _impl._LABEL
+_bind_arch_private_data_product = _impl._bind_arch_private_data_product

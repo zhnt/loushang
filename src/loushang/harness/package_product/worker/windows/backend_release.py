@@ -14,7 +14,7 @@ from hashlib import sha256
 from importlib.metadata import version
 from typing import Any, ClassVar, Generic, Literal, Protocol, Self, TypeVar, cast
 
-from loushang.harness.package_product.product_local_wheel_runtime import (
+from loushang.harness.package_product.execution.local_wheel import (
     WindowsLocalWheelProductSessionOwner,
 )
 from loushang.harness.package_product.worker.history.access import (

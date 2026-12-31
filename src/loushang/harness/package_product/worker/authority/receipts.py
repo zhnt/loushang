@@ -38,23 +38,25 @@ from loushang.harness.package_product._coding_worker_windows_installed_backend i
     CodingWindowsWorkerInstalledBackendReader,
     CodingWindowsWorkerInstalledBackendV1,
 )
-from loushang.harness.package_product.product_local_wheel_runtime import (
+from loushang.harness.package_product.execution.contracts import (
+    PackageProductRuntimeActivationError,
+)
+from loushang.harness.package_product.execution.local_wheel import (
     PackageProductSelectedPluginManifestV1,
     PosixLocalWheelProductSessionOwner,
     WindowsLocalWheelProductSessionOwner,
 )
-from loushang.harness.package_product.product_runtime import (
-    PackageProductRuntimeActivationError,
+from loushang.harness.package_product.execution.runtime import (
     PackageProductRuntimeBindingV1,
 )
-from loushang.harness.package_product.product_worker_candidate import (
+from loushang.harness.package_product.execution.worker_candidate import (
     ProductWorkerNativeLaunchMaterialFacts,
     ProductWorkerSelectedPayloadFacts,
     WorkerPackageCandidateV1,
     _capture_selected_worker_manifest,
     verify_product_selected_worker_candidate,
 )
-from loushang.harness.package_product.product_worker_candidate import (
+from loushang.harness.package_product.execution.worker_candidate import (
     _read_product_selected_worker_payload_facts as _read_product_selected_worker_payload_facts,
 )
 from loushang.harness.package_product.worker.authority.opt_in import (

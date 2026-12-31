@@ -1,17 +1,9 @@
 """Compatibility exports for worker.windows.supervisor_base."""
 
-from .worker.windows.supervisor_base import (
-    CodingWindowsWorkerHistorySemanticReadV1 as CodingWindowsWorkerHistorySemanticReadV1,
-)
-from .worker.windows.supervisor_base import (
-    CodingWindowsWorkerSupervisorReplayV1 as CodingWindowsWorkerSupervisorReplayV1,
-)
-from .worker.windows.supervisor_base import (
-    CodingWindowsWorkerSupervisorSemanticBaseV1 as CodingWindowsWorkerSupervisorSemanticBaseV1,
-)
-from .worker.windows.supervisor_base import _seen as _seen
+from .worker.windows import supervisor_base as _impl
+from .worker.windows.supervisor_base import __all__ as __all__
 
-__all__ = [
-    "CodingWindowsWorkerSupervisorReplayV1",
-    "CodingWindowsWorkerSupervisorSemanticBaseV1",
-]
+CodingWindowsWorkerHistorySemanticReadV1 = _impl.CodingWindowsWorkerHistorySemanticReadV1
+CodingWindowsWorkerSupervisorReplayV1 = _impl.CodingWindowsWorkerSupervisorReplayV1
+CodingWindowsWorkerSupervisorSemanticBaseV1 = _impl.CodingWindowsWorkerSupervisorSemanticBaseV1
+_seen = _impl._seen

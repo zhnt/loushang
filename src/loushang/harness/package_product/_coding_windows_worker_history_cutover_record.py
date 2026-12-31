@@ -1,16 +1,8 @@
 """Compatibility exports for worker.windows.history_cutover_record."""
 
-from .worker.windows.history_cutover_record import (
-    WINDOWS_WORKER_BASE_FILES as WINDOWS_WORKER_BASE_FILES,
-)
-from .worker.windows.history_cutover_record import (
-    WINDOWS_WORKER_HISTORY_CUTOVER_NAME as WINDOWS_WORKER_HISTORY_CUTOVER_NAME,
-)
-from .worker.windows.history_cutover_record import (
-    CodingWindowsWorkerHistoryCutoverRecordV1 as CodingWindowsWorkerHistoryCutoverRecordV1,
-)
+from .worker.windows import history_cutover_record as _impl
+from .worker.windows.history_cutover_record import __all__ as __all__
 
-__all__ = [
-    "WINDOWS_WORKER_HISTORY_CUTOVER_NAME",
-    "CodingWindowsWorkerHistoryCutoverRecordV1",
-]
+CodingWindowsWorkerHistoryCutoverRecordV1 = _impl.CodingWindowsWorkerHistoryCutoverRecordV1
+WINDOWS_WORKER_BASE_FILES = _impl.WINDOWS_WORKER_BASE_FILES
+WINDOWS_WORKER_HISTORY_CUTOVER_NAME = _impl.WINDOWS_WORKER_HISTORY_CUTOVER_NAME

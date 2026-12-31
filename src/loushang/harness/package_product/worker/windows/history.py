@@ -15,11 +15,11 @@ from pathlib import Path
 from typing import Any, ClassVar, Generic, Protocol, TypeVar, cast
 
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
+from loushang.harness.package_product.execution.local_wheel import (
+    WindowsLocalWheelProductSessionOwner as WindowsLocalWheelProductSessionOwner,
+)
 from loushang.harness.package_product.migration.runtime import (
     windows_fenced_runtime_quiescence,
-)
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    WindowsLocalWheelProductSessionOwner as WindowsLocalWheelProductSessionOwner,
 )
 from loushang.harness.package_product.worker.history.access import (
     bind_windows_product_worker_journal,

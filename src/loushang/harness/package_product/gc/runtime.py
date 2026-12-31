@@ -10,6 +10,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, Protocol
 
+from loushang.harness.package_product.execution.local_wheel import (
+    PosixLocalWheelProductSessionOwner,
+    WindowsLocalWheelProductSessionOwner,
+)
+from loushang.harness.package_product.execution.runtime import (
+    hold_local_wheel_product_runtime,
+)
 from loushang.harness.package_product.gc.custody import hold_offline_product_gc_guard
 from loushang.harness.package_product.gc.executor import (
     PackageProductGcExecutionError,
@@ -17,13 +24,6 @@ from loushang.harness.package_product.gc.executor import (
     PackageProductRootGcCommandV1,
     PackageProductRootGcExecutor,
     PackageProductRootGcStatusV1,
-)
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    PosixLocalWheelProductSessionOwner,
-    WindowsLocalWheelProductSessionOwner,
-)
-from loushang.harness.package_product.product_runtime import (
-    hold_local_wheel_product_runtime,
 )
 from loushang.harness.plugin_management.instance_runtime import (
     PluginInstanceRuntimeLedger,

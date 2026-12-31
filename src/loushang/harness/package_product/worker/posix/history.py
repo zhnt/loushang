@@ -15,14 +15,14 @@ from hashlib import sha256
 from typing import Generic, Literal, TypeVar, cast
 
 from loushang.harness.journal._rooted_io import RootedFile, RootedFileIO
+from loushang.harness.package_product.execution.local_wheel import (
+    PosixLocalWheelProductSessionOwner,
+)
 from loushang.harness.package_product.private_data.coding_topology import (
     observe_coding_worker_backup_references_under_gc_guard,
 )
 from loushang.harness.package_product.private_data.topology import (
     CodingWorkerBackupReferenceObservationV1,
-)
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    PosixLocalWheelProductSessionOwner,
 )
 from loushang.harness.package_product.worker.history.access import (
     PosixProductWorkerHistoryAccess,
