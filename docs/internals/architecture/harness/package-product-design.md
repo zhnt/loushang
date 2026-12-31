@@ -4,6 +4,7 @@
 - Design status: accepted · [评审与接受](package-product-review.md)
 - Implementation status: not-started
 - Owner: Harness PackageProduct
+- [11E2–5 详细设计](package-product-detail.md) · [接受记录](package-product-detail-review.md)
 
 ## 要解决的问题
 
