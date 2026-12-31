@@ -81,13 +81,15 @@ async def _chat(client, address, submission_id):
 
 
 @asynccontextmanager
-async def _managed(tmp_path, *, blocked=False):
+async def _managed(tmp_path, *, blocked=False, settings_data=None, interactive=False):
     workspace = tmp_path / "workspace"
     workspace.mkdir()
     if blocked:
+        settings_data = {"tools": {"blocked_tools": ["write"]}}
+    if settings_data is not None:
         settings = workspace / ".loushang/settings.json"
         settings.parent.mkdir()
-        settings.write_text(json.dumps({"tools": {"blocked_tools": ["write"]}}))
+        settings.write_text(json.dumps(settings_data))
     adapter = _HostedTaskAdapter(workspace)
     registry = get_default_api_registry()
     registry.register_api_adapter(adapter, source_id=adapter.api)
@@ -123,7 +125,8 @@ async def _managed(tmp_path, *, blocked=False):
             assert isinstance(action_id, str)
             assert await approval.handle_result(action_id, outcome="allow_once")
 
-        approval.set_request_presenter(approve_attached_directory_action)
+        if not interactive:
+            approval.set_request_presenter(approve_attached_directory_action)
         yield app, client, selector, address, hosted, adapter, member.session.session_id
     finally:
         try:
