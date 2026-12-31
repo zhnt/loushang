@@ -39,6 +39,17 @@ particular, Harness must not depend on `loushang.coding`,
 | `journal` | byte codecs, physical append/read/publication, rooted file bindings, retained-writer borrow/close custody, bounded private text reads, and shared path-based cache byte publication under caller custody | Worker semantic closure, Product policy or process settlement |
 | `diagnostics` / `continuity` / `workspace` | shared diagnostic records/export, continuity provider composition, one-shot execution, and bounded session-owned process primitives | Product-specific recovery UX, business audit retention, protocol/server selection, Product artifact semantics |
 
+### Resource discovery and binding
+
+The Loader owns root-scoped discovery and snapshot refresh. The package
+catalog reads installed records and validates bindings through
+`PackageCatalogReader`. In the [binding path](resource-binding-design.md),
+`PluginBindingRegistry` checks published packages and computes proposed
+heads and history. `PackageMaterializer` owns those records, lockfile refresh,
+locked merge, publication and rollback. Exact revision reads use the current
+validated history map after each refresh. A stored binding alone grants no
+execution authority.
+
 ### PackageProduct and Plugin Management Boundary
 
 PackageProduct is the Harness-side owner for Package-level orchestration over

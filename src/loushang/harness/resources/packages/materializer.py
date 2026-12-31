@@ -1,8 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import hashlib
-import importlib.metadata
 import inspect
 import json
 import os
@@ -16,10 +14,29 @@ from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, ClassVar, Literal, Protocol, TypedDict, TypeVar, cast
+from typing import Any, ClassVar, Literal, Protocol, TypeVar, cast
 
 from loushang.harness.journal import DURABLE_LOCKED_JOURNAL, journal_file_lock
 from loushang.harness.policy import PolicyDecision
+from loushang.harness.resources.packages._binding_identity import (
+    _plugin_binding_history_key,
+    _record_key,
+)
+from loushang.harness.resources.packages._binding_identity import (
+    _plugin_source_value as _plugin_source_value,
+)
+from loushang.harness.resources.packages._binding_identity import (
+    plugin_source_identity as plugin_source_identity,
+)
+from loushang.harness.resources.packages._distribution_metadata import (
+    _normalize_dist_name as _normalize_dist_name,
+)
+from loushang.harness.resources.packages._distribution_metadata import (
+    _python_distribution_metadata,
+)
+from loushang.harness.resources.packages._distribution_metadata import (
+    _PythonDistributionMetadata as _PythonDistributionMetadata,
+)
 from loushang.harness.resources.packages.plugin_bindings import PluginBindingRegistry
 from loushang.harness.resources.packages.source import (
     PackageSourceIdentity,
@@ -69,12 +86,6 @@ PackageProgressAction = Literal["install", "update", "remove", "check", "resolve
 PackageSourceType = Literal["git", "python", "local"]
 _LockValueT = TypeVar("_LockValueT")
 _MISSING_LOCK_VALUE = object()
-
-
-class _PythonDistributionMetadata(TypedDict):
-    name: str | None
-    version: str | None
-    distributions: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -511,6 +522,29 @@ class PackageMaterializer:
             hook = PluginBindingRegistry(self)
             self.__dict__["_plugin_bindings_registry_hook"] = hook
         return hook
+
+    def _commit_plugin_bindings(
+        self,
+        bindings: dict[str, PluginSourceBinding],
+        history: dict[str, PluginSourceBinding],
+        *,
+        allow_invalid_repair: bool = False,
+    ) -> None:
+        """Stage a binding delta and keep the lock owner's merged state on success."""
+        previous = self._plugin_bindings
+        previous_history = self._plugin_binding_history
+        previous_error = self._plugin_binding_lock_error
+        self._plugin_bindings = bindings
+        self._plugin_binding_history = history
+        if allow_invalid_repair:
+            self._plugin_binding_lock_error = None
+        try:
+            self._save_lockfile(allow_invalid_repair=allow_invalid_repair)
+        except Exception:
+            self._plugin_bindings = previous
+            self._plugin_binding_history = previous_history
+            self._plugin_binding_lock_error = previous_error
+            raise
 
     def bind_plugin_packages(
         self,
@@ -1598,38 +1632,6 @@ def _git_clone_source(source: str) -> tuple[str, str | None]:
     return clone_source_and_ref(source)
 
 
-def _record_key(source: str) -> str:
-    return PackageSourceIdentity.parse(source).identity_key
-
-
-def _plugin_source_value(source: PluginSource) -> str:
-    if source.kind == "remote":
-        if source.url is None:
-            raise ValueError("Remote Plugin source requires a URL.")
-        return source.url
-    if source.path is None:
-        raise ValueError("Local Plugin source requires a path.")
-    return str(source.path.expanduser().resolve())
-
-
-def plugin_source_identity(source: str | Path | PluginSource) -> str:
-    """Return the canonical local/remote identity shared by locks and grants."""
-
-    if isinstance(source, PluginSource):
-        if source.kind == "remote":
-            if source.url is None:
-                raise ValueError("Remote Plugin source requires a URL.")
-            return f"remote:{_record_key(source.url)}"
-        if source.path is None:
-            raise ValueError("Local Plugin source requires a path.")
-        path = source.path
-    elif isinstance(source, str) and is_remote_package_source(source):
-        return f"remote:{_record_key(source)}"
-    else:
-        path = Path(source)
-    return f"local:{path.expanduser().resolve()}"
-
-
 class ExactSourceDependencyGrantResolver:
     """Bind a declared distribution grant to each reserved Plugin's exact source."""
 
@@ -1665,33 +1667,6 @@ class ExactSourceDependencyGrantResolver:
                 code=error_code,
             )
         return (self._distribution,)
-
-
-def _plugin_binding_history_key(binding: PluginSourceBinding) -> str:
-    dependency_lock_digest = (
-        binding.dependency_lock.digest if binding.dependency_lock is not None else None
-    )
-    exact_revision = (
-        {
-            "contentDigest": binding.content_digest,
-            "dependencyLockDigest": dependency_lock_digest,
-        }
-        if binding.content_digest is not None and dependency_lock_digest is not None
-        else {
-            "legacyManifestDigest": binding.manifest_digest,
-            "legacyRevision": binding.revision,
-            "legacyRevisionKind": binding.revision_kind,
-        }
-    )
-    payload = json.dumps(
-        {
-            **exact_revision,
-            "sourceIdentity": binding.source_identity,
-        },
-        separators=(",", ":"),
-        sort_keys=True,
-    ).encode("utf-8")
-    return hashlib.sha256(b"loushang.plugin-binding-history/v1\0" + payload).hexdigest()
 
 
 def _plugin_binding_from_json(
@@ -1826,34 +1801,6 @@ def _record_with_local_git_state(
         installed_commit=commit,
         dirty=bool(status),
     )
-
-
-def _python_distribution_metadata(
-    target: Path, preferred_name: str
-) -> _PythonDistributionMetadata:
-    distributions: list[str] = []
-    resolved_name: str | None = None
-    resolved_version: str | None = None
-    preferred_key = _normalize_dist_name(preferred_name)
-    for distribution in importlib.metadata.distributions(path=[str(target)]):
-        name = distribution.metadata["Name"] or distribution.name
-        version = distribution.version
-        if name and version:
-            distributions.append(f"{name}=={version}")
-        if name and _normalize_dist_name(name) == preferred_key:
-            resolved_name = _normalize_dist_name(name)
-            resolved_version = version
-    return {
-        "name": resolved_name,
-        "version": resolved_version,
-        "distributions": tuple(sorted(distributions)),
-    }
-
-
-def _normalize_dist_name(name: str) -> str:
-    import re
-
-    return re.sub(r"[-_.]+", "-", name).lower()
 
 
 def _progress_message(action: PackageProgressAction, source: str) -> str:
