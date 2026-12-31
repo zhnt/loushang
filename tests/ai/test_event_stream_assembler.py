@@ -806,3 +806,86 @@ def test_raw_assembler_never_reports_total_below_usage_components() -> None:
     assert message.usage.cache_read == 36
     assert message.usage.output == 7
     assert message.usage.total_tokens == 43
+
+
+def test_raw_assembler_preserves_distinct_indexed_thinking_and_redacted_blocks() -> None:
+    stream = AssistantMessageEventStream()
+    assembler = RawAssembler(
+        stream=stream,
+        api="anthropic-messages",
+        provider="anthropic",
+        endpoint="anthropic-messages",
+        model="claude-fable-5",
+    )
+
+    assembler.feed({"type": "response_start", "response_id": "msg_1"})
+    # Block 0: omitted thinking block (empty thinking text, signature only)
+    assembler.feed(
+        {
+            "type": "thinking_signature_delta",
+            "signature": "EqMBsig-reasoning-A",
+            "index": 0,
+        }
+    )
+    # Block 1: progress-update thinking block with text + signature
+    assembler.feed(
+        {
+            "type": "thinking_delta",
+            "text": "Checking the weather service.",
+            "index": 1,
+        }
+    )
+    assembler.feed(
+        {
+            "type": "thinking_signature_delta",
+            "signature": "Es8Csig-update-B",
+            "index": 1,
+        }
+    )
+    # Block 2: redacted_thinking block
+    assembler.feed(
+        {
+            "type": "redacted_thinking",
+            "signature": "EmwKAhgBEgy3va3pzix-redacted-D",
+            "index": 2,
+        }
+    )
+    assembler.feed(
+        {
+            "type": "tool_call_start",
+            "id": "toolu_01",
+            "name": "get_weather",
+            "index": 3,
+        }
+    )
+    assembler.feed(
+        {
+            "type": "tool_call_args_delta",
+            "delta": '{"city":"Paris"}',
+            "index": 3,
+        }
+    )
+    assembler.feed({"type": "tool_call_done", "index": 3})
+    assembler.feed({"type": "stop_reason", "stop_reason": "toolUse"})
+    assembler.feed({"type": "response_done"})
+
+    message = asyncio.run(stream.result())
+
+    assert len(message.content) == 4
+    b0, b1, b2, b3 = message.content
+    assert b0.type == "thinking"
+    assert b0.thinking == ""
+    assert b0.thinking_signature == "EqMBsig-reasoning-A"
+    assert b0.redacted is False
+
+    assert b1.type == "thinking"
+    assert b1.thinking == "Checking the weather service."
+    assert b1.thinking_signature == "Es8Csig-update-B"
+    assert b1.redacted is False
+
+    assert b2.type == "thinking"
+    assert b2.redacted is True
+    assert b2.thinking_signature == "EmwKAhgBEgy3va3pzix-redacted-D"
+
+    assert b3.type == "toolCall"
+    assert b3.id == "toolu_01"

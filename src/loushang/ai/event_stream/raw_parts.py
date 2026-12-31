@@ -35,16 +35,19 @@ class TextSignatureDeltaPart(TypedDict):
 class ThinkingDeltaPart(TypedDict):
     type: Literal["thinking_delta"]
     text: str
+    index: NotRequired[int]
 
 
 class ThinkingSignatureDeltaPart(TypedDict):
     type: Literal["thinking_signature_delta"]
     signature: str
+    index: NotRequired[int]
 
 
 class RedactedThinkingPart(TypedDict):
     type: Literal["redacted_thinking"]
     signature: str
+    index: NotRequired[int]
 
 
 class ToolCallStartPart(TypedDict):

@@ -595,10 +595,13 @@ class AnthropicMessagesAdapter(AnthropicMessagesProtocol):
                         ):
                             signature = getattr(cblk, "data", None)
                             if isinstance(signature, str) and signature:
-                                yield {
+                                redacted_part: dict[str, object] = {
                                     "type": "redacted_thinking",
                                     "signature": signature,
                                 }
+                                if content_index is not None:
+                                    redacted_part["index"] = content_index
+                                yield _raw_part(redacted_part)
                         continue
                     if etype == "content_block_delta":
                         content_index = _optional_int(getattr(event, "index", None))
@@ -620,17 +623,26 @@ class AnthropicMessagesAdapter(AnthropicMessagesProtocol):
                             thinking_text = getattr(delta, "thinking", None)
                             if isinstance(thinking_text, str) and thinking_text:
                                 # RawAssembler 期望键名为 text
-                                yield {"type": "thinking_delta", "text": thinking_text}
+                                thinking_part: dict[str, object] = {
+                                    "type": "thinking_delta",
+                                    "text": thinking_text,
+                                }
+                                if content_index is not None:
+                                    thinking_part["index"] = content_index
+                                yield _raw_part(thinking_part)
                         elif (
                             delta is not None
                             and getattr(delta, "type", None) == "signature_delta"
                         ):
                             signature = getattr(delta, "signature", None)
                             if isinstance(signature, str) and signature:
-                                yield {
+                                sig_part: dict[str, object] = {
                                     "type": "thinking_signature_delta",
                                     "signature": signature,
                                 }
+                                if content_index is not None:
+                                    sig_part["index"] = content_index
+                                yield _raw_part(sig_part)
                         elif (
                             delta is not None
                             and getattr(delta, "type", None) == "input_json_delta"
@@ -778,17 +790,26 @@ def _iter_complete_response_parts(
             elif block_type == "thinking":
                 thinking = getattr(block, "thinking", None)
                 if isinstance(thinking, str) and thinking:
-                    yield {"type": "thinking_delta", "text": thinking}
+                    yield {
+                        "type": "thinking_delta",
+                        "text": thinking,
+                        "index": index,
+                    }
                 signature = getattr(block, "signature", None)
                 if isinstance(signature, str) and signature:
                     yield {
                         "type": "thinking_signature_delta",
                         "signature": signature,
+                        "index": index,
                     }
             elif block_type == "redacted_thinking":
                 signature = getattr(block, "data", None)
                 if isinstance(signature, str) and signature:
-                    yield {"type": "redacted_thinking", "signature": signature}
+                    yield {
+                        "type": "redacted_thinking",
+                        "signature": signature,
+                        "index": index,
+                    }
             elif block_type == "tool_use":
                 yield from _iter_complete_tool_call_parts(
                     block,
