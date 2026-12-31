@@ -1,76 +1,36 @@
-"""Read Windows Worker semantic bases without trusting retired source journals.
+"""Compatibility exports for worker.windows.persisted_bases."""
 
-The checkpoint and all six immutable bases must agree before a later Product
-owner can consider switching readers. This reader grants no cutover or deletion.
-"""
-
-from __future__ import annotations
-
-from collections.abc import Callable
-from typing import TYPE_CHECKING, Any
-
-from loushang.harness.package_product._coding_windows_worker_c5_base import (
+from .worker.windows.persisted_bases import _PERSISTED_HISTORY as _PERSISTED_HISTORY
+from .worker.windows.persisted_bases import (
     CodingWindowsWorkerC5SemanticBaseV1 as CodingWindowsWorkerC5SemanticBaseV1,
 )
-from loushang.harness.package_product._coding_windows_worker_checkpoint import (
-    _HISTORY_COMMANDS,
-    CodingWindowsWorkerHistoryCheckpointV1,
+from .worker.windows.persisted_bases import (
+    CodingWindowsWorkerHistoryCheckpointV1 as CodingWindowsWorkerHistoryCheckpointV1,
 )
-from loushang.harness.package_product._coding_windows_worker_history_join import (
+from .worker.windows.persisted_bases import (
     CodingWindowsWorkerHistorySemanticJoinV1 as CodingWindowsWorkerHistorySemanticJoinV1,
 )
-from loushang.harness.package_product._coding_windows_worker_launch_intent_base import (
+from .worker.windows.persisted_bases import (
     CodingWindowsWorkerLaunchIntentSemanticBaseV1 as CodingWindowsWorkerLaunchIntentSemanticBaseV1,
 )
-from loushang.harness.package_product._coding_windows_worker_opt_in_base import (
-    CodingWindowsWorkerOptInSemanticBaseV1 as CodingWindowsWorkerOptInSemanticBaseV1,
-)
-from loushang.harness.package_product._coding_windows_worker_provisioning_base import (
+from .worker.windows.persisted_bases import (
     CodingWindowsWorkerNativeProvisioningSemanticBaseV1 as CodingWindowsWorkerNativeProvisioningSemanticBaseV1,
 )
-from loushang.harness.package_product._coding_windows_worker_receipt_base import (
-    CodingWindowsWorkerReceiptSemanticBaseV1 as CodingWindowsWorkerReceiptSemanticBaseV1,
+from .worker.windows.persisted_bases import (
+    CodingWindowsWorkerOptInSemanticBaseV1 as CodingWindowsWorkerOptInSemanticBaseV1,
 )
-from loushang.harness.package_product._coding_windows_worker_supervisor_base import (
-    CodingWindowsWorkerSupervisorSemanticBaseV1 as CodingWindowsWorkerSupervisorSemanticBaseV1,
-)
-from loushang.harness.package_product._windows_worker_history import (
-    WindowsProductWorkerHistoryCommands,
-    WindowsWorkerPersistedHistory,
-)
-from loushang.harness.package_product.worker.windows_bases import (
+from .worker.windows.persisted_bases import (
     CodingWindowsWorkerPersistedBasesV1 as CodingWindowsWorkerPersistedBasesV1,
 )
-
-if TYPE_CHECKING:
-    from loushang.harness.package_product._coding_windows_worker_history_cutover_record import (
-        CodingWindowsWorkerHistoryCutoverRecordV1,
-    )
-
-
-def _persisted_cutover_codec() -> Callable[
-    [bytes, CodingWindowsWorkerPersistedBasesV1],
-    CodingWindowsWorkerHistoryCutoverRecordV1,
-]:
-    from loushang.harness.package_product._coding_windows_worker_history_cutover_record import (
-        CodingWindowsWorkerHistoryCutoverRecordV1,
-    )
-
-    return CodingWindowsWorkerHistoryCutoverRecordV1._decode_for_persisted_bases
-
-
-def bind_windows_worker_persisted_history(
-    commands: WindowsProductWorkerHistoryCommands[Any, Any, Any, CodingWindowsWorkerHistoryCheckpointV1],
-) -> WindowsWorkerPersistedHistory[
-    CodingWindowsWorkerHistoryCheckpointV1,
-    CodingWindowsWorkerPersistedBasesV1,
-    CodingWindowsWorkerHistoryCutoverRecordV1,
-]:
-    return WindowsWorkerPersistedHistory(
-        commands,
-        make_result=CodingWindowsWorkerPersistedBasesV1._from_retained_bytes,
-        cutover_codec=_persisted_cutover_codec,
-    )
-
-
-_PERSISTED_HISTORY = bind_windows_worker_persisted_history(_HISTORY_COMMANDS)
+from .worker.windows.persisted_bases import (
+    CodingWindowsWorkerReceiptSemanticBaseV1 as CodingWindowsWorkerReceiptSemanticBaseV1,
+)
+from .worker.windows.persisted_bases import (
+    CodingWindowsWorkerSupervisorSemanticBaseV1 as CodingWindowsWorkerSupervisorSemanticBaseV1,
+)
+from .worker.windows.persisted_bases import (
+    _persisted_cutover_codec as _persisted_cutover_codec,
+)
+from .worker.windows.persisted_bases import (
+    bind_windows_worker_persisted_history as bind_windows_worker_persisted_history,
+)

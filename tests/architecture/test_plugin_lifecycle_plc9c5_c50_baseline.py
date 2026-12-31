@@ -859,7 +859,7 @@ def test_c50_guard_transitions_are_exact_through_c54() -> None:
     optional_backend_release = {
         path
         for path in worker_consumers
-        if path == HARNESS_ROOT / "package_product/_windows_worker_backend_release.py"
+        if path == HARNESS_ROOT / "package_product/worker/windows/backend_release.py"
         and {
             imported
             for imported in resolved_imports(path)
@@ -890,7 +890,7 @@ def test_c50_guard_transitions_are_exact_through_c54() -> None:
             f"{worker}.product_activation",
             f"{worker}.product_activation.ProductWorkerActivationCoordinator",
         },
-        HARNESS_ROOT / "package_product/_worker_history_access.py": {
+        HARNESS_ROOT / "package_product/worker/history/access.py": {
             f"{worker}.history._activation_store.CodingProductWorkerActivationStateJournal",
             f"{worker}.history._read_v2",
             f"{worker}.history._read_v2._CODING_HISTORY_READER",
@@ -909,7 +909,7 @@ def test_c50_guard_transitions_are_exact_through_c54() -> None:
             f"{worker}.product_activation",
             f"{worker}.product_activation._ActivationStateStore",
         },
-        HARNESS_ROOT / "package_product/_posix_worker_snapshots.py": {
+        HARNESS_ROOT / "package_product/worker/posix/snapshots.py": {
             f"{worker}.history._snapshot.CODING_WORKER_HISTORY_STREAM_STEMS",
             f"{worker}.history._read_v2",
             f"{worker}.history._read_v2._CODING_HISTORY_READER",
@@ -925,7 +925,7 @@ def test_c50_guard_transitions_are_exact_through_c54() -> None:
             f"{worker}._ordinary_prepare",
             f"{worker}._ordinary_prepare._Evidence",
         },
-        HARNESS_ROOT / "package_product/_posix_worker_journals.py": {
+        HARNESS_ROOT / "package_product/worker/posix/journals.py": {
             f"{worker}.contracts",
             f"{worker}.contracts.WorkerOperationError",
             f"{worker}.history._receipts",
@@ -1013,40 +1013,48 @@ def test_c50_guard_transitions_are_exact_through_c54() -> None:
         - optional_backend_release
         - bounded_product_edges
         - native_custody_paths
-        - {HARNESS_ROOT / "package_product/_worker_product_authority.py"}
+        - {HARNESS_ROOT / "package_product/worker/authority/receipts.py"}
     ) == {
         SANDBOX_RUNTIME,
         HARNESS_ROOT / "cli/worker_candidate.py",
         HARNESS_ROOT / "package_product/product_worker_candidate.py",
         HARNESS_ROOT / "package_product/sources/worker.py",
         HARNESS_ROOT / "package_product/product_worker_wheel_admission.py",
-        HARNESS_ROOT / "package_product/_coding_windows_worker_activation_state_journal.py",
-        HARNESS_ROOT / "package_product/_coding_windows_worker_c5_base.py",
-        HARNESS_ROOT / "package_product/_coding_windows_worker_checkpoint.py",
-        HARNESS_ROOT / "package_product/_coding_windows_worker_history_cutover_record.py",
-        HARNESS_ROOT / "package_product/_coding_windows_worker_history_join.py",
-        HARNESS_ROOT / "package_product/_coding_windows_worker_history_preparation.py",
-        HARNESS_ROOT / "package_product/_coding_windows_worker_history_sources.py",
-        HARNESS_ROOT / "package_product/_coding_windows_worker_launch_intent.py",
-        HARNESS_ROOT / "package_product/_coding_windows_worker_launch_intent_base.py",
-        HARNESS_ROOT / "package_product/_coding_windows_worker_opt_in_base.py",
-        HARNESS_ROOT / "package_product/_coding_windows_worker_payload_inventory.py",
+        HARNESS_ROOT / "package_product/worker/authority/opt_in.py",
+        HARNESS_ROOT / "package_product/worker/authority/selection.py",
+        HARNESS_ROOT / "package_product/worker/history/persisted.py",
+        HARNESS_ROOT / "package_product/worker/history/posix_proof.py",
+        HARNESS_ROOT / "package_product/worker/history/windows_proof.py",
+        HARNESS_ROOT / "package_product/worker/posix/start_gate.py",
+        HARNESS_ROOT / "package_product/worker/recovery/registered.py",
+        HARNESS_ROOT / "package_product/worker/windows/stage.py",
+        HARNESS_ROOT / "package_product/worker/windows/activation_state_journal.py",
+        HARNESS_ROOT / "package_product/worker/windows/c5_base.py",
+        HARNESS_ROOT / "package_product/worker/windows/checkpoint.py",
+        HARNESS_ROOT / "package_product/worker/windows/history_cutover_record.py",
+        HARNESS_ROOT / "package_product/worker/windows/history_join.py",
+        HARNESS_ROOT / "package_product/worker/windows/history_preparation.py",
+        HARNESS_ROOT / "package_product/worker/windows/history_sources.py",
+        HARNESS_ROOT / "package_product/worker/windows/launch_intent.py",
+        HARNESS_ROOT / "package_product/worker/windows/launch_intent_base.py",
+        HARNESS_ROOT / "package_product/worker/windows/opt_in_base.py",
+        HARNESS_ROOT / "package_product/worker/windows/payload_inventory.py",
         HARNESS_ROOT / "package_product/worker/windows_bases.py",
-        HARNESS_ROOT / "package_product/_coding_windows_worker_provisioning_base.py",
-        HARNESS_ROOT / "package_product/_coding_windows_worker_receipt_base.py",
-        HARNESS_ROOT / "package_product/_coding_windows_worker_recovery_inventory.py",
+        HARNESS_ROOT / "package_product/worker/windows/provisioning_base.py",
+        HARNESS_ROOT / "package_product/worker/windows/receipt_base.py",
+        HARNESS_ROOT / "package_product/worker/windows/recovery_inventory.py",
         HARNESS_ROOT / "package_product/_coding_windows_worker_retirement.py",
-        HARNESS_ROOT / "package_product/_coding_windows_worker_supervisor_base.py",
-        HARNESS_ROOT / "package_product/_coding_windows_worker_supervisor_journal.py",
-        HARNESS_ROOT / "package_product/_worker_payload_records.py",
-        Path("src/loushang/harness/package_product/_linux_worker_history.py"),
-        Path("src/loushang/harness/package_product/_windows_worker_history.py"),
-        Path("src/loushang/harness/package_product/_windows_worker_recovery.py"),
-        Path("src/loushang/harness/package_product/_windows_worker_retirement.py"),
-        Path("src/loushang/harness/package_product/_windows_worker_references.py"),
+        HARNESS_ROOT / "package_product/worker/windows/supervisor_base.py",
+        HARNESS_ROOT / "package_product/worker/windows/supervisor_journal.py",
+        HARNESS_ROOT / "package_product/worker/recovery/payload_records.py",
+        Path("src/loushang/harness/package_product/worker/posix/history.py"),
+        Path("src/loushang/harness/package_product/worker/windows/history.py"),
+        Path("src/loushang/harness/package_product/worker/windows/recovery.py"),
+        Path("src/loushang/harness/package_product/worker/windows/retirement.py"),
+        Path("src/loushang/harness/package_product/worker/windows/references.py"),
         Path("src/loushang/harness/package_product/_linux_worker_native_release.py"),
-        Path("src/loushang/harness/package_product/_linux_worker_recovery.py"),
-        Path("src/loushang/harness/package_product/_worker_windows_attempt.py"),
+        Path("src/loushang/harness/package_product/worker/posix/recovery.py"),
+        Path("src/loushang/harness/package_product/worker/windows/attempt.py"),
         HARNESS_ROOT / "session/_resume_continuation.py",
         Path("src/loushang/harness/session/_worker_operator_query.py"),
         Path("src/loushang/harness/session/_resume_continuation.py"),

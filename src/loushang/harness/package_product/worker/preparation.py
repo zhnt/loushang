@@ -7,24 +7,26 @@ from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING, Self
 
+from loushang.harness.package_product.worker.authority.receipts import (
+    _CodingPosixWorkerReceiptCustody,
+    _CodingWindowsWorkerReceiptCustody,
+    _PosixWorkerPreparationBindings,
+    _WindowsWorkerPreparationBindings,
+)
+from loushang.harness.package_product.worker.authority.selection import (
+    _CodingWorkerTranscriptDiscovery,
+    bind_worker_transcript_discovery,
+)
 from loushang.harness.transcript._attached_discovery import _AttachedTranscriptReadPort
 from loushang.harness.worker._ordinary_prepare import _Evidence
 
-from .._worker_product_authority import (
-    _CodingPosixWorkerReceiptCustody,
-    _CodingWindowsWorkerReceiptCustody,
-    _CodingWorkerTranscriptDiscovery,
-    _PosixWorkerPreparationBindings,
-    _WindowsWorkerPreparationBindings,
-    bind_worker_transcript_discovery,
-)
-
 if TYPE_CHECKING:
-    from .._coding_windows_worker_retirement import _CodingWindowsWorkerCleanupEvidence
-    from .._posix_worker_journals import (
+    from loushang.harness.package_product.worker.posix.journals import (
         CodingPosixPayloadProgram,
         CodingPosixProductWorkerStartGate,
     )
+
+    from .._coding_windows_worker_retirement import _CodingWindowsWorkerCleanupEvidence
 
 
 def bind_coding_windows_worker_preparation(
@@ -33,17 +35,22 @@ def bind_coding_windows_worker_preparation(
     receipt_owner_type: type[object],
 ) -> _WindowsWorkerPreparationBindings:
     """Bind the full Windows attempt to its original Product history owners."""
-    from .._coding_windows_worker_activation_state_journal import (
+    from loushang.harness.package_product.worker.windows.activation_state_journal import (
         CodingWindowsWorkerActivationStateStore,
     )
-    from .._coding_windows_worker_launch_intent import _INTENT_RECORDS
-    from .._coding_windows_worker_recovery_inventory import bind_coding_windows_payload
+    from loushang.harness.package_product.worker.windows.launch_intent import (
+        _INTENT_RECORDS,
+    )
+    from loushang.harness.package_product.worker.windows.recovery_inventory import (
+        bind_coding_windows_payload,
+    )
+    from loushang.harness.package_product.worker.windows.supervisor_journal import (
+        CodingWindowsProductWorkerSupervisorJournal,
+    )
+
     from .._coding_windows_worker_retirement import (
         _HISTORY_INVENTORY,
         CodingWindowsProductWorkerProvisioningStateStore,
-    )
-    from .._coding_windows_worker_supervisor_journal import (
-        CodingWindowsProductWorkerSupervisorJournal,
     )
 
     payload = bind_coding_windows_payload(
@@ -120,7 +127,9 @@ class WorkerReceiptPreparation:
         *,
         module: str,
     ) -> Self:
-        from .._posix_worker_journals import bind_coding_posix_receipt_owner
+        from loushang.harness.package_product.worker.posix.journals import (
+            bind_coding_posix_receipt_owner,
+        )
 
         discovery = bind_worker_transcript_discovery(transcript)
         posix = bind_coding_posix_receipt_owner(discovery, module=module)

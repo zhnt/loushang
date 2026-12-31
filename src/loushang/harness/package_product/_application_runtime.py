@@ -31,6 +31,12 @@ from typing import (
 
 from loushang.harness.conversation import ConversationHeader
 from loushang.harness.journal import JournalLoadPolicy
+from loushang.harness.package_product.worker.history.access import (
+    WORKER_OPT_IN_JOURNAL_NAME,
+    _ReadOnlyOptIn,
+    bind_product_worker_opt_in_journal,
+    read_posix_product_worker_opt_in_decision,
+)
 from loushang.harness.plugin_management.application import (
     PluginBackupRetentionProjectionSourcePort,
     PluginManagementApplicationCommandV1,
@@ -132,12 +138,6 @@ from ._local_source_catalog import (
     _LegacyLocalSourceCatalog,
     _PosixWorkerSourceCatalog,
     _WindowsWorkerSourceCatalog,
-)
-from ._worker_history_access import (
-    WORKER_OPT_IN_JOURNAL_NAME,
-    _ReadOnlyOptIn,
-    bind_product_worker_opt_in_journal,
-    read_posix_product_worker_opt_in_decision,
 )
 from .product_local_wheel_runtime import (
     READ_ONLY_PRODUCT_JOURNAL_POLICY,

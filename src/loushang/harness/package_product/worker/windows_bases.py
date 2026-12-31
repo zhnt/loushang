@@ -4,28 +4,28 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from loushang.harness.package_product._coding_windows_worker_c5_base import (
+from loushang.harness.package_product.worker.windows.c5_base import (
     CodingWindowsWorkerC5SemanticBaseV1,
 )
-from loushang.harness.package_product._coding_windows_worker_checkpoint import (
+from loushang.harness.package_product.worker.windows.checkpoint import (
     CodingWindowsWorkerHistoryCheckpointV1,
 )
-from loushang.harness.package_product._coding_windows_worker_history_join import (
+from loushang.harness.package_product.worker.windows.history_join import (
     CodingWindowsWorkerHistorySemanticJoinV1,
 )
-from loushang.harness.package_product._coding_windows_worker_launch_intent_base import (
+from loushang.harness.package_product.worker.windows.launch_intent_base import (
     CodingWindowsWorkerLaunchIntentSemanticBaseV1,
 )
-from loushang.harness.package_product._coding_windows_worker_opt_in_base import (
+from loushang.harness.package_product.worker.windows.opt_in_base import (
     CodingWindowsWorkerOptInSemanticBaseV1,
 )
-from loushang.harness.package_product._coding_windows_worker_provisioning_base import (
+from loushang.harness.package_product.worker.windows.provisioning_base import (
     CodingWindowsWorkerNativeProvisioningSemanticBaseV1,
 )
-from loushang.harness.package_product._coding_windows_worker_receipt_base import (
+from loushang.harness.package_product.worker.windows.receipt_base import (
     CodingWindowsWorkerReceiptSemanticBaseV1,
 )
-from loushang.harness.package_product._coding_windows_worker_supervisor_base import (
+from loushang.harness.package_product.worker.windows.supervisor_base import (
     CodingWindowsWorkerSupervisorSemanticBaseV1,
 )
 from loushang.harness.sdk_surface import _restore_identity

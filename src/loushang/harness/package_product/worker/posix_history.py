@@ -7,12 +7,12 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Self, TypeVar
 
-from loushang.harness.package_product._worker_history_access import (
-    PosixProductWorkerHistoryAccess,
-    posix_worker_activation_journal_path,
-)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
+)
+from loushang.harness.package_product.worker.history.access import (
+    PosixProductWorkerHistoryAccess,
+    posix_worker_activation_journal_path,
 )
 from loushang.harness.resources.packages.product_local_wheel_policy import (
     has_worker_candidate_binding,

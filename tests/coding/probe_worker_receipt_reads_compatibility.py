@@ -18,8 +18,8 @@ import pytest
 
 import loushang.coding.package.product_worker_session_composition as p
 import loushang.coding.package.product_worker_session_composition as w
-import loushang.harness.package_product._worker_product_authority as receipt_authority
 import loushang.harness.package_product.product_worker_candidate as c
+import loushang.harness.package_product.worker.authority.receipts as receipt_authority
 from loushang.harness.package_product._coding_worker_installed_native import (
     CodingProductInstalledWorkerReleaseReader,
     CodingWorkerNativeLaunchMaterialV1,

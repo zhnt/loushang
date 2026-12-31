@@ -9,11 +9,12 @@ import pytest
 
 import loushang.harness.package_product._coding_windows_worker_retirement as settlement
 import loushang.harness.package_product._coding_worker_windows_installed_backend as backend_owner
-import loushang.harness.package_product._windows_worker_recovery as recovery
-import loushang.harness.package_product._worker_windows_attempt as native_cleanup
+import loushang.harness.package_product.worker.windows.attempt as native_cleanup
+import loushang.harness.package_product.worker.windows.recovery as recovery
 from loushang.harness.package_product._coding_windows_worker_retirement import (
     CodingWindowsWorkerCrashCleanupReviewV1,
 )
+from loushang.harness.package_product.worker.history import windows_proof
 
 
 def test_windows_crash_native_effect_requires_package_then_product_guards(
@@ -135,7 +136,7 @@ def test_windows_crash_native_effect_requires_package_then_product_guards(
             "witness": {"state": "SETTLED"},
         }
 
-    monkeypatch.setattr(recovery, "WindowsLocalWheelProductSessionOwner", Product)
+    monkeypatch.setattr(windows_proof, "WindowsLocalWheelProductSessionOwner", Product)
     monkeypatch.setattr(
         recovery,
         "os",
@@ -146,6 +147,7 @@ def test_windows_crash_native_effect_requires_package_then_product_guards(
             close=lambda _fd: events.append("stage.close"),
         ),
     )
+    monkeypatch.setattr(windows_proof, "os", recovery.os)
     monkeypatch.setattr(native_cleanup, "os", recovery.os)
     monkeypatch.setattr(
         recovery.WindowsProductWorkerHistoryJournals,

@@ -18,11 +18,11 @@ from loushang.harness.package_product._linux_worker_native_release import (
     _LinuxReleaseRootReadBinding,
     _LinuxWorkerNativeReleaseCustody,
 )
-from loushang.harness.package_product._worker_payload_records import (
-    CodingWorkerNativeLaunchMaterialV1 as CodingWorkerNativeLaunchMaterialV1,
-)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner as PosixLocalWheelProductSessionOwner,
+)
+from loushang.harness.package_product.worker.recovery.payload_records import (
+    CodingWorkerNativeLaunchMaterialV1 as CodingWorkerNativeLaunchMaterialV1,
 )
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationJournal,

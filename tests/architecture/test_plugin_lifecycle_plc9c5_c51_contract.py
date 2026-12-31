@@ -639,8 +639,12 @@ def test_c51_has_only_the_accepted_product_consumers() -> None:
     relocated_consumers = {
         Path("src/loushang/apphost/integrations/session_product.py"),
         Path("src/loushang/harness/package_product/_application_runtime.py"),
-        Path("src/loushang/harness/package_product/_coding_windows_worker_receipt_base.py"),
-        Path("src/loushang/harness/package_product/_worker_windows_attempt.py"),
+        Path("src/loushang/harness/package_product/worker/windows/receipt_base.py"),
+        Path("src/loushang/harness/package_product/worker/windows/attempt.py"),
+        Path("src/loushang/harness/package_product/worker/authority/selection.py"),
+        Path("src/loushang/harness/package_product/worker/posix/start_gate.py"),
+        Path("src/loushang/harness/package_product/worker/recovery/registered.py"),
+        Path("src/loushang/harness/package_product/worker/windows/stage.py"),
         Path("src/loushang/harness/session/_worker_operator_query.py"),
         Path("src/loushang/harness/session/_worker_provider.py"),
         Path("src/loushang/harness/session/composition_evidence.py"),
@@ -663,8 +667,8 @@ def test_c51_has_only_the_accepted_product_consumers() -> None:
         CODING_APPHOST_PRODUCT,
         *history_consumers,
         *relocated_consumers,
-        Path("src/loushang/harness/package_product/_linux_worker_recovery.py"),
-        Path("src/loushang/harness/package_product/_windows_worker_recovery.py"),
+        Path("src/loushang/harness/package_product/worker/posix/recovery.py"),
+        Path("src/loushang/harness/package_product/worker/windows/recovery.py"),
     }
     original_entrypoints = {
         Path("src/loushang/coding/package/product_worker_session_composition.py"),
@@ -673,12 +677,12 @@ def test_c51_has_only_the_accepted_product_consumers() -> None:
     }
     shared_consumers = common_consumers | {
         Path("src/loushang/harness/session/_product_composition/worker.py"),
-        Path("src/loushang/harness/package_product/_worker_history_access.py"),
+        Path("src/loushang/harness/package_product/worker/history/access.py"),
         # Resume reads the admitted Worker's receipt through its Session binding.
         Path("src/loushang/harness/session/_resume_continuation.py"),
     }
     active_consumers = consumers - {
-        Path("src/loushang/harness/package_product/_worker_product_authority.py"),
+        Path("src/loushang/harness/package_product/worker/authority/receipts.py"),
     }
     assert active_consumers in (common_consumers | original_entrypoints, shared_consumers)
     for path in WORKER_ROOT.rglob("*.py"):

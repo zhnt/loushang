@@ -11,8 +11,8 @@ from types import SimpleNamespace
 
 import pytest
 
+import loushang.harness.package_product.worker.posix.history as history_owner
 from loushang.harness.journal._rooted_io import RootedFile, RootedFileIO
-from loushang.harness.package_product import _linux_worker_history as history_owner
 from loushang.harness.package_product._linux_worker_history import (
     _PRODUCT_HISTORY_CUTOVER,
     CodingPosixWorkerGcHistoryAuthority,
@@ -20,6 +20,7 @@ from loushang.harness.package_product._linux_worker_history import (
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )
+from loushang.harness.package_product.worker.history import posix_proof
 from loushang.harness.worker.history._preparation import (
     CodingWorkerV2PreparationError,
     CodingWorkerV2PreparationIntent,
@@ -273,8 +274,8 @@ def test_product_gc_blocks_staged_v2_artifacts(
     prepared = _prepared()
     with _rooted(tmp_path) as rooted:
         _PRODUCT_HISTORY_CUTOVER.stage_under_guard(rooted, prepared=prepared)
-    assert all(history_owner.known_worker_state_name(name) for name in PREPARATION_STATE_NAMES)
-    assert history_owner.known_worker_state_name(PRODUCT_OWNER_INDEX_NAME)
+    assert all(posix_proof.known_worker_state_name(name) for name in PREPARATION_STATE_NAMES)
+    assert posix_proof.known_worker_state_name(PRODUCT_OWNER_INDEX_NAME)
     product = object.__new__(PosixLocalWheelProductSessionOwner)
     object.__setattr__(product, "state_root", tmp_path)
     object.__setattr__(product, "policy", SimpleNamespace(product_id="coding"))

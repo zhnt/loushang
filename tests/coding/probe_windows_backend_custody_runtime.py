@@ -23,7 +23,7 @@ import pytest
 import loushang.harness.package_product._coding_worker_windows_backend_release as release
 import loushang.harness.package_product._coding_worker_windows_installed_backend as installed
 import loushang.harness.package_product._coding_worker_windows_native_approval_owner as approval_owner
-from loushang.harness.package_product import _worker_history_access
+import loushang.harness.package_product.worker.history.access as _worker_history_access
 from loushang.harness.package_product._coding_worker_native_approval import (
     CodingWorkerNativeApprovalDecisionV1 as Decision,
 )

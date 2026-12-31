@@ -12,11 +12,11 @@ from loushang.harness.package_product._coding_worker_windows_backend_release imp
 from loushang.harness.package_product._coding_worker_windows_native_approval_journal import (
     CodingWindowsWorkerNativeApprovalJournal,
 )
-from loushang.harness.package_product._windows_worker_backend_release import (
-    _WindowsBackendApprovalOwnerMethods,
-)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
+)
+from loushang.harness.package_product.worker.windows.backend_release import (
+    _WindowsBackendApprovalOwnerMethods,
 )
 from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.worker.history._native_approval import (

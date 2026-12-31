@@ -370,7 +370,7 @@ def observed(case):
     )
     io = importlib.import_module("loushang.harness.worker.payload._windows_stage_io")
     effect = importlib.import_module(
-        "loushang.harness.package_product._worker_windows_attempt"
+        "loushang.harness.package_product.worker.windows.stage"
     )
     retirement = importlib.import_module(
         "loushang.harness.worker.payload._windows_stage_retirement"

@@ -10,8 +10,8 @@ from types import SimpleNamespace
 
 import pytest
 
+import loushang.harness.package_product.worker.posix.history as history_owner
 from loushang.harness.journal._rooted_io import RootedFileIO
-from loushang.harness.package_product import _linux_worker_history as history_owner
 from loushang.harness.package_product import _linux_worker_history as preflight
 from loushang.harness.package_product._linux_worker_history import (
     _PRODUCT_HISTORY_CUTOVER,

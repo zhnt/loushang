@@ -16,12 +16,12 @@ from loushang.harness.package_product._coding_worker_windows_backend_release imp
 from loushang.harness.package_product._coding_worker_windows_native_approval_owner import (
     CodingWindowsWorkerNativeApprovalOwner,
 )
-from loushang.harness.package_product._windows_worker_backend_release import (
-    _InstalledWindowsWorkerBackendReader,
-    _WindowsBackendInstalledMethods,
-)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
+)
+from loushang.harness.package_product.worker.windows.backend_release import (
+    _InstalledWindowsWorkerBackendReader,
+    _WindowsBackendInstalledMethods,
 )
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     compatibility_record,

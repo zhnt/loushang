@@ -10,13 +10,39 @@ from typing import Generic, TypeVar, cast
 from loushang.harness.package_product._coding_backup_topology import (
     observe_coding_worker_backup_references_under_gc_guard,
 )
-from loushang.harness.package_product._coding_windows_worker_launch_intent import (
+from loushang.harness.package_product.product_local_wheel_runtime import (
+    WindowsLocalWheelProductSessionOwner,
+)
+from loushang.harness.package_product.worker.authority.receipts import (
+    _WindowsWorkerProductReceiptAuthority,
+)
+from loushang.harness.package_product.worker.authority.selection import (
+    coding_worker_session_scope_id,
+)
+from loushang.harness.package_product.worker.history.windows_proof import (
+    WindowsProductWorkerGcHistoryAuthority,
+    WindowsProductWorkerHistoryJournals,
+    WindowsWorkerRetirementProofs,
+)
+from loushang.harness.package_product.worker.windows.attempt import (
+    WindowsProductWorkerProvisioningAccess,
+    WindowsWorkerRetirementRecords,
+)
+from loushang.harness.package_product.worker.windows.history import (
+    ObserveWindowsWorkerBackup,
+)
+from loushang.harness.package_product.worker.windows.launch_intent import (
     CodingWindowsWorkerLaunchIntentV1,
 )
-from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
+from loushang.harness.package_product.worker.windows.recovery import (
+    WindowsProductWorkerCleanupEvidence,
+    WindowsProductWorkerCrashRecovery,
+    WindowsProductWorkerStageReviews,
+)
+from loushang.harness.package_product.worker.windows.recovery_inventory import (
     CodingWindowsWorkerCrashCleanupReviewError as CodingWindowsWorkerCrashCleanupReviewError,
 )
-from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
+from loushang.harness.package_product.worker.windows.recovery_inventory import (
     CodingWindowsWorkerCrashCleanupReviewV1,
     CodingWindowsWorkerCrashLeaseRepairReviewV1,
     CodingWindowsWorkerCrashNativeSettlementV1,
@@ -26,33 +52,11 @@ from loushang.harness.package_product._coding_windows_worker_recovery_inventory 
     bind_coding_windows_worker_crash_recovery,
     bind_windows_worker_recovery_inventory,
 )
-from loushang.harness.package_product._windows_worker_history import (
-    ObserveWindowsWorkerBackup,
-)
-from loushang.harness.package_product._windows_worker_recovery import (
-    WindowsProductWorkerCleanupEvidence,
-    WindowsProductWorkerCrashRecovery,
-    WindowsProductWorkerGcHistoryAuthority,
-    WindowsProductWorkerHistoryJournals,
-    WindowsProductWorkerStageReviews,
-    WindowsWorkerRetirementProofs,
-)
-from loushang.harness.package_product._windows_worker_retirement import (
+from loushang.harness.package_product.worker.windows.retirement import (
     WindowsProductWorkerCompleteStageRetirement,
     WindowsProductWorkerCrashStageRetirement,
     WindowsProductWorkerPartialStageRetirement,
     WindowsProductWorkerUnlaunchedStageRetirement,
-)
-from loushang.harness.package_product._worker_product_authority import (
-    _WindowsWorkerProductReceiptAuthority,
-    coding_worker_session_scope_id,
-)
-from loushang.harness.package_product._worker_windows_attempt import (
-    WindowsProductWorkerProvisioningAccess,
-    WindowsWorkerRetirementRecords,
-)
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    WindowsLocalWheelProductSessionOwner,
 )
 from loushang.harness.resources.packages.plugin_lifecycle._windows_product_receipt import (
     _receipt_io,

@@ -245,7 +245,9 @@ def observe(spec, monkeypatch):
     result = "not-returned"
     with monkeypatch.context() as patch:
         fs.install(patch)
-        for module in (code, core, stage_io):
+        from loushang.harness.package_product.worker.windows import stage as stage_owner
+
+        for module in (code, stage_owner, stage_io):
             for name, replacement in dict(
                 WindowsPrivateDirectoryAcl=Acl,
                 open_windows_directory=fs.open_directory,
@@ -263,7 +265,7 @@ def observe(spec, monkeypatch):
         patch.setattr(
             ProductWorkerActivationReceiptV1, "fingerprint", property(fingerprint)
         )
-        for module, name in ((code, "_marker_bytes"), (core, "marker_bytes")):
+        for module, name in ((code, "_marker_bytes"), (stage_owner, "marker_bytes")):
             if hasattr(module, name):
                 patch.setattr(module, name, expected_marker)
         try:

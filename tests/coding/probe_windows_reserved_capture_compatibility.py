@@ -178,7 +178,7 @@ def scenario(case):
         state_root=NS(lstat=observer.root_lstat),
     )
     effect = importlib.import_module(
-        "loushang.harness.package_product._worker_windows_attempt"
+        "loushang.harness.package_product.worker.windows.stage"
     )
     result = None
     error = None

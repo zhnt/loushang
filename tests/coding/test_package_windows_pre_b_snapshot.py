@@ -3507,7 +3507,7 @@ module["_exercise_windows_worker_wheel_transaction"](
             )
             assert retired.attempt_id == attempt_id
             with patch(
-                "loushang.harness.package_product._windows_worker_recovery.observe_windows_worker_job_absent",
+                "loushang.harness.package_product.worker.history.windows_proof.observe_windows_worker_job_absent",
                 return_value=False,
             ):
                 with pytest.raises(ValueError, match="incomplete"):
@@ -3560,7 +3560,7 @@ module["_exercise_windows_worker_wheel_transaction"](
         assert after.retained_activation_attempts == (c5_settled,)
         assert after.native_job_absence == ((attempt_id, True),)
         with patch(
-            "loushang.harness.package_product._windows_worker_recovery.observe_windows_worker_job_absent",
+            "loushang.harness.package_product.worker.history.windows_proof.observe_windows_worker_job_absent",
             side_effect=OSError("native Job observation unavailable"),
         ):
             unknown_job = inspect_coding_windows_product_worker_offline_recovery(
@@ -5998,7 +5998,7 @@ finally:
                             assert live_job.native_job_absent is False
                             assert "native_job_present" in live_job.missing_proofs
                             with patch(
-                                "loushang.harness.package_product._windows_worker_backend_release.verify_windows_backend_material_expectation",
+                                "loushang.harness.package_product.worker.windows.backend_release.verify_windows_backend_material_expectation",
                                 wraps=verify_windows_backend_material_expectation,
                             ) as full_backend_checks:
                                 request.validate_current()
@@ -6097,7 +6097,7 @@ finally:
                             witness=native_witness, **facts
                         )
                         with patch(
-                            "loushang.harness.package_product._windows_worker_recovery.observe_windows_worker_job_absent",
+                            "loushang.harness.package_product.worker.history.windows_proof.observe_windows_worker_job_absent",
                             return_value=False,
                         ):
                             assert not evidence.verify_tree_settlement(

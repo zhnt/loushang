@@ -7,10 +7,10 @@ from types import SimpleNamespace
 
 import pytest
 
+import loushang.harness.package_product.worker.windows.retirement as owner
 from loushang.harness.package_product import (
     _coding_windows_worker_retirement as retirement,
 )
-from loushang.harness.package_product import _windows_worker_retirement as owner
 from loushang.harness.package_product._coding_windows_worker_launch_intent import (
     CodingWindowsWorkerLaunchIntentV1,
 )
