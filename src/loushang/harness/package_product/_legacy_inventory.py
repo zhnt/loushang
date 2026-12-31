@@ -46,6 +46,7 @@ from loushang.harness.package_product._legacy_runtime import (
     legacy_review_fence_identity,
     require_legacy_snapshot_members,
 )
+from loushang.harness.package_product.sources.legacy import _BindingHead as _BindingHead
 from loushang.harness.plugin_management.journal_codecs import (
     PluginDesiredStateJournalTransition,
 )
@@ -74,31 +75,11 @@ from loushang.harness.resources.packages.product_pre_b_snapshot import (
 from loushang.harness.resources.packages.product_windows_pre_b_snapshot import (
     PackageProductWindowsPreBSnapshotOwner,
 )
-from loushang.harness.resources.plugins.dependencies import PluginDependencyClosureLock
 
 _InstalledState = Literal["installed_disabled", "installed_enabled"]
 
 LEGACY_REVIEW_DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 LEGACY_REVIEW_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,255}\Z")
-
-
-class _BindingHead(Protocol):
-    @property
-    def plugin_id(self) -> str: ...
-    @property
-    def source_identity(self) -> str: ...
-    @property
-    def lockfile_digest(self) -> str: ...
-    @property
-    def content_digest(self) -> str: ...
-
-    @property
-    def manifest_digest(self) -> str: ...
-
-    @property
-    def binding_digest(self) -> str: ...
-    @property
-    def dependency_lock(self) -> PluginDependencyClosureLock: ...
 
 
 _BindingT = TypeVar("_BindingT", bound=_BindingHead)

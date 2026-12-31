@@ -15,6 +15,9 @@ from typing import TYPE_CHECKING, Any, Generic, NamedTuple, Protocol, TypeVar
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.journal._lookup import interactive_session_start
 from loushang.harness.journal._terminal import terminal_check
+from loushang.harness.package_product.execution.project import (
+    route_project_package as route_project_package,
+)
 from loushang.harness.plugin_management.journal_codecs import (
     PluginDesiredStateJournalTransition,
 )
@@ -29,12 +32,6 @@ from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
 from loushang.harness.resources.packages.plugin_lifecycle.retention_handoff import (
     PackageRetentionHandoffJournal,
     PackageRetentionHandoffReceiptV1,
-)
-from loushang.harness.resources.packages.product_contract import (
-    PackageProductEntrypoint,
-    PackageProductLifecycleAction,
-    PackageProductLifecycleIntentV1,
-    PackageProductLifecycleOutcomeV1,
 )
 from loushang.harness.resources.packages.product_pre_b_snapshot import (
     PackageProductPosixCutoverAttemptV1,
@@ -68,7 +65,6 @@ from .product_local_wheel_runtime import (
     local_wheel_product_desired_command,
 )
 from .product_runtime import (
-    PackageProductRuntimeBindingV1,
     hold_local_wheel_product_runtime,
 )
 
@@ -81,21 +77,6 @@ _ProductOwner = (
     PosixLocalWheelProductSessionOwner | WindowsLocalWheelProductSessionOwner
 )
 
-
-def route_project_package(
-    runtime: PackageProductRuntimeBindingV1,
-    *,
-    operation_id: str,
-    action: PackageProductLifecycleAction,
-    source: str,
-    entrypoint: PackageProductEntrypoint,
-) -> PackageProductLifecycleOutcomeV1:
-    return runtime.lifecycle.route(
-        PackageProductLifecycleIntentV1(
-            operation_id=operation_id, action=action, source=source, scope="project"
-        ),
-        entrypoint=entrypoint,
-    )
 
 
 @dataclass(frozen=True, slots=True)

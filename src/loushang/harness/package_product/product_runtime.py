@@ -36,7 +36,6 @@ from loushang.harness.resources.packages.product_contract import (
 
 if TYPE_CHECKING:
     from loushang.harness.package_product.product_local_wheel_runtime import (
-        PackageProductSelectedPluginManifestV1,
         PosixLocalWheelProductSessionOwner,
         WindowsLocalWheelProductSessionOwner,
     )
@@ -85,6 +84,8 @@ if TYPE_CHECKING:
         PackageProductReboundRouteRequestV1,
         PackageProductStagingAdoptedRouteRequestV1,
     )
+
+    from .sources.manifest import PackageProductSelectedPluginManifestV1
 
 PACKAGE_PRODUCT_RUNTIME_REQUEST_VERSION = 1
 PACKAGE_PRODUCT_RUNTIME_BINDING_VERSION = 1

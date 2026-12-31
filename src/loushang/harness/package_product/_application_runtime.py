@@ -1174,7 +1174,7 @@ class FencedProductManifestPreview(
     def selected_worker_candidate_evidence(self, plugin_id: str) -> CodingWorkerCandidateReadEvidenceV1:
         if not self.worker_candidates:
             raise PermissionError("Worker candidate read was not selected")
-        from .product_worker_candidate import read_selected_worker_candidate
+        from .sources.worker import read_selected_worker_candidate
 
         candidate, digest, platform = read_selected_worker_candidate(
             self.epoch_runtime, self.selected_manifests, self.policy, plugin_id,

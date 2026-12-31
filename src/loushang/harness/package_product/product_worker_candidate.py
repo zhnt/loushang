@@ -12,6 +12,21 @@ from pathlib import Path
 from re import Pattern as Pattern
 from typing import Literal, Protocol
 
+from loushang.harness.package_product.sources.worker import (
+    _WORKER_MANIFEST_MAX_BYTES as _WORKER_MANIFEST_MAX_BYTES,
+)
+from loushang.harness.package_product.sources.worker import (
+    _WORKER_MANIFEST_MAX_FILES as _WORKER_MANIFEST_MAX_FILES,
+)
+from loushang.harness.package_product.sources.worker import (
+    _read_product_selected_worker_payload_facts as _read_product_selected_worker_payload_facts,
+)
+from loushang.harness.package_product.sources.worker import (
+    read_selected_worker_candidate as read_selected_worker_candidate,
+)
+from loushang.harness.package_product.sources.worker import (
+    verify_product_selected_worker_candidate as verify_product_selected_worker_candidate,
+)
 from loushang.harness.plugin_management.ledger import PluginDesiredStateSnapshotV1
 from loushang.harness.plugin_management.operations import (
     PluginManagementOperationEventV1,
@@ -42,29 +57,24 @@ from loushang.harness.resources.packages.plugin_lifecycle.windows_quarantine imp
 from loushang.harness.resources.packages.product_contract import (
     PackageProductEntrypoint,
 )
-from loushang.harness.resources.packages.product_epoch_guard import (
-    PackageProductPosixFencedRuntimeOwner,
-)
 from loushang.harness.resources.packages.product_handoff import (
     package_product_command_identity,
 )
 from loushang.harness.resources.packages.product_local_wheel_policy import (
     PackageProductLocalWheelBindingV1,
-    PackageProductLocalWheelPolicy,
     PackageProductLocalWorkerAdmissionV1,
 )
 from loushang.harness.resources.plugins.declarations import (
     PluginLocalWorkerConfiguration,
 )
 from loushang.harness.worker.native_executable_format import (
-    WorkerNativeExecutableFormatError,
     WorkerNativeExecutablePlatform,
-    verify_worker_native_executable_format,
 )
 from loushang.harness.worker.package_candidate import (
-    WorkerPackageCandidateError,
+    WorkerPackageCandidateError as WorkerPackageCandidateError,
+)
+from loushang.harness.worker.package_candidate import (
     WorkerPackageCandidateV1,
-    verify_worker_package_candidate,
 )
 from loushang.harness.worker.product_facts import (
     ProductWorkerNativeClosureFacts as ProductWorkerNativeClosureFacts,
@@ -76,21 +86,17 @@ from loushang.harness.worker.product_facts import (
     _ProductWorkerFactPolicy as _ProductWorkerFactPolicy,
 )
 
-from ._plugin_bootstrap import route_project_package
+from .execution.project import route_project_package
 from .product_local_wheel_runtime import (
-    PackageProductSelectedPluginManifestV1,
     PosixLocalWheelProductSessionOwner,
     WindowsLocalWheelProductSessionOwner,
-    _LocalWheelSelectedManifestReader,
     local_wheel_product_desired_command,
 )
 from .product_runtime import (
     PackageProductRuntimeBindingV1,
     hold_local_wheel_product_runtime,
 )
-
-_WORKER_MANIFEST_MAX_FILES = 16
-_WORKER_MANIFEST_MAX_BYTES = 16 * 1024 * 1024
+from .sources.manifest import PackageProductSelectedPluginManifestV1
 
 
 @dataclass(frozen=True, slots=True)
@@ -135,64 +141,6 @@ class ProductWorkerSelectedPayloadFacts:
     digest: str
 
 
-def verify_product_selected_worker_candidate(
-    selected: PackageProductSelectedPluginManifestV1,
-    *,
-    contribution_id: str,
-    native_platform: WorkerNativeExecutablePlatform,
-) -> WorkerPackageCandidateV1:
-    """Rejoin one selected root to inert Worker bytes without granting execution.
-
-    Product selection and Store verification belong to the owner that captured
-    ``selected``. It must recheck the selected root before issuing a receipt.
-    """
-
-    candidate, _, _ = _read_product_selected_worker_payload_facts(
-        selected, contribution_id=contribution_id, native_platform=native_platform,
-    )
-    return candidate
-
-
-def _read_product_selected_worker_payload_facts(
-    selected: PackageProductSelectedPluginManifestV1,
-    *,
-    contribution_id: str,
-    native_platform: WorkerNativeExecutablePlatform,
-) -> tuple[WorkerPackageCandidateV1, PluginLocalWorkerConfiguration, bytes]:
-    """Return the configuration and bytes from the same verified selection."""
-
-    if not isinstance(selected, PackageProductSelectedPluginManifestV1):
-        raise WorkerPackageCandidateError("worker_candidate_selection_invalid")
-    try:
-        manifest = selected.verified_manifest()
-        root = manifest.root_relative_path.as_posix()
-        manifest_path = "plugin.json" if root == "." else f"{root}/plugin.json"
-        members = dict(selected.snapshot.files)
-        candidate = verify_worker_package_candidate(
-            members,
-            manifest_logical_path=manifest_path,
-            contribution_id=contribution_id,
-        )
-        configuration = manifest.contribution_index.items[0].worker_configuration
-        assert configuration is not None
-        prefix = "" if root == "." else f"{root}/"
-        executable = members[f"{prefix}{configuration.entrypoint}"]
-        verify_worker_native_executable_format(executable, platform=native_platform)
-    except WorkerNativeExecutableFormatError as exc:
-        raise WorkerPackageCandidateError(
-            "worker_candidate_executable_format_invalid"
-        ) from exc
-    except (TypeError, ValueError, KeyError) as exc:
-        raise WorkerPackageCandidateError("worker_candidate_selection_invalid") from exc
-    if (
-        candidate.plugin_id != selected.snapshot.installation_key.plugin_id
-        or candidate.plugin_version != selected.snapshot.root_ref.version
-        or candidate.manifest_digest != selected.manifest.manifest_digest
-    ):
-        raise WorkerPackageCandidateError("worker_candidate_selection_mismatch")
-    return candidate, configuration, executable
-
-
 def _capture_selected_worker_manifest(
     runtime: PackageProductRuntimeBindingV1, plugin_id: str
 ) -> PackageProductSelectedPluginManifestV1:
@@ -203,47 +151,6 @@ def _capture_selected_worker_manifest(
     )
 
 
-def read_selected_worker_candidate(
-    runtime: PackageProductPosixFencedRuntimeOwner,
-    selected_manifests: _LocalWheelSelectedManifestReader,
-    policy: PackageProductLocalWheelPolicy,
-    plugin_id: str,
-) -> tuple[WorkerPackageCandidateV1, str, WorkerNativeExecutablePlatform]:
-    """Read exact Worker candidate evidence through the caller's fenced owner."""
-
-    runtime.assert_current()
-    selected = selected_manifests.capture_selected_manifest_for_plugin(
-        plugin_id,
-        max_files=_WORKER_MANIFEST_MAX_FILES,
-        max_total_bytes=_WORKER_MANIFEST_MAX_BYTES,
-    )
-    matches = tuple(
-        binding
-        for binding in policy.bindings
-        if binding.plugin_id == plugin_id
-        and binding.source_trust_class == "local-worker-candidate"
-        and binding.source_identity
-        == selected.snapshot.package_revision.package_source_identity
-        and binding.artifact_digest == selected.snapshot.root_ref.artifact_digest
-        and binding.worker_admission is not None
-    )
-    if len(matches) != 1:
-        raise ValueError("Selected Worker Product binding is unavailable")
-    admission = matches[0].worker_admission
-    assert admission is not None
-    candidate = verify_product_selected_worker_candidate(
-        selected,
-        contribution_id=admission.contribution_id,
-        native_platform=admission.native_platform,
-    )
-    if candidate.owner_id != admission.owner_id:
-        raise ValueError("Selected Worker Product owner changed")
-    runtime.assert_current()
-    return (
-        candidate,
-        selected.snapshot.root_ref.artifact_digest,
-        admission.native_platform,
-    )
 
 
 __all__ = ["WorkerPackageCandidateV1", "verify_product_selected_worker_candidate"]

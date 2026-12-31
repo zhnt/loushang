@@ -50,7 +50,7 @@ from loushang.harness.resources.packages.product_legacy_source_wheel import (
 )
 
 if TYPE_CHECKING:
-    from ._legacy_local_migration import _LegacySourceProjection
+    from .migration.projection import _LegacySourceProjection
 
 
 class LegacyLocalReviewIdentity(TypedDict):

@@ -112,8 +112,8 @@ if TYPE_CHECKING:
     )
 
     from ._application_runtime import FencedSourceCatalogRoots
-    from ._legacy_inventory import LegacyInventoryEvidence, _BindingHead
-    from ._legacy_local_migration import _AcceptedSource
+    from ._legacy_inventory import LegacyInventoryEvidence
+    from .sources.legacy import _AcceptedSource, _BindingHead
 
 
 class _CatalogRecord(Protocol):
@@ -1558,7 +1558,7 @@ class _LegacyLocalSourceCatalog(
         acceptance_reader: Callable[[str], LegacyAcceptanceT | None],
     ) -> LegacyRecordT:
         """Bind the accepted bytes to the admitted epoch and publish the binding."""
-        from ._legacy_local_migration import verify_accepted_legacy_wheel
+        from .sources.legacy import verify_accepted_legacy_wheel
 
         verify_accepted_legacy_wheel(
             accepted,

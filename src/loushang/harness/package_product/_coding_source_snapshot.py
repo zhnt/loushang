@@ -5,7 +5,7 @@ from __future__ import annotations
 from loushang.harness.package_product._coding_legacy_records import (
     CODING_LEGACY_BUILTIN_IDS as _BUILTINS,
 )
-from loushang.harness.package_product._legacy_local_migration import (
+from loushang.harness.package_product.migration.projection import (
     _LegacySourceProjection,
 )
 

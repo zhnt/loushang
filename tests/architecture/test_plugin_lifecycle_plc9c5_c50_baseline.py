@@ -1008,6 +1008,7 @@ def test_c50_guard_transitions_are_exact_through_c54() -> None:
         SANDBOX_RUNTIME,
         HARNESS_ROOT / "cli/worker_candidate.py",
         HARNESS_ROOT / "package_product/product_worker_candidate.py",
+        HARNESS_ROOT / "package_product/sources/worker.py",
         HARNESS_ROOT / "package_product/product_worker_wheel_admission.py",
         HARNESS_ROOT / "package_product/_coding_windows_worker_activation_state_journal.py",
         HARNESS_ROOT / "package_product/_coding_windows_worker_c5_base.py",

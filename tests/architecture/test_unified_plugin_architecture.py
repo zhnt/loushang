@@ -77,8 +77,8 @@ EXPECTED_PLUGIN_JSON_STATIC_SITES = {
     # member; the shared PluginManifestParser remains the only parser owner.
     Path("src/loushang/coding/package/builtin_wheel.py"),
     Path("src/loushang/harness/package_product/_selected_plugin_revisions.py"),
-    Path("src/loushang/harness/package_product/product_local_wheel_runtime.py"),
-    Path("src/loushang/harness/package_product/product_worker_candidate.py"),
+    Path("src/loushang/harness/package_product/sources/manifest.py"),
+    Path("src/loushang/harness/package_product/sources/worker.py"),
     Path("src/loushang/harness/resources/packages/product_local_wheel_policy.py"),
     Path("src/loushang/harness/resources/packages/manifest.py"),
     Path("src/loushang/plugin/artifacts/packages/manifest.py"),
