@@ -644,6 +644,7 @@ export default interface Resources {
       "tooShort": "All messages are within the recent context retained by the session",
       "tools": "Manage tools",
       "toolsHint": "Registered tools are listed here. Checked tools are active. Runtime execution still follows the session approval policy.",
+      "toolsPending": "These tools are read-only for now. Your first request may register more tools. Refresh to check again.",
       "unknown": "The result of {{operation}} is unknown. Check the original submission before trying again.",
       "unknownPermission": "Availability unknown"
     },

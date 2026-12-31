@@ -127,6 +127,16 @@ class SessionCommandGenerationRegistry:
     def __init__(self) -> None:
         self._staged: dict[str, _RegisteredSessionCommandPack] = {}
         self._active: dict[str, _RegisteredSessionCommandPack] = {}
+        # None permanently closes the pre-registration observation window.
+        self._pending_tools: bool | None = False
+
+    def select_standard_tools(self) -> None:
+        if self._pending_tools is False:
+            self._pending_tools = True
+
+    @property
+    def tools_pending(self) -> bool:
+        return self._pending_tools is True
 
     def stage_standard_pack_scope(
         self,
@@ -138,6 +148,7 @@ class SessionCommandGenerationRegistry:
         label: str,
     ) -> RegistrationScope:
         """Stage the identified standard Command catalog for an admitted owner."""
+        self._pending_tools = None
         descriptors = tuple(list_standard_session_command_descriptors())
         if tuple(sorted(item.name for item in descriptors)) != expected_names:
             raise RuntimeError(f"{label} catalog changed admitted identities")
@@ -159,6 +170,7 @@ class SessionCommandGenerationRegistry:
         owner: RegistrationOwner,
         pack_id: str,
     ) -> RegistrationLease:
+        self._pending_tools = None
         values = tuple(descriptors)
         if not isinstance(owner, RegistrationOwner):
             raise TypeError("Command generation owner is invalid")
@@ -405,6 +417,12 @@ class SessionCommandController(Generic[ResultT]):
             return CommandDispatchOutcome.unhandled()
         return CommandDispatchOutcome.handled_result(result)
 
+    def pending_tool_reader(
+        self,
+    ) -> Callable[[], Awaitable[CommandExecutionResult | None]] | None:
+        """Offer an optional status read without matching an unpublished builtin."""
+        return None
+
     async def execute_builtin_command_async(
         self, invocation_name: str, args: str
     ) -> ResultT | None:
@@ -513,6 +531,7 @@ class StandardSessionCommandController(
         get_resource_bundle: Callable[[], ResourceBundle | None],
         get_diagnostics_service: Callable[[], DiagnosticsService | None],
         standard_ports: StandardSessionCommandPorts | None = None,
+        registered_tools: Callable[[], Sequence[object]] | None = None,
         command_generations: SessionCommandGenerationRegistry | None = None,
         diagnostics_runtime: SessionDiagnosticsRuntime | None = None,
         pack_composer: CapabilityPackComposer | None = None,
@@ -523,6 +542,8 @@ class StandardSessionCommandController(
         skill_body_authority: ResourceSkillBodyAuthority | None = None,
     ) -> None:
         self._standard_ports = standard_ports
+        self._command_generations = command_generations
+        self._registered_tools = registered_tools
         super().__init__(
             session_manager=session_manager,
             get_extension_runner=get_extension_runner,
@@ -568,6 +589,33 @@ class StandardSessionCommandController(
             skill_body_authority=skill_body_authority,
         )
 
+
+    def pending_tool_reader(
+        self,
+    ) -> Callable[[], Awaitable[CommandExecutionResult | None]] | None:
+        if (
+            self._command_generations is None
+            or not self._command_generations.tools_pending
+            or self._registered_tools is None
+            or self._standard_ports is None
+            or self._standard_ports.get_active_tool_names is None
+            or self._standard_ports.is_tool_allowed is None
+        ):
+            return None
+        return self._read_pending_tools
+
+    async def _read_pending_tools(self) -> CommandExecutionResult | None:
+        ports = self._standard_ports
+        if ports is None or self.pending_tool_reader() is None:
+            return None
+        # Exclude dormant declarations and all mutation/activation callbacks.
+        return await _execute_standard_command(
+            "tools", "", StandardSessionCommandPorts(
+                get_all_tools=self._registered_tools,
+                get_active_tool_names=ports.get_active_tool_names,
+                is_tool_allowed=ports.is_tool_allowed,
+            ),
+        )
 
     async def get_command_argument_completions(
         self, invocation_name: str, prefix: str,

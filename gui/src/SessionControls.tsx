@@ -267,7 +267,8 @@ export function SessionControls({
   const formattedTokens = (tokens: number) => format.format(tokens);
   const estimate = context?.accuracy === "estimated" || context?.accuracy === "projected"
     || ["logical_mismatch", "unavailable"].includes(context?.structural_envelope_status ?? "");
-  const canApply = canMutate && !operation && Boolean(data);
+  const toolsPending = data?.toolsPending === true;
+  const canApply = canMutate && !operation && Boolean(data) && !toolsPending;
   const confirmation = !["export", "import"].includes(commandName) && (confirmArgs || (page === "command" && data?.catalog))
     && !operation && (!feedback || feedback.kind === "notFound");
   const commandResult = feedback?.result ?? (!data?.catalog ? data : undefined);
@@ -344,7 +345,11 @@ export function SessionControls({
     {(page === "lsp" || page === "extensions") && data &&
       <button type="button" className="secondary-button" disabled={!!operation} onClick={refresh}>{t("sessionControls.refresh")}</button>}
     {page === "tools" && data ? <>
-      <p className="session-controls-hint">{t("sessionControls.toolsHint")}</p>
+      <p className="session-controls-hint">
+        {toolsPending ? t("sessionControls.toolsPending") : t("sessionControls.toolsHint")}
+      </p>
+      {toolsPending && <button className="secondary-button" type="button" disabled={!!operation}
+        onClick={refresh}>{t("sessionControls.refresh")}</button>}
       <ul className="session-tool-list">
         {data.available_tools?.map((tool) => <li key={tool.name}>
           <label>

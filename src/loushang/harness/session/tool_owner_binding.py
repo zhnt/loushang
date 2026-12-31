@@ -592,7 +592,10 @@ class StandardCommandPackOwner(_StandardPackOwner):
         if not isinstance(registry, SessionCommandGenerationRegistry):
             raise TypeError(f"{label} registration port is invalid")
         self._bound = True
-        return self._bind_scope(partial(self._stage, registry=registry), label=label)
+        binding = self._bind_scope(partial(self._stage, registry=registry), label=label)
+        if "tools" in self.spec.command_names:
+            registry.select_standard_tools()
+        return binding
 
     def _stage(
         self,

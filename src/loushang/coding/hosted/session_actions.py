@@ -97,22 +97,27 @@ class CodingSessionActions:
             self.answer.cancel()
             await asyncio.gather(self.answer, return_exceptions=True)
 
-    def extend(self, catalog: CommandCatalog) -> CommandCatalog:
+    def extend(
+        self, catalog: CommandCatalog, *, fallback: CommandDescriptor | None = None,
+    ) -> CommandCatalog:
         extra = (
             ("btw", "Ask a temporary question"),
             ("shell", "Run a command outside the model context (!)"),
             ("shell-context", "Run a command in the model context (!!)"),
         )
-        return CommandCatalog(
-            [
-                *catalog.commands(),
-                *(
-                    CommandDescriptor(name, description, "builtin")
-                    for name, description in extra
-                    if catalog.lookup(name) is None
-                ),
-            ]
-        )
+        additions: list[CommandDescriptor] = [
+            CommandDescriptor(name, description, "builtin")
+            for name, description in extra
+            if catalog.lookup(name) is None
+        ]
+        # Resolve the optional observation in the same pass as Product actions.
+        if (
+            fallback is not None
+            and catalog.lookup(fallback.name) is None
+            and all(item.name != fallback.name for item in additions)
+        ):
+            additions.append(fallback)
+        return CommandCatalog([*catalog.commands(), *additions])
 
     def mode(self, name: str, args: str) -> Literal["read", "session"] | None:
         if name in {"branch", "tree"} and (not args or args.startswith("page:")):

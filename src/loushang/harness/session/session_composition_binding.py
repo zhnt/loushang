@@ -84,6 +84,9 @@ class SessionCompositionBinding:
                     get_extensions=session.list_extensions,
                 ),
                 command_generations=session._command_generation_registry,
+                registered_tools=lambda: (
+                    session._composition.tool_controller.get_available_tool_infos()
+                ),
                 pack_composer=cast(
                     Any,
                     session._resource_capability_ports.commands,
