@@ -2,7 +2,8 @@
 
 - Authority: normative — [11E1](package-product-design.md) 组件细化，受 [ARD-038 §3.2](../decisions/accepted/ARD-038-harness-overall-architecture.md)、[ARD-008](../decisions/accepted/ARD-008-workspace-upgrade-compatibility.md) 约束
 - Design status: accepted · [评审与接受](package-product-detail-review.md)
-- Implementation status: not-started
+- Implementation status: local
+- [11E2–5 本地验收与剩余限制](package-product-verification.md)
 - Owner: Harness PackageProduct，协同 Plugin Management 私有数据和 Coding Worker 装配
 
 ## 共同边界

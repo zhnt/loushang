@@ -52,10 +52,28 @@ execution authority.
 
 ### PackageProduct and Plugin Management Boundary
 
-The [11E1 inventory](package-product-inventory.md) maps the current
-[implementation](../../../../src/loushang/harness/package_product/) and
-its five runtime import cycles. The [accepted component design](package-product-design.md)
-guides subsequent changes. Its proposed subpackages have not been created.
+The [11E1 inventory](package-product-inventory.md) records the baseline.
+The [implementation](../../../../src/loushang/harness/package_product/) follows
+the [accepted design](package-product-design.md) and [component detail](package-product-detail.md).
+[Local verification](package-product-verification.md) covers the five former runtime cycles,
+remaining type dependencies and compatibility anchors.
+
+| Component | Responsibility |
+| --- | --- |
+| `sources` | Compare approved source evidence, validate captured manifests and read inert Worker candidates. |
+| `migration` | Project stable legacy settings under their original locks. |
+| `application` | Recheck pinned Product selections before exposing captured bytes. |
+| `execution` | Route project intents through the bound lifecycle. |
+| `private_data` | Bind Windows archive IO and read deletion history for installation lineage. |
+| `worker` | Assemble native receipt preparation and expose retained platform history. |
+| `recovery` | Observe source, lease and cleanup evidence for stage-specific rebind decisions. |
+| `gc` | Hold offline guards, execute root collection and project guarded status. |
+| `release_trust` | Bind Product release trust and signed policy evidence. |
+
+The root still hosts Product sessions and their assembly, old state transitions,
+platform-specific adapters and compatibility exports. Coding binds receipt preparation
+once at session composition. Installation lineage borrows a read-only deletion history.
+The mutation journal keeps write authority.
 
 PackageProduct is the Harness-side owner for Package-level orchestration over
 Worker and Resource primitives: POSIX payload quiescence/GC/root scopes,

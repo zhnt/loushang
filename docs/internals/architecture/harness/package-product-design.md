@@ -2,7 +2,8 @@
 
 - Authority: normative — refinement of [ARD-038 §3.2–3.3](../decisions/accepted/ARD-038-harness-overall-architecture.md) · [ARD-039](../decisions/accepted/ARD-039-harness-consumer-contracts.md) · [ARD-008](../decisions/accepted/ARD-008-workspace-upgrade-compatibility.md)
 - Design status: accepted · [评审与接受](package-product-review.md)
-- Implementation status: not-started
+- Implementation status: local
+- [11E2–5 本地验收与剩余限制](package-product-verification.md)
 - Owner: Harness PackageProduct
 - [11E2–5 详细设计](package-product-detail.md) · [接受记录](package-product-detail-review.md)
 

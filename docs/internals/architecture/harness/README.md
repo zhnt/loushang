@@ -1,8 +1,8 @@
 # Loushang Harness Architecture
 
-[11E2–5 · PackageProduct component detail](package-product-detail.md) · [Independent reviews](package-product-detail-review.md)
+[11E2–5 · PackageProduct component detail](package-product-detail.md) · [Independent reviews](package-product-detail-review.md) · [Local verification](package-product-verification.md)
 
-[11E1 · PackageProduct architecture](package-product-design.md) · [Current inventory](package-product-inventory.md) · [Independent reviews](package-product-review.md)
+[11E1 · PackageProduct architecture](package-product-design.md) · [Baseline inventory](package-product-inventory.md) · [Independent reviews](package-product-review.md)
 
 [11D · Resource discovery and binding](resource-binding-design.md) · [Independent reviews](resource-binding-review.md) · [11D verification](resource-binding-verification.md)
 
