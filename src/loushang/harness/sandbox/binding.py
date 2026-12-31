@@ -1,3 +1,5 @@
+"""Bind session execution without granting local execution to a required sandbox."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -6,8 +8,17 @@ from loushang.foundation.host_environment import (
     HostEnvironmentProbe,
     LocalHostEnvironmentProbe,
 )
-from loushang.harness.workspace.exec import ExecBackend, LocalExecBackend
+from loushang.harness.authorization.execution_profile import WorkspaceExecutionSelection
+from loushang.harness.workspace.exec import (
+    ExecBackend,
+    ExecCaptureSink,
+    ExecRequest,
+    ExecResult,
+    ExecUpdateCallback,
+    LocalExecBackend,
+)
 
+from .authorization import WorkspaceSandboxScopePolicy
 from .backends import default_sandbox_backend_registry
 from .exec_backend import SandboxExecBackend, SandboxScopeRequestFactory
 from .protocols import SandboxService
@@ -22,6 +33,23 @@ from .types import (
     SandboxStatus,
     SandboxUnavailableError,
 )
+
+
+@dataclass(frozen=True, slots=True)
+class _UnavailableExecBackend:
+    """Keep both session execution ports closed when isolation is unavailable."""
+
+    reason: str
+
+    async def __call__(
+        self, request: ExecRequest, *, signal: object | None = None,
+        on_update: ExecUpdateCallback | None = None, capture: ExecCaptureSink | None = None,
+    ) -> ExecResult:
+        """Reject before touching the command, the output sink or a local backend."""
+        raise SandboxUnavailableError(self.reason)
+
+    # Managed session construction requires the capture port even to reopen history.
+    execute_captured = __call__
 
 
 @dataclass(slots=True)
@@ -73,8 +101,22 @@ def bind_sandbox_execution(
     if backend is None or backend_status is None:
         reason = resolution.unavailable_reason()
         if settings.requirement == "required":
-            raise SandboxUnavailableError(reason)
-        status = SandboxStatus(state="degraded", reason=reason)
+            # On Windows a restored attached workspace must remain readable even
+            # when no command can be isolated. Keep ordinary required binds strict.
+            if not (
+                resolution.environment.os_family == "windows"
+                and backend is None
+                and isinstance(scope_request_factory, WorkspaceSandboxScopePolicy)
+                and isinstance(scope_request_factory.execution_profile_provider, WorkspaceExecutionSelection)
+                and scope_request_factory.execution_profile_provider.current_workspace_roots is not None
+            ):
+                raise SandboxUnavailableError(reason)
+
+            status = SandboxStatus(state="unavailable", reason=reason)
+            fallback: ExecBackend = _UnavailableExecBackend(reason)
+        else:
+            status = SandboxStatus(state="degraded", reason=reason)
+            fallback = resolved_local_backend
         if diagnostic_sink is not None:
             diagnostic_sink(
                 SandboxDiagnostic(
@@ -83,7 +125,7 @@ def bind_sandbox_execution(
                 )
             )
         return SandboxExecutionBinding(
-            exec_backend=resolved_local_backend,
+            exec_backend=fallback,
             service=None,
             resolution=resolution,
             _status=status,

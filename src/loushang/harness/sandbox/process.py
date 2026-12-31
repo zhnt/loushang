@@ -96,6 +96,15 @@ class HostedProcessContainmentPlanner:
         async with self._lock:
             if self._state != "open":
                 raise RuntimeError("hosted-process containment planner is closed")
+        # An attached workspace may be restored for reading without a native
+        # backend. Never hand out an uncontained plan for a required sandbox.
+        if self._settings.requirement == "required" and (
+            self._resolution is None or self._resolution.selected_status is None
+        ):
+            raise SandboxUnavailableError(
+                self._resolution.unavailable_reason()
+                if self._resolution is not None else "required sandbox is unavailable"
+            )
         if not self._settings.enabled or self._resolution is None:
             return await self._track(ProcessContainmentPlan(request))
         backend = self._resolution.backend

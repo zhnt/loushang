@@ -349,6 +349,57 @@ def test_enabled_coding_session_routes_registered_bash_through_bound_service(
     asyncio.run(scenario())
 
 
+def test_windows_attached_workspace_restores_without_process_access(tmp_path: Path) -> None:
+    """Missing Windows containment must block both launch paths, not session recovery."""
+    from unittest.mock import Mock
+
+    from loushang.harness.sandbox import SandboxUnavailableError
+    from loushang.harness.sandbox.authorization import select_session_workspace_profiles
+    from loushang.harness.tools.process_hosting import ProcessExecutionScope
+    from loushang.harness.workspace.process import ProcessLaunchRequest
+
+    profile, ceiling, settings = select_session_workspace_profiles(
+        tmp_path, SandboxSettings(), writable=True, allow_host_access=True,
+        attached_roots=(tmp_path,), private_roots=(),
+    )
+    authority = CodingExecutionAuthority(
+        workspace_root=tmp_path, workspace_profile=profile, ceiling=ceiling,
+        permission_snapshot=lambda: permission_profile_snapshot("standard", PermissionProfileCeiling("standard")),
+        current_workspace_roots=lambda: (tmp_path,),
+    )
+    probe = LocalHostEnvironmentProbe(platform_name="win32", architecture="AMD64", environ={})
+
+    async def scenario() -> None:
+        runtime = bind_coding_sandbox_runtime(
+            workspace_root=tmp_path, writable_workspace=True, settings=settings,
+            base_exec_service=ExecService(), registry=SandboxBackendRegistry(),
+            environment_probe=probe, execution_profile=ceiling, execution_profile_provider=authority,
+        )
+        try:
+            assert runtime.status().state == "unavailable"
+            captured = runtime.exec_service.capture_executor()
+            assert captured is not None
+            sink = Mock()
+            with pytest.raises(SandboxUnavailableError, match="no sandbox backend"):
+                await captured.execute(_materialized_request(tmp_path), capture=sink)
+            sink.append.assert_not_called()
+            with pytest.raises(SandboxUnavailableError, match="no sandbox backend"):
+                await runtime.exec_service.execute(_materialized_request(tmp_path))
+            launcher = runtime.bind_process_launcher(ProcessExecutionScope(execution_profile_ceiling=ceiling))
+            request = ProcessLaunchRequest(command=("unreachable",), cwd=str(tmp_path), effective_environment=())
+            with pytest.raises(SandboxUnavailableError, match="no sandbox backend"):
+                await launcher.start(request, correlation_id="windows-attached")
+        finally:
+            await runtime.close()
+
+    asyncio.run(scenario())
+    with pytest.raises(SandboxUnavailableError, match="no sandbox backend"):
+        bind_coding_sandbox_runtime(
+            workspace_root=tmp_path, writable_workspace=True, settings=settings,
+            base_exec_service=ExecService(), registry=SandboxBackendRegistry(), environment_probe=probe,
+        )
+
+
 def test_attached_worktree_metadata_is_process_read_only_and_revalidated(tmp_path: Path) -> None:
     from loushang.harness.sandbox.authorization import select_session_workspace_profiles
 
