@@ -1,7 +1,7 @@
 # 11E6–9 · PackageProduct 职责归位详细设计
 
 - Authority: normative — [11E1 组件图](package-product-design.md)和[11E2–5](package-product-detail.md)的实现细化，沿用 ARD-038、ARD-039 与 ARD-008
-- Design status: proposed
+- Design status: accepted · [评审与接受](package-product-ownership-review.md)
 - Implementation status: not-started
 - Owner: Harness PackageProduct，协同 Coding 消费入口和既有验证清单
 
