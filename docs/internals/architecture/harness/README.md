@@ -1,5 +1,7 @@
 # Loushang Harness Architecture
 
+[11E1 · PackageProduct architecture](package-product-design.md) · [Current inventory](package-product-inventory.md) · [Independent reviews](package-product-review.md)
+
 [11D · Resource discovery and binding](resource-binding-design.md) · [Independent reviews](resource-binding-review.md) · [11D verification](resource-binding-verification.md)
 
 [11C · Session consolidation](session-consolidation-design.md) · [Independent reviews](session-consolidation-review.md) · [11C verification](session-consolidation-verification.md)

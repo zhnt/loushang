@@ -52,6 +52,11 @@ execution authority.
 
 ### PackageProduct and Plugin Management Boundary
 
+The [11E1 inventory](package-product-inventory.md) maps the current
+[implementation](../../../../src/loushang/harness/package_product/) and
+its five runtime import cycles. The [accepted component design](package-product-design.md)
+guides subsequent changes. Its proposed subpackages have not been created.
+
 PackageProduct is the Harness-side owner for Package-level orchestration over
 Worker and Resource primitives: POSIX payload quiescence/GC/root scopes,
 planning, materialization, binding, recovery, receipt freshness, and candidate

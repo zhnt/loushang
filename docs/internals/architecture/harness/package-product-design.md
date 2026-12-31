@@ -1,8 +1,8 @@
 # 11E1 · PackageProduct 整体架构与职责治理
 
-- Authority: refinement of [ARD-038 §3.2–3.3](../decisions/accepted/ARD-038-harness-overall-architecture.md) · [ARD-039](../decisions/accepted/ARD-039-harness-consumer-contracts.md) · [ARD-008](../decisions/accepted/ARD-008-workspace-upgrade-compatibility.md)
-- Design status: proposed
-- Implementation status: planned
+- Authority: normative — refinement of [ARD-038 §3.2–3.3](../decisions/accepted/ARD-038-harness-overall-architecture.md) · [ARD-039](../decisions/accepted/ARD-039-harness-consumer-contracts.md) · [ARD-008](../decisions/accepted/ARD-008-workspace-upgrade-compatibility.md)
+- Design status: accepted · [评审与接受](package-product-review.md)
+- Implementation status: not-started
 - Owner: Harness PackageProduct
 
 ## 要解决的问题

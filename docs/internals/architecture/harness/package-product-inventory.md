@@ -2,7 +2,7 @@
 
 - Authority: descriptive — [11E1 设计](package-product-design.md)的基线
 - Design status: not-applicable
-- Implementation status: current at fb398d31f
+- Implementation status: not-applicable
 - Owner: Harness PackageProduct
 
 ## 范围与复算
@@ -30,17 +30,17 @@ python scripts/arch/analyze_import_graph.py src/loushang --package-prefix lousha
 
 | 当前主责 | 模块匹配 | 文件 | 行 | 入 / 出 |
 | --- | --- | ---: | ---: | ---: |
-| 入口 | `__init__`、composition、layout | 3 | 73 | 11 / 7 |
-| 应用 | _application_runtime、_plugin_bootstrap、_selected_plugin_revisions、_coding_{package_layout,product_state,plugin_enablement} | 6 | 5,050 | 84 / 85 |
-| 来源 | _local_source_catalog、_coding_{source_snapshot,wheel_sources} | 3 | 2,348 | 12 / 42 |
-| 发布信任 | release_trust 全部 | 4 | 291 | 32 / 4 |
-| 旧状态 | _legacy_*、_coding_legacy_* | 27 | 9,495 | 30 / 112 |
-| 候选 | product_worker_candidate、product_worker_wheel_admission | 2 | 965 | 8 / 27 |
-| 执行 | product_runtime、product_local_wheel_{runtime,inventory} | 3 | 4,582 | 82 / 79 |
-| Worker | 名含 worker，扣除上列候选 | 41 | 17,316 | 16 / 354 |
-| 接续 | _recovery、product_rebind_*、product_{pinned,staging}_adoption | 8 | 4,101 | 8 / 57 |
-| 回收 | product_gc_executor、product_root_gc_runtime | 2 | 1,632 | 2 / 30 |
-| 私有数据与备份 | 名含 private_ 或 backup | 27 | 4,841 | 18 / 157 |
+| 入口 | `__init__`、`composition`、`layout` | 3 | 73 | 11 / 7 |
+| 应用 | `_application_runtime`、`_plugin_bootstrap`、`_selected_plugin_revisions`、`_coding_{package_layout,product_state,plugin_enablement}` | 6 | 5,050 | 84 / 85 |
+| 来源 | `_local_source_catalog`、`_coding_{source_snapshot,wheel_sources}` | 3 | 2,348 | 12 / 42 |
+| 发布信任 | `release_trust 全部` | 4 | 291 | 32 / 4 |
+| 旧状态 | `_legacy_*`、`_coding_legacy_*` | 27 | 9,495 | 30 / 112 |
+| 候选 | `product_worker_candidate`、`product_worker_wheel_admission` | 2 | 965 | 8 / 27 |
+| 执行 | `product_runtime`、`product_local_wheel_{runtime,inventory}` | 3 | 4,582 | 82 / 79 |
+| Worker | `名含 worker，扣除上列候选` | 41 | 17,316 | 16 / 354 |
+| 接续 | `_recovery`、`product_rebind_*`、`product_{pinned,staging}_adoption` | 8 | 4,101 | 8 / 57 |
+| 回收 | `product_gc_executor`、`product_root_gc_runtime` | 2 | 1,632 | 2 / 30 |
+| 私有数据与备份 | `名含 private_ 或 backup` | 27 | 4,841 | 18 / 157 |
 
 单模块中，product_local_wheel_runtime 有 56 入、70 出，承载平台会话、安装和离线守卫。_coding_package_layout 有 45 入、4 出，承担部署路径身份。_legacy_local_migration 有 8 入、30 出，共 3,027 行。_worker_product_authority 有 12 入、43 出，共 2,742 行。前两者的入度都高，布局身份应优先保留，持有运行期权限的调用面应优先收窄。
 
