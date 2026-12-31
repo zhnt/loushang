@@ -2,7 +2,7 @@
 
 - Authority: scope design under [ARD-038](../decisions/accepted/ARD-038-harness-overall-architecture.md) and [ARD-039](../decisions/accepted/ARD-039-harness-consumer-contracts.md)
 - Owner: Harness Session、Coding Hosted、AppHost Session commands、GUI
-- Design status: proposed
+- Design status: accepted
 - Implementation status: pending
 - 依据为 [11B 基线](consumer-verification.md)、[任务与退出规则](overall-roadmap.md) 和 11E9 的 `4d347c206`。本页同时给出整体设计和组件详细设计。
 
@@ -25,7 +25,7 @@ lmux、GUI → 原 catalog / command_read → AppService 附件、控制代、�
 ## 11F2 · 冷态读取的组件详细设计
 
 1. Harness session 的 StandardCommandPackOwner 完成精确准入身份校验并成功绑定后，在该 Session 独有的 SessionCommandGenerationRegistry 留一项只读事实，表示含 tools 的标准包已选择、尚未开始注册。默认无此状态。首次进入注册阶段即永久撤下观察资格，包括注册失败、回滚和卸载。已发布、其他代或关闭后没有冷态回退。不保存工具、授权凭证、第二份命令表或 owner 引用。选择只允许解释当前已可见的状态，不替代发布时对当前权限的再验证。
-2. SessionCommandController 默认不提供观察。标准实现仅在上述状态及标准端口俱全时提供零参数读操作，执行时复核。SessionCompositionBinding 给冷态单独接入 ToolController.get_available_tool_infos，直接读已注册定义。复用原活动名和 allowed 查询，限定为只读端口，复用标准 tools 空参处理和投影。不得调用热态 _get_command_tool_infos 或休眠描述工厂。热态继续使用原端口。不得进入通用命令执行、接受可变参数、主动加载 dormant 实现或授予 mutation。用窄 Callable 或现有 Protocol 传递，只依赖 Session 的控制器端口。Session 的 builtin 匹配、注册表 list 和普通执行保持原状。
+2. SessionCommandController 默认不提供观察。标准实现仅在上述状态及标准端口俱全时提供零参数读操作，执行时复核。SessionCompositionBinding 给冷态单独接入 SessionToolController.get_available_tool_infos，直接读已注册定义。复用原活动名和 allowed 查询，限定为只读端口，复用标准 tools 空参处理和投影。不得调用热态 _get_command_tool_infos 或休眠描述工厂。热态继续使用原端口。不得进入通用命令执行、接受可变参数、主动加载 dormant 实现或授予 mutation。用窄 Callable 或现有 Protocol 传递，只依赖 Session 的控制器端口。Session 的 builtin 匹配、注册表 list 和普通执行保持原状。
 3. Coding 在 hosted/execution 的既有 factory 显式选择该观察。AppHost 的 HostedSessionCommands 默认关闭。对 live 且执行可用的会话，仅当产品动作扩展完成后的最终目录无 tools 主名或别名冲突且端口可用，补一个内部唯一身份的只读描述符。该描述符仅在 Hosted 目录内使用，无别名、无参数补全。目录仍受原长度和裁剪限制。遇扩展占用按原冲突和拒绝规则处理。标准命令出现后完全沿用原路径。history、detached、未选择标准包的产品保持原响应。
 4. catalog 对带非空参数的观察条目标不可用。服务端在实际读取时以当前目录重新解析一次，在缩为命令名之前按内部描述符对象身份分流，保持控制代、Session、扩展遮蔽、execution_admission 和可用性校验。只接受无参数或纯空白。提交准入和执行复检拒绝该观察描述符，即使参数为空。不得依赖客户端 readOnly、来源字符串或旧目录结果授权。冷转热按实际请求当前代处理。重连后旧附件不获访问权。权限、准备或关闭失败时保留原拒绝与清理，绝不借失败绕行。
 5. 复用 SessionCommandResultV1 的有界数据和 AppHost 白名单。沿用 active_tools、available_tools、status，冷态加 toolsPending=true 和固定 message，解释只读且首次执行可能改变工具。禁止附带来源路径、未注册工具名或模型配置。lmux 原样展示结构化结果。GUI 通过现有 Rust SessionOperation::Tools 和 Web、Native 公共 SessionControls 显示本地化说明，禁用切换及重置，允许刷新。缺少字段按旧服务处理，旧客户端即使发提交也由服务端拒绝。超限时沿用 truncated 错误，缺少清单时 GUI 禁止操作。正常冷态的确认按钮也禁用。GUI 通用命令面板沿用同一准入。无需新 RPC。
