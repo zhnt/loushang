@@ -69,6 +69,7 @@ export default interface Resources {
     },
     "dock": {
       "agents": "Subagents",
+      "bookmarks": "Bookmarks",
       "close": "Close Work Dock",
       "panels": "Work Dock panels",
       "tasks": "Execution",
@@ -400,6 +401,28 @@ export default interface Resources {
       "stopSharing": "Stop sharing",
       "unavailable": "Attachment unavailable."
     },
+    "bookmarks": {
+      "back": "Back to bookmarks",
+      "cancel": "Cancel edit",
+      "detached": "Restore this session before changing bookmarks.",
+      "error": "Bookmark action failed: {{reason}}",
+      "mark": "Bookmark message",
+      "marked": "Edit bookmark",
+      "more": "More bookmarks",
+      "moreText": "Read more",
+      "name": "Bookmark name",
+      "next": "Next message",
+      "none": "No bookmarks in this session.",
+      "openMessage": "Locate in transcript",
+      "previous": "Previous message",
+      "remove": "Remove bookmark",
+      "rename": "Rename",
+      "save": "Save",
+      "search": "Search bookmarks",
+      "searchHint": "Search bookmark names or message text",
+      "title": "Bookmarks",
+      "unnamed": "Unnamed bookmark"
+    },
     "bridge": {
       "locked": "Native bridge locked",
       "verified": "Rust invoke + event verified",
@@ -507,6 +530,7 @@ export default interface Resources {
       "unavailable": "Model catalog unavailable"
     },
     "notice": {
+      "bookmarkNotInWindow": "This message is outside the loaded transcript window. Its original text and neighbors are shown here.",
       "createFailed": "New Session could not be created.",
       "createSyncFailed": "New Session was created, but it could not be shown yet.",
       "createUnknown": "Session creation is unconfirmed. Your draft is saved.",

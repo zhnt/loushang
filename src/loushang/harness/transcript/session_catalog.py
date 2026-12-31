@@ -401,7 +401,11 @@ def build_agent_transcript_session_context(
     del by_id
     entries = list(records)
     if leaf_id is _LEAF_UNSET:
-        resolved_leaf_id = entries[-1].record_id if entries else None
+        from loushang.harness.transcript.bookmarks import (
+            resolve_agent_transcript_leaf,
+        )
+
+        resolved_leaf_id = resolve_agent_transcript_leaf(entries)
     elif leaf_id is None:
         return _PROFILE.replay(())
     else:
@@ -442,6 +446,12 @@ def project_agent_transcript_session_summary(
     """Project standard Agent transcript facts into one searchable summary."""
 
     entries = list(records)
+    # The generic catalog supplies the last record ID. Only transcript
+    # projections know which annotations leave the selected branch unchanged.
+    if entries and leaf_id == entries[-1].record_id:
+        from loushang.harness.transcript.bookmarks import resolve_agent_transcript_leaf
+
+        leaf_id = resolve_agent_transcript_leaf(entries)
     metadata = load_agent_transcript_session_metadata(header, entries)
     context = build_agent_transcript_session_context(entries, leaf_id)
     last_message_preview = _last_message_preview(context.messages)
@@ -756,10 +766,14 @@ class AgentTranscriptSessionCatalog:
                         if require_complete:
                             raise RuntimeError("Cannot verify transcript identity")
                         continue
+                    from loushang.harness.transcript.bookmarks import (
+                        resolve_agent_transcript_leaf,
+                    )
+
                     summary = project_agent_transcript_session_summary(
                         loaded_header,
                         records,
-                        records[-1].record_id if records else None,
+                        resolve_agent_transcript_leaf(records),
                         candidate.path,
                         locator=locator,
                     )
@@ -1522,7 +1536,11 @@ class AgentTranscriptSessionCatalog:
             locator = ConversationLocator(self._provider.provider_id, key)
             load_result = await self._provider.store.load(key)
             authority = load_result.snapshot
-            leaf_id = authority.records[-1].record_id if authority.records else None
+            from loushang.harness.transcript.bookmarks import (
+                resolve_agent_transcript_leaf,
+            )
+
+            leaf_id = resolve_agent_transcript_leaf(authority.records)
             summary = self._project_index_summary(
                 authority.header,
                 authority.records,
@@ -1986,13 +2004,15 @@ def _project_bounded_session_summary(
         .isoformat()
         .replace("+00:00", "Z")
     )
+    from loushang.harness.transcript.bookmarks import resolve_agent_transcript_leaf
+
     return (
         SessionSummary(
             session_id=header.conversation_id,
             cwd=agent_transcript_header_cwd(header),
             session_file=candidate.path,
             parent_session=agent_transcript_header_parent_session(header),
-            leaf_id=records[-1].record_id if records else None,
+            leaf_id=resolve_agent_transcript_leaf(records),
             created_at=header.created_at,
             updated_at=updated_at,
             name=name,

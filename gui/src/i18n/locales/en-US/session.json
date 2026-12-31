@@ -226,7 +226,8 @@
     "thinkingChanged": "Reasoning effort updated.",
     "thinkingRejected": "Could not change reasoning effort.",
     "imageInputUnsupported": "The selected model does not accept images.",
-    "resourceUnavailable": "An image is unavailable or could not be uploaded. Your draft is saved."
+    "resourceUnavailable": "An image is unavailable or could not be uploaded. Your draft is saved.",
+    "bookmarkNotInWindow": "This message is outside the loaded transcript window. Its original text and neighbors are shown here."
   },
   "choice": {
     "title": "Choose a direction",
@@ -384,5 +385,27 @@
     "readOnly": "You can only view permissions and review pending requests right now.",
     "shortcuts": "On the heading, use 1–3 for mode, S/P/U for scope, Enter to apply and Tab for grants.",
     "noSession": "Open a connected session to manage permissions."
+  },
+  "bookmarks": {
+    "title": "Bookmarks",
+    "search": "Search bookmarks",
+    "searchHint": "Search bookmark names or message text",
+    "none": "No bookmarks in this session.",
+    "unnamed": "Unnamed bookmark",
+    "name": "Bookmark name",
+    "rename": "Rename",
+    "remove": "Remove bookmark",
+    "save": "Save",
+    "cancel": "Cancel edit",
+    "back": "Back to bookmarks",
+    "more": "More bookmarks",
+    "moreText": "Read more",
+    "previous": "Previous message",
+    "next": "Next message",
+    "openMessage": "Locate in transcript",
+    "error": "Bookmark action failed: {{reason}}",
+    "mark": "Bookmark message",
+    "marked": "Edit bookmark",
+    "detached": "Restore this session before changing bookmarks."
   }
 }

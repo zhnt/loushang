@@ -5,13 +5,20 @@ from __future__ import annotations
 import asyncio
 import base64
 import hashlib
+import json
 import secrets
+import unicodedata
 from collections.abc import Iterable
 from typing import Literal
 
 from loushang.ai.types import UserMessage
 from loushang.harness.commands import CommandCatalog, CommandDescriptor
 from loushang.harness.session.agent_product import AgentProductSession
+from loushang.harness.transcript.bookmark_query import (
+    bookmark_list_result,
+    bookmark_show_result,
+)
+from loushang.harness.transcript.bookmarks import TranscriptRevisionConflict
 from loushang.harness.transcript.interaction import (
     readonly_transcript_history_text,
     user_message_text,
@@ -21,6 +28,35 @@ from loushang.harness.transcript.types import AgentTranscriptRecord
 
 from .catalog import _OwnedHostedTranscript
 from .session_files import SessionFiles
+
+
+def _bookmark_operation(args: str) -> str | None:
+    if not args.strip():
+        return "list"
+    try:
+        payload = json.loads(args)
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(payload, dict) or payload.get("v") != 1:
+        return None
+    op = payload.get("op")
+    return op if op in {"list", "show", "set", "remove"} else None
+
+
+def _bookmark_name(value: object) -> str:
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        raise ValueError("invalid bookmark name")
+    if any(
+        unicodedata.category(char) in {"Cc", "Cf", "Zl", "Zp"}
+        for char in value
+    ):
+        raise ValueError("invalid bookmark name")
+    normalized = value.strip()
+    if len(normalized) > 80:
+        raise ValueError("bookmark name too long")
+    return normalized
 
 
 def _preview(text: str, limit: int) -> str:
@@ -102,6 +138,7 @@ class CodingSessionActions:
             ("btw", "Ask a temporary question"),
             ("shell", "Run a command outside the model context (!)"),
             ("shell-context", "Run a command in the model context (!!)"),
+            ("bookmark", "Mark, rename, remove, list or show message bookmarks"),
         )
         return CommandCatalog(
             [
@@ -115,6 +152,13 @@ class CodingSessionActions:
         )
 
     def mode(self, name: str, args: str) -> Literal["read", "session"] | None:
+        if name == "bookmark":
+            op = _bookmark_operation(args)
+            if op in {"list", "show"}:
+                return "read"
+            if op in {"set", "remove"}:
+                return "session"
+            return None
         if name in {"branch", "tree"} and (not args or args.startswith("page:")):
             return "read"
         if name == "btw" or (name == "tree" and args.startswith("draft-v1:")):
@@ -165,6 +209,73 @@ class CodingSessionActions:
         active = {row.record_id for row in manager.get_branch()}
         return history_page(manager.get_entries(), active, name, args)
 
+    async def _bookmark(self, args: str) -> dict[str, object]:
+        session = self._session
+        manager = session.session_manager
+        if not args.strip():
+            payload: dict[str, object] = {}
+        else:
+            parsed = json.loads(args)
+            if not isinstance(parsed, dict) or parsed.get("v") != 1:
+                raise ValueError("invalid bookmark payload")
+            payload = parsed
+        op = payload.get("op")
+        if op == "list":
+            return bookmark_list_result(
+                manager.get_bookmarks(),
+                manager.get_entry,
+                revision=manager.revision,
+                payload=payload,
+            )
+        record_id = payload.get("recordId")
+        if not isinstance(record_id, str) or not record_id:
+            raise ValueError("missing bookmark record id")
+        if op == "show":
+            return bookmark_show_result(
+                manager.get_bookmarks(),
+                manager.get_entry,
+                manager.get_branch,
+                manager.get_children,
+                revision=manager.revision,
+                record_id=record_id,
+                payload=payload,
+                active_path=manager.get_branch(),
+            )
+        expected = payload.get("expectedRevision")
+        if type(expected) is not int or expected < 0:
+            raise ValueError("missing bookmark revision")
+        if op == "set":
+            name = _bookmark_name(payload.get("name"))
+            try:
+                await manager.set_bookmark(record_id, name, expected_revision=expected)
+            except TranscriptRevisionConflict as conflict:
+                return {
+                    "v": 1,
+                    "op": "set",
+                    "status": "error",
+                    "error": "bookmark_conflict",
+                    "revision": conflict.current_revision,
+                }
+            return {
+                "v": 1,
+                "op": "set",
+                "revision": manager.revision,
+                "bookmark": {"recordId": record_id, "name": name},
+            }
+        if op == "remove":
+            try:
+                await manager.remove_bookmark(record_id, expected_revision=expected)
+            except TranscriptRevisionConflict as conflict:
+                return {
+                    "v": 1,
+                    "op": "remove",
+                    "status": "error",
+                    "error": "bookmark_conflict",
+                    "revision": conflict.current_revision,
+                }
+            return {"v": 1, "op": "remove", "revision": manager.revision, "recordId": record_id}
+        raise ValueError("invalid bookmark operation")
+
     async def dispatch(self, name: str, args: str) -> dict[str, object]:
         try:
             data = await self._action(name, args.strip())
@@ -202,6 +313,8 @@ class CodingSessionActions:
             }
         if name == "export":
             return self.files.export(session, args or "html")
+        if name == "bookmark":
+            return await self._bookmark(args)
         if name == "tree" and args.startswith("draft-v1:"):
             return _draft_page(session, args)
         if name in {"branch", "tree"} and self.mode(name, args) == "read":

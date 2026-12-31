@@ -37,6 +37,7 @@ from loushang.appserver.protocol import (
 from loushang.tui import CompletionItem, CompletionProvider
 from loushang.tui.completion import SlashCommand
 
+from ..conversation.bookmarks import bookmark_payload, format_bookmark, prepare_bookmark
 from ..conversation.jobs import format_jobs
 from ..conversation.session_exchange import QueueWithdrawal, SessionExchange
 from ..selection.catalog import (
@@ -249,9 +250,7 @@ class HostedSessionCommandUI:
         ):
             return
         model_prefix = self.models_available and prefix.startswith("/model ")
-        if not model_prefix and (
-            self.client is None or command_name(prefix) in self._local_names
-        ):
+        if not model_prefix and (self.client is None or command_name(prefix) in self._local_names):
             return
         now = asyncio.get_running_loop().time()
         if self._prefix == prefix and now - self._checked_at < 2:
@@ -269,19 +268,13 @@ class HostedSessionCommandUI:
                         _model_choices(models), current_value=models.current_id
                     )
                 elif client is not None:
-                    catalog = await client.session_command_catalog(
-                        control, client.service_instance_id, prefix
-                    )
+                    catalog = await client.session_command_catalog(control, client.service_instance_id, prefix)
             except (AppServiceError, ExecutionServiceErrorV1):
                 catalog = None
             finally:
                 self._catalog_pending = False
             if current() and shell.screen.composer.value == prefix:
-                changed = (
-                    catalog != self._catalog
-                    or prefix != self._prefix
-                    or arguments != self._model_arguments
-                )
+                changed = (catalog, prefix, arguments) != (self._catalog, self._prefix, self._model_arguments)
                 self._catalog, self._prefix, self._checked_at = catalog, prefix, now
                 self._model_arguments = arguments
                 if changed:
@@ -393,7 +386,7 @@ class HostedSessionCommandUI:
 
         self._run_read(run, current)
 
-    def submit(self, text: str, *, uploaded: str | None = None) -> None:
+    def submit(self, text: str, *, prepared: str | None = None) -> None:
         client, control, window, current = self._target()
         instance = client.service_instance_id
         parts = text[1:].split(maxsplit=1)
@@ -405,28 +398,32 @@ class HostedSessionCommandUI:
 
         files = SessionExchange(partial(_exchange, client, control, instance), current)
         transfer = name in {"import", "export"}
-        if transfer and uploaded is None and window.identity in self._transfers:
+        if transfer and prepared is None and window.identity in self._transfers:
             raise ValueError("Session file transfer in progress")
-        if name == "import" and uploaded is None:
-            async def stage() -> None:
-                try:
-                    token = await files.stage(args)
-                finally:
-                    self._transfers.discard(window.identity)
-                if current():
-                    self.submit(text, uploaded=token)
-            self._run_read(stage, current)
-            self._transfers.add(window.identity)
-            return
-        args = files.export_format(args) if name == "export" else uploaded or args
 
-        picker = self._shell.picker
-        revision = window.draft_revision + 1  # The router clears the submitted command once.
-
-        async def read_page(page: str) -> dict[str, object]:
+        async def read_page(page: str, command: str = "tree") -> dict[str, object]:
             if not current():
                 raise ValueError("Session changed")
-            return (await client.read_session_command(control, instance, SessionCommandInvocationV1("tree", page))).data
+            return (await client.read_session_command(control, instance, SessionCommandInvocationV1(command, page))).data
+
+        if name in {"import", "bookmark"} and prepared is None:
+            payload = bookmark_payload(args) if name == "bookmark" else None
+
+            async def stage() -> None:
+                try:
+                    value = await files.stage(args) if payload is None else await prepare_bookmark(payload, read_page)
+                finally:
+                    if transfer:
+                        self._transfers.discard(window.identity)
+                if current():
+                    self.submit(text, prepared=value)
+            self._run_read(stage, current)
+            if transfer:
+                self._transfers.add(window.identity)
+            return
+        args = files.export_format(args) if name == "export" else prepared or args
+        picker = self._shell.picker
+        revision = window.draft_revision + 1  # The router clears the submitted command once.
 
         async def wait_for_result(record: ExecutionRecordV1, sid: str) -> None:
             while current() and not record.state.status.terminal:
@@ -592,7 +589,10 @@ class HostedSessionCommandUI:
         self._shell.screen.show_command_details("Session commands", "\n".join(lines) or "No Session commands")
 
     def _show_result(self, title: str, result: SessionCommandResultV1) -> None:
-        self._shell.screen.show_command_details(title, json.dumps(result.data, indent=2, ensure_ascii=False))
+        data = result.data
+        bookmark = title == "/bookmark" or data.get("command") == "bookmark"
+        details = format_bookmark(data) if bookmark else json.dumps(data, indent=2, ensure_ascii=False)
+        self._shell.screen.show_command_details(title, details)
 
     def _present_result(self, record: ExecutionRecordV1, result: SessionCommandResultV1 | None) -> None:
         status = record.state.status.value

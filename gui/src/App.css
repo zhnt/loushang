@@ -349,19 +349,16 @@ details[open] > summary::after { transform: translateY(1px) rotate(225deg); }
   margin-block-start: 3px;
 }
 .message:last-child { margin-block-end: 0; }
+.reply-actions { gap: 2px; }
 @media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
-  .message:has(> .reply-actions) { position: relative; }
   .reply-actions {
     --panel-icon-size: 24px;
-    position: absolute;
-    inset-block-end: 0;
-    inset-inline-start: 100%;
-    margin: 0;
     opacity: 0;
     pointer-events: none;
   }
   .message:is(:hover, :focus-within) > .reply-actions,
-  .reply-actions:has([data-outcome]) { opacity: 1; pointer-events: auto; }
+  .reply-actions:has([data-outcome]),
+  .reply-actions:focus-within { opacity: 1; pointer-events: auto; }
 }
 .change-files button { min-height: 36px; font-size: 13px; }
 .change-card strong, .activity-summary strong { font-size: 13px; }

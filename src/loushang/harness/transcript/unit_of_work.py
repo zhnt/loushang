@@ -213,11 +213,14 @@ class AgentTranscriptUnitOfWork:
             operation_id=_create_operation_id(key) if create_operation_id is None else create_operation_id,
         )
         try:
+            from loushang.harness.transcript.bookmarks import is_bookmark_record
+
             repository = ConversationRepository.from_snapshot(
                 snapshot,
                 record_id=lambda record: record.record_id,
                 parent_id=lambda record: record.parent_id,
                 leaf_id=leaf_id,
+                is_trailing_annotation=is_bookmark_record,
             )
             return cls(
                 backend=backend,
@@ -252,11 +255,20 @@ class AgentTranscriptUnitOfWork:
         resolved_clock = clock or _utc_now
         load_result = await backend.load(key)
         _require_matching_identity(key, load_result.snapshot.header)
+        if leaf_id is None:
+            from loushang.harness.transcript.bookmarks import (
+                resolve_agent_transcript_leaf,
+            )
+
+            leaf_id = resolve_agent_transcript_leaf(load_result.snapshot.records)
+        from loushang.harness.transcript.bookmarks import is_bookmark_record
+
         open_result = ConversationRepository.open(
             load_result,
             record_id=lambda record: record.record_id,
             parent_id=lambda record: record.parent_id,
             leaf_id=leaf_id,
+            is_trailing_annotation=is_bookmark_record,
         )
         repository = open_result.repository
         return cls(
@@ -671,8 +683,25 @@ class AgentTranscriptUnitOfWork:
         patch: RecordAnnotationPatch,
         *,
         metadata: Mapping[str, JSONValue] | None = None,
+        expected_revision: int | None = None,
+        preserve_leaf: bool = False,
     ) -> AgentTranscriptCommit:
-        return await self.append(RECORD_ANNOTATION_PATCH_KIND, patch, metadata=metadata)
+        async with self._commit_lock:
+            if expected_revision is not None and self._revision != expected_revision:
+                from loushang.harness.transcript.bookmarks import (
+                    TranscriptRevisionConflict,
+                )
+
+                raise TranscriptRevisionConflict(self._revision)
+            record = self._record_factory.create(
+                RECORD_ANNOTATION_PATCH_KIND,
+                patch,
+                parent_id=self.leaf_id,
+                metadata=metadata,
+            )
+            return await self._finish_commit_atomically(
+                record, preserve_leaf=preserve_leaf
+            )
 
     async def append_metadata_patch(
         self,
@@ -1071,6 +1100,8 @@ class AgentTranscriptUnitOfWork:
     async def _commit_locked(
         self,
         record: AgentTranscriptRecord,
+        *,
+        preserve_leaf: bool = False,
     ) -> AgentTranscriptCommit:
         if record.parent_id != self.leaf_id:
             raise ValueError(
@@ -1080,12 +1111,16 @@ class AgentTranscriptUnitOfWork:
         # A materialized strict transcript can validate the new link without
         # copying historical indexes. Publish it only after the Store receipt.
         plan = (
-            self._repository.prepare_incremental_append((record,))
+            self._repository.prepare_incremental_append(
+                (record,), preserve_leaf=preserve_leaf
+            )
             if self._materialized
             else None
         )
         candidate = (
-            await asyncio.to_thread(self._repository.with_appended, record)
+            await asyncio.to_thread(
+                self._repository.with_appended, record, preserve_leaf=preserve_leaf
+            )
             if plan is None
             else None
         )
@@ -1232,6 +1267,7 @@ class AgentTranscriptUnitOfWork:
         record: AgentTranscriptRecord,
         *,
         propagate_cancellation: bool = False,
+        preserve_leaf: bool = False,
     ) -> AgentTranscriptCommit:
         """Finish an accepted commit before releasing the lock.
 
@@ -1244,7 +1280,9 @@ class AgentTranscriptUnitOfWork:
 
         self._require_record_model_input_lineage(record)
         _require_model_input_record_size(record, self._profile)
-        operation = asyncio.create_task(self._commit_locked(record))
+        operation = asyncio.create_task(
+            self._commit_locked(record, preserve_leaf=preserve_leaf)
+        )
         caller = asyncio.current_task()
         cancellation_requested = False
         while not operation.done():

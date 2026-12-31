@@ -44,12 +44,14 @@ class ConversationRepository(Generic[H, R]):
         parent_id: Callable[[R], str | None],
         mode: BranchMode = "strict",
         leaf_id: str | None = None,
+        is_trailing_annotation: Callable[[R], bool] | None = None,
     ) -> None:
         self._header = header
         self._records = list(records)
         self._record_id = record_id
         self._parent_id = parent_id
         self._mode = mode
+        self._is_trailing_annotation = is_trailing_annotation or (lambda _record: False)
         self._graph = self._build_graph(self._records)
         self._leaf_id = self._resolve_initial_leaf(leaf_id)
 
@@ -63,6 +65,7 @@ class ConversationRepository(Generic[H, R]):
         parent_id: Callable[[R], str | None],
         mode: BranchMode = "strict",
         leaf_id: str | None = None,
+        is_trailing_annotation: Callable[[R], bool] | None = None,
     ) -> ConversationRepository[H, R]:
         return cls(
             header=header,
@@ -71,6 +74,7 @@ class ConversationRepository(Generic[H, R]):
             parent_id=parent_id,
             mode=mode,
             leaf_id=leaf_id,
+            is_trailing_annotation=is_trailing_annotation,
         )
 
     @classmethod
@@ -82,6 +86,7 @@ class ConversationRepository(Generic[H, R]):
         parent_id: Callable[[R], str | None],
         mode: BranchMode = "strict",
         leaf_id: str | None = None,
+        is_trailing_annotation: Callable[[R], bool] | None = None,
     ) -> ConversationRepository[H, R]:
         return cls.create(
             header=snapshot.header,
@@ -90,6 +95,7 @@ class ConversationRepository(Generic[H, R]):
             parent_id=parent_id,
             mode=mode,
             leaf_id=leaf_id,
+            is_trailing_annotation=is_trailing_annotation,
         )
 
     @classmethod
@@ -101,6 +107,7 @@ class ConversationRepository(Generic[H, R]):
         parent_id: Callable[[R], str | None],
         mode: BranchMode = "strict",
         leaf_id: str | None = None,
+        is_trailing_annotation: Callable[[R], bool] | None = None,
     ) -> ConversationOpenResult[H, R]:
         repository = cls.from_snapshot(
             load_result.snapshot,
@@ -108,6 +115,7 @@ class ConversationRepository(Generic[H, R]):
             parent_id=parent_id,
             mode=mode,
             leaf_id=leaf_id,
+            is_trailing_annotation=is_trailing_annotation,
         )
         return ConversationOpenResult(
             repository=repository,
@@ -141,11 +149,9 @@ class ConversationRepository(Generic[H, R]):
         self._leaf_id = record_id
         return record_id
 
-    def with_appended(self, record: R) -> ConversationRepository[H, R]:
-        return self.with_appended_records((record,))
 
     def with_appended_records(
-        self, records: Sequence[R]
+        self, records: Sequence[R], *, preserve_leaf: bool = False
     ) -> ConversationRepository[H, R]:
         """Validate a detached append without rebuilding stable prefix links.
 
@@ -162,11 +168,16 @@ class ConversationRepository(Generic[H, R]):
         candidate = copy(self)
         candidate._records = [*self._records, *appended]
         candidate._graph = graph
-        candidate._leaf_id = record_id
+        candidate._leaf_id = self._leaf_id if preserve_leaf else record_id
         return candidate
 
+    def with_appended(
+        self, record: R, *, preserve_leaf: bool = False
+    ) -> ConversationRepository[H, R]:
+        return self.with_appended_records((record,), preserve_leaf=preserve_leaf)
+
     def prepare_incremental_append(
-        self, records: Sequence[R]
+        self, records: Sequence[R], *, preserve_leaf: bool = False
     ) -> PreparedRepositoryAppend[H, R] | None:
         """Prevalidate a strict suffix while keeping all published indexes fixed."""
 
@@ -176,7 +187,12 @@ class ConversationRepository(Generic[H, R]):
         last_id = self._record_id(graph.records[-1]) if graph.records else self._leaf_id
         if graph.records and (not isinstance(last_id, str) or not last_id):
             raise ValueError("Conversation record id must be a non-empty string")
-        return PreparedRepositoryAppend(self, graph, self._leaf_id, last_id)
+        return PreparedRepositoryAppend(
+            self,
+            graph,
+            self._leaf_id,
+            self._leaf_id if preserve_leaf else last_id,
+        )
 
     def publish_incremental_append(
         self, plan: PreparedRepositoryAppend[H, R]
@@ -300,8 +316,25 @@ class ConversationRepository(Generic[H, R]):
             return leaf_id
         if not self._records:
             return None
-        candidate = self._record_id(self._records[-1])
-        return candidate if self._graph.get(candidate) is not None else None
+        candidate_record = self._records[-1]
+        candidate = self._record_id(candidate_record)
+        if self._graph.get(candidate) is None:
+            return None
+        if not self._is_trailing_annotation(candidate_record):
+            return candidate
+        # Trailing bookmark annotations attach to the real leaf without
+        # advancing it, so walk their parent links to recover that leaf.
+        seen: set[str] = set()
+        current: str | None = candidate
+        while current is not None and current not in seen:
+            seen.add(current)
+            record = self._graph.get(current)
+            if record is None:
+                return None
+            if not self._is_trailing_annotation(record):
+                return current
+            current = self._parent_id(record)
+        return None
 
 
 @dataclass(frozen=True)

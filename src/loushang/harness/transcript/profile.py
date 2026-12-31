@@ -93,6 +93,8 @@ def create_transcript_branch_repository(
     leaf_id: str | None = None,
 ) -> ConversationRepository[_TranscriptHeaderT, AgentTranscriptRecord]:
     """Build the native parent-linked repository with an explicit integrity mode."""
+    from loushang.harness.transcript.bookmarks import is_bookmark_record
+
     return ConversationRepository.create(
         header=header,
         records=records,
@@ -100,6 +102,7 @@ def create_transcript_branch_repository(
         parent_id=lambda record: record.parent_id,
         mode=mode,
         leaf_id=leaf_id,
+        is_trailing_annotation=is_bookmark_record,
     )
 
 

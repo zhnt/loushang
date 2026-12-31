@@ -237,7 +237,8 @@
     "close": "关闭工作面板",
     "panels": "工作面板选项卡",
     "tasks": "执行",
-    "agents": "子智能体"
+    "agents": "子智能体",
+    "bookmarks": "书签"
   },
   "tasks": {
     "projection": "任务视图",

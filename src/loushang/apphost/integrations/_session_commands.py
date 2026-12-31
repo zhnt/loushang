@@ -62,6 +62,7 @@ def history_catalog(prefix: str, *, restore: bool = False) -> SessionCommandCata
     choices = [
         SessionCommandChoiceV1("session", "Show session info", "builtin", (), "", None, True),
         SessionCommandChoiceV1("tree", "View session history", "builtin", (), "", None, True),
+        SessionCommandChoiceV1("bookmark", "View message bookmarks", "builtin", (), "", None, True),
     ]
     if restore:
         choices.append(SessionCommandChoiceV1("restore", "Restore session controls", "builtin", (), "", None))
@@ -345,7 +346,9 @@ class HostedSessionCommands(Generic[SessionT]):
             data = _project_result(result, self._project_product_fields)
             if result.get("status") != "ok":
                 error = (
-                    "command_invalid_arguments"
+                    "bookmark_conflict"
+                    if name == "bookmark" and result.get("error") == "bookmark_conflict"
+                    else "command_invalid_arguments"
                     if result.get("status") == "error"
                     else "command_unavailable"
                 )

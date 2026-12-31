@@ -115,6 +115,25 @@ interface LanguageServer {
   readonly discarded_diagnostic_publications: number;
 }
 
+export interface BookmarkEntry {
+  readonly recordId: string;
+  readonly name: string;
+  readonly role: "user" | "assistant";
+  readonly text: string;
+  readonly textTruncated?: boolean;
+}
+
+export interface BookmarkNeighbor {
+  readonly recordId: string;
+  readonly text: string;
+}
+
+export type BookmarkRequest =
+  | { readonly op: "list"; readonly query?: string; readonly cursor?: string }
+  | { readonly op: "show"; readonly recordId: string; readonly cursor?: string }
+  | { readonly op: "set"; readonly recordId: string; readonly name: string; readonly expectedRevision: number }
+  | { readonly op: "remove"; readonly recordId: string; readonly expectedRevision: number };
+
 export interface SessionCommandChoice {
   readonly name: string;
   readonly description?: string;
@@ -130,7 +149,19 @@ export interface SessionCommandData {
   readonly results?: { completed: number; skipped: number; errors: number };
   readonly detached?: boolean;
   readonly nodes?: readonly { id: string; parent?: string; text: string; active: boolean }[];
-  readonly next?: number;
+  readonly next?: number | string | BookmarkNeighbor | null;
+  readonly complete?: boolean;
+  readonly nextText?: string;
+  readonly textOffset?: number;
+  readonly textComplete?: boolean;
+  readonly v?: number;
+  readonly op?: string;
+  readonly revision?: number;
+  readonly error?: string;
+  readonly bookmarks?: readonly BookmarkEntry[];
+  readonly bookmark?: { readonly recordId: string; readonly name: string } | null;
+  readonly record?: { readonly recordId: string; readonly role: string; readonly text: string };
+  readonly previous?: BookmarkNeighbor | null;
   readonly createdSessionId?: string;
   readonly createdContinuityId?: string;
   readonly selected?: string;
@@ -210,6 +241,77 @@ export type SessionOperationReply = {
 export type SessionOperationPort = (
   scope: SessionOperationScope, operation: SessionOperation,
 ) => Promise<SessionOperationReply>;
+
+/** Submit a mutating Session command and reconcile its result through lookup. */
+export async function submitCommand(
+  request: SessionOperationPort,
+  scope: SessionOperationScope,
+  name: string,
+  args: string,
+  submissionId: string,
+): Promise<SessionCommandData> {
+  const reply = await request(scope, { action: "command", name, args, submissionId });
+  if (reply?.error) throw Error(reply.error);
+  let state = reply?.state;
+  let data = reply?.data;
+  if (!reply?.executionId && !state) throw Error("command_unconfirmed");
+  for (let attempt = 0; attempt < 150; attempt++) {
+    if (!state || state.status === "accepted" || state.status === "running") {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      const lookup = await request(scope, { action: "lookup", submissionId });
+      if (lookup?.error) throw Error(lookup.error);
+      if (lookup?.notFound) throw Error("command_unconfirmed");
+      state = lookup?.state;
+      data = lookup?.data;
+    }
+    if (state?.status === "succeeded") {
+      if (!data) {
+        const lookup = await request(scope, { action: "lookup", submissionId });
+        data = lookup?.data;
+      }
+      if (!data) throw Error("command_unconfirmed");
+      return data;
+    }
+    if (state?.status === "failed" || state?.status === "interrupted") {
+      if (data) return data;
+      throw Error(state.outcome?.errorCode ?? "command_failed");
+    }
+  }
+  throw Error("command_unconfirmed");
+}
+
+export async function readCommand(
+  request: SessionOperationPort,
+  scope: SessionOperationScope,
+  name: string,
+  args: string,
+): Promise<SessionCommandData> {
+  const reply = await request(scope, { action: "command", name, args });
+  if (reply?.error) throw Error(reply.error);
+  if (!reply?.data) throw Error("command_unavailable");
+  return reply.data;
+}
+
+function bookmarkArgs(payload: BookmarkRequest): string {
+  return JSON.stringify({ v: 1, ...payload });
+}
+
+export function readBookmark(
+  request: SessionOperationPort,
+  scope: SessionOperationScope,
+  payload: BookmarkRequest,
+): Promise<SessionCommandData> {
+  return readCommand(request, scope, "bookmark", bookmarkArgs(payload));
+}
+
+export function writeBookmark(
+  request: SessionOperationPort,
+  scope: SessionOperationScope,
+  payload: BookmarkRequest,
+  submissionId: string,
+): Promise<SessionCommandData> {
+  return submitCommand(request, scope, "bookmark", bookmarkArgs(payload), submissionId);
+}
 
 /** Reassemble one controller-bound inspection. Never publish partial or mixed projections. */
 export function inspectPermission(

@@ -98,6 +98,10 @@ class AgentTranscriptSession:
         self._commit_observer = observer
 
     @property
+    def revision(self) -> int:
+        return self._transcript.revision
+
+    @property
     def is_materialized(self) -> bool:
         return self._transcript.is_materialized
 
@@ -406,6 +410,69 @@ class AgentTranscriptSession:
             )
         )
         self._record_label_entry(commit.record)
+        return self._complete_commit(commit)
+
+    def get_bookmarks(self) -> dict[str, str]:
+        from loushang.harness.transcript.bookmarks import build_bookmark_index
+
+        return build_bookmark_index(self._transcript.records)
+
+    async def set_bookmark(
+        self,
+        target_id: str,
+        name: str | None,
+        *,
+        expected_revision: int,
+    ) -> str:
+        from loushang.harness.transcript.bookmarks import (
+            BOOKMARK_NAMESPACE,
+            TranscriptRevisionConflict,
+            valid_bookmark_target,
+        )
+
+        if self._transcript.revision != expected_revision:
+            raise TranscriptRevisionConflict(self._transcript.revision)
+        record = self._transcript.get(target_id)
+        if not valid_bookmark_target(record):
+            raise ValueError("invalid bookmark target")
+        normalized = _normalize_nonblank(name) or ""
+        commit = await self._transcript.append_annotation_patch(
+            RecordAnnotationPatch(
+                target_record_id=target_id,
+                namespace=BOOKMARK_NAMESPACE,
+                operation="set",
+                value=normalized,
+            ),
+            expected_revision=expected_revision,
+            preserve_leaf=True,
+        )
+        return self._complete_commit(commit)
+
+    async def remove_bookmark(
+        self,
+        target_id: str,
+        *,
+        expected_revision: int,
+    ) -> str:
+        from loushang.harness.transcript.bookmarks import (
+            BOOKMARK_NAMESPACE,
+            TranscriptRevisionConflict,
+        )
+
+        if self._transcript.revision != expected_revision:
+            raise TranscriptRevisionConflict(self._transcript.revision)
+        if self._transcript.get(target_id) is None:
+            raise ValueError("invalid bookmark target")
+        commit = await self._transcript.append_annotation_patch(
+            RecordAnnotationPatch(
+                target_record_id=target_id,
+                namespace=BOOKMARK_NAMESPACE,
+                operation="remove",
+                value=None,
+            ),
+            expected_revision=expected_revision,
+            preserve_leaf=True,
+        )
         return self._complete_commit(commit)
 
     async def append_conversation_name(self, name: str | None) -> str:

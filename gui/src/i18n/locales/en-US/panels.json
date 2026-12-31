@@ -238,7 +238,8 @@
     "close": "Close Work Dock",
     "panels": "Work Dock panels",
     "tasks": "Execution",
-    "agents": "Subagents"
+    "agents": "Subagents",
+    "bookmarks": "Bookmarks"
   },
   "tasks": {
     "projection": "Task projection",
