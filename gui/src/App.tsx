@@ -34,6 +34,7 @@ import { ProjectNavigation } from "./ProjectNavigation";
 import { projectKey, TEMPORARY_WORKSPACE, workspaceName, type ManagedProjectNavigation, type ProjectChat, type ProjectNavigationProps } from "./client/projectDirectory";
 import { UiIcon } from "./UiIcon";
 import { SessionControls, type SessionPanel } from "./SessionControls";
+import { BookmarkPanel, type BookmarkTarget } from "./BookmarkPanel";
 import { askSideQuestion, type SideQuestion, type PendingSessionMutation } from "./client/sessionOperations";
 import { DesktopFrame, PanelIcon } from "./DesktopFrame";
 import { readLayoutPreferences, saveLayoutPreferences } from "./layoutPreferences";
@@ -70,6 +71,12 @@ function imageFailureNotice(reason: string | undefined): Notice | undefined {
   if (reason === "image_input_unsupported") return { key: "notice.imageInputUnsupported" };
   if (reason === "resource_unavailable") return { key: "notice.resourceUnavailable" };
   return undefined;
+}
+
+function bookmarksAllowed(message: ConversationMessage) {
+  return (message.role === "user" || message.role === "assistant")
+    && message.phase === "complete"
+    && message.id.startsWith("live-") === false;
 }
 
 function copyableReplies(messages: readonly ConversationMessage[], waiting: boolean) {
@@ -150,6 +157,7 @@ const dockTabs = [
   { id: "tasks", label: "panels:dock.tasks" },
   { id: "review", label: "panels:changes.review" },
   { id: "attachments", label: "session:attachments.sessionResources" },
+  { id: "bookmarks", label: "panels:dock.bookmarks" },
   { id: "agents", label: "panels:dock.agents" },
 ] as const;
 
@@ -187,6 +195,7 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
     scope: string; owner: typeof client; serial: number; side?: SideQuestion;
   } | null>(null);
   const panelSerial = useRef(0);
+  const [bookmarkTarget, setBookmarkTarget] = useState<{ scope: string; target: BookmarkTarget } | null>(null);
   const historyReceipts = useRef(new Map<string, string>());
   const inputVersion = useRef(0);
   const [restore, setRestore] = useState<{
@@ -539,6 +548,11 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
   const goalPanelOpen = state.local.dockOpen && dockTab === "tasks" && goalPanelScope !== null;
   const rightVisible = Boolean(selected) && state.local.dockOpen;
   const openTasks = () => dispatch({ type: "dock.opened", tab: "tasks" });
+  function openBookmark(target: BookmarkTarget) {
+    if (!modelScope) return;
+    setBookmarkTarget({ scope: modelScope, target });
+    dispatch({ type: "dock.opened", tab: "bookmarks" });
+  }
   const toggleEnvironment = () => dispatch(environmentOpen ? { type: "dock.closed" } : { type: "dock.opened", tab: "environment" });
   const toggleDock = () => dispatch(panelOpen ? { type: "dock.closed" }
     : { type: "dock.opened", tab: dockTab });
@@ -622,6 +636,8 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
   const permissionPort = useMemo(() => selectedId && modelScope && serviceInstanceId && connectionEpoch && client.sessionOperation ? {
     request: client.sessionOperation, sessionId: selectedId, serviceInstanceId, connectionEpoch,
   } : undefined, [client.sessionOperation, selectedId, modelScope, serviceInstanceId, connectionEpoch]);
+  const bookmarkScope = selected && permissionPort && state.remote.source.kind === "live"
+    ? permissionPort : undefined;
   const permissionsVisible = rightVisible && dockTab === "tasks";
   const permissionsPanel = useRef<HTMLDetailsElement>(null);
   const [openPermissionsFor, setOpenPermissionsFor] = useState<string | null>(null);
@@ -1227,7 +1243,7 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
                           : message.systemNotice === "responseFailed" ? t("session:transcript.responseFailed") : message.content}
                       </p>
                     ) : (
-                      <article className={`message ${message.role}`} key={message.id} aria-label={t("session:transcript.message", { role: valueLabel(message.role) })}>
+                      <article className={`message ${message.role}`} key={message.id} id={`message-${message.id}`} aria-label={t("session:transcript.message", { role: valueLabel(message.role) })}>
                         <div className="message-meta">
                           <strong>{message.role === "user" ? t("session:transcript.you") : t("session:transcript.harness")}</strong>
                           <span>{valueLabel(message.phase)}</span>
@@ -1241,9 +1257,15 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
                             revealFile={openWorkspacePath} />
                           : message.content || !message.resourceIds?.length
                             ? <p>{message.content || t(message.phase === "streaming" ? "session:transcript.waiting" : "session:transcript.noText")}</p> : null}
-                        {replyCopies.has(message.id)
-                          ? <div className="reply-actions"><CopyButton text={replyCopies.get(message.id)!}
-                              icon feedbackMs={1600} label={t("session:transcript.copyReply")} /></div>
+                        {(replyCopies.has(message.id) || (bookmarkScope && bookmarksAllowed(message)))
+                          ? <div className="reply-actions">
+                              {replyCopies.has(message.id) ? <CopyButton text={replyCopies.get(message.id)!}
+                                icon feedbackMs={1600} label={t("session:transcript.copyReply")} /> : null}
+                              {bookmarkScope && bookmarksAllowed(message) ? <button type="button" className="panel-icon-button"
+                                aria-label={t("session:bookmarks.mark")} data-tooltip={t("session:bookmarks.mark")}
+                                onClick={() => openBookmark({ recordId: message.id, role: message.role, text: message.content })}>
+                                <UiIcon name="pin" /></button> : null}
+                            </div>
                           : null}
                       </article>
                     ); })}
@@ -1476,6 +1498,20 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
             onToggleActivity={(id) => dispatch({ type: "activity.toggled", activityGroupId: id })}
             onSelectTask={(taskId) => dispatch({ type: "task.selected", taskId })}
             onSelectAgent={(agentRunId) => dispatch({ type: "agent.selected", agentRunId })}
+            bookmarkPanel={bookmarkScope && <BookmarkPanel key={modelScope}
+              request={bookmarkScope.request} scope={bookmarkScope}
+              enabled={mutationsAllowed && !modelRunning}
+              target={bookmarkTarget?.scope === modelScope ? bookmarkTarget.target : null}
+              onClearTarget={() => setBookmarkTarget(null)}
+              onOpenMessage={(recordId) => {
+                setBookmarkTarget(null);
+                if (selected.messages.some((message) => message.id === recordId)) {
+                  showTranscriptTarget(`message-${recordId}`);
+                } else {
+                  setNotice({ key: "notice.bookmarkNotInWindow" });
+                }
+              }}
+            />}
           />
         ) : null}
       </main>
@@ -1847,6 +1883,7 @@ interface WorkDockProps {
   readonly onToggleActivity: (id: string) => void;
   readonly onSelectTask: (taskId: string) => void;
   readonly onSelectAgent: (agentRunId: string) => void;
+  readonly bookmarkPanel?: React.ReactNode;
 }
 
 function WorkDock(props: WorkDockProps) {
@@ -1856,10 +1893,12 @@ function WorkDock(props: WorkDockProps) {
   const resourceVersion = session.messages.filter((message) => message.resourceIds?.length).slice(-1)[0]?.id ?? "";
   const resources = useSessionResources(open ? resourceClient : undefined, session.id, resourceVersion);
   const hasAttachments = Boolean(resourceClient && resources.ids.length);
-  const tab = requestedTab === "attachments" && !hasAttachments ? "environment" : requestedTab;
-  const facet = tab === "environment" || tab === "attachments" ? "workspace" : tab === "review" ? "changes" : tab;
-  const available = hasCapability(state, facet);
   const live = state.remote.source.kind === "live";
+  const tab = requestedTab === "attachments" && !hasAttachments ? "environment"
+    : requestedTab === "bookmarks" && !live ? "environment" : requestedTab;
+  const facet = tab === "environment" || tab === "attachments" || tab === "bookmarks" ? "workspace"
+    : tab === "review" ? "changes" : tab;
+  const available = tab === "bookmarks" ? live : hasCapability(state, facet);
   const [inspectionRefresh, setInspectionRefresh] = useState(0);
   const showRefresh = live && props.inspectWorkspace && (tab === "environment" || tab === "review");
   const agentsAvailable = hasCapability(state, "agents");
@@ -1883,7 +1922,8 @@ function WorkDock(props: WorkDockProps) {
       </header>
       <nav className="dock-tabs" aria-label={t("panels:dock.panels")}>
         {dockTabs.filter((item) => (item.id !== "agents" || agentsAvailable)
-          && (item.id !== "attachments" || hasAttachments)).map((item) => (
+          && (item.id !== "attachments" || hasAttachments)
+          && (item.id !== "bookmarks" || live)).map((item) => (
           <button type="button" key={item.id} aria-pressed={tab === item.id} onClick={() => onTab(item.id)}>
             <span>{t(item.label)}</span>
           </button>
@@ -1901,6 +1941,8 @@ function WorkDock(props: WorkDockProps) {
         </div>
         {tab === "tasks" ? null : tab === "attachments" && resourceClient
           ? open && <SessionResources client={resourceClient} sessionId={session.id} resources={resources} />
+          : tab === "bookmarks"
+          ? open && props.bookmarkPanel
           : tab === "environment" && live ? <>
           <LiveContextPanel state={state} session={session} workspacePath={props.workspacePath}
             temporary={props.temporaryWorkspace} openPath={props.openWorkspacePath}>

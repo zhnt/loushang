@@ -81,6 +81,8 @@ class CodingHostedExecutionSessionV1(
             return history_page(
                 history.records, {row.record_id for row in history.selected_records}, name, args,
             )
+        if name == "bookmark":
+            return _detached_bookmarks(history.records, args, selected_records=history.selected_records)
         raise ValueError("runtime required")
 
     def _require_session_commands(self) -> HostedLanguageServerCommands:
@@ -103,6 +105,69 @@ class CodingHostedExecutionSessionV1(
 
     def _allows_interactive_goal(self) -> bool:
         return type(self) is CodingHostedExecutionSessionV1
+
+
+def _detached_bookmarks(records, args: str, *, selected_records=()) -> dict[str, object]:
+    import json
+
+    from loushang.harness.transcript.bookmark_query import (
+        bookmark_list_result,
+        bookmark_show_result,
+    )
+    from loushang.harness.transcript.bookmarks import build_bookmark_index
+
+    if not args.strip():
+        payload: dict[str, object] = {}
+    else:
+        parsed = json.loads(args)
+        if not isinstance(parsed, dict) or parsed.get("v") != 1:
+            raise ValueError("invalid bookmark payload")
+        payload = parsed
+    op = payload.get("op")
+    by_id = {row.record_id: row for row in records}
+    index = build_bookmark_index(records)
+
+    def get_record(record_id: str):
+        return by_id.get(record_id)
+
+    def get_path(record_id: str):
+        path = []
+        current = by_id.get(record_id)
+        seen: set[str] = set()
+        while current is not None and current.record_id not in seen:
+            seen.add(current.record_id)
+            path.append(current)
+            current = by_id.get(current.parent_id) if current.parent_id else None
+        path.reverse()
+        return path
+
+    def get_children(record_id: str):
+        return [row for row in records if row.parent_id == record_id]
+
+    revision = len(records)
+    if op == "list":
+        result = bookmark_list_result(
+            index, get_record, revision=revision, payload=payload
+        )
+        result["detached"] = True
+        return result
+    if op == "show":
+        record_id = payload.get("recordId")
+        if not isinstance(record_id, str) or not record_id:
+            raise ValueError("missing bookmark record id")
+        result = bookmark_show_result(
+            index,
+            get_record,
+            get_path,
+            get_children,
+            revision=revision,
+            record_id=record_id,
+            payload=payload,
+            active_path=selected_records or records,
+        )
+        result["detached"] = True
+        return result
+    raise ValueError("runtime required")
 
 
 def create_coding_execution_service_binding(
