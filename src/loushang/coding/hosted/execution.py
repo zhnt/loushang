@@ -50,6 +50,7 @@ class CodingHostedExecutionSessionV1(
     _detached_goal_type = CodingDeferredHostedSessionV1
     _session_commands_factory = staticmethod(partial(
         HostedLanguageServerCommands, actions_factory=CodingSessionActions,
+        observe_pending_tools=True,
         command=_SESSION_COMMAND_NAME, disabled_message=_SESSION_DISABLED_MESSAGE,
     ))
 
