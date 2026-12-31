@@ -332,19 +332,23 @@ class CodingLegacyLocalBindingCatalog(
     _acceptance_type = CodingLegacyLocalAcceptanceV1
 
 
-# Both published v1 capability wheel identities share the same filename.
-# Reopen retains the exact digest already selected by the workspace's Product.
+# Each v1 release shipped with LF and Windows CRLF sources under one filename.
+# Pin both byte variants per release so reopening never rewrites a workspace's Wheel.
 _worker_source_files = ExactProductSourceFiles(
     "Coding",
     lambda: _MAX_WHEEL_BYTES,
     retained_identities={
         "coding_arch_default-1-py3-none-any.whl": (
             (5966, "b2f1a9292770bef279908652b21529c546703309883d395a31b548ffafaf81b7"),
+            (6082, "999ae31769bb00421e5070505dc32f5e98a43a0a6d689e7f3e50e97e3a44b4d5"),
             (5524, "539a12e96cb39388c6e30aa3fe0d8cc5c451973cb84f4a58a266a88a55706c87"),
+            (5630, "d85b59030bc0ac9d0f2d7f1680cc116e48d295e39dbc3a61c01e88f68afbc7aa"),
         ),
         "coding_lsp_default-1-py3-none-any.whl": (
             (5978, "4e3448f6c73608c36187350831137d65b99a15091b72b8eefe6874c53fd185d8"),
+            (6095, "8dba422c0b50c3b9f5f10fa656b93a1167bf1ebe536ebce3e667a3d0b0bcc866"),
             (5536, "30563a8c46adac6a6ede97108ccf79009d1bbbc0a75200bd044951187b1a11e5"),
+            (5643, "8d24ae9828aa534f9bc5cbe2745c99dcfc597445cf3dceace4a94247a5ed9a20"),
         ),
     },
 )

@@ -15,6 +15,7 @@ from base64 import b64decode
 from contextlib import closing, contextmanager
 from functools import partial
 from hashlib import sha256
+from io import BytesIO
 from pathlib import Path
 
 import pytest
@@ -37,6 +38,7 @@ from loushang.harness.package_product._coding_package_layout import (
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeRequestV1,
 )
+from loushang.harness.resources.packages._wheel_archive import pack_distribution_wheel
 from loushang.harness.resources.packages.product_legacy_source_wheel import (
     _reacquire_legacy_local_plugin_wheel,
 )
@@ -283,14 +285,34 @@ def test_installed_wheel(plugin_id):
         assert body == b64decode(expected["retained_provider_wheels"][plugin_id])
 
 
+def _windows_provider_wheel(plugin_id: str, body: bytes) -> bytes:
+    """Rebuild a frozen LF Wheel as shipped from a Windows CRLF checkout."""
+    inventory = wheel._INSTALLED_WHEELS
+    spec = inventory.capabilities[plugin_id]
+    with zipfile.ZipFile(BytesIO(body)) as archive:
+        # Only checked-out files change. Regenerate RECORD from the resulting bytes.
+        files = {
+            name: archive.read(name).replace(b"\n", b"\r\n")
+            for name in archive.namelist() if name.startswith(f"{spec.package_name}/")
+        }
+    return pack_distribution_wheel(
+        files, dist_info=spec.dist_info, distribution=spec.distribution_name,
+        version=spec.version, metadata_version=inventory.recipe.metadata_version,
+        metadata_encoding="utf-8", wheel_metadata=inventory.recipe.wheel_metadata,
+    )
+
+
+@pytest.mark.parametrize("crlf", (False, True), ids=("lf", "crlf"))
 @pytest.mark.parametrize("variant", ("original_provider_wheels", "retained_provider_wheels"))
-def test_fenced_product_reopens_retained_provider_wheels(tmp_path, monkeypatch, variant):
+def test_fenced_product_reopens_retained_provider_wheels(tmp_path, monkeypatch, variant, crlf):
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "home"))
     saved = json.loads(gzip.decompress(INSTALLED_EXPECTED.read_bytes()))
     retained = {
         plugin_id: b64decode(body)
         for plugin_id, body in saved[variant].items()
     }
+    if crlf:
+        retained = {key: _windows_provider_wheel(key, body) for key, body in retained.items()}
     workspace = tmp_path / "workspace"
     workspace.mkdir(mode=0o700)
     layout = resolve_coding_plugin_lifecycle_state_layout(workspace)
