@@ -42,6 +42,7 @@ if TYPE_CHECKING:
 
 from loushang.harness.journal._lookup import interactive_session_start
 from loushang.harness.journal._rooted_io import RootedFileIO
+from loushang.harness.package_product.migration.runtime import _FencedRuntime
 from loushang.harness.plugin_management._private_data_records import (
     private_data_identity_digest,
 )
@@ -72,7 +73,6 @@ from ._application_runtime import (
     _ProductSessionOwner,
     require_current_product_admission,
 )
-from ._legacy_runtime import _FencedRuntime
 from .product_local_wheel_runtime import WindowsLocalWheelProductSessionOwner
 
 _ATTEMPT_ID = re.compile(r"[0-9a-f]{32}\Z")

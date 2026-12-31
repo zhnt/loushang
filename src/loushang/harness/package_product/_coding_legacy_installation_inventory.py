@@ -1,66 +1,21 @@
-"""Bind the Coding Package policy to the authenticated legacy inventory reader."""
+"""Compatibility exports for migration.coding.installation_inventory."""
 
-from __future__ import annotations
-
-from loushang.harness.package_product._coding_legacy_desired_evidence import (
-    CodingLegacyDesiredError,
-)
-from loushang.harness.package_product._coding_legacy_instance_evidence import (
-    CodingLegacyInstanceEvidenceError,
-)
-from loushang.harness.package_product._coding_legacy_lock_evidence import (
-    CodingLegacyLockError,
-)
-from loushang.harness.package_product._coding_legacy_operation_evidence import (
-    CodingLegacyOperationEvidenceError,
-)
-from loushang.harness.package_product._coding_legacy_records import (
+from .migration.coding.installation_inventory import _BUILTINS as _BUILTINS
+from .migration.coding.installation_inventory import (
     _MAX_REMOVAL_BINDINGS as _MAX_REMOVAL_BINDINGS,
 )
-from loushang.harness.package_product._coding_legacy_records import (
+from .migration.coding.installation_inventory import (
     CodingLegacyBuiltinIntentV1 as CodingLegacyBuiltinIntentV1,
 )
-from loushang.harness.package_product._coding_legacy_records import (
+from .migration.coding.installation_inventory import (
     CodingLegacyInstalledState as CodingLegacyInstalledState,
 )
-from loushang.harness.package_product._coding_legacy_records import (
+from .migration.coding.installation_inventory import (
     CodingLegacyInventoryError as CodingLegacyInventoryError,
 )
-from loushang.harness.package_product._coding_legacy_snapshot_member import (
-    CodingFencedEpochRuntime,
-    _snapshot_reader,
+from .migration.coding.installation_inventory import (
+    _legacy_inventory_reader as _legacy_inventory_reader,
 )
-from loushang.harness.package_product._coding_package_layout import (
-    CodingPluginLifecycleStateLayout,
+from .migration.coding.installation_inventory import (
+    _read_legacy_inventory as _read_legacy_inventory,
 )
-from loushang.harness.package_product._coding_source_snapshot import (
-    _BUILTINS as _BUILTINS,
-)
-from loushang.harness.package_product._legacy_inventory import (
-    LegacyInventoryEvidence,
-    LegacyInventoryReader,
-)
-
-
-def _read_legacy_inventory(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    epoch_runtime: CodingFencedEpochRuntime,
-) -> LegacyInventoryEvidence:
-    reader = _snapshot_reader(lifecycle, epoch_runtime, require_current=True)
-    return _legacy_inventory_reader(lifecycle).read(reader)
-
-
-def _legacy_inventory_reader(
-    lifecycle: CodingPluginLifecycleStateLayout,
-) -> LegacyInventoryReader:
-    return LegacyInventoryReader(
-        layout=lifecycle,
-        product_id="coding",
-        builtin_ids=_BUILTINS,
-        inventory_error=CodingLegacyInventoryError,
-        lock_error=CodingLegacyLockError,
-        desired_error=CodingLegacyDesiredError,
-        operation_error=CodingLegacyOperationEvidenceError,
-        instance_error=CodingLegacyInstanceEvidenceError,
-        label="Coding",
-    )

@@ -31,6 +31,27 @@ from typing import (
 
 from loushang.harness.conversation import ConversationHeader
 from loushang.harness.journal import JournalLoadPolicy
+from loushang.harness.package_product.execution.source_catalog import (
+    WindowsRecordT,
+    _DataWheelSourceCatalog,
+    _DependencyWheelSourceCatalog,
+    _LegacyLocalSourceCatalog,
+    _PosixWorkerSourceCatalog,
+    _WindowsWorkerSourceCatalog,
+)
+from loushang.harness.package_product.migration.layout import (
+    LegacyPluginLifecycleLayout,
+    LegacyProductEpochLayout,
+)
+from loushang.harness.package_product.migration.runtime import (
+    _FencedRuntime,
+    handoff_product_open,
+    legacy_product_fence_exists,
+    matches_epoch_layout,
+    open_native_fenced_product_epoch,
+    open_read_only_fenced_product,
+)
+from loushang.harness.package_product.sources.wheel import LegacyAcceptanceT
 from loushang.harness.package_product.worker.history.access import (
     WORKER_OPT_IN_JOURNAL_NAME,
     _ReadOnlyOptIn,
@@ -120,25 +141,6 @@ from loushang.harness.workspace.paths import (
     resolve_workspace_directory_identity,
 )
 
-from ._legacy_runtime import (
-    LegacyPluginLifecycleLayout,
-    LegacyProductEpochLayout,
-    _FencedRuntime,
-    handoff_product_open,
-    legacy_product_fence_exists,
-    matches_epoch_layout,
-    open_native_fenced_product_epoch,
-    open_read_only_fenced_product,
-)
-from ._local_source_catalog import (
-    LegacyAcceptanceT,
-    WindowsRecordT,
-    _DataWheelSourceCatalog,
-    _DependencyWheelSourceCatalog,
-    _LegacyLocalSourceCatalog,
-    _PosixWorkerSourceCatalog,
-    _WindowsWorkerSourceCatalog,
-)
 from .product_local_wheel_runtime import (
     READ_ONLY_PRODUCT_JOURNAL_POLICY,
     PosixLocalWheelProductHostInputs,

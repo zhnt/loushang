@@ -1,42 +1,14 @@
-"""Strict frozen-settings match for installed local data Plugin Sources."""
+"""Compatibility exports for migration.coding.configured_source."""
 
-from __future__ import annotations
-
-from dataclasses import dataclass
-from typing import Literal
-
-from loushang.harness.package_product._coding_source_snapshot import _source_projection
-
-CodingLegacySourceScope = Literal["global", "project"]
-
-
-@dataclass(frozen=True, slots=True)
-class CodingLegacyLocalConfiguredSourceV1:
-    scope: CodingLegacySourceScope
-    path: str
-
-
-def match_coding_legacy_local_skill_configured_source(
-    projection: object,
-    *,
-    source_identity: str,
-    installed_source_identities: tuple[str, ...] | None = None,
-) -> CodingLegacyLocalConfiguredSourceV1 | None:
-    """Match one old data Source within the complete installed local set.
-
-    This is an inert assessment. It does not consume settings or authorize a
-    first fence; the caller must supply the verified frozen projection.
-    """
-
-    if type(source_identity) is not str:
-        raise ValueError("Legacy local data Source set is invalid")
-    matched = _source_projection.index_configured_local_sources(
-        projection,
-        (source_identity,) if installed_source_identities is None else installed_source_identities,
-        required_identity=source_identity,
-    ).get(source_identity)
-    return None if matched is None else CodingLegacyLocalConfiguredSourceV1(*matched)
-
+from .migration.coding.configured_source import (
+    CodingLegacyLocalConfiguredSourceV1 as CodingLegacyLocalConfiguredSourceV1,
+)
+from .migration.coding.configured_source import (
+    CodingLegacySourceScope as CodingLegacySourceScope,
+)
+from .migration.coding.configured_source import (
+    match_coding_legacy_local_skill_configured_source as match_coding_legacy_local_skill_configured_source,
+)
 
 __all__ = [
     "CodingLegacyLocalConfiguredSourceV1",

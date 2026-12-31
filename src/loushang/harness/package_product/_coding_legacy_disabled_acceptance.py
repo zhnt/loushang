@@ -1,33 +1,26 @@
-"""One-way Product acceptance of a reviewed disabled-only first-B snapshot."""
+"""Compatibility exports for migration.coding.disabled_acceptance."""
 
-from __future__ import annotations
-
-from loushang.harness.package_product._coding_legacy_disabled_review import (
-    review_coding_first_b_disabled_only,
-)
-from loushang.harness.package_product._coding_legacy_records import (
+from .migration.coding.disabled_acceptance import (
     _POSIX_DIAGNOSTICS as _POSIX_DIAGNOSTICS,
 )
-from loushang.harness.package_product._coding_legacy_records import (
-    CodingLegacyDisabledOnlyAcceptanceError,
-    CodingLegacyDisabledOnlyAcceptanceV1,
-    bind_coding_legacy_disabled_acceptance,
+from .migration.coding.disabled_acceptance import (
+    CodingLegacyDisabledOnlyAcceptanceError as CodingLegacyDisabledOnlyAcceptanceError,
 )
-from loushang.harness.package_product._coding_legacy_records import (
+from .migration.coding.disabled_acceptance import (
+    CodingLegacyDisabledOnlyAcceptanceV1 as CodingLegacyDisabledOnlyAcceptanceV1,
+)
+from .migration.coding.disabled_acceptance import (
     CodingLegacyDisabledOnlyReviewV1 as CodingLegacyDisabledOnlyReviewV1,
 )
-from loushang.harness.package_product._coding_package_layout import (
-    resolve_coding_package_epoch_layout,
+from .migration.coding.disabled_acceptance import (
+    _acceptance_journal as _acceptance_journal,
 )
-
-_acceptance_journal = bind_coding_legacy_disabled_acceptance(
-    review_coding_first_b_disabled_only, resolve_coding_package_epoch_layout,
+from .migration.coding.disabled_acceptance import (
+    accept_coding_first_b_disabled_only as accept_coding_first_b_disabled_only,
 )
-
-
-accept_coding_first_b_disabled_only = _acceptance_journal.accept_review
-read_coding_first_b_disabled_only_acceptance = _acceptance_journal.read_acceptance
-
+from .migration.coding.disabled_acceptance import (
+    read_coding_first_b_disabled_only_acceptance as read_coding_first_b_disabled_only_acceptance,
+)
 
 __all__ = [
     "CodingLegacyDisabledOnlyAcceptanceError",

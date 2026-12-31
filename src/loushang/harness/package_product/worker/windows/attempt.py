@@ -23,7 +23,7 @@ from weakref import WeakKeyDictionary
 from loushang.foundation.windows_private_acl import (
     WindowsPrivateDirectoryAcl as WindowsPrivateDirectoryAcl,
 )
-from loushang.harness.package_product._legacy_runtime import (
+from loushang.harness.package_product.migration.runtime import (
     windows_fenced_runtime_quiescence,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (

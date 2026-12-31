@@ -1,44 +1,14 @@
-"""Coding's private, settings-locked pre-B Source configuration projection."""
+"""Compatibility exports for migration.coding.source_snapshot."""
 
-from __future__ import annotations
-
-from loushang.harness.package_product.migration.projection import (
-    _LegacySourceProjection,
+from .migration.coding.source_snapshot import _BUILTINS as _BUILTINS
+from .migration.coding.source_snapshot import (
+    _CONSUMPTION_BLOCKING_SOURCE_KEYS as _CONSUMPTION_BLOCKING_SOURCE_KEYS,
 )
-from loushang.harness.package_product.migration.selection import (
-    CODING_LEGACY_BUILTIN_IDS as _BUILTINS,
+from .migration.coding.source_snapshot import (
+    _LEGACY_DISABLE_SETTING as _LEGACY_DISABLE_SETTING,
 )
-
-_LEGACY_DISABLE_SETTING = "disabled_plugins"
-_CONSUMPTION_BLOCKING_SOURCE_KEYS = frozenset(
-    {"package_roots", "package_sources", "packages", "resource_roots"}
-)
-_SOURCE_KEYS = _CONSUMPTION_BLOCKING_SOURCE_KEYS | {
-    _LEGACY_DISABLE_SETTING,
-    "plugin_sources",
-}
-_PROJECTION_NAME = "coding-source-configuration.json"
-_MAX_SETTINGS_BYTES = 4 * 1024 * 1024
-_SOURCE_KEY_MARKERS = ("plugin", "package", "resource", "source")
-
-
-_source_projection = _LegacySourceProjection(
-    product_id="coding",
-    label="Coding",
-    source_keys=_SOURCE_KEYS,
-    key_markers=_SOURCE_KEY_MARKERS,
-    projection_name=_PROJECTION_NAME,
-    prefix="coding-pre-b-sources-",
-    maximum_bytes=_MAX_SETTINGS_BYTES,
-    disabled_setting=_LEGACY_DISABLE_SETTING,
-    configured_source_keys=("plugin_sources", "package_roots", "package_sources", "packages"),
-    maximum_local_sources=16,
-    local_builtin_ids=_BUILTINS,
-    loaded_fields=(
-        _LEGACY_DISABLE_SETTING,
-        "plugin_sources",
-        "resource_roots",
-        "package_roots",
-        "package_sources",
-    ),
-)
+from .migration.coding.source_snapshot import _MAX_SETTINGS_BYTES as _MAX_SETTINGS_BYTES
+from .migration.coding.source_snapshot import _PROJECTION_NAME as _PROJECTION_NAME
+from .migration.coding.source_snapshot import _SOURCE_KEY_MARKERS as _SOURCE_KEY_MARKERS
+from .migration.coding.source_snapshot import _SOURCE_KEYS as _SOURCE_KEYS
+from .migration.coding.source_snapshot import _source_projection as _source_projection

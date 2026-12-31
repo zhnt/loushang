@@ -18,6 +18,17 @@ from loushang.harness.journal._terminal import terminal_check
 from loushang.harness.package_product.execution.project import (
     route_project_package as route_project_package,
 )
+from loushang.harness.package_product.migration.layout import LegacyProductEpochLayout
+from loushang.harness.package_product.migration.runtime import (
+    LegacyProductSnapshotCutover,
+    _FencedRuntime,
+    _LegacyStateRoots,
+    inspect_fresh_product_epoch,
+    legacy_product_fence_exists,
+    native_product_session_blocked,
+    open_native_fenced_product_epoch,
+    reopen_legacy_product_cutover,
+)
 from loushang.harness.plugin_management.journal_codecs import (
     PluginDesiredStateJournalTransition,
 )
@@ -48,17 +59,6 @@ from ._application_runtime import (
     hold_accepted_product_adoption,
     require_current_product_admission,
 )
-from ._legacy_runtime import (
-    LegacyProductEpochLayout,
-    LegacyProductSnapshotCutover,
-    _FencedRuntime,
-    _LegacyStateRoots,
-    inspect_fresh_product_epoch,
-    legacy_product_fence_exists,
-    native_product_session_blocked,
-    open_native_fenced_product_epoch,
-    reopen_legacy_product_cutover,
-)
 from .product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
     WindowsLocalWheelProductSessionOwner,
@@ -69,9 +69,16 @@ from .product_runtime import (
 )
 
 if TYPE_CHECKING:
-    from ._legacy_inventory import LegacyBuiltinReviewRecord, LegacyDisabledReviewRecord
-    from ._legacy_local_review import LegacyLocalReviewRecord
-    from ._legacy_removed_review import LegacyRemovalReviewRecord
+    from loushang.harness.package_product.migration.inventory import (
+        LegacyBuiltinReviewRecord,
+        LegacyDisabledReviewRecord,
+    )
+    from loushang.harness.package_product.migration.local_review import (
+        LegacyLocalReviewRecord,
+    )
+    from loushang.harness.package_product.migration.removed_review import (
+        LegacyRemovalReviewRecord,
+    )
 
 _ProductOwner = (
     PosixLocalWheelProductSessionOwner | WindowsLocalWheelProductSessionOwner
@@ -505,7 +512,9 @@ class FreshProductBootstrap(Generic[_FreshLayoutT, _FreshCutoverT, _SessionManag
         native_candidate_label: str | None = None,
     ) -> _ReceiptT:
         """Release the acceptance epoch before applying reviewed Product choices."""
-        from ._legacy_inventory import LegacyDisabledReviewRecord
+        from loushang.harness.package_product.migration.inventory import (
+            LegacyDisabledReviewRecord,
+        )
 
         if native_candidate_label is not None:
             if type(windows_candidate) is not bool:
@@ -852,7 +861,9 @@ class ReviewedPluginChoices(NamedTuple):
         review: LegacyBuiltinReviewRecord | LegacyLocalReviewRecord | LegacyRemovalReviewRecord,
     ) -> ReviewedPluginChoices:
         """Project accepted review facts without changing operation identities."""
-        from ._legacy_removed_review import LegacyRemovalReviewRecord
+        from loushang.harness.package_product.migration.removed_review import (
+            LegacyRemovalReviewRecord,
+        )
 
         if isinstance(review, LegacyRemovalReviewRecord):
             removed_ids: Collection[str] = sorted(

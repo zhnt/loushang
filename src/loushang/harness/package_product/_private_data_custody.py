@@ -25,6 +25,12 @@ from typing import (
 
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
 from loushang.harness.package_product.gc.custody import hold_offline_product_gc_guard
+from loushang.harness.package_product.migration.layout import LegacyProductEpochLayout
+from loushang.harness.package_product.migration.runtime import (
+    matches_epoch_layout,
+    open_read_only_fenced_product,
+    windows_fenced_runtime_quiescence,
+)
 from loushang.harness.plugin_management._installation_root_windows import (
     _RootDeletionTarget,
     _WindowsInstallationRootLineage,
@@ -140,12 +146,6 @@ from ._backup_topology import (
     BackupRetentionProjection,
     ProductBackupTopology,
     require_private_backup_installation_history,
-)
-from ._legacy_runtime import (
-    LegacyProductEpochLayout,
-    matches_epoch_layout,
-    open_read_only_fenced_product,
-    windows_fenced_runtime_quiescence,
 )
 from .product_local_wheel_runtime import (
     PackageProductSelectedPluginManifestV1,

@@ -13,8 +13,8 @@ import pytest
 import loushang.coding.cli.plugin_private_data as cli
 from loushang.coding.package import product_runtime
 from loushang.harness.cli import package_lifecycle
-from loushang.harness.package_product import (
-    _coding_legacy_snapshot_member as layout_binding,
+from loushang.harness.package_product.migration.coding import (
+    snapshot_member as layout_binding,
 )
 
 

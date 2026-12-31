@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Generic, NamedTuple, Protocol, TypeVar, cast
 
-from loushang.harness.package_product._legacy_runtime import (
+from loushang.harness.package_product.migration.runtime import (
     windows_fenced_runtime_quiescence,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (

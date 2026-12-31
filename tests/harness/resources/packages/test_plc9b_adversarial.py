@@ -6146,7 +6146,7 @@ def _exercise_posix_local_wheel_product_composition(
                                     ),
                                 ),
                                 patch(
-                                    "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
+                                    "loushang.harness.package_product.migration.coding.snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
                                     return_value=legacy_layout,
                                 ),
                                 patch(
@@ -7273,7 +7273,7 @@ def _exercise_posix_local_wheel_product_composition(
                 try:
                     with (
                         patch(
-                            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
+                            "loushang.harness.package_product.migration.coding.snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
                             return_value=legacy_layout,
                         ),
                         patch(
@@ -8188,7 +8188,7 @@ def _exercise_posix_local_wheel_product_composition(
                             try:
                                 with (
                                     patch(
-                                        "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
+                                        "loushang.harness.package_product.migration.coding.snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
                                         return_value=legacy_layout,
                                     ),
                                     patch(
@@ -8244,7 +8244,7 @@ def _exercise_posix_local_wheel_product_composition(
                         direct_session = None
                         with (
                             patch(
-                                "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
+                                "loushang.harness.package_product.migration.coding.snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
                                 return_value=legacy_layout,
                             ),
                             patch(
@@ -8364,7 +8364,7 @@ def _exercise_posix_local_wheel_product_composition(
                         )
                         with (
                             patch(
-                                "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
+                                "loushang.harness.package_product.migration.coding.snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
                                 return_value=legacy_layout,
                             ),
                             patch(
@@ -8418,7 +8418,7 @@ def _exercise_posix_local_wheel_product_composition(
                         )
                         with (
                             patch(
-                                "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
+                                "loushang.harness.package_product.migration.coding.snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
                                 return_value=legacy_layout,
                             ),
                             patch(

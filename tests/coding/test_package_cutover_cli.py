@@ -36,9 +36,6 @@ from loushang.harness.cli.package_lifecycle import (
     bind_coding_package_cutover_operations,
 )
 from loushang.harness.config.agent import SettingsManager
-from loushang.harness.package_product import (
-    _legacy_local_migration as source_consumption_owner,
-)
 from loushang.harness.package_product import _plugin_bootstrap
 from loushang.harness.package_product._coding_legacy_builtin_review import (
     CodingLegacyBuiltinOnlyReviewV1,
@@ -58,6 +55,9 @@ from loushang.harness.package_product._coding_package_layout import (
 )
 from loushang.harness.package_product._coding_wheel_sources import (
     CodingLegacyBindingError,
+)
+from loushang.harness.package_product.migration import (
+    consumption as source_consumption_owner,
 )
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeRequestV1,

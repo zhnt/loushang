@@ -32,11 +32,11 @@ from loushang.harness.package_product._coding_package_layout import (
 from loushang.harness.package_product._coding_posix_private_deletion_journal import (
     CodingArchPrivateDataDeletionJournal,
 )
-from loushang.harness.package_product._coding_wheel_sources import (
+from loushang.harness.package_product._plugin_bootstrap import _PluginBootstrapPolicy
+from loushang.harness.package_product.application.wheel_sources import (
     _PRODUCT_SOURCE_IDENTITY,
     CodingExternalDataWheelCatalog,
 )
-from loushang.harness.package_product._plugin_bootstrap import _PluginBootstrapPolicy
 from loushang.harness.plugin_management.records import PluginPackageRevisionRefV1
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
@@ -49,17 +49,19 @@ from loushang.harness.worker.history._opt_in_store import CodingWorkerOptInJourn
 
 if TYPE_CHECKING:
     from loushang.harness.config.agent import SettingsManager
+    from loushang.harness.package_product.migration.coding.snapshot_member import (
+        CodingPackagePreBCutover,
+    )
+    from loushang.harness.package_product.migration.runtime import _FencedRuntime
 
     from ._application_runtime import (
         FencedProductApplicationOpening,
         FencedProductSourceCatalogs,
         _ProductSessionOwner,
     )
-    from ._coding_legacy_snapshot_member import CodingPackagePreBCutover
     from ._coding_posix_private_archive import CodingArchPrivateDataBackupReadSource
     from ._coding_posix_private_sdk import CodingArchPrivateDataBackupClientV1
     from ._coding_windows_private_sdk import CodingWindowsArchBackupCandidateClientV1
-    from ._legacy_runtime import _FencedRuntime
     from ._plugin_bootstrap import FreshProductBootstrap, _OpenWorkspaceSettings
 
 
@@ -247,7 +249,7 @@ def bind_coding_package_entrypoints(
     read_installed_version: Callable[[], str],
 ) -> _CodingPackageEntrypoints[_SessionManagerT, _RuntimeOwnerT, _ApplicationOwnerT]:
     """Bind startup, installed maintenance and authoring to one Package fence."""
-    from ._coding_legacy_snapshot_member import (
+    from loushang.harness.package_product.migration.coding.snapshot_member import (
         bind_coding_fresh_product_bootstrap,
     )
 
