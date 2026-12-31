@@ -6,7 +6,7 @@ import asyncio
 import base64
 import hashlib
 import secrets
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from typing import Literal
 
 from loushang.ai.types import UserMessage
@@ -20,7 +20,12 @@ from loushang.harness.transcript.profile import is_restore_receipt
 from loushang.harness.transcript.types import AgentTranscriptRecord
 
 from .catalog import _OwnedHostedTranscript
+from .plugin_status import plugin_status
 from .session_files import SessionFiles
+
+_PLUGINS: CommandDescriptor = CommandDescriptor(
+    "plugins", "Inspect Session plugins, Skills, Arch and LSP tools (read only)", "builtin",
+)
 
 
 def _preview(text: str, limit: int) -> str:
@@ -111,13 +116,19 @@ class CodingSessionActions:
             if catalog.lookup(name) is None
         ]
         # Resolve the optional observation in the same pass as Product actions.
-        if (
-            fallback is not None
-            and catalog.lookup(fallback.name) is None
-            and all(item.name != fallback.name for item in additions)
-        ):
-            additions.append(fallback)
+        for item in (_PLUGINS, fallback):
+            if (
+                item is not None
+                and catalog.lookup(item.name) is None
+                and all(other.name != item.name for other in additions)
+            ):
+                additions.append(item)
         return CommandCatalog([*catalog.commands(), *additions])
+
+    def observer(self, item: CommandDescriptor) -> Callable[[], dict[str, object]] | None:
+        if item is _PLUGINS:
+            return lambda: plugin_status(self._session)
+        return None
 
     def mode(self, name: str, args: str) -> Literal["read", "session"] | None:
         if name in {"branch", "tree"} and (not args or args.startswith("page:")):

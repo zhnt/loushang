@@ -107,8 +107,19 @@ class HostedSessionCommands(Generic[SessionT]):
             return "read"
         return _HOSTED.get(name)
 
-    def _unavailable(self, name: str, source: str) -> str | None:
-        mode = self._mode(name) if source == "builtin" else None
+    def _product_observer(self, item: CommandDescriptor) -> Callable[[], dict[str, object]] | None:
+        return None
+
+    def _observation_only(self, item: CommandDescriptor) -> bool:
+        return item is _PENDING_TOOLS or self._product_observer(item) is not None
+
+    def _unavailable(self, item: CommandDescriptor, args: str = "") -> str | None:
+        if self._observation_only(item):
+            if args.strip():
+                return "requires_published_tools" if item is _PENDING_TOOLS else "no_arguments"
+            mode: str | None = "read"
+        else:
+            mode = self._mode(item.effective_invocation_name) if item.source == "builtin" else None
         if mode is None:
             return "requires_a_different_command_route"
         if mode == "model" and not is_usable_model_selection(
@@ -149,11 +160,11 @@ class HostedSessionCommands(Generic[SessionT]):
                             and len(alias.encode("utf-8")) <= 128
                         )[:8],
                         _text(item.argument_hint or "", 256),
-                        "requires_published_tools"
-                        if item is match is _PENDING_TOOLS and args.strip()
-                        else self._unavailable(name, item.source),
-                        read_only=item.source == "builtin"
-                        and self._mode(name, args if item is match else "") == "read",
+                        self._unavailable(item, args if item is match else ""),
+                        read_only=item.source == "builtin" and (
+                            self._product_observer(item) is not None
+                            or self._mode(name, args if item is match else "") == "read"
+                        ),
                     )
                 )
             except ValueError:
@@ -161,8 +172,8 @@ class HostedSessionCommands(Generic[SessionT]):
         if (
             separator
             and match is not None
-            and match is not _PENDING_TOOLS
-            and self._unavailable(match.effective_invocation_name, match.source) is None
+            and not self._observation_only(match)
+            and self._unavailable(match) is None
         ):
             raw = await self._session.get_command_argument_completions(
                 match.effective_invocation_name, args
@@ -180,8 +191,7 @@ class HostedSessionCommands(Generic[SessionT]):
                 str(item["value"])
                 for item in complete_slash_commands(command, catalog.commands())
                 if (winner := catalog.lookup(str(item["value"]))) is not None
-                and self._unavailable(winner.effective_invocation_name, winner.source)
-                is None
+                and self._unavailable(winner) is None
             ]
         if len(commands) > 128:
             commands.sort(key=lambda entry: entry.unavailable_reason is not None)
@@ -261,7 +271,7 @@ class HostedSessionCommands(Generic[SessionT]):
         if descriptor is None:
             raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
         canonical = descriptor.effective_invocation_name
-        if self._unavailable(canonical, descriptor.source) is not None:
+        if self._unavailable(descriptor, invocation.args) is not None:
             raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
         controller = self._session._composition.command_controller
         if controller.extract_extension_command_invocation(f"/{canonical}") is not None:
@@ -270,7 +280,7 @@ class HostedSessionCommands(Generic[SessionT]):
 
     def require_ready(self, invocation: SessionCommandInvocationV1) -> str:
         descriptor = self._resolve_ready(invocation)
-        if descriptor is _PENDING_TOOLS:
+        if self._observation_only(descriptor):
             raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
         return descriptor.effective_invocation_name
 
@@ -279,9 +289,15 @@ class HostedSessionCommands(Generic[SessionT]):
     ) -> SessionCommandResultV1:
         descriptor = self._resolve_ready(invocation)
         name = descriptor.effective_invocation_name
-        if self._mode(name, invocation.args) != "read":
+        observe = self._product_observer(descriptor)
+        if observe is None and self._mode(name, invocation.args) != "read":
             raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
         self._session.runtime.execution_admission.require_current()
+        if observe is not None:
+            try:
+                return _project_result(observe(), self._project_product_fields)
+            except (ValueError, RuntimeError) as error:
+                raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE) from error
         if descriptor is _PENDING_TOOLS:
             reader = self._session._composition.command_controller.pending_tool_reader()
             if reader is None or invocation.args.strip():
@@ -401,6 +417,7 @@ class _SessionActions(Protocol):
     def extend(
         self, catalog: CommandCatalog, *, fallback: CommandDescriptor | None = None,
     ) -> CommandCatalog: ...
+    def observer(self, item: CommandDescriptor) -> Callable[[], dict[str, object]] | None: ...
     def mode(self, name: str, args: str) -> Literal["read", "session"] | None: ...
     def control(self, name: str, args: str) -> dict[str, object]: ...
     async def dispatch(self, name: str, args: str) -> dict[str, object]: ...
@@ -424,6 +441,9 @@ class HostedLanguageServerCommands(HostedSessionCommands[SessionT]):
     async def close(self) -> None:
         if self._actions:
             await self._actions.close()
+
+    def _product_observer(self, item: CommandDescriptor) -> Callable[[], dict[str, object]] | None:
+        return self._actions.observer(item) if self._actions else None
 
     def _catalog(self) -> CommandCatalog:
         catalog = super()._catalog()
