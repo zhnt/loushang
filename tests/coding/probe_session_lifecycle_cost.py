@@ -492,7 +492,7 @@ sys.stdin.readline()
 
 
 def test_resume_recovers_only_target_generation(managed, monkeypatch):
-    from loushang.harness.package_product import _legacy_runtime
+    import loushang.harness.package_product.migration.runtime as _legacy_runtime
 
     old = [acquire(managed, i) for i in range(2)]
     for i, lease in enumerate(old):

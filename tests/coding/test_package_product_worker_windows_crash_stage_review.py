@@ -10,10 +10,11 @@ from typing import Any
 import pytest
 
 import loushang.harness.package_product._coding_windows_worker_retirement as retirement
-import loushang.harness.package_product._windows_worker_recovery as recovery_owner
+import loushang.harness.package_product.worker.windows.recovery as recovery_owner
 from loushang.harness.package_product._coding_windows_worker_retirement import (
     CodingWindowsWorkerCrashStageReviewV1,
 )
+from loushang.harness.package_product.worker.history import windows_proof
 
 
 @pytest.mark.parametrize("supervisor_revision", [None, 4])
@@ -146,8 +147,9 @@ def test_windows_crash_stage_review_requires_quiescence_and_current_native_ident
         def assert_root_gc_authority_current(self) -> None:
             events.append("root.check")
 
-    monkeypatch.setattr(recovery_owner, "WindowsLocalWheelProductSessionOwner", Product)
+    monkeypatch.setattr(windows_proof, "WindowsLocalWheelProductSessionOwner", Product)
     monkeypatch.setattr(recovery_owner, "os", SimpleNamespace(name="nt"))
+    monkeypatch.setattr(windows_proof, "os", recovery_owner.os)
     monkeypatch.setattr(
         recovery_owner.WindowsProductWorkerHistoryJournals,
         "capture_orphan_runtime",

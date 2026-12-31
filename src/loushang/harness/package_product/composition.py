@@ -2,22 +2,22 @@
 
 from __future__ import annotations
 
-from loushang.harness.package_product._application_runtime import (
+from loushang.harness.package_product.application.runtime import (
     CodingPackageRepairResultV1,
     CodingWorkerCandidateReadEvidenceV1,
     FencedOrdinaryProductApplication,
     FencedProductApplicationSelection,
     FencedProductManifestPreview,
     OrdinaryProductSessionOwner,
-    ProductWorkspaceWitness,
 )
-from loushang.harness.package_product._selected_plugin_revisions import (
+from loushang.harness.package_product.application.selection import (
     CatalogBaseCompiler,
     CatalogBaseDataExtender,
     FencedResourceCompilers,
     ProductSelectedRevisionPolicy,
     ProductSelectedRevisions,
 )
+from loushang.harness.package_product.application.witness import ProductWorkspaceWitness
 
 __all__ = [
     "CatalogBaseCompiler",

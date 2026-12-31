@@ -35,7 +35,7 @@ FIXTURES = Path(__file__).with_name("fixtures")
 
 def observe(case, monkeypatch):
     journal = importlib.import_module(
-        'loushang.harness.package_product._coding_windows_private_expiry_journal'
+        'loushang.harness.package_product.private_data.windows.expiry_journal'
     )
     from loushang.harness.resources.packages.plugin_lifecycle.records import (
         canonical_json_bytes,

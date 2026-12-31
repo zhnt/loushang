@@ -13,8 +13,8 @@ from types import SimpleNamespace
 import pytest
 
 import loushang.harness.package_product._linux_worker_history as checkpoint
-import loushang.harness.package_product._linux_worker_history as history_owner
 import loushang.harness.package_product._posix_worker_snapshots as snapshots
+import loushang.harness.package_product.worker.posix.history as history_owner
 import loushang.harness.worker._segmented_history as segments
 from loushang.harness.journal._rooted_io import RootedFile, RootedFileIO
 from loushang.harness.package_product.product_local_wheel_runtime import (

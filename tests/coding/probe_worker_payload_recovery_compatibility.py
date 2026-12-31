@@ -24,9 +24,9 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-import loushang.harness.package_product._posix_worker_journals as code
-from loushang.harness.package_product import _linux_worker_recovery as payload_custody
-from loushang.harness.package_product import _posix_worker_journals
+import loushang.harness.package_product.worker.posix.journals as _posix_worker_journals
+import loushang.harness.package_product.worker.posix.journals as code
+import loushang.harness.package_product.worker.posix.recovery as payload_custody
 from loushang.harness.package_product._posix_worker_journals import (
     _CODING_PAYLOAD_RECOVERY,
     CodingProductWorkerSupervisorJournal,

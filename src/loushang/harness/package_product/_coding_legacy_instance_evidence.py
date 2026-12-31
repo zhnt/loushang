@@ -1,4 +1,5 @@
-"""Read-only proof that an old Instance journal has no live references."""
+"""Compatibility exports for migration.coding.instance_evidence."""
 
-class CodingLegacyInstanceEvidenceError(ValueError):
-    """Frozen old Instance references are not safe for first-B adoption."""
+from .migration.coding.instance_evidence import (
+    CodingLegacyInstanceEvidenceError as CodingLegacyInstanceEvidenceError,
+)

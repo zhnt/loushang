@@ -18,8 +18,8 @@ from unittest.mock import patch
 
 import pytest
 
-import loushang.harness.package_product._coding_windows_private_confirmation as module
-import loushang.harness.package_product._coding_windows_private_target as preview_module
+import loushang.harness.package_product.private_data.windows.confirmation as module
+import loushang.harness.package_product.private_data.windows.target as preview_module
 from loushang.harness.package_product._coding_private_snapshot import (
     CodingArchPrivateDataTargetSnapshotV1,
 )

@@ -12,10 +12,10 @@ from unittest.mock import patch
 
 import pytest
 
+import loushang.harness.package_product.worker.windows.history as history_owner
 from loushang.harness.package_product import (
     _coding_windows_worker_history_preparation as preparation,
 )
-from loushang.harness.package_product import _windows_worker_history as history_owner
 from loushang.harness.package_product._coding_windows_worker_checkpoint import (
     _HISTORY_COMMANDS,
 )

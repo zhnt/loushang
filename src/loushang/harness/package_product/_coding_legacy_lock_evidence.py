@@ -1,4 +1,5 @@
-"""Strictly classify current pre-B Package binding heads from snapshot bytes."""
+"""Compatibility exports for migration.coding.lock_evidence."""
 
-class CodingLegacyLockError(ValueError):
-    """Old Package lock evidence is ambiguous or unsupported for migration."""
+from .migration.coding.lock_evidence import (
+    CodingLegacyLockError as CodingLegacyLockError,
+)

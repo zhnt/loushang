@@ -18,8 +18,8 @@ import pytest
 
 import loushang.harness.package_product._coding_windows_worker_history_cutover_record as cutover_module
 import loushang.harness.package_product._coding_windows_worker_persisted_bases as retained_owner
-import loushang.harness.package_product._windows_worker_history as history
 import loushang.harness.package_product._worker_windows_attempt as core
+import loushang.harness.package_product.worker.windows.history as history
 import loushang.harness.resources.packages._private_receipts_windows as receipt_io_module
 import loushang.harness.resources.packages.plugin_lifecycle._windows_product_receipt as receipt_module
 from loushang.harness.package_product._coding_backup_topology import (
@@ -360,7 +360,9 @@ def observe(spec, monkeypatch):
         fake_os = SimpleNamespace(
             name="posix" if spec.get("platform") else "nt", fstat=fstat, path=os.path
         )
-        for module in (history, core):
+        from loushang.harness.package_product.worker.history import persisted
+
+        for module in (history, persisted):
             patch.setattr(module, "os", fake_os)
             if hasattr(module, "WindowsPrivateDirectoryAcl"):
                 patch.setattr(module, "WindowsPrivateDirectoryAcl", Acl)

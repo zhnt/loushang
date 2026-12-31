@@ -1,42 +1,14 @@
-"""Coding Arch private-data snapshot format and capture policy."""
+"""Compatibility exports for private_data.snapshot."""
 
-from __future__ import annotations
+from .private_data import snapshot as _impl
+from .private_data.snapshot import __all__ as __all__
 
-from functools import partial
-from typing import ClassVar as ClassVar
-
-from loushang.harness.package_product._private_data_custody import (
-    capture_posix_private_target,
-)
-from loushang.harness.plugin_management._arch_private_data_records import (
-    ARCH_SNAPSHOT_MAX_ENTRIES as _MAX_ENTRIES,
-)
-from loushang.harness.plugin_management._arch_private_data_records import (
-    CodingArchPrivateDataMemberV1 as CodingArchPrivateDataMemberV1,
-)
-from loushang.harness.plugin_management._arch_private_data_records import (
-    CodingArchPrivateDataTargetSnapshotV1 as CodingArchPrivateDataTargetSnapshotV1,
-)
-from loushang.harness.resources.packages._private_tree_posix import metadata_identity
-
-_OWNER_ID = "coding.arch.private-data:posix-v1"
-_MAX_FILE_BYTES = 16 * 1024 * 1024
-_MAX_TOTAL_BYTES = 64 * 1024 * 1024
-_identity = metadata_identity
-
-
-_capture_target_snapshot = partial(
-    capture_posix_private_target,
-    label="Coding Arch",
-    max_entries=_MAX_ENTRIES,
-    max_file_bytes=_MAX_FILE_BYTES,
-    max_total_bytes=_MAX_TOTAL_BYTES,
-    member_type=CodingArchPrivateDataMemberV1,
-    project=CodingArchPrivateDataTargetSnapshotV1.for_observed_root,
-)
-
-
-__all__ = [
-    "CodingArchPrivateDataMemberV1",
-    "CodingArchPrivateDataTargetSnapshotV1",
-]
+ClassVar = _impl.ClassVar
+CodingArchPrivateDataMemberV1 = _impl.CodingArchPrivateDataMemberV1
+CodingArchPrivateDataTargetSnapshotV1 = _impl.CodingArchPrivateDataTargetSnapshotV1
+_MAX_ENTRIES = _impl._MAX_ENTRIES
+_MAX_FILE_BYTES = _impl._MAX_FILE_BYTES
+_MAX_TOTAL_BYTES = _impl._MAX_TOTAL_BYTES
+_OWNER_ID = _impl._OWNER_ID
+_capture_target_snapshot = _impl._capture_target_snapshot
+_identity = _impl._identity

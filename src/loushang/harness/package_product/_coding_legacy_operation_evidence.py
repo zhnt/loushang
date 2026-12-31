@@ -1,4 +1,5 @@
-"""Read-only cross-check of frozen old management operations and Desired state."""
+"""Compatibility exports for migration.coding.operation_evidence."""
 
-class CodingLegacyOperationEvidenceError(ValueError):
-    """The old operation journal cannot prove settled Desired history."""
+from .migration.coding.operation_evidence import (
+    CodingLegacyOperationEvidenceError as CodingLegacyOperationEvidenceError,
+)

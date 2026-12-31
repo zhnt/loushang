@@ -1,4 +1,5 @@
-"""Read old Coding desired intent from the authenticated first-B snapshot."""
+"""Compatibility exports for migration.coding.desired_evidence."""
 
-class CodingLegacyDesiredError(ValueError):
-    """Old desired intent cannot be projected without guessing."""
+from .migration.coding.desired_evidence import (
+    CodingLegacyDesiredError as CodingLegacyDesiredError,
+)

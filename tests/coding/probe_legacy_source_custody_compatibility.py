@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pytest
 
-import loushang.harness.package_product._coding_wheel_sources as module
+import loushang.harness.package_product.application.wheel_sources as module
 from loushang.coding.composition.bootstrap import create_agent_session, create_services
 from loushang.coding.composition.product_capability_plugins import _SELECTED_REVISIONS
 from loushang.coding.composition.sets import resolve_coding_composition_set

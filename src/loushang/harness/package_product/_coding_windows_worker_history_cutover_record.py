@@ -1,34 +1,8 @@
-"""Canonical Windows Worker Product history-cutover record, without authority.
+"""Compatibility exports for worker.windows.history_cutover_record."""
 
-The record names one persisted checkpoint and its six semantic bases. It is
-inert until a separate Product owner can atomically switch every reader and
-writer and publish it under runtime quiescence and the GC write gate.
-"""
+from .worker.windows import history_cutover_record as _impl
+from .worker.windows.history_cutover_record import __all__ as __all__
 
-from __future__ import annotations
-
-from loushang.harness.package_product._coding_windows_worker_persisted_bases import (
-    CodingWindowsWorkerPersistedBasesV1,
-)
-from loushang.harness.worker.history._base_codec import wire_history_record
-from loushang.harness.worker.history._windows_base_names import (
-    WINDOWS_WORKER_BASE_FILES as WINDOWS_WORKER_BASE_FILES,
-)
-from loushang.harness.worker.history._windows_base_names import (
-    WINDOWS_WORKER_HISTORY_CUTOVER_NAME,
-)
-from loushang.harness.worker.history._windows_persisted import (
-    _WindowsHistoryCutoverMethods,
-)
-
-
-@wire_history_record
-class CodingWindowsWorkerHistoryCutoverRecordV1(_WindowsHistoryCutoverMethods):
-    _persisted_type = CodingWindowsWorkerPersistedBasesV1
-    cutover_version: int = 1
-
-
-__all__ = [
-    "WINDOWS_WORKER_HISTORY_CUTOVER_NAME",
-    "CodingWindowsWorkerHistoryCutoverRecordV1",
-]
+CodingWindowsWorkerHistoryCutoverRecordV1 = _impl.CodingWindowsWorkerHistoryCutoverRecordV1
+WINDOWS_WORKER_BASE_FILES = _impl.WINDOWS_WORKER_BASE_FILES
+WINDOWS_WORKER_HISTORY_CUTOVER_NAME = _impl.WINDOWS_WORKER_HISTORY_CUTOVER_NAME

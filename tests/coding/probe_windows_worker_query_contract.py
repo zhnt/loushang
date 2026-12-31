@@ -14,16 +14,16 @@ from types import SimpleNamespace
 
 import pytest
 
-import loushang.harness.package_product._coding_windows_worker_payload_inventory as payload
-import loushang.harness.package_product._coding_windows_worker_recovery_inventory as recovery
+import loushang.harness.package_product.worker.history.windows_proof as recovery_owner
+import loushang.harness.package_product.worker.windows.attempt as product_queries
+import loushang.harness.package_product.worker.windows.payload_inventory as payload
+import loushang.harness.package_product.worker.windows.recovery_inventory as recovery
 from loushang.harness.package_product import (
     _coding_windows_worker_recovery_inventory as orphan,
 )
 from loushang.harness.package_product import (
     _coding_windows_worker_retirement as retirement,
 )
-from loushang.harness.package_product import _windows_worker_recovery as recovery_owner
-from loushang.harness.package_product import _worker_windows_attempt as product_queries
 from loushang.harness.worker.payload import _windows_stage_io as stage_io
 
 _ATTEMPT = "a" * 32
@@ -289,6 +289,7 @@ def test_orphan_join_retains_read_order_and_native_error(
         "inspect_inventory_under_guard",
         lambda _histories, product: inventory(product),
     )
+
     monkeypatch.setattr(recovery_owner, "observe_windows_worker_job_absent", observe)
     prefix = ["current", "inventory", "journal", "root.enter", "receipts", "root.exit"]
     if case in {"native-error", "no-fence", "stale"}:
@@ -442,7 +443,7 @@ def test_payload_and_native_share_original_gc_read_program(
 
     if kind == "payload":
         monkeypatch.setattr(
-            recovery,
+            retirement,
             "_HISTORY_INVENTORY",
             replace(retirement._HISTORY_INVENTORY, inspect_payload_stages=inspect),
         )

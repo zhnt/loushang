@@ -1,63 +1,16 @@
-"""Build an inert, snapshot-bound review record for one old local Installation."""
+"""Compatibility exports for migration.coding.review."""
 
-from __future__ import annotations
+from .migration.coding import review as _impl
+from .migration.coding.review import __all__ as __all__
 
-from functools import partial
-
-from loushang.harness.package_product._coding_legacy_classification import (
-    classify_coding_legacy_source_configuration as classify_coding_legacy_source_configuration,
-)
-from loushang.harness.package_product._coding_legacy_configured_source import (
-    match_coding_legacy_local_skill_configured_source as match_coding_legacy_local_skill_configured_source,
-)
-from loushang.harness.package_product._coding_legacy_installation_inventory import (
-    _BUILTINS as _BUILTINS,
-)
-from loushang.harness.package_product._coding_legacy_installation_inventory import (
-    CodingLegacyInventoryError as CodingLegacyInventoryError,
-)
-from loushang.harness.package_product._coding_legacy_installation_inventory import (
-    _legacy_inventory_reader,
-)
-from loushang.harness.package_product._coding_legacy_records import (
-    CodingLegacyBuiltinIntentV1 as CodingLegacyBuiltinIntentV1,
-)
-from loushang.harness.package_product._coding_legacy_records import (
-    CodingLegacyInstalledState as CodingLegacyInstalledState,
-)
-from loushang.harness.package_product._coding_legacy_records import (
-    CodingLegacyLocalAdoptionReviewV1,
-)
-from loushang.harness.package_product._coding_legacy_records import (
-    CodingScopedLegacyDisableV1 as CodingScopedLegacyDisableV1,
-)
-from loushang.harness.package_product._coding_legacy_records import (
-    shared_coding_legacy_builtin_removal_operation_id as shared_coding_legacy_builtin_removal_operation_id,
-)
-from loushang.harness.package_product._coding_legacy_snapshot_member import (
-    _snapshot_reader,
-)
-from loushang.harness.package_product._coding_source_snapshot import (
-    _PROJECTION_NAME,
-    _source_projection,
-)
-from loushang.harness.package_product._legacy_local_review import (
-    LegacyLocalReviews,
-)
-
-_LOCAL_REVIEWS = LegacyLocalReviews(
-    open_snapshot=partial(_snapshot_reader, require_current=True),
-    inventory_reader=_legacy_inventory_reader,
-    source_member=_PROJECTION_NAME,
-    inventory_error=CodingLegacyInventoryError,
-    label="Coding",
-    review_type=CodingLegacyLocalAdoptionReviewV1,
-    source_projection=_source_projection,
-)
-review_coding_legacy_installed_local_source = _LOCAL_REVIEWS.read_live
-
-
-__all__ = [
-    "CodingLegacyLocalAdoptionReviewV1",
-    "review_coding_legacy_installed_local_source",
-]
+CodingLegacyBuiltinIntentV1 = _impl.CodingLegacyBuiltinIntentV1
+CodingLegacyInstalledState = _impl.CodingLegacyInstalledState
+CodingLegacyInventoryError = _impl.CodingLegacyInventoryError
+CodingLegacyLocalAdoptionReviewV1 = _impl.CodingLegacyLocalAdoptionReviewV1
+CodingScopedLegacyDisableV1 = _impl.CodingScopedLegacyDisableV1
+_BUILTINS = _impl._BUILTINS
+_LOCAL_REVIEWS = _impl._LOCAL_REVIEWS
+classify_coding_legacy_source_configuration = _impl.classify_coding_legacy_source_configuration
+match_coding_legacy_local_skill_configured_source = _impl.match_coding_legacy_local_skill_configured_source
+review_coding_legacy_installed_local_source = _impl.review_coding_legacy_installed_local_source
+shared_coding_legacy_builtin_removal_operation_id = _impl.shared_coding_legacy_builtin_removal_operation_id

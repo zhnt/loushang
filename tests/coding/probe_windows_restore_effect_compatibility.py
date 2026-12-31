@@ -63,10 +63,10 @@ def _observe(case, base, monkeypatch):
     from loushang.harness.resources.packages._tree_observation import metadata_identity
 
     owner_module = importlib.import_module(
-        'loushang.harness.package_product._coding_windows_private_restore'
+        'loushang.harness.package_product.private_data.windows.restore'
     )
     adapter = importlib.import_module(
-        'loushang.harness.package_product._coding_windows_private_restore_journal'
+        'loushang.harness.package_product.private_data.windows.restore_journal'
     )
     core = importlib.import_module(
         "loushang.harness.plugin_management.private_data.restore_windows"

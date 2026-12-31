@@ -305,7 +305,7 @@ def test_c54_session_and_entrypoint_evidence_are_pathless_and_shared() -> None:
         "_require_session_locator",
     )
     fingerprint = _function_source(
-        Path("src/loushang/harness/package_product/_worker_product_authority.py"),
+        Path("src/loushang/harness/package_product/worker/authority/selection.py"),
         "coding_product_worker_session_fingerprint",
     )
     entrypoint = _class_method_source(
@@ -323,7 +323,7 @@ def test_c54_session_and_entrypoint_evidence_are_pathless_and_shared() -> None:
         assert token in locator
     assert "worker_session_discovery_fingerprint(" in fingerprint
     shared_fingerprint = _function_source(
-        Path("src/loushang/harness/package_product/_worker_product_authority.py"),
+        Path("src/loushang/harness/package_product/worker/authority/selection.py"),
         "worker_session_discovery_fingerprint",
     )
     assert "discovery.to_dict()" in shared_fingerprint

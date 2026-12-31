@@ -8,11 +8,12 @@ from types import SimpleNamespace
 import pytest
 
 import loushang.harness.package_product._coding_windows_worker_retirement as retirement
-import loushang.harness.package_product._windows_worker_recovery as recovery
+import loushang.harness.package_product.worker.windows.recovery as recovery
 from loushang.harness.package_product._coding_windows_worker_retirement import (
     CodingWindowsWorkerCrashCleanupReviewV1,
     _recovery_program,
 )
+from loushang.harness.package_product.worker.history import windows_proof
 from loushang.harness.worker import WorkerLaunchIdentityV1
 from loushang.harness.worker.history._windows_product_journals import (
     settle_windows_crashed_supervisor_record,
@@ -170,8 +171,9 @@ def test_windows_crash_supervisor_product_keeps_transitions_inside_locks(
             ),
         )
 
-    monkeypatch.setattr(recovery, "WindowsLocalWheelProductSessionOwner", Product)
+    monkeypatch.setattr(windows_proof, "WindowsLocalWheelProductSessionOwner", Product)
     monkeypatch.setattr(recovery, "os", SimpleNamespace(name="nt"))
+    monkeypatch.setattr(windows_proof, "os", recovery.os)
     monkeypatch.setattr(
         recovery.WindowsProductWorkerHistoryJournals,
         "capture_orphan_runtime",

@@ -67,10 +67,10 @@ def test_unadmitted_posix_platform_keeps_existing_session_route(tmp_path: Path) 
     selection = CodingFencedProductApplicationSelection()
     with (
         patch(
-            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product.migration.coding.snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
-        patch("loushang.harness.package_product._legacy_runtime.sys.platform", "darwin"),
+        patch("loushang.harness.package_product.migration.runtime.sys.platform", "darwin"),
     ):
         assert selection.factory_for_session(manager) is None
     assert (lifecycle.package_root / "package-lock.json").read_text() == "{}"
@@ -95,10 +95,10 @@ def test_unadmitted_posix_platform_preserves_old_settings(tmp_path: Path) -> Non
     selection = CodingFencedProductApplicationSelection()
     with (
         patch(
-            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product.migration.coding.snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
-        patch("loushang.harness.package_product._legacy_runtime.sys.platform", "darwin"),
+        patch("loushang.harness.package_product.migration.runtime.sys.platform", "darwin"),
     ):
         assert selection.factory_for_session(manager, settings_manager=settings) is None
     assert not lifecycle.package_root.exists()
@@ -130,10 +130,10 @@ def test_unadmitted_posix_platform_validates_existing_fence(tmp_path: Path) -> N
     selection = CodingFencedProductApplicationSelection()
     with (
         patch(
-            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product.migration.coding.snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
-        patch("loushang.harness.package_product._legacy_runtime.sys.platform", "darwin"),
+        patch("loushang.harness.package_product.migration.runtime.sys.platform", "darwin"),
         pytest.raises(PackageEpochFenceError),
     ):
         selection.factory_for_session(manager)
@@ -323,7 +323,7 @@ def test_ordinary_selection_preserves_pre_b_workspace_without_writing(
     before = snapshot()
     with (
         patch(
-            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product.migration.coding.snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch(
@@ -363,7 +363,7 @@ def test_ordinary_session_initializes_fresh_workspace_in_b_product(
     try:
         with (
             patch(
-                "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
+                "loushang.harness.package_product.migration.coding.snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
                 return_value=lifecycle,
             ),
             patch(
@@ -428,7 +428,7 @@ def test_live_product_owner_refuses_replaced_state_root_with_identical_journals(
     selection = CodingFencedProductApplicationSelection()
     with (
         patch(
-            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product.migration.coding.snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch(
@@ -518,7 +518,7 @@ def test_ordinary_product_repairs_only_builtin_session_orphan(
     try:
         with (
             patch(
-                "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
+                "loushang.harness.package_product.migration.coding.snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
                 return_value=lifecycle,
             ),
             patch(
@@ -633,7 +633,7 @@ def test_ordinary_session_retries_interrupted_fresh_product_bootstrap(
 
     with (
         patch(
-            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product.migration.coding.snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch(
@@ -704,7 +704,7 @@ def test_ordinary_session_preserves_operator_disable_after_fresh_b_bootstrap(
     )
     with (
         patch(
-            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product.migration.coding.snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch(
@@ -811,7 +811,7 @@ def test_ordinary_session_does_not_bootstrap_old_snapshot_with_fresh_namespace(
     try:
         with (
             patch(
-                "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
+                "loushang.harness.package_product.migration.coding.snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
                 return_value=lifecycle,
             ),
             patch(
@@ -846,7 +846,7 @@ def test_ordinary_session_requires_existing_workspace_before_first_b_writes(
     try:
         with (
             patch(
-                "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
+                "loushang.harness.package_product.migration.coding.snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
                 return_value=lifecycle,
             ),
             patch(
@@ -891,7 +891,7 @@ def test_runtime_session_preserves_effective_old_settings_without_product_cutove
             await runtime.dispose()
 
     with patch(
-        "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
+        "loushang.harness.package_product.migration.coding.snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
         return_value=lifecycle,
     ):
         asyncio.run(scenario())
@@ -963,7 +963,7 @@ def test_fenced_product_routes_package_entrances_and_preserves_operator_disable(
     try:
         with (
             patch(
-                "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
+                "loushang.harness.package_product.migration.coding.snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
                 return_value=lifecycle,
             ),
             patch(
@@ -998,7 +998,7 @@ def test_fenced_product_routes_package_entrances_and_preserves_operator_disable(
 
     with (
         patch(
-            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product.migration.coding.snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch(

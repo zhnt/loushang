@@ -9,8 +9,8 @@ from types import SimpleNamespace
 
 import pytest
 
-import loushang.harness.package_product._application_runtime as application
-import loushang.harness.package_product.product_local_wheel_runtime as core
+import loushang.harness.package_product.application.runtime as application
+import loushang.harness.package_product.execution.local_wheel as core
 from loushang.harness.resources.packages.plugin_lifecycle.lease_registry import (
     PackageEpochRuntimeLeaseRegistryError,
 )

@@ -220,7 +220,7 @@ def test_prompt_acceptance_binds_type_and_reopens_without_original_source(
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
     monkeypatch.setattr(
-        "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
+        "loushang.harness.package_product.migration.coding.snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
         lambda _workspace, **_options: lifecycle,
     )
     monkeypatch.setattr(
@@ -1324,7 +1324,7 @@ def test_inventory_reads_one_verified_first_b_snapshot_after_old_roots_change(
                 {**review.to_dict(), "legacyBindingDigest": "invalid"}
             )
         monkeypatch.setattr(
-            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product.migration.coding.snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             lambda _workspace, **_options: lifecycle,
         )
         assert (

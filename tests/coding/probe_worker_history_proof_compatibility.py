@@ -520,19 +520,9 @@ def observe(name, base, patch):
     patch.setattr(_rooted_io.RootedFile, "read_bytes", read)
     patch.setattr(_rooted_io.RootedFileIO, "cleanup", cleanup)
     patch.setattr(CodingProductInstalledWorkerReleaseReader, "current_closure", native)
-    for module in (code, gc_code):
-        if hasattr(module, "worker_native_group_status_after_restart"):
-            patch.setattr(
-                module, "worker_native_group_status_after_restart", native_status
-            )
-    if not hasattr(code, "worker_native_group_status_after_restart"):
-        from loushang.harness.package_product import _linux_worker_history
+    from loushang.harness.package_product.worker.history import posix_proof
 
-        patch.setattr(
-            _linux_worker_history,
-            "worker_native_group_status_after_restart",
-            native_status,
-        )
+    patch.setattr(posix_proof, "worker_native_group_status_after_restart", native_status)
     patch.setattr(SnapshotHistory, "capture", capture)
     patch.setattr(OptInJournal, "retention_projection_under_gc_guard", projection)
     patch.setattr(

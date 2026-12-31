@@ -53,11 +53,11 @@ def observe(case, base, monkeypatch):
     )
     from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 
-    code = importlib.import_module('loushang.harness.package_product._coding_posix_private_expiry')
+    code = importlib.import_module('loushang.harness.package_product.private_data.posix.expiry')
     cls = code.CodingArchPrivateDataBackupExpiryOwner
     restored_through_harness = not hasattr(cls, "_require_pre_effect_plan")
     archive_binding = (
-        importlib.import_module("loushang.harness.package_product._coding_posix_private_restore")
+        importlib.import_module("loushang.harness.package_product.private_data.posix.restore")
         if restored_through_harness else code
     )
     core = (

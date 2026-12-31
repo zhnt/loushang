@@ -1,37 +1,11 @@
-"""One-way Product acceptance of a frozen builtin-only migration review."""
+"""Compatibility exports for migration.coding.builtin_acceptance."""
 
-from __future__ import annotations
+from .migration.coding import builtin_acceptance as _impl
+from .migration.coding.builtin_acceptance import __all__ as __all__
 
-from loushang.harness.package_product._coding_legacy_builtin_review import (
-    review_coding_first_b_builtin_only,
-)
-from loushang.harness.package_product._coding_legacy_records import (
-    CodingLegacyBuiltinOnlyAcceptanceError,
-    CodingLegacyBuiltinOnlyAcceptanceV1,
-    bind_coding_legacy_builtin_acceptance,
-)
-from loushang.harness.package_product._coding_legacy_records import (
-    CodingLegacyBuiltinOnlyReviewV1 as CodingLegacyBuiltinOnlyReviewV1,
-)
-from loushang.harness.package_product._coding_package_layout import (
-    resolve_coding_package_epoch_layout,
-)
-from loushang.harness.resources.packages.plugin_lifecycle._windows_product_receipt import (
-    _receipt_io,
-)
-
-_acceptance_journal = bind_coding_legacy_builtin_acceptance(
-    review_coding_first_b_builtin_only, resolve_coding_package_epoch_layout, _receipt_io,
-)
-
-
-accept_coding_first_b_builtin_only = _acceptance_journal.accept_review
-read_coding_first_b_builtin_only_acceptance = _acceptance_journal.read_acceptance
-
-
-__all__ = [
-    "CodingLegacyBuiltinOnlyAcceptanceError",
-    "CodingLegacyBuiltinOnlyAcceptanceV1",
-    "accept_coding_first_b_builtin_only",
-    "read_coding_first_b_builtin_only_acceptance",
-]
+CodingLegacyBuiltinOnlyAcceptanceError = _impl.CodingLegacyBuiltinOnlyAcceptanceError
+CodingLegacyBuiltinOnlyAcceptanceV1 = _impl.CodingLegacyBuiltinOnlyAcceptanceV1
+CodingLegacyBuiltinOnlyReviewV1 = _impl.CodingLegacyBuiltinOnlyReviewV1
+_acceptance_journal = _impl._acceptance_journal
+accept_coding_first_b_builtin_only = _impl.accept_coding_first_b_builtin_only
+read_coding_first_b_builtin_only_acceptance = _impl.read_coding_first_b_builtin_only_acceptance

@@ -47,7 +47,7 @@ FIXTURE = Path(__file__).with_name("fixtures") / "private_archive_inventory_v1.j
 
 def observe(platform, case, monkeypatch):
     code = importlib.import_module(
-        f"loushang.harness.package_product._coding_{platform}_private_archive"
+        f"loushang.harness.package_product.private_data.{platform}.archive"
     )
     native = importlib.import_module(
         "loushang.harness.plugin_management.private_data."

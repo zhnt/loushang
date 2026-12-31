@@ -278,7 +278,7 @@ def observe_sources(case, directory, patch):
                 if hasattr(module, name):
                     bound.setattr(module, name, value)
         history_owner = importlib.import_module(
-            "loushang.harness.package_product._windows_worker_history"
+            "loushang.harness.package_product.worker.windows.history"
         )
         bound.setattr(history_owner, "WindowsPrivateDirectoryAcl", Acl)
         gc_type = sources.CodingWindowsWorkerGcHistoryAuthority

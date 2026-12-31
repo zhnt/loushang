@@ -192,7 +192,7 @@ def test_windows_restore_transaction_cannot_escape_offline_gate() -> None:
 def test_windows_restore_publication_binds_stage_identity_before_rename(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import loushang.harness.package_product._coding_windows_private_restore_journal as module
+    import loushang.harness.package_product.private_data.windows.restore_journal as module
 
     started, _ = _events()
     root = tmp_path / "restored-root"
@@ -271,7 +271,7 @@ def test_windows_restore_publication_binds_stage_identity_before_rename(
 def test_windows_restore_replays_original_publication_after_unrelated_desired_change(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import loushang.harness.package_product._coding_windows_private_restore_journal as module
+    import loushang.harness.package_product.private_data.windows.restore_journal as module
 
     started, completed = _events()
     source = CodingArchPrivateDataTargetSnapshotV1(
@@ -373,7 +373,7 @@ def test_windows_restore_replays_original_publication_after_unrelated_desired_ch
 def test_windows_restore_confirmation_is_immutable_and_strict(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import loushang.harness.package_product._coding_windows_private_restore_journal as module
+    import loushang.harness.package_product.private_data.windows.restore_journal as module
 
     started, completed = _events()
     restored = CodingArchPrivateDataTargetSnapshotV1(
