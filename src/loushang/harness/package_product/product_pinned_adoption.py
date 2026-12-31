@@ -9,16 +9,16 @@ from __future__ import annotations
 from hashlib import sha256
 from threading import Lock
 
-from loushang.harness.package_product.product_rebind_cleanup import (
+from loushang.harness.package_product.recovery.cleanup import (
     PackageProductRebindCleanupReader,
 )
-from loushang.harness.package_product.product_rebind_lease import (
+from loushang.harness.package_product.recovery.lease import (
     PackageProductRebindLeaseReader,
 )
-from loushang.harness.package_product.product_rebind_preflight import (
+from loushang.harness.package_product.recovery.preflight import (
     PackageProductPinnedRebindPreflightV1,
 )
-from loushang.harness.package_product.product_rebind_source import (
+from loushang.harness.package_product.recovery.source import (
     PackageProductRebindSourceReader,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.closure_journal import (

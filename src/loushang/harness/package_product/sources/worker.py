@@ -13,7 +13,7 @@ from loushang.harness.resources.packages.product_local_wheel_policy import (
 from loushang.harness.resources.plugins.declarations import (
     PluginLocalWorkerConfiguration,
 )
-from loushang.harness.sdk_surface import _restore_module_identities
+from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.worker.native_executable_format import (
     WorkerNativeExecutableFormatError,
     WorkerNativeExecutablePlatform,
@@ -143,6 +143,14 @@ def read_selected_worker_candidate(
     )
 
 
-_restore_module_identities(
-    globals(), __name__, "loushang.harness.package_product.product_worker_candidate"
-)
+for _export in (
+    _read_product_selected_worker_payload_facts,
+    verify_product_selected_worker_candidate,
+    read_selected_worker_candidate,
+):
+    _restore_identity(
+        _export,
+        __name__,
+        "loushang.harness.package_product.product_worker_candidate",
+        set(),
+    )

@@ -8,14 +8,14 @@ from __future__ import annotations
 
 from threading import Lock
 
-from loushang.harness.package_product.product_rebind_lease import (
+from loushang.harness.package_product.recovery.lease import (
     PackageProductRebindLeaseReader,
 )
-from loushang.harness.package_product.product_rebind_preflight import (
+from loushang.harness.package_product.recovery.preflight import (
     PackageProductPublishedSetPreflightV1,
     PackageProductStagingRebindPreflightV1,
 )
-from loushang.harness.package_product.product_rebind_source import (
+from loushang.harness.package_product.recovery.source import (
     PackageProductRebindSourceReader,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (

@@ -38,8 +38,8 @@ import loushang.harness.package_product._linux_worker_native_release as native_r
 import loushang.harness.package_product._linux_worker_recovery as gated_recovery_core
 import loushang.harness.package_product._posix_worker_journals as gate_journal_module
 import loushang.harness.package_product._worker_payload_records as worker_payload_module
+import loushang.harness.package_product.gc.runtime as root_gc_module
 import loushang.harness.package_product.product_local_wheel_runtime as local_wheel_runtime_module
-import loushang.harness.package_product.product_root_gc_runtime as root_gc_module
 import loushang.harness.session.composition_evidence as composition_evidence_module
 import loushang.harness.worker.history._activation_store as activation_state_journal_module
 import loushang.harness.worker.history._checkpoint_commands as checkpoint_commands_module

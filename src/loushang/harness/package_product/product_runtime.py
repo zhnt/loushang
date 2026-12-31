@@ -10,7 +10,7 @@ from threading import Lock
 from typing import TYPE_CHECKING, Protocol, TypeVar, cast
 from uuid import uuid4
 
-from loushang.harness.package_product.product_rebind_preflight import (
+from loushang.harness.package_product.recovery.preflight import (
     PackageProductAcquiredRebindPreflightV1,
     PackageProductPinnedRebindPreflightV1,
     PackageProductPublishedSetPreflightV1,
@@ -42,23 +42,23 @@ if TYPE_CHECKING:
     from loushang.harness.package_product.product_pinned_adoption import (
         PackageProductPinnedAdoptionOwner,
     )
-    from loushang.harness.package_product.product_rebind_cleanup import (
+    from loushang.harness.package_product.product_staging_adoption import (
+        PackageProductStagingAdoptionOwner,
+    )
+    from loushang.harness.package_product.recovery.cleanup import (
         PackageProductAcquiredCleanupObservationV1,
         PackageProductPinnedCleanupObservationV1,
         PackageProductRebindCleanupObservationV1,
         PackageProductResolvingCleanupObservationV1,
     )
-    from loushang.harness.package_product.product_rebind_decision import (
+    from loushang.harness.package_product.recovery.decision import (
         PackageProductRebindDecisionOwner,
     )
-    from loushang.harness.package_product.product_rebind_lease import (
+    from loushang.harness.package_product.recovery.lease import (
         PackageProductRebindLeaseObservationV1,
     )
-    from loushang.harness.package_product.product_rebind_source import (
+    from loushang.harness.package_product.recovery.source import (
         PackageProductRebindSourceObservationV1,
-    )
-    from loushang.harness.package_product.product_staging_adoption import (
-        PackageProductStagingAdoptionOwner,
     )
     from loushang.harness.plugin_management.package_product import (
         PackageProductSelectedDependencyClosureSnapshotV1,

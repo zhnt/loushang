@@ -26,23 +26,14 @@ from packaging.tags import sys_tags
 
 from loushang.harness.journal import JournalLoadPolicy
 from loushang.harness.package_product import release_trust
+from loushang.harness.package_product.gc.custody import (
+    hold_offline_product_gc_guard as hold_offline_product_gc_guard,
+)
 from loushang.harness.package_product.product_local_wheel_inventory import (
     PackageProductLocalWheelInventory,
 )
 from loushang.harness.package_product.product_pinned_adoption import (
     PackageProductPinnedAdoptionOwner,
-)
-from loushang.harness.package_product.product_rebind_cleanup import (
-    PackageProductRebindCleanupReader,
-)
-from loushang.harness.package_product.product_rebind_decision import (
-    PackageProductRebindDecisionOwner,
-)
-from loushang.harness.package_product.product_rebind_lease import (
-    PackageProductRebindLeaseReader,
-)
-from loushang.harness.package_product.product_rebind_source import (
-    PackageProductRebindSourceReader,
 )
 from loushang.harness.package_product.product_runtime import (
     PackageProductPluginDesiredSelectionV1,
@@ -54,6 +45,18 @@ from loushang.harness.package_product.product_staging_adoption import (
 )
 from loushang.harness.package_product.product_worker_wheel_admission import (
     admit_explicit_local_worker_wheel_candidate,
+)
+from loushang.harness.package_product.recovery.cleanup import (
+    PackageProductRebindCleanupReader,
+)
+from loushang.harness.package_product.recovery.decision import (
+    PackageProductRebindDecisionOwner,
+)
+from loushang.harness.package_product.recovery.lease import (
+    PackageProductRebindLeaseReader,
+)
+from loushang.harness.package_product.recovery.source import (
+    PackageProductRebindSourceReader,
 )
 from loushang.harness.package_product.release_trust.bindings import ReleaseBindings
 from loushang.harness.package_product.release_trust.statement import TrustError
@@ -2002,24 +2005,6 @@ class WindowsLocalWheelProductSessionOwner:
         self, *, operation_id: str, plugin_id: str
     ) -> str | None:
         return _settled_install_command_id(self, operation_id=operation_id, plugin_id=plugin_id)
-
-
-@contextmanager
-def hold_offline_product_gc_guard(
-    product: PosixLocalWheelProductSessionOwner | WindowsLocalWheelProductSessionOwner,
-    *,
-    active_error: Callable[[], Exception],
-    require_write: bool,
-) -> Iterator[None]:
-    """Hold runtime quiescence and the GC guard in their original lock order."""
-    registry = product.epoch_runtime.registry
-    with registry.exclusive_runtime_quiescence(store_id=registry.store_id) as quiescence:
-        if quiescence.active_runtime_lease_ids:
-            raise active_error()
-        product.assert_root_gc_authority_current()
-        with product.gc_gate.guard(require_write=require_write):
-            yield
-        product.assert_root_gc_authority_current()
 
 
 def local_wheel_product_desired_command(

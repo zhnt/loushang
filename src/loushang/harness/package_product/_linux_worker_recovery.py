@@ -17,9 +17,9 @@ from hashlib import sha256
 from typing import TYPE_CHECKING, ClassVar, Generic, Literal, NamedTuple, TypeVar, cast
 
 import loushang.harness.worker.payload._recovery as _recovery
+from loushang.harness.package_product.gc.custody import hold_offline_product_gc_guard
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
-    hold_offline_product_gc_guard,
 )
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationSnapshotV1,

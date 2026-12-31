@@ -24,6 +24,7 @@ from typing import (
 )
 
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
+from loushang.harness.package_product.gc.custody import hold_offline_product_gc_guard
 from loushang.harness.plugin_management._installation_root_windows import (
     _RootDeletionTarget,
     _WindowsInstallationRootLineage,
@@ -153,7 +154,6 @@ from .product_local_wheel_runtime import (
     _windows_workspace_identities,
     assert_windows_private_data_read_authority,
     bind_read_only_product_desired_state,
-    hold_offline_product_gc_guard,
 )
 from .product_runtime import PackageProductRuntimeBindingV1
 
