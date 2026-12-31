@@ -3,7 +3,7 @@
 - Authority: review evidence for [Coding 的插件、Skill 与专业工具发现](product-adapters-design.md)
 - Owner: Coding Hosted 与 AppHost Session commands
 - Design status: accepted
-- Implementation status: pending
+- Implementation status: local — [verification](product-adapters-verification.md)
 
 2026-12-31。使用本地干净 master 的方法版本 e3eee9793c5eb572191bbf88a777b464b7eeb649。Codex 主代理负责设计与本次授权范围内的内部技术接受。下列三位独立评审在分离上下文中逐版核对相同提交的整体架构、组件详细设计及验收退出。证据来自静态核对。
 
