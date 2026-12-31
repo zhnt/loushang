@@ -174,6 +174,7 @@ export interface SessionCommandData {
   readonly status?: string;
   readonly message?: string;
   readonly truncated?: boolean;
+  readonly toolsPending?: boolean;
   readonly available_tools?: readonly Tool[];
   readonly session?: {
     readonly session_name?: string;

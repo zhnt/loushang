@@ -73,6 +73,7 @@
     "info": "Session info",
     "close": "Close",
     "loading": "Loading session data…",
+    "toolsPending": "These tools are read-only for now. Your first request may register more tools. Refresh to check again.",
     "toolsHint": "Registered tools are listed here. Checked tools are active. Runtime execution still follows the session approval policy.",
     "allowed": "Allowed",
     "denied": "Unavailable to this session",
