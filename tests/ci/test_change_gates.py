@@ -270,10 +270,10 @@ class ScopeTests(unittest.TestCase):
     def test_coding_package_windows_paths_select_native_windows_gate(self):
         for path in (
             "src/loushang/coding/package/pre_b_snapshot.py",
-            "src/loushang/harness/package_product/_coding_private_installation.py",
+            "src/loushang/harness/package_product/private_data/installation.py",
             "src/loushang/coding/package/legacy_windows_receipt.py",
-            "src/loushang/harness/package_product/_coding_legacy_snapshot_member.py",
-            "src/loushang/harness/package_product/_coding_legacy_local_acceptance.py",
+            "src/loushang/harness/package_product/migration/coding/snapshot_member.py",
+            "src/loushang/harness/package_product/migration/coding/local_acceptance.py",
             "src/loushang/coding/package/external_worker_wheel.py",
             "src/loushang/coding/cli/package_cutover.py",
             "tests/coding/test_package_windows_pre_b_snapshot.py",
@@ -286,12 +286,12 @@ class ScopeTests(unittest.TestCase):
 
     def test_windows_product_private_owner_changes_select_native_gate(self):
         for path in (
-            "src/loushang/harness/package_product/_coding_windows_private_target.py",
+            "src/loushang/harness/package_product/private_data/windows/target.py",
             "src/loushang/coding/package/private_data_windows_backup.py",
-            "src/loushang/harness/package_product/_coding_windows_private_expiry.py",
-            "src/loushang/harness/package_product/_coding_private_backup_records.py",
+            "src/loushang/harness/package_product/private_data/windows/expiry.py",
+            "src/loushang/harness/package_product/private_data/backup_records.py",
             "src/loushang/foundation/windows_private_acl.py",
-            "src/loushang/harness/package_product/product_local_wheel_runtime.py",
+            "src/loushang/harness/package_product/execution/local_wheel.py",
         ):
             with self.subTest(path=path):
                 plan = selector.select([path])

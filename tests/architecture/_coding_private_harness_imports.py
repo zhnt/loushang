@@ -123,12 +123,6 @@ CODING_PRIVATE_HARNESS_IMPORT_BASELINE: tuple[
     ),
     (
         "src/loushang/coding/package/product_worker_session_composition.py",
-        "loushang.harness.package_product._worker_product_authority",
-        True,
-        (),
-    ),
-    (
-        "src/loushang/coding/package/product_worker_session_composition.py",
         "loushang.harness.session._worker_provider",
         True,
         (),

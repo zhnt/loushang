@@ -14,7 +14,7 @@ from unittest.mock import patch
 
 import pytest
 
-import loushang.harness.package_product._coding_windows_private_archive as coding
+import loushang.harness.package_product.private_data.windows.archive as coding
 from loushang.harness.package_product._coding_private_backup_records import (
     CodingArchPrivateDataBackupReceiptV1,
 )

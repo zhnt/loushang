@@ -215,7 +215,7 @@ def test_c52_bridge_has_bounded_explicit_product_consumers_and_adapter_stays_bli
     }
     assert consumers == {
         WORKER_ROOT / "_product_attempt_lifecycle.py",
-        Path("src/loushang/harness/package_product/_worker_product_authority.py"),
+        Path("src/loushang/harness/package_product/worker/authority/receipts.py"),
     }
     adapter = _read(HOSTING_ADAPTER)
     assert "ProductWorkerNativeProfilePort" in adapter

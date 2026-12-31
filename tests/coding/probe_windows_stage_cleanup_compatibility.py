@@ -67,7 +67,7 @@ def observed(case):
         'loushang.harness.package_product._coding_windows_worker_retirement'
     )
     effect = importlib.import_module(
-        "loushang.harness.package_product._worker_windows_attempt"
+        "loushang.harness.package_product.worker.windows.stage"
     )
     io = importlib.import_module("loushang.harness.worker.payload._windows_stage_io")
     consumption = importlib.import_module(

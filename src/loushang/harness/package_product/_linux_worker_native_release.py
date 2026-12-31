@@ -24,6 +24,12 @@ from typing import Any, ClassVar, Generic, Literal, Protocol, TypeVar, cast
 
 from loushang.harness.journal import DURABLE_LOCKED_JOURNAL
 from loushang.harness.journal._io_loops import write_all
+from loushang.harness.package_product.execution.local_wheel import (
+    PosixLocalWheelProductSessionOwner,
+)
+from loushang.harness.package_product.worker.history.access import (
+    is_posix_worker_candidate_product,
+)
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationJournal,
 )
@@ -54,9 +60,6 @@ from loushang.harness.worker.history._native_approval import (
 from loushang.harness.worker.native_executable_format import (
     WorkerNativeExecutableFormatError,
 )
-
-from ._worker_history_access import is_posix_worker_candidate_product
-from .product_local_wheel_runtime import PosixLocalWheelProductSessionOwner
 
 _PRODUCT_NATIVE_RELEASE_ROOT = "worker-native-release-v1"
 _SOURCE_WHEEL_NAME = "source.whl"

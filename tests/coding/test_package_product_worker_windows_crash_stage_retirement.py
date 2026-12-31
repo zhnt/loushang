@@ -9,9 +9,9 @@ from typing import Any
 import pytest
 
 import loushang.harness.package_product._coding_windows_worker_retirement as retirement
-import loushang.harness.package_product._windows_worker_recovery as recovery_owner
-import loushang.harness.package_product._windows_worker_retirement as retirement_owner
-import loushang.harness.package_product._worker_windows_attempt as worker_attempt
+import loushang.harness.package_product.worker.windows.attempt as worker_attempt
+import loushang.harness.package_product.worker.windows.recovery as recovery_owner
+import loushang.harness.package_product.worker.windows.retirement as retirement_owner
 from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
     CodingWindowsWorkerRecoveryAttemptV1,
 )
@@ -19,6 +19,7 @@ from loushang.harness.package_product._coding_windows_worker_retirement import (
     _HISTORY_INVENTORY,
     CodingWindowsWorkerCrashStageReviewV1,
 )
+from loushang.harness.package_product.worker.history import windows_proof
 
 
 def test_windows_crash_retirement_rechecks_history_before_and_after_delete(
@@ -234,13 +235,14 @@ def test_windows_crash_stage_retirement_resumes_after_root_delete(
         assert read_root_delete_intent() == receipt
         assert not state["stage_present"]
 
-    monkeypatch.setattr(recovery_owner, "WindowsLocalWheelProductSessionOwner", Product)
+    monkeypatch.setattr(windows_proof, "WindowsLocalWheelProductSessionOwner", Product)
     os_port = SimpleNamespace(
         name="nt",
         fstat=lambda _fd: object(),
         path=SimpleNamespace(samestat=lambda _a, _b: True),
     )
     monkeypatch.setattr(recovery_owner, "os", os_port)
+    monkeypatch.setattr(windows_proof, "os", recovery_owner.os)
     monkeypatch.setattr(worker_attempt, "os", os_port)
     monkeypatch.setattr(worker_attempt, "WindowsPrivateDirectoryAcl", acl_guard)
     monkeypatch.setattr(

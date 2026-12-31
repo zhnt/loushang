@@ -8,9 +8,9 @@ from types import SimpleNamespace
 
 import pytest
 
-import loushang.harness.package_product._coding_windows_private_restore as restores
+import loushang.harness.package_product.private_data.windows.restore as restores
+import loushang.harness.package_product.private_data.windows.sdk as clients
 from loushang.coding.package.product_runtime import _SOURCE_CATALOGS
-from loushang.harness.package_product import _coding_windows_private_sdk as clients
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
@@ -127,7 +127,7 @@ def test_restore_keeps_original_sdk_scope(fault, expected, monkeypatch, tmp_path
 def test_archive_preview_releases_the_original_read_history(action, cancel, monkeypatch, tmp_path):
     import loushang.harness.package_product._coding_windows_private_expiry_preview as expiry
     import loushang.harness.package_product._coding_windows_private_restore_preview as restore
-    from loushang.harness.package_product import _private_data_custody as custody
+    import loushang.harness.package_product.private_data.sdk as custody
 
     trace = []
     result = object()

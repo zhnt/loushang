@@ -142,8 +142,8 @@ def test_isolated_python():
 
 
 def test_last_invocation_refuses_export(tmp_path, monkeypatch):
+    import loushang.harness.package_product.application.selection as revisions
     from loushang.coding.authoring import plugin_smoke
-    from loushang.harness.package_product import _selected_plugin_revisions as revisions
     from loushang.harness.plugin_authoring import _offline_smoke as smoke
 
     root = tmp_path / "author"

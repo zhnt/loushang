@@ -8,7 +8,8 @@ from typing import Any
 import pytest
 
 import loushang.harness.package_product._coding_windows_worker_retirement as repair
-import loushang.harness.package_product._windows_worker_recovery as recovery
+import loushang.harness.package_product.worker.windows.recovery as recovery
+from loushang.harness.package_product.worker.history import windows_proof
 
 
 def test_windows_crash_lease_repair_rechecks_settlement_under_package_and_gc_locks(
@@ -115,7 +116,7 @@ def test_windows_crash_lease_repair_rechecks_settlement_under_package_and_gc_loc
         def assert_root_gc_authority_current(self) -> None:
             events.append("root.check")
 
-    monkeypatch.setattr(recovery, "WindowsLocalWheelProductSessionOwner", Product)
+    monkeypatch.setattr(windows_proof, "WindowsLocalWheelProductSessionOwner", Product)
     monkeypatch.setattr(
         recovery,
         "os",
@@ -126,6 +127,7 @@ def test_windows_crash_lease_repair_rechecks_settlement_under_package_and_gc_loc
             close=lambda _fd: events.append("stage.close"),
         ),
     )
+    monkeypatch.setattr(windows_proof, "os", recovery.os)
     monkeypatch.setattr(recovery, "os", recovery.os)
     monkeypatch.setattr(
         recovery.WindowsProductWorkerHistoryJournals,

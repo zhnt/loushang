@@ -483,13 +483,12 @@ def observe(name, base, patch):
     patch.setattr(_rooted_io.RootedFile, "read_bytes", read)
     patch.setattr(_rooted_io.RootedFileIO, "cleanup", io_cleanup)
     patch.setattr(CodingProductInstalledWorkerReleaseReader, "current_closure", native)
-    patch.setattr(history, "worker_native_group_status_after_restart", native_status)
-    if hasattr(cleanup, "linux_machine_key"):
-        identity_owner = cleanup
-    else:
-        from loushang.harness.package_product import _linux_worker_recovery
+    from loushang.harness.package_product.worker.history import posix_proof
+    from loushang.harness.package_product.worker.recovery import (
+        registered as identity_owner,
+    )
 
-        identity_owner = _linux_worker_recovery
+    patch.setattr(posix_proof, "worker_native_group_status_after_restart", native_status)
     patch.setattr(identity_owner, "linux_machine_key", host_identity)
     patch.setattr(identity_owner, "linux_current_boot_id", boot_identity)
     patch.setattr(RepairJournal, "publish", publish)

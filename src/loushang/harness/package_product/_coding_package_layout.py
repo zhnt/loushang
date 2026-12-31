@@ -5,12 +5,14 @@ from __future__ import annotations
 from pathlib import Path as Path
 
 from loushang.foundation.platform_paths import PlatformPaths
-from loushang.harness.package_product._legacy_runtime import (
+from loushang.harness.package_product.migration.layout import (
     LegacyLifecyclePreBMembers,
     LegacyPackagePreBStoreMembers,
     LegacyPluginLifecycleLayout,
-    LegacyPrivateTreePolicy,
     LegacyProductEpochLayout,
+)
+from loushang.harness.package_product.migration.runtime import (
+    LegacyPrivateTreePolicy,
     legacy_product_fence_exists,
 )
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (

@@ -52,7 +52,7 @@ def _observe(case, root, monkeypatch):
         canonical_json_bytes,
     )
 
-    module = importlib.import_module('loushang.harness.package_product._coding_windows_private_restore_journal')
+    module = importlib.import_module('loushang.harness.package_product.private_data.windows.restore_journal')
     cls = module.CodingWindowsArchPrivateDataRestoreTransaction
     transaction = cls(SimpleNamespace(), SimpleNamespace(state_root=root), 7)
     native_io = getattr(cls, "_receipt_io", None)

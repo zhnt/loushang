@@ -62,7 +62,7 @@ def _observe(case, base, monkeypatch):
         'loushang.harness.plugin_management._arch_private_data_records'
     )
     backup = importlib.import_module(
-        'loushang.harness.package_product._coding_windows_private_archive'
+        'loushang.harness.package_product.private_data.windows.archive'
     )
     engine = importlib.import_module(
         "loushang.harness.plugin_management.private_data.backup_windows"

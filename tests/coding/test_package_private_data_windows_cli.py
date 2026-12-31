@@ -13,8 +13,8 @@ import pytest
 import loushang.coding.cli.plugin_private_data as cli
 from loushang.coding.package import product_runtime
 from loushang.harness.cli import package_lifecycle
-from loushang.harness.package_product import (
-    _coding_legacy_snapshot_member as layout_binding,
+from loushang.harness.package_product.migration.coding import (
+    snapshot_member as layout_binding,
 )
 
 
@@ -105,10 +105,10 @@ def test_windows_restore_and_expiry_reads_use_read_product(
 ) -> None:
     from contextlib import contextmanager
 
+    import loushang.harness.package_product.private_data.sdk as custody
+    import loushang.harness.package_product.private_data.windows.sdk as clients
     from loushang.coding.package.product_runtime import _SOURCE_CATALOGS
     from loushang.harness.cli.package_lifecycle import PrivateDataOperatorProfile
-    from loushang.harness.package_product import _coding_windows_private_sdk as clients
-    from loushang.harness.package_product import _private_data_custody as custody
     from loushang.harness.workspace.paths import read_workspace_directory_identity
 
     identity = read_workspace_directory_identity(tmp_path)

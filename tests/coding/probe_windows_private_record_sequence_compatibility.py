@@ -48,7 +48,7 @@ def run_probe(kind: str, case: str) -> dict[str, object]:
         owner = transaction
     else:
         restore_module = importlib.import_module(
-            'loushang.harness.package_product._coding_windows_private_restore_journal'
+            'loushang.harness.package_product.private_data.windows.restore_journal'
         )
         owner = restore_module.CodingWindowsArchPrivateDataRestoreTransaction(
             SimpleNamespace(), product, 7

@@ -15,7 +15,7 @@ from loushang.coding.composition.base_product import (
     CodingBaseProductSessionAssembly,
 )
 from loushang.coding.session.manager import SessionManager
-from loushang.harness.package_product._worker_product_authority import (
+from loushang.harness.package_product.worker.preparation import (
     WorkerReceiptPreparation,
 )
 from loushang.harness.session._worker_provider import (

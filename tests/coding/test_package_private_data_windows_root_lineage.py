@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 
-import loushang.harness.package_product._coding_private_installation as root_module
+import loushang.harness.package_product.private_data.installation as root_module
 from loushang.harness.package_product._coding_posix_private_deletion_journal import (
     CodingArchPrivateDataDeletionEventV1,
 )

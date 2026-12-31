@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-import loushang.harness.package_product._windows_worker_retirement as retirement_owner
+import loushang.harness.package_product.worker.windows.retirement as retirement_owner
 from loushang.harness.package_product import (
     _coding_windows_worker_retirement as retirement,
 )

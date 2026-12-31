@@ -1,43 +1,11 @@
-"""Platform-neutral identity and receipt for one Coding Arch backup."""
+"""Compatibility exports for private_data.backup_records."""
 
-from __future__ import annotations
+from .private_data import backup_records as _impl
+from .private_data.backup_records import __all__ as __all__
 
-from pathlib import Path
-
-from loushang.harness.package_product._coding_package_layout import (
-    CodingPluginLifecycleStateLayout,
-)
-from loushang.harness.package_product._coding_private_installation import _ROOTS
-from loushang.harness.plugin_management._arch_private_data_records import (
-    _PLUGIN_ID as _PLUGIN_ID,
-)
-from loushang.harness.plugin_management._arch_private_data_records import (
-    _RECEIPT_PREFIX as _RECEIPT_PREFIX,
-)
-from loushang.harness.plugin_management._arch_private_data_records import (
-    CodingArchPrivateDataBackupReceiptV1 as CodingArchPrivateDataBackupReceiptV1,
-)
-from loushang.harness.plugin_management._arch_private_data_records import (
-    backup_id as backup_id,
-)
-from loushang.harness.plugin_management._arch_private_data_records import (
-    backup_manifest_codec as backup_manifest_codec,
-)
-from loushang.harness.plugin_management.records import PluginInstallationKeyV1
-from loushang.harness.sdk_surface import _restore_identity
-
-
-def backup_parent(
-    layout: CodingPluginLifecycleStateLayout, key: PluginInstallationKeyV1
-) -> Path:
-    return _ROOTS.backup_parent(layout, key)
-
-
-__all__ = [
-    "CodingArchPrivateDataBackupReceiptV1",
-    "backup_id",
-    "backup_parent",
-]
-
-
-_restore_identity(backup_parent, __name__, "loushang.coding.package_private_data_backup_records", set())
+CodingArchPrivateDataBackupReceiptV1 = _impl.CodingArchPrivateDataBackupReceiptV1
+_PLUGIN_ID = _impl._PLUGIN_ID
+_RECEIPT_PREFIX = _impl._RECEIPT_PREFIX
+backup_id = _impl.backup_id
+backup_manifest_codec = _impl.backup_manifest_codec
+backup_parent = _impl.backup_parent

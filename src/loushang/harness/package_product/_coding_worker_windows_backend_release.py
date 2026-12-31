@@ -11,12 +11,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from loushang.harness.package_product._windows_worker_backend_release import (
+from loushang.harness.package_product.execution.local_wheel import (
+    WindowsLocalWheelProductSessionOwner,
+)
+from loushang.harness.package_product.worker.windows.backend_release import (
     _WindowsBackendCandidateMethods,
     _WindowsBackendMaterialMethods,
-)
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    WindowsLocalWheelProductSessionOwner,
 )
 from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.worker.history._native_approval import (

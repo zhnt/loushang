@@ -12,10 +12,10 @@ from types import SimpleNamespace
 import pytest
 
 import loushang.harness.package_product._coding_windows_worker_recovery_inventory as recovery
+import loushang.harness.package_product.worker.windows.recovery as recovery_owner
 from loushang.harness.package_product import (
     _coding_windows_worker_retirement as retirement,
 )
-from loushang.harness.package_product import _windows_worker_recovery as recovery_owner
 
 _FIXTURE = Path(__file__).parent / "fixtures/windows_recovery_values_v1.json"
 ATTEMPT = "7" * 32

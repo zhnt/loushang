@@ -30,6 +30,7 @@ from loushang.harness.plugin_management.private_data.deletion import (
 from loushang.harness.plugin_management.private_data.journal import (
     _WindowsPrivateEventHistory,
     _WindowsPrivateEventLifetime,
+    _WindowsPrivateEventReader,
 )
 from loushang.harness.plugin_management.private_data.root_windows import (
     WindowsInstallationRootGeneration,
@@ -123,22 +124,62 @@ class _WindowsDeletionConfirmations(WindowsDeletionDomain, Protocol):
     ) -> bool: ...
 
 
-class WindowsPrivateDeletionTransaction(
-    _WindowsPrivateEventLifetime, _WindowsPrivateEventHistory[_EventT], Generic[_TargetT, _EventT],
+class WindowsDeletionHistory(
+    _WindowsPrivateEventLifetime, _WindowsPrivateEventReader[_EventT],
 ):
+    """Validate the retained deletion sequence under the caller's directory lock."""
+
     __slots__ = ()
     state_root: Path
     state_fd: int
     _event_kind = "deletion"
     _max_event_bytes: ClassVar[int] = 4 * 1024 * 1024
     _owner_id: ClassVar[str]
-    _tree_io: ClassVar[PrivateWindowsTreeIO]
-    _tombstone_name: Callable[[_EventT], str]
-    _root_lineage: ClassVar[_WindowsInstallationRootLineage[WindowsInstallationRootGeneration]]
 
     @property
     def _event_type(self) -> type[_EventT]:
         raise NotImplementedError
+
+    def _receipt_id(
+        self,
+        plan: PluginPrivateDataDeletionPlanV1,
+        confirmation: PluginPrivateDataDeletionConfirmationV1,
+    ) -> str:
+        raise NotImplementedError
+
+    @property
+    def _state_root(self) -> Path:
+        return self.state_root
+
+    def _scan(self) -> tuple[tuple[_EventT, ...], int | None]:
+        self._require_active()
+        events, staged_revision = self._read_events(
+            windows_listdir_at(self.state_fd),
+            state_root=self._state_root,
+            decode_record=self._decode_event,
+        )
+        self._validate_sequence(events)
+        return events, staged_revision
+
+    def _validate_sequence(self, events: tuple[_EventT, ...]) -> None:
+        validate_windows_deletion_sequence(
+            events,
+            owner_id=self._owner_id,
+            label=self._label,
+            receipt_id=self._receipt_id,
+        )
+
+    def _decode_event(self, raw: bytes) -> _EventT:
+        return decode_windows_deletion_event(raw, self._event_type, label=self._label)
+
+
+class WindowsPrivateDeletionTransaction(
+    WindowsDeletionHistory[_EventT], _WindowsPrivateEventHistory[_EventT], Generic[_TargetT, _EventT],
+):
+    __slots__ = ()
+    _tree_io: ClassVar[PrivateWindowsTreeIO]
+    _tombstone_name: Callable[[_EventT], str]
+    _root_lineage: ClassVar[_WindowsInstallationRootLineage[WindowsInstallationRootGeneration]]
 
     @property
     def _target_type(self) -> type[_TargetT]:
@@ -170,17 +211,6 @@ class WindowsPrivateDeletionTransaction(
         owner = self.confirmations
         if owner is None or owner.is_confirmed(plan, confirmation) is not True:
             raise ValueError(f"{self._label} deletion confirmation is missing")
-
-    def _receipt_id(
-        self,
-        plan: PluginPrivateDataDeletionPlanV1,
-        confirmation: PluginPrivateDataDeletionConfirmationV1,
-    ) -> str:
-        raise NotImplementedError
-
-    @property
-    def _state_root(self) -> Path:
-        return self.state_root
 
     def current_start(self) -> _EventT | None:
         events = self.events()
@@ -556,27 +586,6 @@ class WindowsPrivateDeletionTransaction(
             make_tombstone_name=lambda: self._tombstone_name(event),
             capture=lambda path: self._capture_tree(path, expected_root=identity[:2]),
         )
-
-    def _scan(self) -> tuple[tuple[_EventT, ...], int | None]:
-        self._require_active()
-        events, staged_revision = self._read_events(
-            windows_listdir_at(self.state_fd),
-            state_root=self._state_root,
-            decode_record=self._decode_event,
-        )
-        self._validate_sequence(events)
-        return events, staged_revision
-
-    def _validate_sequence(self, events: tuple[_EventT, ...]) -> None:
-        validate_windows_deletion_sequence(
-            events,
-            owner_id=self._owner_id,
-            label=self._label,
-            receipt_id=self._receipt_id,
-        )
-
-    def _decode_event(self, raw: bytes) -> _EventT:
-        return decode_windows_deletion_event(raw, self._event_type, label=self._label)
 
 
 def _open_start(

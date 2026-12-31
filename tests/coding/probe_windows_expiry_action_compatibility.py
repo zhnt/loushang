@@ -77,10 +77,10 @@ def _observe(case, base, monkeypatch):
     )
 
     owner = importlib.import_module(
-        'loushang.harness.package_product._coding_windows_private_expiry'
+        'loushang.harness.package_product.private_data.windows.expiry'
     )
     journal = importlib.import_module(
-        'loushang.harness.package_product._coding_windows_private_expiry_journal'
+        'loushang.harness.package_product.private_data.windows.expiry_journal'
     )
     native = importlib.import_module(
         "loushang.harness.resources.packages._private_tree_windows"

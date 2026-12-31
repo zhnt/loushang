@@ -71,7 +71,7 @@ def test_windows_product_c5_state_reopens_and_refuses_complete_record_loss(
     )
     with (
         patch(
-            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product.migration.coding.snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch(
