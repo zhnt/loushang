@@ -11,6 +11,9 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 from loushang.foundation.dataclass_records import compatibility_record
+from loushang.harness.package_product.migration.selection import (
+    CODING_LEGACY_BUILTIN_IDS as CODING_LEGACY_BUILTIN_IDS,
+)
 from loushang.harness.resources.packages._private_receipts_windows import (
     WindowsPrivateReceiptIO,
 )
@@ -38,12 +41,6 @@ from ._legacy_local_migration import (
 from ._legacy_local_review import LegacyLocalReviewRecord, LegacyLocalReviews, _LayoutT
 from ._legacy_removed_review import LegacyRemovalEntryRecord, LegacyRemovalReviewRecord
 from ._legacy_runtime import LegacyWorkspaceKind, _LegacyEpoch
-
-# Original pre-B builtin identities used by inventory, review and Source reservation.
-CODING_LEGACY_BUILTIN_IDS = frozenset(
-    {"coding.base", "coding.lsp.default", "coding.arch.default"}
-)
-
 
 CodingLegacyWorkspaceKindV1 = LegacyWorkspaceKind
 

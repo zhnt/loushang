@@ -17,10 +17,6 @@ from loushang.foundation.json import _unique_json_object_hook
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.config.store import _read_stable_json_patch
-from loushang.harness.package_product._legacy_runtime import (
-    LegacySourceScope,
-    LegacySourceSelection,
-)
 from loushang.harness.resources.packages.plugin_lifecycle.windows_epoch_cutover import (
     _PinnedWindowsAuthority,
 )
@@ -28,6 +24,11 @@ from loushang.harness.resources.packages.product_pre_b_snapshot import (
     hold_legacy_product_projection_root,
 )
 from loushang.harness.sdk_surface import _restore_module_identities
+
+from .selection import (
+    LegacySourceScope,
+    LegacySourceSelection,
+)
 
 RecordT = TypeVar("RecordT")
 

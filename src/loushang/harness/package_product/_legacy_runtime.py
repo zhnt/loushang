@@ -29,6 +29,12 @@ from typing import (
 
 from loushang.foundation.platform_paths import PlatformPaths, resolve_platform_paths
 from loushang.harness.journal import JournalLockUnavailable, journal_file_lock
+from loushang.harness.package_product.migration.selection import (
+    LegacySourceScope as LegacySourceScope,
+)
+from loushang.harness.package_product.migration.selection import (
+    LegacySourceSelection as LegacySourceSelection,
+)
 from loushang.harness.plugin_management.assembly import (
     assemble_legacy_plugin_management,
 )
@@ -884,8 +890,6 @@ _SnapshotEvidenceT = TypeVar("_SnapshotEvidenceT")
 _PreBSnapshotOwner = PackageProductPreBSnapshotOwner | PackageProductWindowsPreBSnapshotOwner
 _CutoverAttempt = PackageProductPosixCutoverAttemptV1 | PackageProductWindowsCutoverAttemptV1
 LegacyWorkspaceKind = Literal["fresh", "disabled_only", "configured_source", "legacy_state"]
-LegacySourceScope = Literal["global", "project"]
-LegacySourceSelection = tuple[tuple[tuple[LegacySourceScope, str], ...], tuple[str, ...]]
 
 
 class LegacyWorkspaceFacts(NamedTuple):
