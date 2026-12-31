@@ -26,8 +26,8 @@ from unittest.mock import patch
 
 import pytest
 
-import loushang.harness.package_product._coding_backup_topology as backup_types_module
 import loushang.harness.package_product._coding_windows_private_archive as windows_backup_module
+import loushang.harness.package_product.private_data.coding_topology as backup_types_module
 import loushang.harness.plugin_management.private_data.backup_windows as windows_archive_action
 import loushang.harness.plugin_management.private_data.expiry_windows as windows_expiry_action
 import loushang.harness.plugin_management.private_data.root_windows as windows_root_lineage

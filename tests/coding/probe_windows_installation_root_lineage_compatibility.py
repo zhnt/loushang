@@ -14,9 +14,9 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-import loushang.harness.package_product._coding_private_installation as code
 import loushang.harness.package_product._coding_windows_private_deletion_journal as deletion
 import loushang.harness.package_product._coding_windows_private_restore_journal as restore
+import loushang.harness.package_product.private_data.installation as code
 import loushang.harness.resources.packages.plugin_lifecycle._windows_product_receipt as receipts
 from loushang.harness.package_product._coding_posix_private_deletion_journal import (
     CodingArchPrivateDataDeletionEventV1 as Event,

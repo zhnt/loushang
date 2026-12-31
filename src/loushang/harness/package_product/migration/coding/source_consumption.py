@@ -40,7 +40,6 @@ from loushang.harness.resources.packages.plugin_lifecycle._record_schema import 
 from loushang.harness.sdk_surface import _restore_module_identities
 
 if TYPE_CHECKING:
-
     from loushang.harness.package_product._application_runtime import (
         _SessionManagerT,
     )

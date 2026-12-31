@@ -25,7 +25,7 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-import loushang.harness.package_product._coding_backup_topology as code
+import loushang.harness.package_product.private_data.coding_topology as code
 from loushang.harness.journal import _rooted_io
 from loushang.harness.resources.packages.plugin_lifecycle import windows_quarantine
 from loushang.harness.resources.packages.plugin_lifecycle._windows_product_receipt import (

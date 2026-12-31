@@ -6,7 +6,7 @@ switch journal ownership, or authorize deletion of retained source bytes.
 
 from __future__ import annotations
 
-from loushang.harness.package_product._backup_topology import (
+from loushang.harness.package_product.private_data.topology import (
     CodingWorkerBackupReferenceObservationV1,
 )
 from loushang.harness.package_product.worker.windows.desired_references import (

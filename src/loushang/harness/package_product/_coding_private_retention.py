@@ -1,40 +1,24 @@
-"""Coding Arch bindings for the shared backup-expiry records."""
+"""Compatibility exports for private_data.retention."""
 
-from __future__ import annotations
-
-from loushang.harness.package_product._backup_topology import BackupRetentionProjection
-from loushang.harness.plugin_management._arch_private_data_records import (
-    _CONFIRMATION_PREFIX as _CONFIRMATION_PREFIX,
-)
-from loushang.harness.plugin_management._arch_private_data_records import (
+from .private_data.retention import _CONFIRMATION_PREFIX as _CONFIRMATION_PREFIX
+from .private_data.retention import _RETENTION as _RETENTION
+from .private_data.retention import (
     CodingArchPrivateDataBackupExpiryConfirmationV1 as CodingArchPrivateDataBackupExpiryConfirmationV1,
 )
-from loushang.harness.plugin_management._arch_private_data_records import (
+from .private_data.retention import (
     CodingArchPrivateDataBackupExpiryPlanV1 as CodingArchPrivateDataBackupExpiryPlanV1,
 )
-from loushang.harness.plugin_management._arch_private_data_records import (
+from .private_data.retention import (
     CodingArchPrivateDataBackupExpiryReceiptV1 as CodingArchPrivateDataBackupExpiryReceiptV1,
 )
-from loushang.harness.plugin_management._arch_private_data_records import (
-    ExpiryPlan as ExpiryPlan,
-)
-from loushang.harness.plugin_management._arch_private_data_records import (
-    PluginInstallationKeyV1 as PluginInstallationKeyV1,
-)
-from loushang.harness.plugin_management._arch_private_data_records import (
+from .private_data.retention import ExpiryPlan as ExpiryPlan
+from .private_data.retention import PluginInstallationKeyV1 as PluginInstallationKeyV1
+from .private_data.retention import (
     PrivateDataBackupExpiryConfirmationWire as PrivateDataBackupExpiryConfirmationWire,
 )
-from loushang.harness.plugin_management._arch_private_data_records import (
-    _expiry_tombstone_name as _tombstone_name,
-)
-from loushang.harness.plugin_management._arch_private_data_records import (
+from .private_data.retention import _tombstone_name as _tombstone_name
+from .private_data.retention import (
     require_expiry_plan_installation as require_expiry_plan_installation,
-)
-
-_RETENTION = BackupRetentionProjection(
-    revision_domain=b"loushang.coding-arch-backup-retention/v1\0",
-    revision_prefix="coding-arch-backup:",
-    tombstone_name=_tombstone_name,
 )
 
 __all__ = [

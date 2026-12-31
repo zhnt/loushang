@@ -35,7 +35,7 @@ CASES = (
 
 def observe(case, patch):
     journal = importlib.import_module(
-        "loushang.harness.package_product._coding_windows_private_restore_journal"
+        "loushang.harness.package_product.private_data.windows.restore_journal"
     )
     code = importlib.import_module(
         "loushang.harness.plugin_management.private_data.expiry_windows"

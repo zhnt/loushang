@@ -11,10 +11,10 @@ from types import SimpleNamespace
 import pytest
 
 import loushang.foundation.windows_private_acl as native_acl
-import loushang.harness.package_product._backup_topology as topology
 import loushang.harness.package_product._coding_windows_private_archive as backup_module
 import loushang.harness.package_product._coding_windows_private_expiry_journal as journal
-import loushang.harness.package_product._coding_windows_private_restore_journal as restore_journal
+import loushang.harness.package_product.private_data.topology as topology
+import loushang.harness.package_product.private_data.windows.restore_journal as restore_journal
 import loushang.harness.resources.packages._private_tree_windows as native_tree
 from loushang.harness.package_product._coding_windows_private_archive import (
     CodingWindowsArchPrivateDataBackupOwner,

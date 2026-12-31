@@ -6,11 +6,11 @@ Publication and an eventual owner switch must provide separate authority.
 
 from __future__ import annotations
 
-from loushang.harness.package_product._coding_backup_topology import (
-    observe_coding_worker_backup_references_under_gc_guard,
-)
 from loushang.harness.package_product._coding_worker_windows_native_approval_journal import (
     CodingWindowsWorkerNativeApprovalJournal,
+)
+from loushang.harness.package_product.private_data.coding_topology import (
+    observe_coding_worker_backup_references_under_gc_guard,
 )
 from loushang.harness.package_product.worker.windows.history import (
     ObserveWindowsWorkerBackup,

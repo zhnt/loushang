@@ -18,8 +18,8 @@ from unittest.mock import patch
 
 import pytest
 
-import loushang.harness.package_product._coding_windows_private_deletion as module
-import loushang.harness.package_product._coding_windows_private_deletion_journal as journal
+import loushang.harness.package_product.private_data.windows.deletion as module
+import loushang.harness.package_product.private_data.windows.deletion_journal as journal
 from loushang.harness.package_product._coding_posix_private_deletion_journal import (
     CodingArchPrivateDataDeletionEventV1,
 )

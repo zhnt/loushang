@@ -39,7 +39,6 @@ from loushang.harness.resources.packages.product_local_wheel_policy import (
 from loushang.harness.sdk_surface import _restore_module_identities
 
 if TYPE_CHECKING:
-
     from loushang.harness.package_product.sources.legacy import (
         _AcceptedSource,
     )

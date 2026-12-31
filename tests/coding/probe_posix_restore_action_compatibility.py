@@ -11,7 +11,7 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-import loushang.harness.package_product._coding_posix_private_restore as code
+import loushang.harness.package_product.private_data.posix.restore as code
 from loushang.harness.plugin_management.private_data import archive, restore_posix
 from loushang.harness.plugin_management.private_data_restore_journal import (
     PrivateDataRestoreJournal,

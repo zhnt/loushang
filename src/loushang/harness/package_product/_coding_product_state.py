@@ -21,21 +21,21 @@ from loushang.harness.package_product._application_runtime import (
     open_fenced_product_management_state,
     open_fenced_product_worker_reader,
 )
-from loushang.harness.package_product._coding_backup_topology import (
-    ensure_coding_product_backup_types,
-)
 from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
     _workspace_scope_id,
     resolve_coding_package_epoch_layout,
 )
-from loushang.harness.package_product._coding_posix_private_deletion_journal import (
-    CodingArchPrivateDataDeletionJournal,
-)
 from loushang.harness.package_product._plugin_bootstrap import _PluginBootstrapPolicy
 from loushang.harness.package_product.application.wheel_sources import (
     _PRODUCT_SOURCE_IDENTITY,
     CodingExternalDataWheelCatalog,
+)
+from loushang.harness.package_product.private_data.coding_topology import (
+    ensure_coding_product_backup_types,
+)
+from loushang.harness.package_product.private_data.posix.deletion_journal import (
+    CodingArchPrivateDataDeletionJournal,
 )
 from loushang.harness.plugin_management.records import PluginPackageRevisionRefV1
 from loushang.harness.resources.packages.product_epoch_guard import (
@@ -53,15 +53,21 @@ if TYPE_CHECKING:
         CodingPackagePreBCutover,
     )
     from loushang.harness.package_product.migration.runtime import _FencedRuntime
+    from loushang.harness.package_product.private_data.posix.archive import (
+        CodingArchPrivateDataBackupReadSource,
+    )
+    from loushang.harness.package_product.private_data.posix.sdk import (
+        CodingArchPrivateDataBackupClientV1,
+    )
+    from loushang.harness.package_product.private_data.windows.sdk import (
+        CodingWindowsArchBackupCandidateClientV1,
+    )
 
     from ._application_runtime import (
         FencedProductApplicationOpening,
         FencedProductSourceCatalogs,
         _ProductSessionOwner,
     )
-    from ._coding_posix_private_archive import CodingArchPrivateDataBackupReadSource
-    from ._coding_posix_private_sdk import CodingArchPrivateDataBackupClientV1
-    from ._coding_windows_private_sdk import CodingWindowsArchBackupCandidateClientV1
     from ._plugin_bootstrap import FreshProductBootstrap, _OpenWorkspaceSettings
 
 
@@ -134,7 +140,9 @@ class CodingFencedProductManagementApplication(
         layout: CodingPluginLifecycleStateLayout,
         runtime: PackageProductPosixFencedRuntimeOwner,
     ) -> CodingArchPrivateDataBackupReadSource:
-        from ._coding_posix_private_archive import CodingArchPrivateDataBackupReadSource
+        from loushang.harness.package_product.private_data.posix.archive import (
+            CodingArchPrivateDataBackupReadSource,
+        )
 
         return CodingArchPrivateDataBackupReadSource(layout, runtime)
 
@@ -183,7 +191,9 @@ def _bind_coding_package_management_clients(
         open_application: Callable[..., FencedOrdinaryProductApplication] = bootstrap.open_installed_application,
         resolve_layout: Callable[[Path], CodingPluginLifecycleStateLayout] = bootstrap.resolve_layout,
     ) -> CodingArchPrivateDataBackupClientV1:
-        from ._coding_posix_private_sdk import CodingArchPrivateDataBackupClientV1
+        from loushang.harness.package_product.private_data.posix.sdk import (
+            CodingArchPrivateDataBackupClientV1,
+        )
 
         return CodingArchPrivateDataBackupClientV1.open_workspace(
             workspace, open_application=open_application, resolve_layout=resolve_layout,
@@ -199,7 +209,7 @@ def _bind_coding_package_management_clients(
         source_catalogs: FencedProductSourceCatalogs = bootstrap.source_catalogs,
         open_application: Callable[..., FencedOrdinaryProductApplication] = bootstrap.open_application,
     ) -> CodingWindowsArchBackupCandidateClientV1:
-        from ._coding_windows_private_sdk import (
+        from loushang.harness.package_product.private_data.windows.sdk import (
             CodingWindowsArchBackupCandidateClientV1,
         )
 

@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from loushang.harness.package_product import _private_data_custody
+import loushang.harness.package_product.private_data.custody as _private_data_custody
 from loushang.harness.package_product._coding_posix_private_deletion_journal import (
     CodingArchPrivateDataDeletionEventV1,
 )

@@ -6,7 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Literal as Literal
 
-from loushang.harness.package_product._backup_topology import (
+from loushang.harness.package_product.private_data.topology import (
     CodingWorkerBackupReferenceObservationV1,
 )
 from loushang.harness.package_product.worker.history.windows_proof import (

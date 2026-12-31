@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from loushang.harness.package_product._coding_windows_private_target import (
+from loushang.harness.package_product.private_data.windows.target import (
     _capture_windows_target_snapshot,
     _native_io,
 )
