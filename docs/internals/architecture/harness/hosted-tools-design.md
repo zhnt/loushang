@@ -3,7 +3,7 @@
 - Authority: scope design under [ARD-038](../decisions/accepted/ARD-038-harness-overall-architecture.md) and [ARD-039](../decisions/accepted/ARD-039-harness-consumer-contracts.md)
 - Owner: Harness Session、Coding Hosted、AppHost Session commands、GUI
 - Design status: accepted
-- Implementation status: pending
+- Implementation status: local — [verification](hosted-tools-verification.md)
 - 依据为 [11B 基线](consumer-verification.md)、[任务与退出规则](overall-roadmap.md) 和 11E9 的 `4d347c206`。本页同时给出整体设计和组件详细设计。
 
 ## 11F1 · 最早差异和边界

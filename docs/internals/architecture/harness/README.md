@@ -1,6 +1,6 @@
 # Loushang Harness Architecture
 
-[11F · Hosted Coding 首轮工具发现与执行](hosted-tools-design.md) · [Independent reviews](hosted-tools-review.md)
+[11F · Hosted Coding 首轮工具发现与执行](hosted-tools-design.md) · [Independent reviews](hosted-tools-review.md) · [Local verification](hosted-tools-verification.md)
 
 [11E6–9 · PackageProduct ownership](package-product-ownership.md) · [Independent reviews](package-product-ownership-review.md) · [Local verification](package-product-ownership-verification.md)
 

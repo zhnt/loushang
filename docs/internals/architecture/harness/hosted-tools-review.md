@@ -2,7 +2,7 @@
 
 - Authority: review evidence for [Hosted Coding 首轮工具发现与执行](hosted-tools-design.md)
 - Design status: accepted
-- Implementation status: pending
+- Implementation status: local — [verification](hosted-tools-verification.md)
 - Owner: Harness Session、Coding Hosted、AppHost 与 GUI
 
 2026-12-31。方法依据为本地 master 的 e3eee9793c5eb572191bbf88a777b464b7eeb649，工作树干净。作者与内部技术接受者为本次执行的 Codex 主代理。三位评审在独立上下文中分别对下列相同版本的整体架构、11F2 组件详细设计及 11F3–4 验收和退出条件核对。未将技术接受归为用户签署。
