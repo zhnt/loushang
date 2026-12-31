@@ -794,12 +794,17 @@ materializes packages.
 
 PLC9B.0 began with the pre-runtime-migration snapshot at parent `4bd71d63`; A2
 revised the original snapshot. The current accepted source-wide inventories have
-119 ingress/declaration rows with 172 occurrences and 144 effect/capability rows
-with 163 occurrences. The executable
+119 ingress/declaration rows with 172 occurrences and 138 effect/capability rows
+with 157 occurrences. The executable
 guard parses Python syntax across `src/loushang`, including module/class/function
 scope, imports/renamed imports, names, attributes, and exact dynamic strings.
 Any count or qualified-site change must update this canonical inventory and
 receive the same security-boundary review.
+
+[11D](../resource-binding-review.md) retired six concrete materializer references
+from the package catalog. One import and five annotations left the inventory.
+The catalog reads records and validates bindings through PackageCatalogReader.
+All construction, publication and mutation sites remain subject to the same scan.
 
 | Entrypoint/owner group | Current exact owner | PLC9B target authority and gate |
 | --- | --- | --- |
@@ -992,12 +997,6 @@ src/loushang/harness/resources/packages/__init__.py::<module>::PackageMaterializ
 src/loushang/harness/resources/packages/__init__.py::<module>::PackageOperationsRuntime = 2
 src/loushang/harness/resources/packages/__init__.py::<module>::PackageSourceResolver = 2
 src/loushang/harness/resources/packages/__init__.py::<module>::PythonPackageInstallerBackend = 2
-src/loushang/harness/resources/packages/catalog.py::<module>::PackageMaterializer = 1
-src/loushang/harness/resources/packages/catalog.py::PackageCatalogBuilder._local_plugin_entry::PackageMaterializer = 1
-src/loushang/harness/resources/packages/catalog.py::PackageCatalogBuilder.collect::PackageMaterializer = 1
-src/loushang/harness/resources/packages/catalog.py::PackageCatalogBuilder.remote_package_entry::PackageMaterializer = 1
-src/loushang/harness/resources/packages/catalog.py::collect_configured_package_catalog::PackageMaterializer = 1
-src/loushang/harness/resources/packages/catalog.py::collect_package_catalog::PackageMaterializer = 1
 src/loushang/harness/resources/packages/materializer.py::<module>::PluginRevisionStore = 1
 src/loushang/harness/resources/packages/materializer.py::GitPackageMaterializerBackend::GitPackageMaterializerBackend = 1
 src/loushang/harness/resources/packages/materializer.py::PackageMaterializer::PackageMaterializer = 1

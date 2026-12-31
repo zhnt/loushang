@@ -2471,7 +2471,7 @@ of `src/loushang`. It has two independent machine-checked blocks:
 
 - an ingress/declaration inventory of 119 exact `(path, qualified scope,
   lifecycle symbol)` rows and 172 occurrences; and
-- an effect/capability inventory of 142 exact rows and 161 occurrences covering
+- an effect/capability inventory of 138 exact rows and 157 occurrences covering
   materializer/backend/store/source-resolver/operations construction plus
   materialize/update/remove/forget/publish/bind/reopen capabilities.
 
