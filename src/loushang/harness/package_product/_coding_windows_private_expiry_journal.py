@@ -57,7 +57,7 @@ from loushang.harness.resources.packages.plugin_lifecycle._windows_product_recei
 )
 from loushang.harness.sdk_surface import _restore_identity
 
-from ._coding_windows_private_archive import _archive_io
+from .private_data.archive import _archive_io
 
 _LABEL = "Windows Coding Arch"
 _EVENT_PREFIX = "arch-backup-expiry-"

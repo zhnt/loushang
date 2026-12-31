@@ -17,6 +17,9 @@ from loushang.harness.package_product._coding_windows_private_target import (
 from loushang.harness.package_product._private_data_custody import (
     WindowsProductDeletionConfirmation,
 )
+from loushang.harness.package_product.private_data.deletion_records import (
+    _OWNER_ID as _OWNER_ID,
+)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
@@ -30,8 +33,6 @@ from loushang.harness.resources.packages.plugin_lifecycle._windows_product_recei
     _receipt_io as _receipt_io,
 )
 from loushang.harness.sdk_surface import _restore_identity
-
-_OWNER_ID = "coding.arch.private-data:windows-v1"
 
 
 @dataclass(frozen=True, slots=True)

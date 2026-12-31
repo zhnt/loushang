@@ -7,7 +7,7 @@ writer and publish it under runtime quiescence and the GC write gate.
 
 from __future__ import annotations
 
-from loushang.harness.package_product._coding_windows_worker_persisted_bases import (
+from loushang.harness.package_product.worker.windows_bases import (
     CodingWindowsWorkerPersistedBasesV1,
 )
 from loushang.harness.worker.history._base_codec import wire_history_record

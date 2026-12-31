@@ -18,7 +18,6 @@ from loushang.harness.package_product._coding_private_installation import (
     _windows_root_lineage,
 )
 from loushang.harness.package_product._coding_windows_private_confirmation import (
-    _OWNER_ID,
     CodingWindowsArchPrivateDataConfirmationOwner,
 )
 from loushang.harness.package_product._coding_windows_private_target import (
@@ -30,15 +29,21 @@ from loushang.harness.package_product._coding_windows_private_target import (
 from loushang.harness.package_product._private_data_custody import (
     WindowsPrivateDataMutationJournal,
 )
+from loushang.harness.package_product.private_data.deletion_records import (
+    _EVENT_PREFIX as _EVENT_PREFIX,
+)
+from loushang.harness.package_product.private_data.deletion_records import (
+    _OWNER_ID as _OWNER_ID,
+)
+from loushang.harness.package_product.private_data.deletion_records import (
+    windows_arch_deletion_receipt_id as windows_arch_deletion_receipt_id,
+)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
 from loushang.harness.plugin_management._arch_private_data_records import (
     CodingArchPrivateDataDeletionEventV1,
     CodingArchPrivateDataTargetSnapshotV1,
-)
-from loushang.harness.plugin_management._arch_private_data_records import (
-    _deletion_receipt_id as _receipt_id,
 )
 from loushang.harness.plugin_management._arch_private_data_records import (
     _deletion_tombstone_name as _tombstone_name,
@@ -60,8 +65,6 @@ from loushang.harness.resources.packages.plugin_lifecycle._windows_product_recei
     _receipt_io,
 )
 from loushang.harness.sdk_surface import _restore_identity
-
-_EVENT_PREFIX = "arch-private-deletion-"
 
 
 @dataclass(frozen=True, slots=True)
@@ -122,14 +125,6 @@ class CodingWindowsArchPrivateDataDeletionTransaction(
     ) -> str:
         return windows_arch_deletion_receipt_id(plan, confirmation)
 
-
-def windows_arch_deletion_receipt_id(
-    plan: PluginPrivateDataDeletionPlanV1,
-    confirmation: PluginPrivateDataDeletionConfirmationV1,
-) -> str:
-    if confirmation.plan_fingerprint != plan.fingerprint:
-        raise ValueError("Windows Coding Arch deletion receipt is foreign")
-    return _receipt_id(plan, confirmation)
 
 
 __all__ = [

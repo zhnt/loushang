@@ -13,16 +13,15 @@ from loushang.harness.package_product._coding_package_layout import (
 )
 from loushang.harness.package_product._coding_private_retention import _RETENTION
 from loushang.harness.package_product._private_data_custody import WindowsProductBackup
+from loushang.harness.package_product.private_data.archive import (
+    _archive_io as _archive_io,
+)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
 from loushang.harness.plugin_management._arch_private_data_records import (
     CodingArchPrivateDataBackupReceiptV1,
     CodingArchPrivateDataTargetSnapshotV1,
-    backup_manifest_codec,
-)
-from loushang.harness.plugin_management._private_data_backup_windows import (
-    WindowsPrivateArchiveIO,
 )
 from loushang.harness.plugin_management._private_data_expiry import (
     PrivateDataBackupExpiryEventWire,
@@ -30,16 +29,9 @@ from loushang.harness.plugin_management._private_data_expiry import (
 
 from ._coding_windows_private_target import (
     _ARCH_TARGET_ACCESS,
-    _capture_windows_target_snapshot,
-    _native_io,
 )
-
-_archive_io = WindowsPrivateArchiveIO(
-    _native_io,
-    backup_manifest_codec(windows=True),
-    lambda path, expected: _capture_windows_target_snapshot(
-        path, expected_root=expected
-    ),
+from ._coding_windows_private_target import (
+    _native_io as _native_io,
 )
 
 

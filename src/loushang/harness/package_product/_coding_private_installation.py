@@ -112,11 +112,11 @@ __all__ = [
 
 def _windows_deletion_records_type() -> type[_DeletionRecords]:
     # Preserve the original lazy import before directory admission.
-    from loushang.harness.package_product._coding_windows_private_deletion_journal import (
-        CodingWindowsArchPrivateDataDeletionTransaction,
+    from loushang.harness.package_product.private_data.deletion_records import (
+        CodingWindowsArchDeletionRecords,
     )
 
-    return CodingWindowsArchPrivateDataDeletionTransaction
+    return CodingWindowsArchDeletionRecords
 
 
 _windows_root_lineage: _WindowsInstallationRootLineage = _WindowsInstallationRootLineage(

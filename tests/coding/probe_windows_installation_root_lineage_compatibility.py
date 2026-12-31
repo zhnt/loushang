@@ -24,6 +24,9 @@ from loushang.harness.package_product._coding_posix_private_deletion_journal imp
 from loushang.harness.package_product._coding_private_snapshot import (
     CodingArchPrivateDataTargetSnapshotV1 as Target,
 )
+from loushang.harness.package_product.private_data.deletion_records import (
+    CodingWindowsArchDeletionRecords,
+)
 from loushang.harness.plugin_management.private_data import deletion_windows as history
 from loushang.harness.plugin_management.private_data_deletion import (
     PluginPrivateDataDeletionConfirmationV1 as Confirmation,
@@ -575,9 +578,9 @@ def observe(name, base, patch):
         effects, "inspect_windows_product_private_directory_identity", identity
     )
     patch.setattr(effects, "prepare_windows_product_private_directory_chain", prepare)
-    real_init = deletion.CodingWindowsArchPrivateDataDeletionTransaction.__init__
-    real_events = deletion.CodingWindowsArchPrivateDataDeletionTransaction.events
-    real_close = deletion.CodingWindowsArchPrivateDataDeletionTransaction._close
+    real_init = CodingWindowsArchDeletionRecords.__init__
+    real_events = CodingWindowsArchDeletionRecords.events
+    real_close = CodingWindowsArchDeletionRecords._close
 
     def init(self, *args, **kwargs):
         trace.append(["transaction-init"])
@@ -598,13 +601,13 @@ def observe(name, base, patch):
             raise OSError("injected transaction close")
 
     patch.setattr(
-        deletion.CodingWindowsArchPrivateDataDeletionTransaction, "__init__", init
+        CodingWindowsArchDeletionRecords, "__init__", init
     )
     patch.setattr(
-        deletion.CodingWindowsArchPrivateDataDeletionTransaction, "events", load
+        CodingWindowsArchDeletionRecords, "events", load
     )
     patch.setattr(
-        deletion.CodingWindowsArchPrivateDataDeletionTransaction, "_close", close
+        CodingWindowsArchDeletionRecords, "_close", close
     )
     original_import = builtins.__import__
 
@@ -612,7 +615,7 @@ def observe(name, base, patch):
         if name.rsplit(".", 1)[-1] in {
             "package_private_data_windows_deletion_journal",
             "private_data_windows_deletion_journal",
-            "_coding_windows_private_deletion_journal",
+            "deletion_records",
         }:
             trace.append(["class-resolve"])
             if case == "getter-error":

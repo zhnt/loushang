@@ -1524,16 +1524,16 @@ def _history_proof_bindings() -> HistoryProofBindings[CodingWorkerHistoryRetenti
     """Use the original five streams for checkpoint, GC and recovery proofs."""
     from ._coding_worker_installed_native import _PRODUCT_NATIVE_RELEASE
     from ._coding_worker_native_release import CodingWorkerNativeReleaseError
-    from ._posix_worker_journals import (
-        CodingProductWorkerSupervisorJournal,
-        CodingWorkerStartGateJournal,
-    )
     from ._worker_payload_records import (
         _CODING_PAYLOAD_STORAGE,
         CodingWorkerRegisteredPayloadRepairError,
         CodingWorkerRegisteredPayloadRepairIntentV1,
     )
     from ._worker_product_authority import CodingWorkerProductOptInOwner
+    from .worker.posix_history import (
+        CodingProductWorkerSupervisorJournal,
+        CodingWorkerStartGateJournal,
+    )
 
     return HistoryProofBindings(
         product_id="coding",
