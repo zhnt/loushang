@@ -2,7 +2,7 @@
 
 - Authority: scope design under [ARD-038](../decisions/accepted/ARD-038-harness-overall-architecture.md) and [ARD-039](../decisions/accepted/ARD-039-harness-consumer-contracts.md)
 - Owner: Coding Hosted、AppHost Session commands
-- Design status: proposed
+- Design status: accepted
 - Implementation status: pending
 - 基线为 [11F](hosted-tools-design.md) 的 b6d1951dd。本文同时定义整体架构、组件详细设计和验收边界。
 

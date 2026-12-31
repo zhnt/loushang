@@ -50,7 +50,7 @@ existing reusable routes and the next step where the slash entry is absent.
 | `/permissions`, `/agents` | Local catalog/surface grammar | Embedded approval and grant surface, agent tree | Existing `/question`, `/approve`, `/deny` preserve the Hosted approval path. Broader local surfaces are future work |
 | `/quit`, `/exit` | Embedded conversation host | Local teardown | Hosted `/exit` and `/detach` preserve the original attachment and foreground lifecycle rules |
 | `/goal` | Coding Goal overlay in `coding.ui.completion` and `product_binding` | Product Goal commands and status | Use existing interactive Goal operations for a future shortcut |
-| `/plugins` | Coding plugin overlay in `coding.ui._plugin_completion` and `product_binding` | Product Plugin status, list and management operations | Requires a scoped Plugin route. Package management remains in its owning subsystem |
+| `/plugins` | Coding plugin overlay in `coding.ui._plugin_completion` and `product_binding` | Product Plugin status, list and management operations | The [11G design](harness/product-adapters-design.md) reserves the empty form for a live Coding Session summary. Workspace management stays local |
 | `/lsp` | Harness Session command controller, exposed by Coding AgentSession | Session LSP access and Harness command parser | `/lsp` and `/lsp status` use the read route. `/lsp stop <server-id> <root>` uses guarded submission and the Session-owned supervisor |
 | Extension commands, Prompt names and `/skill:<name>` | `harness.session.command_sources`, resource descriptors and extension runtime | Registered extension handler, or Prompt/Skill preflight inside the ordinary turn | Current effective declarations appear in the catalog. A future route needs explicit extension execution or Prompt/Skill submission semantics |
 | `/help`, `/question`, `/refresh`, `/steer`, `/followup`, `/approve`, `/deny`, `/interrupt`, `/detach`, `/command-result` | Hosted shell commands | Embedded has separate controls and keybindings | Hosted reserves these names. `/command-result <submission ID>` reads an existing execution. `/interrupt` can target an acknowledged Session command |
@@ -163,7 +163,7 @@ and does not enter the foreground transcript.
 
 ## Follow-up
 
-Add guarded reload and resource refresh. Goal and Plugin shortcuts can follow their existing Product
+Add guarded reload and resource refresh. Goal and Plugin management shortcuts can follow their existing Product
 routes. Extensions that execute work and Prompt or Skill submissions need
 their own policy-aware entry points. GUI can use the existing model operations
 and the four command operations with the same authority and result handling.
