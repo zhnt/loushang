@@ -1,6 +1,6 @@
 # Loushang Harness Architecture
 
-[11H5 · 跨入口验收与性能治理](entry-acceptance-design.md) · [设计评审](entry-acceptance-review.md)
+[11H5 · [装配内复用](entry-manifest-reuse-design.md) · 跨入口验收与性能治理](entry-acceptance-design.md) · [设计评审](entry-acceptance-review.md)
 
 [11H4 · 托管 Goal 生命周期与验收](hosted-goal-lifecycle-design.md) · [设计评审](hosted-goal-lifecycle-review.md) · [本地验证](hosted-goal-lifecycle-verification.md)
 
