@@ -185,10 +185,12 @@ class ScopedAppServiceV1:
                 attachment.attachment_id, attachment.controller_generation
             ))
         except AppServiceError as error:
-            retired = (
-                self._service._closed
-                and attachment.attachment_id not in self._service._attachments
+            # Managed close can retire the attachment before shutdown fences
+            # public detach. A still-registered attachment remains cleanup debt.
+            stopping = self._service._closed or (
+                self._service._managed_shutdown and error.code is AppErrorCodeV1.SERVICE_CLOSED
             )
+            retired = stopping and attachment.attachment_id not in self._service._attachments
             if error.code is not AppErrorCodeV1.STALE_ATTACHMENT and not retired:
                 raise
         controller.attachment = None
