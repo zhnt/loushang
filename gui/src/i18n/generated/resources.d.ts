@@ -417,6 +417,7 @@ export default interface Resources {
       "unknown": "The answer outcome is unknown. Your selection is preserved."
     },
     "composer": {
+      "advanced": "Advanced options",
       "attachHint": "Attachments are unavailable",
       "attachUnavailable": "Attach file unavailable",
       "checkConversation": "Check conversation",
@@ -595,6 +596,18 @@ export default interface Resources {
       "user": "User default",
       "userGrants": "User grants",
       "userHint": "Apply now and save as the user default."
+    },
+    "plugins": {
+      "activate": "Activate",
+      "active": "Active",
+      "arch": "Inspect import dependencies between code modules.",
+      "archRequirement": "Choose Architecture under Advanced options in a new session.",
+      "available": "Available",
+      "excluded": "Outside this composition",
+      "help": "↑↓ Move · Space Request activation · Enter Details. This Session only. Tool permissions still apply.",
+      "lsp": "Explore document outlines and symbols. Servers start on use.",
+      "snapshot": "Session plugin and tool details",
+      "unavailable": "Unavailable"
     },
     "sessionControls": {
       "activeTools": "Active tools",

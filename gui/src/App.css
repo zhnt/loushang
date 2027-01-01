@@ -243,6 +243,7 @@ details[open] > summary::after { transform: translateY(1px) rotate(225deg); }
 .playback-strip strong { color: var(--warning); font-size: 12px; }
 .playback-strip span { color: var(--warning); font-size: 12px; }
 .playback-strip button { padding: 5px 8px; border: 1px solid var(--warning-line); border-radius: 6px; color: var(--warning); background: var(--paper); font-size: 12px; }
+.composition-options summary { cursor: pointer; color: var(--faint); font-size: 12px; margin: 0 2px 6px; }
 .composition-choice { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0 2px 6px; font-size: 12px; color: var(--faint); }
 .composition-choice select { min-width: 0; padding: 3px 6px; font: inherit; color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: 6px; }
 .composer-stack { position: relative; margin: 0 max(28px, calc((100% - 760px) / 2)) 16px; }

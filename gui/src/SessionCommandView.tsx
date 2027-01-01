@@ -1,6 +1,7 @@
 /** Presentation and client file selection for shared Hosted history and side actions. */
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { SessionPlugins } from "./SessionPlugins";
 import { archivePort, readHistoryDraft } from "./client/sessionArchive";
 import type { SessionCommandData, SessionOperationPort, SessionOperationScope, SideQuestion } from "./client/sessionOperations";
 
@@ -12,11 +13,12 @@ interface Props {
   request: SessionOperationPort;
   scope: SessionOperationScope;
   enabled: boolean;
+  selectPlugin?: (key: string) => void;
   submit: (args: string) => void;
   open: (id?: string, text?: string, continuityId?: string) => Promise<void>;
 }
 
-export function SessionCommandView({ data, side, name, args, request, scope, enabled, submit, open }: Props) {
+export function SessionCommandView({ data, side, name, args, request, scope, enabled, submit, open, selectPlugin }: Props) {
   const { t, i18n } = useTranslation("session");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
@@ -61,7 +63,10 @@ export function SessionCommandView({ data, side, name, args, request, scope, ena
     {name === "recovery" && data?.results && <p className="session-controls-hint">
       {t("history.results", { ...data.results })}
     </p>}
-    {data?.createdSessionId || data?.selected ? <div className="session-name">
+    {name === "plugins" && data?.sessionPlugins && selectPlugin ? <>
+      <SessionPlugins states={data.sessionPlugins} enabled={!disabled} select={selectPlugin} />
+      <details><summary>{t("plugins.snapshot")}</summary><pre>{JSON.stringify(data, null, 2)}</pre></details>
+    </> : data?.createdSessionId || data?.selected ? <div className="session-name">
       <button className="secondary-button" disabled={busy} onClick={() => void run(async () => {
         const draft = await readHistoryDraft(data, scope, request, () => mounted.current);
         if (mounted.current) await open(data.createdSessionId, draft, data.createdContinuityId);
