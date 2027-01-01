@@ -1,8 +1,8 @@
 # 11H3 · lmux 重连与结果核对 D2
 
-- Authority: proposed — component design
-- Design status: draft
-- Implementation status: not started
+- Authority: accepted — component design
+- Design status: accepted
+- Implementation status: in progress
 - Owner: HarnessTUI Mux。协作方为 AppService、AppServer 和 Coding。
 - 基线 `58ec5a71f42c42f0fe27af4eddc087483efd0541`。[整体规划](hosted-execution-overview-r2.md) · [执行方](hosted-execution-lifetime-verification.md) · [ARD-006](../decisions/accepted/ARD-006-hosted-resume-readiness-and-admission.md) · [命令](../hosted-session-commands.md)。不改变 G16 单控制方及 V1 合同。
 
