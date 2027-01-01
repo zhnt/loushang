@@ -2,7 +2,7 @@
 
 - Authority: normative cross-scope decision for 11G+
 - Design status: accepted
-- Implementation status: pending
+- Implementation status: local — [verification](../../harness/product-selection-verification.md)
 - Owners: Coding, AppServer/AppService, AppHost, Harness, HarnessTUI and GUI
 
 ## Decision

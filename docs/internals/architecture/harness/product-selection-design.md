@@ -2,7 +2,7 @@
 
 - Authority: normative detail of ARD-040
 - Design status: accepted
-- Implementation status: pending
+- Implementation status: local — [verification](product-selection-verification.md)
 - Owner: Coding integration with Harness, AppHost, AppService, AppServer, HarnessTUI and GUI
 
 ## Boundaries and lifetime

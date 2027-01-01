@@ -12,7 +12,7 @@
 | 导入导出 | `/export`、`/import` | 参数指定客户端文件 | 使用本机文件选择器 | 通过会话内分块传输，校验 SHA-256。HTML 仅供查看，JSONL 适用于无附件记录，附件随 ZIP 携带 |
 | 旁路提问 | `/btw` | `/btw 问题` | `/btw 问题` | 同一个 Session 的独立提问入口，回答不写入主对话 |
 | 直接执行 | `!`、`!!` | 同左 | 输入命令并确认 | 共用 Session 命令执行与权限检查。`!` 排除模型上下文，`!!` 保留 |
-| 新建 | `/new` | `/new <scope>` 打开 Mux 成员 | 侧栏新会话，草稿首次发送时提交 | AppService 和 Coding 生命周期管理当前实例。GUI 还处理已注册工作区和临时会话 |
+| 新建 | `--composition-set` 或原有推断 | `/new <scope>` 或 `/new-with <scope> <set> [title]` | 新会话草稿中选组合，首次发送时提交 | AppService 和 Coding 生命周期管理当前实例。GUI 还处理已注册工作区和临时会话 |
 | 删除 | `/delete` | `/close --yes` 关闭 Mux 成员 | 侧栏会话菜单「删除会话」 | GUI 走工作区会话删除，包含记录清理。Hosted 的关闭成员具有独立语义 |
 | 重命名 | `/rename` 或直接给名称 | `/rename [name]`，写入会话元数据 | 「＋ → 工具 → 会话信息 → 重命名」，保存后回读 Host 确认的名称 | 通过 `session/command_submit` 提交 `rename`，由 Coding Session 写入元数据 |
 | 插件与 Skill 发现 | 本地 `/plugins` 预览和管理 | Coding 的空参 `/plugins` | 通用命令面板读取 `/plugins` | [会话摘要](harness/product-adapters-design.md)只报告当前持有、有效 Skill 和工具状态。工作区安装及启用状态须在本地核对 |
