@@ -1,6 +1,6 @@
 # Loushang Harness Architecture
 
-[11H2 · 托管执行生命周期与回收](hosted-execution-lifetime-design.md) · [设计评审](hosted-execution-lifetime-review.md)
+[11H2 · 托管执行生命周期与回收](hosted-execution-lifetime-design.md) · [设计评审](hosted-execution-lifetime-review.md) · [本地验证](hosted-execution-lifetime-verification.md)
 
 [11H1 · 托管长任务整体规划](hosted-execution-overview-r2.md) · [复审与技术接受](../hosted-execution-review.md)
 
