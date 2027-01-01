@@ -10,6 +10,7 @@ from loushang.coding.composition.capability_metadata import (
     CODING_ARCH_EXACT_OWNER_TOOL_NAMES,
     CODING_LSP_EXACT_OWNER_TOOL_NAMES,
 )
+from loushang.coding.session.plugin_activation import SessionPlugins, details
 from loushang.harness.session.plugin_lifecycle.selection import SessionPluginSelection
 
 _LIMIT = 24
@@ -102,7 +103,7 @@ def plugin_status(session: _SessionFacts) -> dict[str, object]:
         "source": "builtin",
         "status": "ok",
         "message": (
-            "Read-only Session snapshot. Check local /plugins for workspace settings. "
+            "Session snapshot. /plugins activate arch | lsp. Check local /plugins for workspace settings. "
             "LSP status and tool visibility do not establish configuration, "
             "running servers or permission to execute."
         ),
@@ -110,6 +111,8 @@ def plugin_status(session: _SessionFacts) -> dict[str, object]:
         "workspaceEnablement": "unknown",
         "heldPlugins": _held_packages(session),
         "skills": _skills(session),
+        "sessionPluginDetails": details(),
+        "sessionPlugins": session.session_plugin_states() if isinstance(session, SessionPlugins) else {},
         "archTools": tools(CODING_ARCH_EXACT_OWNER_TOOL_NAMES),
         "lspTools": tools(CODING_LSP_EXACT_OWNER_TOOL_NAMES),
         "lspSessionEnabled": (

@@ -85,6 +85,9 @@ def _text(value: str, size: int) -> str:
     )
 
 
+_ExclusiveAction = Callable[[Callable[[], None]], Awaitable[dict[str, object]]]
+
+
 class HostedSessionCommands(Generic[SessionT]):
     def __init__(self, session: SessionT) -> None:
         self._session = session
@@ -107,15 +110,20 @@ class HostedSessionCommands(Generic[SessionT]):
             return "read"
         return _HOSTED.get(name)
 
-    def _product_observer(self, item: CommandDescriptor) -> Callable[[], dict[str, object]] | None:
+    def _product_observer(self, item: CommandDescriptor, args: str = "") -> Callable[[], dict[str, object]] | None:
         return None
 
-    def _observation_only(self, item: CommandDescriptor) -> bool:
+    def _exclusive(self, item: CommandDescriptor, args: str) -> _ExclusiveAction | None:
+        return None
+
+    def _has_observer(self, item: CommandDescriptor) -> bool:
         return item is _PENDING_TOOLS or self._product_observer(item) is not None
 
     def _unavailable(self, item: CommandDescriptor, args: str = "") -> str | None:
-        if self._observation_only(item):
-            if args.strip():
+        if self._has_observer(item):
+            if args.strip() and (item is _PENDING_TOOLS or (
+                self._product_observer(item, args) is None and self._exclusive(item, args) is None
+            )):
                 return "requires_published_tools" if item is _PENDING_TOOLS else "no_arguments"
             mode: str | None = "read"
         else:
@@ -162,7 +170,8 @@ class HostedSessionCommands(Generic[SessionT]):
                         _text(item.argument_hint or "", 256),
                         self._unavailable(item, args if item is match else ""),
                         read_only=item.source == "builtin" and (
-                            self._product_observer(item) is not None
+                            (self._product_observer(item) is not None
+                             and self._exclusive(item, args if item is match else "") is None)
                             or self._mode(name, args if item is match else "") == "read"
                         ),
                     )
@@ -172,7 +181,7 @@ class HostedSessionCommands(Generic[SessionT]):
         if (
             separator
             and match is not None
-            and not self._observation_only(match)
+            and not self._has_observer(match)
             and self._unavailable(match) is None
         ):
             raw = await self._session.get_command_argument_completions(
@@ -280,7 +289,7 @@ class HostedSessionCommands(Generic[SessionT]):
 
     def require_ready(self, invocation: SessionCommandInvocationV1) -> str:
         descriptor = self._resolve_ready(invocation)
-        if self._observation_only(descriptor):
+        if self._has_observer(descriptor) and self._exclusive(descriptor, invocation.args) is None:
             raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
         return descriptor.effective_invocation_name
 
@@ -289,7 +298,9 @@ class HostedSessionCommands(Generic[SessionT]):
     ) -> SessionCommandResultV1:
         descriptor = self._resolve_ready(invocation)
         name = descriptor.effective_invocation_name
-        observe = self._product_observer(descriptor)
+        if self._exclusive(descriptor, invocation.args) is not None:
+            raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
+        observe = self._product_observer(descriptor, invocation.args)
         if observe is None and self._mode(name, invocation.args) != "read":
             raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
         self._session.runtime.execution_admission.require_current()
@@ -361,10 +372,26 @@ class HostedSessionCommands(Generic[SessionT]):
         self, invocation: SessionCommandInvocationV1
     ) -> ExecutionOutcomeV1:
         session = self._session
-        name = self.require_ready(invocation)
+        descriptor = self._resolve_ready(invocation)
+        name = descriptor.effective_invocation_name
+        exclusive = self._exclusive(descriptor, invocation.args)
+        if self._has_observer(descriptor) and exclusive is None:
+            raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
         admission = session.runtime.execution_admission
         admission.require_current()
         admission.require_unbound_run()
+        if exclusive is not None:
+            # Product takes an exclusive reservation. A normal input ticket
+            # would prevent that reservation and does not exclude other inputs.
+            def recheck() -> None:
+                if self._resolve_ready(invocation) is not descriptor:
+                    raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
+
+            result = await exclusive(recheck)
+            data = _project_result(result, self._project_product_fields)
+            if result.get("status") != "ok":
+                return ExecutionOutcomeV1(ExecutionStatusV1.FAILED, "command_unavailable", command_result=data)
+            return ExecutionOutcomeV1(ExecutionStatusV1.SUCCEEDED, command_result=data)
         ticket = admission.begin_input()
         try:
             if self._mode(name, invocation.args) == "model":
@@ -417,7 +444,8 @@ class _SessionActions(Protocol):
     def extend(
         self, catalog: CommandCatalog, *, fallback: CommandDescriptor | None = None,
     ) -> CommandCatalog: ...
-    def observer(self, item: CommandDescriptor) -> Callable[[], dict[str, object]] | None: ...
+    def exclusive(self, item: CommandDescriptor, args: str) -> _ExclusiveAction | None: ...
+    def observer(self, item: CommandDescriptor, args: str = "") -> Callable[[], dict[str, object]] | None: ...
     def mode(self, name: str, args: str) -> Literal["read", "session"] | None: ...
     def control(self, name: str, args: str) -> dict[str, object]: ...
     async def dispatch(self, name: str, args: str) -> dict[str, object]: ...
@@ -442,8 +470,11 @@ class HostedLanguageServerCommands(HostedSessionCommands[SessionT]):
         if self._actions:
             await self._actions.close()
 
-    def _product_observer(self, item: CommandDescriptor) -> Callable[[], dict[str, object]] | None:
-        return self._actions.observer(item) if self._actions else None
+    def _product_observer(self, item: CommandDescriptor, args: str = "") -> Callable[[], dict[str, object]] | None:
+        return self._actions.observer(item, args) if self._actions else None
+
+    def _exclusive(self, item: CommandDescriptor, args: str) -> _ExclusiveAction | None:
+        return self._actions.exclusive(item, args) if self._actions and args else None
 
     def _catalog(self) -> CommandCatalog:
         catalog = super()._catalog()

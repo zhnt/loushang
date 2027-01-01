@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from functools import partial
 from typing import TYPE_CHECKING, Unpack, cast
 
@@ -196,6 +197,16 @@ class AgentSession(
             capability_packs=self._capability_tool_packs,
             product_id=CODING_PRODUCT_ID, product_label="Coding",
         )
+
+    def session_plugin_states(self) -> dict[str, str]:
+        from .plugin_activation import states
+
+        return states(self)
+
+    async def activate_session_plugin(self, key: str, check: Callable[[], None]) -> str:
+        from .plugin_activation import activate
+
+        return await activate(self, key, check)
 
     _resume_label = "Coding Resume"
     _resume_recovery_error = CodingResumeRecoveryRequired
