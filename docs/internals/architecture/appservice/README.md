@@ -1,5 +1,7 @@
 # Loushang AppService Architecture
 
+[ARD-040 · Product Composition Selection](../decisions/accepted/ARD-040-product-composition-selection.md) · [Components](../harness/product-selection-design.md) · [Review](../harness/product-selection-review.md)
+
 [ARD-038 · Harness responsibilities and cross-Product execution](../decisions/accepted/ARD-038-harness-overall-architecture.md) · [Review](../harness/overall-review.md)
 
 [Architecture](../README.md) · [AppServer](../appserver/README.md) ·

@@ -44,7 +44,7 @@ from .reducer import select_next, select_previous, select_window, set_active_dra
 from .session_picker import MAX_DRAFT_BYTES, SessionPickerV1
 
 _LOCAL_COMMANDS = (
-    "help", "question", "refresh", "sessions", "resume", "new", "close",
+    "help", "question", "refresh", "sessions", "resume", "new", "new-with", "close",
     "steer", "followup", "approve", "deny", "interrupt", "detach", "exit",
     "commands", "command-result",
     *MODEL_COMMANDS,
@@ -370,7 +370,7 @@ class HostedMuxShellV1:
             "approve": "approve", "deny": "deny", "interrupt": "interrupt",
         }
         commands = [SlashCommand(name) for name in (
-            "help", "refresh", "sessions", "resume", "new", "close", "detach", "exit", "commands", "command-result",
+            "help", "refresh", "sessions", "resume", "new", "new-with", "close", "detach", "exit", "commands", "command-result",
         )]
         for name, operation in operations.items():
             entry = capabilities.get(operation, binding_key=capabilities.binding_key)
@@ -467,7 +467,12 @@ class HostedMuxShellV1:
         elif command in {"/sessions", "/resume"} and len(args) <= 1:
             self.screen.dismiss_details()
             self.picker.open(args[0] if args else None)
-        elif command in {"/new", "/resume"} and args:
+        elif command in {"/new", "/new-with", "/resume"} and args:
+            choice = None
+            if command == "/new-with":
+                if len(args) < 2:
+                    raise ValueError("new-with requires a composition set")
+                choice = args.pop(1)
             scope = SessionScopeV1("user_home" if args[0] == "global" else args[0])
             fingerprint = self._scopes[scope]
             if command == "/resume" and len(args) != 3:
@@ -479,6 +484,7 @@ class HostedMuxShellV1:
                 fingerprint,
                 "Resumed" if command == "/resume" else " ".join(args[1:]) or "Session",
                 args[2] if command == "/resume" else None,
+                composition_set=choice,
             )
             self._membership(lambda: self._controller.open_member(spec))
         elif command == "/close" and args == ["--yes"]:

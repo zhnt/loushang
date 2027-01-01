@@ -8,7 +8,7 @@ export interface DraftTarget {
   readonly hostKey: string;
   readonly workspace: string | null;
   readonly loadModels?: (modelId?: string) => Promise<SessionModels>;
-  readonly create: (continuityId: string) => Promise<DraftBinding | null>;
+  readonly create: (continuityId: string, compositionSet?: string) => Promise<DraftBinding | null>;
 }
 
 type DraftStatus = "ready" | "creating" | "sending" | "createFailed" | "createUnknown"
@@ -21,6 +21,7 @@ interface Draft {
   readonly text: string;
   readonly images?: readonly AttachmentDraft[];
   readonly failureReason?: string;
+  readonly compositionSet?: string;
   readonly modelId?: string;
   readonly thinking?: SessionModels["thinking"];
   readonly visible: boolean;
@@ -36,9 +37,9 @@ type Accepted = (published: PublishedSession, text: string, receipt: SubmitRecei
 function publishedSession(observation: Observation | null, binding: DraftBinding, id: string): PublishedSession | null {
   if (observation?.client !== binding.client || observation.snapshot.connection !== "connected") return null;
   const { snapshot } = observation;
-  const session = snapshot.sessions.find((session) => session.context.continuityId === id
+  const matches = snapshot.sessions.filter((session) => session.context.continuityId === id
     && (binding.sessionId === undefined || session.id === binding.sessionId));
-  return session ? { snapshot, session } : null;
+  return matches.length === 1 ? { snapshot, session: matches[0] } : null;
 }
 
 export function isSendingDraft(draft: Draft | null): draft is Draft & { status: "creating" | "sending" } {
@@ -121,6 +122,13 @@ class SessionCreation {
     if (this.current?.visible && !this.inFlight) this.save({ ...this.current, images });
   }
 
+  selectComposition(target: DraftTarget, compositionSet: string) {
+    const draft = this.current;
+    if (!draft?.visible || this.inFlight || draft.target !== target || draft.binding
+      || (draft.status !== "ready" && draft.status !== "createFailed")) return;
+    this.save({ ...draft, compositionSet: compositionSet || undefined });
+  }
+
   selectModel(target: DraftTarget, id: string, thinking?: SessionModels["thinking"]) {
     if (!this.current?.visible || this.inFlight || this.current.target !== target) return false;
     this.save({ ...this.current, modelId: id, thinking });
@@ -132,7 +140,8 @@ class SessionCreation {
   }
 
   private async resolveBinding(input: Draft): Promise<PublishedSession | null> {
-    const binding = input.binding ?? await input.target.create(input.id);
+    const binding = input.binding ?? await (input.compositionSet
+      ? input.target.create(input.id, input.compositionSet) : input.target.create(input.id));
     if (!binding) {
       this.update(input.id, { status: "createFailed" });
       return null;
@@ -236,6 +245,7 @@ export function useSessionCreation(onAccepted: Accepted) {
     open: creation.open,
     change: (text: string) => creation.change(text),
     changeImages: (images: readonly AttachmentDraft[]) => creation.changeImages(images),
+    selectComposition: (target: DraftTarget, choice: string) => creation.selectComposition(target, choice),
     selectModel: (target: DraftTarget, id: string, thinking?: SessionModels["thinking"]) => creation.selectModel(target, id, thinking),
     check: () => creation.check(onAccepted),
     submit: (modelId?: string, level?: ThinkingLevel) => creation.submit(onAccepted, modelId, level),

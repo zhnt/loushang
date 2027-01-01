@@ -439,7 +439,7 @@ class DetachedResumePlanning(
     read_history: Callable[[], _PlanningHistoryT]
     read_policy: Callable[[], _PlanningPolicyT]
     configuration: Callable[
-        [_PlanningPolicyT], _SessionPlanningConfiguration[_PlanningHistoryT, _PlanningCompositionT, _DetachedPlanT]
+        [_PlanningPolicyT, _PlanningHistoryT], _SessionPlanningConfiguration[_PlanningHistoryT, _PlanningCompositionT, _DetachedPlanT]
     ]
     recovery_error: Callable[[str], RuntimeError]
     _slot: _SessionPlanningSlot[
@@ -461,7 +461,7 @@ class DetachedResumePlanning(
         if self._slot is None:
             self._slot = self.slot_factory()
         history = self.read_history()
-        await self.configuration(policy).plan(self._slot.start, history)
+        await self.configuration(policy, history).plan(self._slot.start, history)
 
     async def current(self) -> _DetachedPlanT:
         from loushang.harness.session._resume.admission import (
@@ -471,7 +471,7 @@ class DetachedResumePlanning(
         self.require_source()
         policy = self.read_policy()
         history = self.read_history()
-        plan = await self.configuration(policy).foreground(history)
+        plan = await self.configuration(policy, history).foreground(history)
         slot = self._slot
         if slot is not None:
             plan = slot.promote(self.read_history(), plan)

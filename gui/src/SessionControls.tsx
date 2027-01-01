@@ -54,7 +54,7 @@ interface Props extends SessionPanel {
 }
 
 export function SessionControls({
-  page, name: commandName = "", command, args = "", scope, side, request, historyReceipts, pending, pendingKey, executionKey: revisionKey, canMutate, onClose, approvalPending, onHistoryChange,
+  page, name: commandName = "", command, args: originalArgs = "", scope, side, request, historyReceipts, pending, pendingKey, executionKey: revisionKey, canMutate, onClose, approvalPending, onHistoryChange,
 }: Props) {
   const { t, i18n } = useTranslation("session");
   // A foreground turn can finish while a side question is still answering.
@@ -64,8 +64,10 @@ export function SessionControls({
   const { sessionId, serviceInstanceId, connectionEpoch } = scope;
   const [revision, setRevision] = useState(0);
   const [read, setRead] = useState<{ revision: number; executionKey?: string; data?: SessionCommandData; error?: string }>();
-  const [draftName, setDraftName] = useState<string | undefined>(command === "rename" ? args : undefined);
-  const [instructions, setInstructions] = useState(command === "compact" ? args : "");
+  const [draftName, setDraftName] = useState<string | undefined>(command === "rename" ? originalArgs : undefined);
+  const [instructions, setInstructions] = useState(command === "compact" ? originalArgs : "");
+  const [pluginRequest, setPluginRequest] = useState<string>();
+  const args = page === "command" && commandName === "plugins" ? pluginRequest ?? originalArgs : originalArgs;
   const confirmArgs = (page === "lsp" && args.startsWith("stop ")) || (page === "tools" && !!args);
   const query = page === "extensions" || page === "command" ? args : "";
   const [checking, setChecking] = useState(false);
@@ -112,7 +114,7 @@ export function SessionControls({
       // may be read-only without arguments but require a guarded submission with them.
       const catalog = await request(address, { action: "catalog", prefix: `/${commandName} ${query}` });
       const entry = catalog?.data?.catalog?.find((item) => item.name === commandName);
-      if (!active || !entry || entry.unavailableReason != null || typeof entry.readOnly !== "boolean") {
+      if (!active || !entry || (commandName === "plugins" && entry.source !== "builtin") || entry.unavailableReason != null || typeof entry.readOnly !== "boolean") {
         return { error: catalog?.error ?? "operation_unavailable" };
       }
       if (entry.readOnly) return request(address, { action: "command", name: commandName, args: query });
@@ -312,6 +314,12 @@ export function SessionControls({
     {page === "command" && !operation && data && <SessionCommandView name={commandResult?.command ?? commandName}
       data={commandResult} side={side} args={args} request={request} scope={scope} enabled={canApply}
       submit={(value) => void mutate({ action: "command", name: commandName, args: value })}
+      selectPlugin={commandName === "plugins" ? (key) => {
+        if (!canApply || approvalPending) return;
+        setFeedback(undefined);
+        setPluginRequest("activate " + key);
+        refresh();
+      } : undefined}
       open={async (...values) => {
         if (onHistoryChange) await onHistoryChange(values[0], values[1], values[2], acknowledge);
         else onClose();

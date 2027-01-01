@@ -587,6 +587,40 @@ pub(crate) async fn live_create_session(
     state: tauri::State<'_, LiveLaunchState>,
     input: LiveCreateSessionInput,
 ) -> Result<LiveCreateSessionReceipt, String> {
+    create_session(state, input, None).await
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct LiveComposedSessionInput {
+    continuity_id: Option<String>,
+    source_session_id: Option<String>,
+    title: String,
+    composition_set: String,
+}
+
+#[tauri::command]
+pub(crate) async fn live_create_composed_session(
+    state: tauri::State<'_, LiveLaunchState>,
+    input: LiveComposedSessionInput,
+) -> Result<LiveCreateSessionReceipt, String> {
+    create_session(
+        state,
+        LiveCreateSessionInput {
+            continuity_id: input.continuity_id,
+            source_session_id: input.source_session_id,
+            title: input.title,
+        },
+        Some(input.composition_set),
+    )
+    .await
+}
+
+async fn create_session(
+    state: tauri::State<'_, LiveLaunchState>,
+    input: LiveCreateSessionInput,
+    composition_set: Option<String>,
+) -> Result<LiveCreateSessionReceipt, String> {
     let control = current_control(&state)?;
     let continuity_id = match input.continuity_id {
         Some(id) => id,
@@ -599,6 +633,7 @@ pub(crate) async fn live_create_session(
             .send(ControlCommand::CreateSession {
                 workspace_scope: None,
                 resume_session_id: None,
+                composition_set,
                 source_session_id: input.source_session_id,
                 continuity_id,
                 title: input.title,

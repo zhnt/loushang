@@ -1,4 +1,16 @@
 {
+  "plugins": {
+    "help": "↑↓ 选择，空格请求激活，回车查看详情。仅影响当前会话，执行权限保持不变。",
+    "active": "已激活",
+    "available": "可激活",
+    "excluded": "当前组合未包含",
+    "unavailable": "不可用",
+    "activate": "激活",
+    "arch": "分析代码模块间的导入依赖。",
+    "lsp": "查看文档大纲和符号。语言服务器按需启动。",
+    "archRequirement": "新建会话时，可在高级选项中选择架构组合。",
+    "snapshot": "会话插件与工具详情"
+  },
   "turn": {
     "steer": "追加到本轮 · Enter",
     "followUp": "排到下一轮 · Alt+Enter",
@@ -241,8 +253,18 @@
     "answerNotes": "补充说明：{{notes}}"
   },
   "composer": {
+    "advanced": "高级选项",
     "checkConversation": "核对会话",
     "dismissNotice": "关闭提示",
+    "composition": "产品组合",
+    "compositionDefault": "默认（标准）",
+    "compositionMinimal": "精简 · 基础对话",
+    "compositionStandard": "标准 · 日常编程",
+    "compositionArchitecture": "架构 · 模块依赖分析",
+    "compositionDefaultHint": "按服务默认设置创建，当前为标准。",
+    "compositionMinimalHint": "不加载编程工具包、代码导航或依赖分析。",
+    "compositionStandardHint": "使用编程工具包，按需查看代码符号。",
+    "compositionArchitectureHint": "在标准组合上增加模块依赖分析。",
     "checkCreation": "检查创建状态",
     "fixturePlaceholder": "输入测试提示词…",
     "livePlaceholder": "向在线智能体发送消息…",

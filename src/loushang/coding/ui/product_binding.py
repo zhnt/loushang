@@ -36,6 +36,7 @@ from loushang.harnesstui.conversation.controller import (
 from loushang.harnesstui.conversation.debug_action import ScreenDebugActions
 
 if TYPE_CHECKING:
+    from loushang.coding.interaction.session_plugins import EmbeddedPlugins
     from loushang.harness.cli.coding_plugin_management import ProjectProduct
     from loushang.harness.cli.plugin_distribution import WheelCandidate
     from loushang.harness.cli.plugin_listing import PluginBrowser
@@ -98,6 +99,7 @@ def build_coding_ui_controller(
     verbose: bool = False,
     restart_plain: Callable[[object], None] | None = None,
     plugin_workspace: str | Path | None = None,
+    present_session_plugins: Callable[[EmbeddedPlugins], None] | None = None,
     present_plugins: PluginBrowser | None = None,
     plugin_preview: Callable[[], dict[str, object]] | None = None,
     plugin_management_snapshot: Callable[[], dict[str, object]] | None = None,
@@ -139,6 +141,13 @@ def build_coding_ui_controller(
         open_package_repair_client=open_coding_package_repair_client,
         package_repair_result=CodingPackageRepairResultV1,
     )
+    def bind_commands(*, current_session: Callable[[], object]):
+        from loushang.coding.interaction.session_plugins import bind_session_plugins
+
+        return bind_session_plugins(
+            bind_plugins(current_session=current_session), current_session, present_session_plugins,
+        )
+
     return _build_session_conversation_ui_controller(
         session=session,
         runtime=runtime,
@@ -146,7 +155,7 @@ def build_coding_ui_controller(
         attachment_error="/goal does not accept image attachments.",
         stale_result_error="Goal result belongs to the previous Session.",
         workspace_command="/plugins",
-        bind_workspace=bind_plugins,
+        bind_workspace=bind_commands,
         cancel_local=cancel_foreground_goal_command,
         on_bash_record=on_bash_record,
         verbose=verbose,

@@ -87,6 +87,7 @@ from .managed_mux import (
 )
 from .managed_mux_close import ManagedMuxCloseAdmissionV1, ManagedMuxCloseUseV1
 from .ports import (
+    HostedCompositionSelectionPort,
     HostedSessionHistoryDeletionPort,
     HostedSessionPortV1,
     HostedSessionResolutionErrorV1,
@@ -1247,9 +1248,9 @@ class AppServiceV1:
         return AckV1()
 
     async def open_member(self, request: MuxMemberOpenV1) -> MuxSpaceV1:
+        self._require_request(request, MuxMemberOpenV1)
         if self._workspaces is None:
             return await self._open_member(request)
-        self._require_request(request, MuxMemberOpenV1)
         fingerprint = request.session.scope_fingerprint
         async with self._workspace_lock:
             self._workspace_pending[fingerprint] = self._workspace_pending.get(fingerprint, 0) + 1
@@ -1263,23 +1264,22 @@ class AppServiceV1:
                 del self._workspace_pending[fingerprint]
 
     async def _open_member(self, request: MuxMemberOpenV1) -> MuxSpaceV1:
-        self._require_request(request, MuxMemberOpenV1)
         if request.session.product_id != self.product_id:
             raise _error(AppErrorCodeV1.PRODUCT_MISMATCH)
         mux = await self._resolve_mux(request.selector)
         try:
+            choice = request.session.composition_set
+            if choice is not None and (
+                not isinstance(self._resolver, HostedCompositionSelectionPort)
+                or self._resolver.admits_composition(choice) is not True
+            ):
+                raise _error(AppErrorCodeV1.SESSION_UNAVAILABLE)
             port = await self._resolver.open_session(request.session)
         except asyncio.CancelledError:
             raise
-        except HostedSessionResolutionErrorV1 as error:
-            code = (
-                AppErrorCodeV1.NOT_FOUND
-                if type(error) is HostedSessionResolutionErrorV1
-                and error.reason is HostedSessionResolutionFailureV1.MISSING
-                else AppErrorCodeV1.SESSION_UNAVAILABLE
-            )
-            raise _error(code) from None
-        except BaseException:
+        except BaseException as error:
+            if type(error) is HostedSessionResolutionErrorV1 and error.reason is HostedSessionResolutionFailureV1.MISSING:
+                raise _error(AppErrorCodeV1.NOT_FOUND) from None
             raise _error(AppErrorCodeV1.SESSION_UNAVAILABLE) from None
         try:
             session = _SessionOwner(port)
@@ -1289,10 +1289,7 @@ class AppServiceV1:
             close = getattr(port, "close", None)
             if inspect.iscoroutinefunction(close):
                 try:
-                    await asyncio.wait_for(
-                        close(),
-                        timeout=self._close_timeout_seconds,
-                    )
+                    await asyncio.wait_for(close(), timeout=self._close_timeout_seconds)
                 except BaseException:
                     raise _error(AppErrorCodeV1.CLEANUP_INCOMPLETE) from None
             raise
@@ -1314,9 +1311,7 @@ class AppServiceV1:
                     raise _error(AppErrorCodeV1.ALREADY_EXISTS)
                 async with mux.lock:
                     self._require_mux_open(mux)
-                    if len(mux.members) >= MAX_MEMBERS:
-                        raise _error(AppErrorCodeV1.OPERATION_UNAVAILABLE)
-                    if any(item.member_id == member.member_id for item in mux.members):
+                    if len(mux.members) >= MAX_MEMBERS or any(item.member_id == member.member_id for item in mux.members):
                         raise _error(AppErrorCodeV1.OPERATION_UNAVAILABLE)
                     staged_members = (*mux.members, member)
                     cancellation = await self._commit_continuity(
@@ -1809,11 +1804,7 @@ class AppServiceV1:
         self._continuity_revision = record.record_revision
         return cancellation
 
-    def _identity_matches(
-        self,
-        request: MuxMemberOpenV1,
-        identity: SessionIdentityV1,
-    ) -> bool:
+    def _identity_matches(self, request: MuxMemberOpenV1, identity: SessionIdentityV1) -> bool:
         spec = request.session
         return (
             identity.product_id == spec.product_id == self.product_id

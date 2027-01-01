@@ -67,6 +67,13 @@ class HostedSessionPortV1(Protocol):
     async def close(self) -> None: ...
 
 
+@runtime_checkable
+class HostedCompositionSelectionPort(Protocol):
+    """Optional create-only admission by the configured Product owner."""
+
+    def admits_composition(self, set_id: str) -> bool: ...
+
+
 class HostedSessionResolverV1(Protocol):
     """Product-owned create/resume resolver returning one owned Session."""
 

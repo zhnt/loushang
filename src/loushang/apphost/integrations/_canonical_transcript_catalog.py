@@ -988,8 +988,11 @@ class _CanonicalTranscriptCatalogMethods(
     ) -> CandidateT:
         raise NotImplementedError
 
-    def _product_header_metadata(self) -> Mapping[str, JSONValue]:
+    def _product_header_metadata(self, choice: str | None) -> Mapping[str, JSONValue]:
         raise NotImplementedError
+
+    def _matches_create_choice(self, header: ConversationHeader, choice: str | None) -> bool:
+        return choice is None
 
     def _new_header_metadata(
         self,
@@ -999,7 +1002,7 @@ class _CanonicalTranscriptCatalogMethods(
     ) -> dict[str, JSONValue]:
         return {
             **self._hosted_identity.header_metadata(intent, scope, session_id),
-            **self._product_header_metadata(),
+            **self._product_header_metadata(intent.request.requested_composition_set),
         }
 
     def _scope_for(self, request: SessionCreateRequestV1) -> CanonicalTranscriptScope:
@@ -1511,6 +1514,7 @@ class _CanonicalTranscriptCatalogMethods(
         if (
             record is None
             or record.operation_id != request.operation_id
+            or not self._matches_create_choice(record.header, request.requested_composition_set)
             or record.identity.continuity_id != request.requested_continuity_id
             or (record.projection.envelope is None)
             or (

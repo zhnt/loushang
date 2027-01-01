@@ -287,9 +287,13 @@ impl Backend {
                 .lock()
                 .map_err(|_| "host_unavailable")?
                 .reference(view, &request["input"]),
-            "create" => created(view.control(
+            "create" | "create-composed" => created(view.control(
                 None,
-                create_command(&request["input"], registration.workspace_scope.clone())?,
+                create_command(
+                    &request["input"],
+                    registration.workspace_scope.clone(),
+                    composition(&request["input"], action == "create-composed")?,
+                )?,
             )?),
             _ => session_control(view, action, &request["input"]),
         }
@@ -410,7 +414,14 @@ impl Backend {
                     )
                     .map_err(|_| "search_unavailable".into());
             }
-            "create-chat" => return create_chat(self, target, request),
+            "create-chat" | "create-composed-chat" => {
+                return create_chat(
+                    self,
+                    target,
+                    request,
+                    composition(request, action == "create-composed-chat")?,
+                )
+            }
             "delete-chat" => return delete_chat(self, target, request),
             "models" => {
                 let selector = optional_workspace_path(request)?;
@@ -594,7 +605,9 @@ impl Backend {
             use std::os::unix::fs::DirBuilderExt;
             builder.mode(0o700);
         }
-        builder.create(&directory).map_err(|_| "settings_unavailable")?;
+        builder
+            .create(&directory)
+            .map_err(|_| "settings_unavailable")?;
         let db = Connection::open(directory.join("client-preferences.sqlite3"))
             .map_err(|_| "settings_unavailable")?;
         db.execute_batch(
@@ -937,9 +950,20 @@ fn delete_chat(backend: &Backend, target: AppTarget<'_>, input: &Value) -> Resul
     Ok(json!({"accepted": accepted}))
 }
 
+fn composition(input: &Value, explicit: bool) -> Result<Option<String>> {
+    if explicit && input["resumeSessionId"].is_null() {
+        return Ok(Some(field(input, "compositionSet")?.to_owned()));
+    }
+    if explicit || input.get("compositionSet").is_some() {
+        return Err("invalid_request".into());
+    }
+    Ok(None)
+}
+
 fn create_command(
     input: &Value,
     workspace_scope: (WorkspaceScope, String),
+    composition_set: Option<String>,
 ) -> Result<
     impl FnOnce(mpsc::SyncSender<std::result::Result<CreateSessionResult, ()>>) -> ControlCommand,
 > {
@@ -976,6 +1000,7 @@ fn create_command(
         workspace_scope: Some(workspace_scope),
         source_session_id,
         resume_session_id,
+        composition_set,
         continuity_id,
         title,
         reply,
@@ -999,7 +1024,12 @@ fn optional_workspace_path(request: &Value) -> Result<Option<&str>> {
         .transpose()
 }
 
-fn create_chat(backend: &Backend, target: AppTarget<'_>, request: &Value) -> Result<Value> {
+fn create_chat(
+    backend: &Backend,
+    target: AppTarget<'_>,
+    request: &Value,
+    composition_set: Option<String>,
+) -> Result<Value> {
     let title = request
         .get("title")
         .map(|value| value.as_str().ok_or("invalid_request"))
@@ -1015,6 +1045,7 @@ fn create_chat(backend: &Backend, target: AppTarget<'_>, request: &Value) -> Res
     let command = create_command(
         &json!({"title": title, "continuityId": request["continuityId"], "resumeSessionId": request["resumeSessionId"]}),
         (scope.scope, scope.scope_fingerprint.clone()),
+        composition_set,
     )?;
     let mux = workspace_mux_name(&scope);
     let result = if let Some(view) = backend.attached_view(target, &mux)? {
@@ -1305,12 +1336,12 @@ mod tests {
         let backend = Backend::new(PathBuf::new());
         for title in ["   ".to_owned(), "a".repeat(257)] {
             assert_eq!(
-                create_chat(&backend, target, &json!({"title": title})),
+                create_chat(&backend, target, &json!({"title": title}), None),
                 Err("invalid_request".into())
             );
         }
         assert_eq!(
-            create_chat(&backend, target, &json!({"title": "a".repeat(256)})),
+            create_chat(&backend, target, &json!({"title": "a".repeat(256)}), None),
             Ok(json!({"accepted": false}))
         );
     }

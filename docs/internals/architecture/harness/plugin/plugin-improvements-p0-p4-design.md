@@ -312,6 +312,8 @@ into the new header; a materialized legacy Session without that identity
 cannot be reinterpreted as a new set. Existing `coding.arch` mount policy and
 delegated read-only invocation profiles retain their current authority; this
 feature must not widen them.
+[ARD-040 · Product Composition Selection](../../decisions/accepted/ARD-040-product-composition-selection.md) · [Components](../../harness/product-selection-design.md) · [Review](../../harness/product-selection-review.md) supersedes only the explicit Hosted create rule below. The default still applies on omission.
+
 The Hosted Catalog's materialized Coding candidate seals the canonical
 `coding-standard` choice in its creation header before publication. Its Product
 Session must prepare the matching startup record before accepting user input;

@@ -102,6 +102,8 @@ draft/proposed and superseded groups only when they contain records.
 | [ARD-037: PPT Product](accepted/ARD-037-ppt-product.md) | Accepted | PPT, Harness, AppHost and Coding | Optional programming and explicit delegation. [Review](../ppt/review.md) |
 | [ARD-038: Harness overall architecture](accepted/ARD-038-harness-overall-architecture.md) | Accepted | Harness, Products, AppHost, AppService, AppServer and clients | Responsibility, dependency and execution boundaries. [Review](../harness/overall-review.md) |
 | [ARD-039: Harness consumer contracts](accepted/ARD-039-harness-consumer-contracts.md) | Accepted | Harness, AppHost, Coding, HarnessTUI and HarnessWork | Scoped operations and tool contributions. [Review](../harness/consumer-review.md) |
+| [ARD-040 Product Composition Selection](accepted/ARD-040-product-composition-selection.md) | Accepted | Coding, AppServer, AppService, AppHost, Harness, HarnessTUI and GUI | [Review](../harness/product-selection-review.md) |
+| [ARD-041 Session plugin activation](accepted/ARD-041-session-plugin-activation.md) | Accepted | Coding, Harness, AppHost, HarnessTUI and GUI | [Review](../harness/plugin-activation-review.md) |
 
 ### Superseded
 
