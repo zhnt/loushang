@@ -37,12 +37,21 @@ from loushang.apphost.integrations._coding_hosted_identity import (
     _scope_fingerprint as _scope_fingerprint,
 )
 from loushang.coding.composition.provenance import composition_header_metadata
-from loushang.coding.composition.sets import resolve_coding_composition_set
+from loushang.coding.composition.sets import (
+    DEFAULT_CODING_COMPOSITION_SET,
+    CodingCompositionSetPlan,
+    resolve_coding_composition_set,
+)
 from loushang.coding.session.manager import (
     CODING_SESSION_TRANSCRIPT_FACTORY,
     SessionManager,
 )
+from loushang.foundation.json import JSONValue
+from loushang.harness.conversation import ConversationHeader
 from loushang.harness.runtime import ResolvedRuntimeProfile, RuntimeProfileBinding
+from loushang.harness.session.composition_evidence import (
+    read_coding_composition_provenance,
+)
 from loushang.harness.transcript import (
     AgentTranscriptSessionFactory,
 )
@@ -115,9 +124,25 @@ class CodingHostedSessionCatalogV1(
     _candidate_type = _CanonicalTranscriptCandidate
     _history_candidate_binding_type = CodingHostedHistoryCandidateBindingV1
     _writable_candidate_binding_type = CodingHostedCandidateBindingV1
-    _product_header_metadata = staticmethod(
-        lambda: composition_header_metadata(resolve_coding_composition_set())
-    )
+    @staticmethod
+    def _creation_plan(choice: str | None) -> CodingCompositionSetPlan:
+        try:
+            return resolve_coding_composition_set(DEFAULT_CODING_COMPOSITION_SET if choice is None else choice)
+        except ValueError:
+            raise CodingHostedCatalogError() from None
+
+    def _product_header_metadata(self, choice: str | None) -> dict[str, JSONValue]:
+        return composition_header_metadata(self._creation_plan(choice))
+
+    def _matches_create_choice(self, header: ConversationHeader, choice: str | None) -> bool:
+        try:
+            pinned = read_coding_composition_provenance(header.metadata)
+        except ValueError:
+            return False
+        if pinned is None:
+            return choice is None
+        plan = self._creation_plan(choice)
+        return (pinned.set_id, pinned.plan_fingerprint) == (plan.set_id, plan.fingerprint)
 
     _candidate_name_excluded = staticmethod(is_goal_journal_filename)
 

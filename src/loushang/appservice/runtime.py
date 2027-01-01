@@ -87,6 +87,7 @@ from .managed_mux import (
 )
 from .managed_mux_close import ManagedMuxCloseAdmissionV1, ManagedMuxCloseUseV1
 from .ports import (
+    HostedCompositionSelectionPort,
     HostedSessionHistoryDeletionPort,
     HostedSessionPortV1,
     HostedSessionResolutionErrorV1,
@@ -1268,6 +1269,12 @@ class AppServiceV1:
             raise _error(AppErrorCodeV1.PRODUCT_MISMATCH)
         mux = await self._resolve_mux(request.selector)
         try:
+            choice = request.session.composition_set
+            if choice is not None and (
+                not isinstance(self._resolver, HostedCompositionSelectionPort)
+                or self._resolver.admits_composition(choice) is not True
+            ):
+                raise _error(AppErrorCodeV1.SESSION_UNAVAILABLE)
             port = await self._resolver.open_session(request.session)
         except asyncio.CancelledError:
             raise

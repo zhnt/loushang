@@ -1773,6 +1773,7 @@ class _ForegroundSessionResolver(Generic[SnapshotT, EventT]):
     __slots__ = (
         "_runtime", "_sessions", "_profile_id", "_operation_id", "_scopes",
         "_managed_selection", "_open_consumed", "_scoped_work", "_execution_enabled",
+        "_session_factory_type",
     )
 
     _product_id: str
@@ -1802,7 +1803,9 @@ class _ForegroundSessionResolver(Generic[SnapshotT, EventT]):
         method: object = None,
         goal: object = None,
         managed_selection: bool = False,
+        session_factory_type: type[object] | None = None,
     ) -> None:
+        self._session_factory_type = session_factory_type
         from loushang.apphost.runtime import AppHostRuntimeV1
 
         if type(runtime) is not AppHostRuntimeV1:
@@ -1832,6 +1835,9 @@ class _ForegroundSessionResolver(Generic[SnapshotT, EventT]):
     @classmethod
     def execution_claimed(cls, binding: object) -> bool:
         return type(binding) is cls._load_live_type() and cast(_LiveExecutionClaim, binding).execution_claimed
+
+    def admits_composition(self, set_id: str) -> bool:
+        return False
 
     def admits(self, request: SessionOpenSpecV1) -> bool:
         scope = HostedSessionDiscoveryScopeV1(
@@ -1886,7 +1892,9 @@ class _ForegroundSessionResolver(Generic[SnapshotT, EventT]):
     ) -> AsyncIterator[_LeasedForegroundBinding[SnapshotT, EventT]]:
         if type(request) is not SessionOpenSpecV1 or request.product_id != self._product_id:
             raise ValueError(f"{self._product_label} hosted open request is invalid")
-        if not self.admits(request):
+        if not self.admits(request) or (
+            request.composition_set is not None and not self.admits_composition(request.composition_set)
+        ):
             raise HostedSessionResolutionErrorV1(HostedSessionResolutionFailureV1.UNAVAILABLE)
         if self._scoped_work is not None:
             if request.session_id is not None or self._open_consumed:
@@ -1903,6 +1911,7 @@ class _ForegroundSessionResolver(Generic[SnapshotT, EventT]):
                         operation_id=operation_id,
                         requested_continuity_id=request.continuity_id,
                         requested_scope=canonical_discovery_scope(request.scope),
+                        requested_composition_set=request.composition_set,
                     ),
                     profile_id=self._profile_id,
                 )
@@ -3864,7 +3873,7 @@ class _HostedDeferredSession(
     _invalid_activation: ClassVar[type[RuntimeError]]
     _planning_slot: staticmethod[[], _SessionPlanningSlot[_HostedResumePlanT, Any, Any, Any]]
     _planning_configuration: Callable[..., _SessionPlanningConfiguration[Any, Any, _HostedResumePlanT]]
-    _read_composition: staticmethod[[], object]
+    _read_composition: staticmethod[[Any], object]
     _planning_subject_namespace: ClassVar[str]
     _recovery_error: Callable[[str], RuntimeError]
 
@@ -3916,8 +3925,8 @@ class _HostedDeferredSession(
             require_source=lambda: self._source.require_current_source(),
             read_history=lambda: self._source.history,
             read_policy=self._resume_policy,
-            configuration=lambda policy: self._planning_configuration(
-                current_composition=self._read_composition(),
+            configuration=lambda policy, history: self._planning_configuration(
+                current_composition=self._read_composition(history),
                 workspace_root=self._workspace,
                 resource_loader=self._services.resource_loader,
                 subject_digest=partial(self._control.plan_subject_digest, self._planning_subject_namespace),

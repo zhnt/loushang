@@ -800,6 +800,7 @@ def _decode_identity(raw: object) -> SessionIdentityV1:
 
 def _encode_open_spec(value: SessionOpenSpecV1) -> _Object:
     return {
+        **({"compositionSet": value.composition_set} if value.composition_set is not None else {}),
         "continuityId": value.continuity_id,
         "productId": value.product_id,
         "scope": value.scope.value,
@@ -810,9 +811,10 @@ def _encode_open_spec(value: SessionOpenSpecV1) -> _Object:
 
 
 def _decode_open_spec(raw: object) -> SessionOpenSpecV1:
+    selected = type(raw) is dict and "compositionSet" in raw
     value = _object(
         raw,
-        {
+        ({"compositionSet"} if selected else set()) | {
             "continuityId",
             "productId",
             "scope",
@@ -823,6 +825,7 @@ def _decode_open_spec(raw: object) -> SessionOpenSpecV1:
     )
     return _construct(
         SessionOpenSpecV1,
+        composition_set=_string(value["compositionSet"]) if selected else None,
         product_id=_string(value["productId"]),
         continuity_id=_string(value["continuityId"]),
         scope=_enum(SessionScopeV1, value["scope"]),

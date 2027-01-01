@@ -42,6 +42,7 @@ global means admitted user_home, not a union or filesystem-wide search.
 /interrupt or Ctrl+C interrupts the selected Session.
 /steer <text> sends steering; /followup <text> sends a follow-up.
 /new cwd|user_home [title] creates a scoped Session in this mux.
+/new-with cwd|user_home SET [title] requests a Product composition set.
 /resume <scope> <continuity> <session> opens an explicit saved identity.
 /refresh reconciles an unknown outcome; it does not retry a mutation.
 /close --yes closes this member and its execution, not the application.

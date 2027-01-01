@@ -314,6 +314,7 @@ def test_a0_1_create_and_profile_boundaries_preserve_owner_authority() -> None:
         "contract_version",
         "requested_continuity_id",
         "requested_scope",
+        "requested_composition_set",
     }
     create_intent = classes["SessionCreateIntentV1"]
     intent_fields = {
