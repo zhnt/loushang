@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
 from collections.abc import Awaitable, Callable
 from functools import partial
 from secrets import token_hex
@@ -59,10 +58,7 @@ MODEL_COMMANDS = tuple(_MODEL_COMMAND_DESCRIPTIONS)
 
 
 def _model_choices(models: SessionModelsV1) -> tuple[ModelChoice, ...]:
-    return tuple(
-        ModelChoice(item.label, item.id, item, endpoint_id=item.endpoint_id)
-        for item in models.models
-    )
+    return tuple(ModelChoice(item.label, item.id, item, endpoint_id=item.endpoint_id) for item in models.models)
 
 
 def _thinking_hint(models: SessionModelsV1) -> str:
@@ -75,8 +71,7 @@ def _thinking_hint(models: SessionModelsV1) -> str:
 def command_name(text: str) -> str:
     if not text.startswith("/"):
         return ""
-    name, *_ = (*text[1:].split(maxsplit=1), "")
-    return name
+    return (text[1:].split(maxsplit=1) or [""])[0]
 
 
 async def _exchange(
@@ -536,6 +531,10 @@ class HostedSessionCommandUI:
                         if current():
                             self._shell.screen.show_command_details("/btw", answer)
                         return
+                    if current() and name == "plugins" and not args and self._shell.screen.show_plugins(
+                        result.data, lambda key: self.submit(f"/plugins activate {key}") if current() else None,
+                    ):
+                        return
                     if current():
                         self._show_result(f"/{name}", result)
                     return
@@ -592,7 +591,7 @@ class HostedSessionCommandUI:
         self._shell.screen.show_command_details("Session commands", "\n".join(lines) or "No Session commands")
 
     def _show_result(self, title: str, result: SessionCommandResultV1) -> None:
-        self._shell.screen.show_command_details(title, json.dumps(result.data, indent=2, ensure_ascii=False))
+        self._shell.screen.show_command_result(title, result.data)
 
     def _present_result(self, record: ExecutionRecordV1, result: SessionCommandResultV1 | None) -> None:
         status = record.state.status.value

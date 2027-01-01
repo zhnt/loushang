@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import unicodedata
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
@@ -18,6 +19,7 @@ from ..conversation.screen_app import ScreenConversationApp
 from ..conversation.screen_frame import ScreenFrameCopy, ScreenFramePresentation
 from ..conversation.screen_state import ScreenConversationState
 from ..selection.model import ModelSelectorSurface
+from ..selection.plugins import SessionPluginPicker, plugin_picker
 from ..status.line import StatusLineSettings
 from .projection import project_active_conversation
 
@@ -30,6 +32,7 @@ Shift+Enter inserts a newline. // sends text beginning with a literal slash.
 Tab / Shift+Tab or Ctrl+B n/p selects another Session window.
 Ctrl+B 1..9 selects a window. Each window retains its own local draft.
 PageUp / PageDown scrolls history, or the open read-only details.
+/plugins shows Session plugins. Use ↑↓ to select, Space to activate, Enter for details.
 F1 or /help opens this help. Esc closes details without changing a draft.
 Details and the picker consume ordinary keys; Ctrl+B remains a mux shortcut.
 F2 or /question opens the current approval details.
@@ -76,8 +79,8 @@ class HostedMuxScreenV1(ScreenConversationApp):
         self._view_key: object = None
         self._view_revision = 0
         self._detail: TextPager | None = None
-        self._model_picker: ModelSelectorSurface | None = None
-        self._select_model: Callable[[str], None] | None = None
+        self._choice_picker: ModelSelectorSurface | SessionPluginPicker | None = None
+        self._select_choice: Callable[[str], None] | None = None
         self._detail_key: tuple[object, ...] | None = None
         self._reviewed_key: tuple[object, ...] | None = None
         self._help_capabilities: object = None
@@ -140,9 +143,25 @@ class HostedMuxScreenV1(ScreenConversationApp):
         self.dismiss_details()
         self._detail = TextPager(safe_text(title), safe_text(body))
 
+    def show_command_result(self, title: str, data: Mapping[str, object]) -> None:
+        if title == "Session command" and data.get("command") == "plugins":
+            message = data.get("message")
+            if isinstance(message, str):
+                self.show_command_details("Session plugins", message + "\n/plugins status · Full details")
+                return
+        self.show_command_details(title, json.dumps(data, indent=2, ensure_ascii=False))
+
+    def show_plugins(self, data: Mapping[str, object], select: Callable[[str], None]) -> bool:
+        picker = plugin_picker(data)
+        if picker is None:
+            return False
+        self.dismiss_details()
+        self._choice_picker, self._select_choice = picker, select
+        return True
+
     def show_model_picker(self, picker: ModelSelectorSurface, select: Callable[[str], None]) -> None:
         self.dismiss_details()
-        self._model_picker, self._select_model = picker, select
+        self._choice_picker, self._select_choice = picker, select
         picker.focus()
 
     def show_approval(self) -> None:
@@ -163,7 +182,7 @@ class HostedMuxScreenV1(ScreenConversationApp):
     def dismiss_details(self) -> None:
         self._help_capabilities = None
         self._detail, self._detail_key = None, None
-        self._model_picker, self._select_model = None, None
+        self._choice_picker, self._select_choice = None, None
         # The detail surface replaced the conversation frame. Rebuild that
         # frame even when its underlying transcript cursor did not change.
         self._view_key = None
@@ -185,11 +204,11 @@ class HostedMuxScreenV1(ScreenConversationApp):
 
     def handle_details(self, event: InputEvent) -> bool:
         self._sync_details()
-        if self._model_picker is not None:
+        if self._choice_picker is not None:
             if event.kind == "key" and event.key in {"esc", "escape"}:
                 self.dismiss_details()
-            elif (intent := self._model_picker.handle_input(event)) is not None and intent.kind == "select":
-                select = self._select_model
+            elif (intent := self._choice_picker.handle_input(event)) is not None and intent.kind == "select":
+                select = self._select_choice
                 self.dismiss_details()
                 if select is not None:
                     select(intent.text)
@@ -292,8 +311,8 @@ class HostedMuxScreenV1(ScreenConversationApp):
         self._sync_details()
         if self.shell.picker.visible:
             rendered = self.shell.picker.render(inner)
-        elif self._model_picker is not None:
-            rendered = self._model_picker.render(inner)
+        elif self._choice_picker is not None:
+            rendered = self._choice_picker.render(inner)
         else:
             rendered = (
                 self._detail.render(inner) if self._detail else super().render(inner)
