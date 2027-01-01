@@ -717,7 +717,7 @@ class _LiveExecutionClaim(Protocol):
     def execution_claimed(self) -> bool: ...
 
     @property
-    def goal_command_running(self) -> bool: ...
+    def goal_busy(self) -> bool: ...
 
     def claim_execution(self, idle_for_goal: Callable[[], bool]) -> None: ...
 
@@ -809,7 +809,7 @@ async def observe_hosted_goal_details(
 
 
 class _LiveHostedGoal(Protocol):
-    async def interactive_goal_view(self) -> InteractiveGoalViewV1: ...
+    async def interactive_goal_view(self, *, for_creation: bool = False) -> InteractiveGoalViewV1: ...
 
     async def create_interactive_goal(
         self, target: str, *, check_current: Callable[[], None],
@@ -882,7 +882,7 @@ class _HostedInteractiveGoalExecution:
         )
 
         binding = self._interactive_goal_binding()
-        view = await binding.interactive_goal_view()
+        view = await binding.interactive_goal_view(for_creation=True)
         check_current()
         if view.availability != "ready":
             return view
@@ -1028,7 +1028,7 @@ class _ExecutionSessionServiceAdapter(
     async def _select_model(
         self, model_id: str, thinking_level: str | None = None,
     ) -> SessionModelsV1:
-        if self._live_binding is not None and self._live_binding.goal_command_running:
+        if self._live_binding is not None and self._live_binding.goal_busy:
             raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
         await self._product_binding.wait_for_title()
         state = self._guard.state
@@ -1130,7 +1130,7 @@ class _ExecutionSessionServiceAdapter(
             state = self._guard.state
             if (state is not None and not state.status.terminal) or self._model_lock.locked():
                 raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
-            if self._live_binding is not None and self._live_binding.goal_command_running:
+            if self._live_binding is not None and self._live_binding.goal_busy:
                 raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
         try:
             if write:

@@ -297,7 +297,10 @@ class _HostedGoalAttachment(Generic[AttachedOwnerT, _HostedGoalSessionT]):
         goal_type: Callable[[], type[AttachedOwnerT]],
         construction_error: Callable[[], Callable[[AttachedOwnerT, BaseException], RuntimeError]],
         command_task_name: str,
+        tools_pending: Callable[[_HostedGoalSessionT], bool] | None = None,
     ) -> None:
+        self._tools_pending = tools_pending
+        self._preparation_cleanup_pending = False
         self._goal_type = goal_type
         self._goal_construction_error = construction_error
         self._goal_commands: HostedGoalCommands[AttachedOwnerT] = HostedGoalCommands(
@@ -339,6 +342,33 @@ class _HostedGoalAttachment(Generic[AttachedOwnerT, _HostedGoalSessionT]):
         if not self._matches_goal_session():
             raise GoalError("Interactive Goal requires the original Hosted Session and Workspace")
 
+    def _awaiting_tools(self) -> bool:
+        return self._tools_pending is not None and self._tools_pending(self._session)
+
+    async def _settle_failed_preparation(self) -> None:
+        self._preparation_cleanup_pending = True
+        await self._session.settle_execution(interrupted=True)
+        self._preparation_cleanup_pending = False
+
+    async def _prepare_goal_session(self, check_current: Callable[[], None]) -> None:
+        """Hold the original Session across first publication, without submitting a turn."""
+        self._require_goal_idle()
+        check_current()
+        admission = self._session.runtime.execution_admission
+        reservation = admission.reserve_candidate()
+        try:
+            try:
+                await self._session.prepare_execution()
+            except BaseException:
+                await self._settle_failed_preparation()
+                raise
+            check_current()
+            self._require_goal_idle()
+            admission.validate_reservation(reservation, require_operation=False)
+        finally:
+            reservation.release()
+        self._goal_type().require_session_tools(self._session, self._workspace)
+
     async def create_interactive_goal(
         self, target: str, *, check_current: Callable[[], None] | None = None,
     ) -> _InteractiveGoalStatus:
@@ -353,6 +383,8 @@ class _HostedGoalAttachment(Generic[AttachedOwnerT, _HostedGoalSessionT]):
                 check_current()
             if self._interactive_goal_owner is not None:
                 raise self._goal_commands._error("Hosted Session already owns an interactive Goal")
+            if check_current is not None and self._awaiting_tools():
+                await self._prepare_goal_session(check_current)
             from loushang.harnesswork.integrations.goal_run import attach_goal_owner
 
             owner = await attach_goal_owner(
@@ -393,7 +425,7 @@ class _HostedGoalAttachment(Generic[AttachedOwnerT, _HostedGoalSessionT]):
 
     def _attached_interactive_goal_view(self) -> InteractiveGoalViewV1 | None:
         owner, goal_id = self._interactive_goal_owner, self._interactive_goal_id
-        if owner is not None and owner._closing:
+        if self._preparation_cleanup_pending or (owner is not None and owner._closing):
             return InteractiveGoalViewV1("cleanup_pending")
         if self._interactive_goal_lock.locked() and goal_id is None:
             return InteractiveGoalViewV1("creating")
@@ -408,7 +440,8 @@ class _HostedGoalAttachment(Generic[AttachedOwnerT, _HostedGoalSessionT]):
             review_available=self._review_available(owner, goal_id),
         )
 
-    async def interactive_goal_view(self) -> InteractiveGoalViewV1:
+    async def interactive_goal_view(self, *, for_creation: bool = False) -> InteractiveGoalViewV1:
+        """Only an explicit create may proceed to preparation under the attachment lock."""
         goal_type = self._goal_type()
         from loushang.harness.journal.owned import settled_io
         from loushang.harness.session.execution_admission import (
@@ -437,7 +470,8 @@ class _HostedGoalAttachment(Generic[AttachedOwnerT, _HostedGoalSessionT]):
         try:
             self._require_interactive_goal_admission()
             self._session.runtime.execution_admission.require_current()
-            goal_type.require_session_tools(self._session, self._workspace)
+            if not (for_creation and self._awaiting_tools()):
+                goal_type.require_session_tools(self._session, self._workspace)
         except (GoalError, SessionExecutionUnavailable):
             return InteractiveGoalViewV1("not_ready")
         return InteractiveGoalViewV1("ready")
@@ -524,6 +558,8 @@ class _HostedGoalAttachment(Generic[AttachedOwnerT, _HostedGoalSessionT]):
             await self._close_interactive_goal_locked()
 
     async def _close_interactive_goal_locked(self) -> None:
+        if self._preparation_cleanup_pending:
+            await self._settle_failed_preparation()
         owner = self._interactive_goal_owner
         if owner is not None:
             await self._goal_commands.stop()
@@ -536,10 +572,13 @@ class _HostedGoalAttachment(Generic[AttachedOwnerT, _HostedGoalSessionT]):
         return self._goal_commands.running
 
     @property
+    def goal_busy(self) -> bool:
+        return self.goal_command_running or self._interactive_goal_lock.locked() or self._preparation_cleanup_pending
+
+    @property
     def execution_available(self) -> bool:
         return (
-            not self.goal_command_running
-            and not self._interactive_goal_lock.locked()
+            not self.goal_busy
             and self._session.execution_available
             and (
                 self._interactive_goal_owner is None
