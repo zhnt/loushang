@@ -102,6 +102,7 @@ draft/proposed and superseded groups only when they contain records.
 | [ARD-037: PPT Product](accepted/ARD-037-ppt-product.md) | Accepted | PPT, Harness, AppHost and Coding | Optional programming and explicit delegation. [Review](../ppt/review.md) |
 | [ARD-038: Harness overall architecture](accepted/ARD-038-harness-overall-architecture.md) | Accepted | Harness, Products, AppHost, AppService, AppServer and clients | Responsibility, dependency and execution boundaries. [Review](../harness/overall-review.md) |
 | [ARD-039: Harness consumer contracts](accepted/ARD-039-harness-consumer-contracts.md) | Accepted | Harness, AppHost, Coding, HarnessTUI and HarnessWork | Scoped operations and tool contributions. [Review](../harness/consumer-review.md) |
+| [ARD-040 Product Composition Selection](proposed/ARD-040-product-composition-selection.md) | Proposed | Coding, AppServer, AppService, AppHost, Harness, HarnessTUI and GUI | Explicit create choice |
 
 ### Superseded
 
@@ -130,5 +131,3 @@ For a cross-scope change:
 
 This catalog is not a substitute for the
 [Loushang Architecture Governance Profile](../governance-profile.md).
-
-| [ARD-040 Product Composition Selection](proposed/ARD-040-product-composition-selection.md) | Proposed | Coding, AppServer, AppService, AppHost, Harness, HarnessTUI and GUI | Explicit create choice |

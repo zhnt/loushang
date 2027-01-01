@@ -42,11 +42,16 @@ Coding resolves coding-minimal, coding-standard and coding-architecture from
 its canonical plans. Reuse the recorded set ID and fingerprint, never trust
 stored contributions as executable configuration. For detached Hosted planning
 use the registered historical ID when known and preserve comparison against its
-original fingerprint. Absent/unknown provenance keeps the prior standard
-candidate with existing legacy/changed/unavailable handling, never mark it
-matched or rewrite history. No new bypass of approval. On rollback retain data,
-omit the new field and use the selecting release to continue nonstandard
-sessions if an older planner proposes standard. Do not silently accept drift.
+original fingerprint. Unrecognized IDs use standard for comparison only. Coding refuses
+a changed comparison (unknown ID or changed fingerprint) before the first
+Hosted activation intent. Viewing remains available. Missing provenance has
+no ID to restore. Retain the old standard legacy_unknown path, existing
+recovery/admission checks and original header, never synthesize a match.
+Unavailable histories still fail closed. This narrows only Hosted continuation
+on positive evidence of drift, independent of tool approval. Embedded recovery
+policy stays unchanged. On rollback omit the field. Older Hosted planners can
+continue changed sets as standard. Treat nonstandard sessions as view-only
+operationally until re-upgrade, older software does not enforce this.
 
 ## Alternatives and verification
 
