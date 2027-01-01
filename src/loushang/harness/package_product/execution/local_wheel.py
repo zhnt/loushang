@@ -62,6 +62,9 @@ from loushang.harness.package_product.recovery.staging_adoption import (
 )
 from loushang.harness.package_product.release_trust.bindings import ReleaseBindings
 from loushang.harness.package_product.release_trust.statement import TrustError
+from loushang.harness.package_product.sources._manifest_reads import (
+    parse_selected_files,
+)
 from loushang.harness.package_product.sources.manifest import (
     PackageProductSelectedPluginManifestV1 as PackageProductSelectedPluginManifestV1,
 )
@@ -265,7 +268,6 @@ from loushang.harness.resources.plugins.declarations import (
 )
 from loushang.harness.resources.plugins.manifest import (
     PluginManifestError,
-    PluginManifestParser,
 )
 from loushang.harness.resources.plugins.selection import PluginSourceTrustSnapshotV1
 from loushang.harness.resources.theme_document import parse_theme_document_v1
@@ -618,9 +620,7 @@ class _LocalWheelSelectedManifestReader:
         manifest_path = selected.plugin_manifest_path
         assert manifest_path is not None
         try:
-            manifest = PluginManifestParser().parse_file_set(
-                dict(snapshot.files), manifest_logical_path=manifest_path
-            )
+            manifest = parse_selected_files(snapshot, snapshot.files, manifest_path)
         except PluginManifestError as exc:
             raise PackageProductRuntimeReadError(
                 "Selected Plugin manifest failed inert parsing",

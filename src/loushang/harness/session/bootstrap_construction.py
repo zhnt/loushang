@@ -79,6 +79,9 @@ from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeRequestV1,
     activate_package_product_runtime,
 )
+from loushang.harness.package_product.sources._manifest_reads import (
+    catalog_manifest_reads,
+)
 from loushang.harness.resource_catalog.bootstrap_projection import (
     ResourceCatalogAdmissionError,
     _InstalledResourceCompilation,
@@ -1981,6 +1984,7 @@ class SessionStartupCustody(
                 raise
             return None
 
+    @catalog_manifest_reads()
     def prepare_fenced_catalog(
         self,
         loader: ResourceLoader,

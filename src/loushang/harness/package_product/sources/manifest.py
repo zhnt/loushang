@@ -5,6 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from hashlib import sha256
 
+from loushang.harness.package_product.sources._manifest_reads import (
+    parse_selected_files,
+)
 from loushang.harness.plugin_management.package_product import (
     PackageProductSelectedRootSnapshotV1,
 )
@@ -16,7 +19,6 @@ from loushang.harness.resources.plugins.declarations import (
 )
 from loushang.harness.resources.plugins.manifest import (
     InertPluginFileManifest,
-    PluginManifestParser,
 )
 from loushang.harness.resources.plugins.selection import PluginSourceTrustSnapshotV1
 from loushang.harness.sdk_surface import _restore_module_identities
@@ -35,7 +37,7 @@ class PackageProductSelectedPluginManifestV1:
         self.verified_manifest()
 
     def verified_manifest(self) -> InertPluginFileManifest:
-        """Reparse captured bytes before using this copyable evidence value."""
+        """Check this copyable evidence against an independent parse of captured bytes."""
 
         if not isinstance(self.snapshot, PackageProductSelectedRootSnapshotV1):
             raise TypeError("Selected Plugin manifest requires Product root evidence")
@@ -57,13 +59,12 @@ class PackageProductSelectedPluginManifestV1:
             raise ValueError("Selected Plugin source trust changed Product identity")
         root = self.manifest.root_relative_path.as_posix()
         manifest_path = "plugin.json" if root == "." else f"{root}/plugin.json"
-        members = dict(self.snapshot.files)
+        files = self.snapshot.files
+        members = dict(files)
         body = members.get(manifest_path)
         if body is None or sha256(body).hexdigest() != self.manifest.manifest_digest:
             raise ValueError("Selected Plugin manifest changed root bytes")
-        parsed = PluginManifestParser().parse_file_set(
-            members, manifest_logical_path=manifest_path
-        )
+        parsed = parse_selected_files(self.snapshot, files, manifest_path)
         if parsed != self.manifest:
             raise ValueError("Selected Plugin manifest changed captured bytes")
         paths = tuple(path for path, _ in self.declaration_documents)
