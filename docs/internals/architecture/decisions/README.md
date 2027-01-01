@@ -130,3 +130,5 @@ For a cross-scope change:
 
 This catalog is not a substitute for the
 [Loushang Architecture Governance Profile](../governance-profile.md).
+
+| [ARD-040 Product Composition Selection](proposed/ARD-040-product-composition-selection.md) | Proposed | Coding, AppServer, AppService, AppHost, Harness, HarnessTUI and GUI | Explicit create choice |
