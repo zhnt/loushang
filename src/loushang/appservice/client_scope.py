@@ -56,6 +56,8 @@ from .execution_registry import ExecutionErrorCodeV1, ExecutionServiceErrorV1
 from .execution_service import ScopedExecutionClientV1
 from .goal import ScopedGoalClientV1, ScopedGoalExecutionObserverV1
 from .method_work import ScopedMethodWorkClientV1
+from .observation import MuxObservationV1
+from .observation._grants import _ObservationGrants
 from .resume_ports import (
     _current_resume_subject,
     _current_resume_submission_id,
@@ -79,6 +81,16 @@ class _Controller:
     operation: asyncio.Task[object] | None = None
     cleanup: asyncio.Task[None] | None = None
     fenced: bool = False
+    observations: _ObservationGrants | None = None
+
+    def revoke_observations(self) -> None:
+        if self.observations is not None:
+            self.observations.revoke_all()
+            self.observations = None
+
+    def fence(self) -> None:
+        self.fenced = True
+        self.revoke_observations()
 
 
 class ScopedAppServiceV1:
@@ -123,9 +135,67 @@ class ScopedAppServiceV1:
         self._scopes.add(scope)
         return scope
 
+    def grant_mux_observation(
+        self, scope: ScopedAppServicePortV1, attachment: MuxAttachmentV1,
+    ) -> MuxObservationV1:
+        """Delegate activity only, after explicit approval by the owning application."""
+        if (
+            type(scope) is not AppClientScopeV1 or scope not in self._scopes
+            or scope._owner is not self or type(attachment) is not MuxAttachmentV1
+        ):
+            raise AppServiceError(AppErrorCodeV1.STALE_ATTACHMENT)
+        controller = scope._attachment(attachment.attachment_id, attachment.controller_generation)
+        self._activity(controller, attachment)
+        if controller.observations is None:
+            controller.observations = _ObservationGrants(
+                lambda: self._activity(controller, attachment)
+            )
+        return controller.observations.grant()
+
+    def _activity(
+        self, controller: _Controller, value: MuxAttachmentV1,
+    ) -> tuple[int, ...]:
+        """Check and project in one loop step without reading the Product or mailbox."""
+        service = self._service
+        scope = controller.scope
+        scope._require_open()
+        service._require_open()
+        pair = service._attachments.get(value.attachment_id)
+        if (
+            pair is None or controller.fenced or controller.cleanup is not None
+            or controller.attachment is not value or scope not in self._scopes
+            or self._controllers.get(controller.mux_id) is not controller
+            or scope._controllers.get(controller.mux_id) is not controller
+        ):
+            raise AppServiceError(AppErrorCodeV1.STALE_ATTACHMENT)
+        mux, attachment = pair
+        if (
+            service._mux_by_id.get(controller.mux_id) is not mux or mux.closed
+            or mux.attachments.get(value.attachment_id) is not attachment
+            or not attachment.active or mux.next_generation != value.controller_generation
+            or attachment.controller_generation != value.controller_generation
+            or mux.revision != value.mux_space.revision
+            or len(mux.members) != len(value.sessions)
+        ):
+            raise AppServiceError(AppErrorCodeV1.STALE_ATTACHMENT)
+        cursors = []
+        for member, attached in zip(mux.members, value.sessions, strict=True):
+            session = member.session
+            if (
+                member.member_id != attached.member.member_id
+                or session.identity is not attached.member.session
+                or service._sessions.get(session.identity.session_id) is not session
+                or not session._accepting
+            ):
+                raise AppServiceError(AppErrorCodeV1.STALE_ATTACHMENT)
+            cursors.append(session._latest_cursor)
+        return tuple(cursors)
+
     def fence(self) -> None:
         """Reject new client actions synchronously, without cancelling accepted work."""
         self._closed = True
+        for controller in self._controllers.values():
+            controller.revoke_observations()
         if self._service._discovery is not None:
             self._service._discovery.fence()
 
@@ -414,7 +484,7 @@ class AppClientScopeV1:
             return value
 
         task = self._owner._operations.admit(attach)
-        selected.fenced = True
+        selected.fence()
         selected.operation = task
         if fresh:
             self._owner._controllers[selected.mux_id] = selected
@@ -441,7 +511,7 @@ class AppClientScopeV1:
         task = self._owner._operations.admit(
             lambda: self._owner._release_controller(controller), control=True
         )
-        controller.fenced = True
+        controller.fence()
         controller.cleanup = task
         await asyncio.shield(task)
         return AckV1()
@@ -486,7 +556,7 @@ class AppClientScopeV1:
                 release_opening()
 
         task = owner._operations.admit(change)
-        controller.fenced = True
+        controller.fence()
         controller.operation = task
         if opening:
             owner._opening += 1
@@ -666,7 +736,7 @@ class AppClientScopeV1:
         if self._discovery is not None:
             self._discovery.fence()
         for controller in self._controllers.values():
-            controller.fenced = True
+            controller.fence()
         task = self._close_task
         if task is None or (task.done() and (task.cancelled() or task.exception())):
             # One retained waiter per bounded scope, not a Product operation.

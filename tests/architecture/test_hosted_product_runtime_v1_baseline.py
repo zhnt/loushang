@@ -670,6 +670,8 @@ def test_current_inventory_matches_source_and_retained_absences() -> None:
         "method_work.py",
         "goal.py",  # COD-KD-HG-001: local SDK data/bridge, no wire activation.
         "managed_mux.py",
+        "observation/__init__.py",
+        "observation/_grants.py",
         "session_discovery.py",
         "managed_mux_close.py",
         "ports.py",
