@@ -2,7 +2,7 @@
 
 - Authority: normative — component contract under [ARD-042](../decisions/accepted/ARD-042-mux-observation.md)
 - Design status: accepted
-- Implementation status: pending
+- Implementation status: [local — trusted in-process observation only](mux-observation-verification.md)
 - Owner: AppService
 
 ## 调用与边界

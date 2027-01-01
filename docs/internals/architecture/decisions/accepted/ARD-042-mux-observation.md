@@ -2,7 +2,7 @@
 
 - Authority: normative — cross-scope target
 - Design status: accepted
-- Implementation status: pending
+- Implementation status: [local — trusted in-process observation only](../../appservice/mux-observation-verification.md)
 - Owner: Application architecture · AppService, AppServer, AppHost and clients
 
 ## 目标与依据
