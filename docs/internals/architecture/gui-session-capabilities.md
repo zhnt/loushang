@@ -1,5 +1,7 @@
 # GUI、Embedded TUI 与 Hosted TUI 的会话能力
 
+[ARD-040 · Product Composition Selection](decisions/accepted/ARD-040-product-composition-selection.md) · [Components](harness/product-selection-design.md) · [Review](harness/product-selection-review.md)
+
 | 能力 | Embedded TUI | Hosted TUI | GUI | 后端拥有者与本轮处理 |
 | --- | --- | --- | --- | --- |
 | 命令发现 | 斜杠命令补全 | 会话命令目录与补全 | 输入 `/` 查看可用命令，Tab 补全，Enter 保留已输入的参数 | GUI 读取 Hosted 命令目录，未识别的命令不发送给模型 |

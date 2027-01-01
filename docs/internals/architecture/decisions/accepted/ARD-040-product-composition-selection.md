@@ -1,7 +1,7 @@
 # ARD-040 Product Composition Selection
 
-- Authority: proposed cross-scope decision for 11G+
-- Design status: proposed
+- Authority: normative cross-scope decision for 11G+
+- Design status: accepted
 - Implementation status: pending
 - Owners: Coding, AppServer/AppService, AppHost, Harness, HarnessTUI and GUI
 

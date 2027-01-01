@@ -1,7 +1,7 @@
 # 11G+ Product Composition Selection components
 
-- Authority: proposed detail of ARD-040
-- Design status: proposed
+- Authority: normative detail of ARD-040
+- Design status: accepted
 - Implementation status: pending
 - Owner: Coding integration with Harness, AppHost, AppService, AppServer, HarnessTUI and GUI
 

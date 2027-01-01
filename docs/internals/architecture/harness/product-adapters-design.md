@@ -1,5 +1,7 @@
 # 11G · Coding 的插件、Skill 与专业工具发现
 
+[ARD-040 · Product Composition Selection](../decisions/accepted/ARD-040-product-composition-selection.md) · [Components](../harness/product-selection-design.md) · [Review](../harness/product-selection-review.md)
+
 - Authority: scope design under [ARD-038](../decisions/accepted/ARD-038-harness-overall-architecture.md) and [ARD-039](../decisions/accepted/ARD-039-harness-consumer-contracts.md)
 - Owner: Coding Hosted、AppHost Session commands
 - Design status: accepted

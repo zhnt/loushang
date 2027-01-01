@@ -1,5 +1,7 @@
 # ARD-038 — Harness 整体架构与跨产品执行边界
 
+[ARD-040 · Product Composition Selection](../../decisions/accepted/ARD-040-product-composition-selection.md) · [Components](../../harness/product-selection-design.md) · [Review](../../harness/product-selection-review.md)
+
 - Authority: normative — cross-scope target
 - Design status: accepted
 - [评审与接受](../../harness/overall-review.md)
