@@ -99,6 +99,16 @@ Transcript，并升级回新版本后再继续。
 该操作要求运行时持有本地对话的写入权。未保存的对话不支持重载。若关闭后重载失败，
 终端会结束，使用 `loushang --resume <session-id-or-path>` 恢复原对话。
 
+日常使用无需选择组合。在当前 Coding 会话输入 `/plugins`，上下键移动，回车查看详情，
+空格请求激活，Esc 退出。GUI 会显示命令供确认。也可直接输入 `/plugins activate lsp`
+或 `/plugins activate arch`。普通文本终端使用命令。激活只把工具加入当前会话，
+不会执行工具、启动语言服务器或改变工作区启用状态和权限。已激活项不会被关闭。
+
+标准组合可按需使用 LSP。若 Arch 显示未包含，要使用它可新建架构会话。
+在本地使用 `loushang --composition-set coding-architecture`，在 lmux 使用
+`/new-with cwd coding-architecture Work`，在 GUI 新建时展开高级选项选择架构。
+已禁用或受限的能力仍不可用。用 `/plugins status` 查看状态，本地同时保留工作区诊断。
+
 用 `/plugins list` 对照工作区和当前会话选中的插件。查看单个插件可输入
 `/plugins info reviewpack`。例如，`Workspace 2 · Session 1 · Update pending`
 表示工作区已选中 v2，当前会话仍保留 v1。即使版本号相同，重新构建的包也可能不同。

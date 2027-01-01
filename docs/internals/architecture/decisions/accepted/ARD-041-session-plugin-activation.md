@@ -2,7 +2,7 @@
 
 - Authority: normative cross-scope decision after 11G+
 - Design status: accepted
-- Implementation status: pending
+- Implementation status: local — [verification](../../harness/plugin-activation-verification.md)
 - Owners: Coding, Harness, AppHost, HarnessTUI and GUI
 
 ## Decision and scope
