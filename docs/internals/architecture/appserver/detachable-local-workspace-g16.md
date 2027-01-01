@@ -1,5 +1,7 @@
 # Detachable Local Hosted Workspace G16
 
+[11I · ARD-042 进程内多客户端观察](../decisions/accepted/ARD-042-mux-observation.md) · [详细设计](../appservice/mux-observation-design.md) · [独立评审](../appservice/mux-observation-review.md)
+
 [Architecture](../README.md) · [AppServer](README.md) ·
 [AppService](../appservice/README.md) · [AppHost](../apphost/README.md) ·
 [G15 design](../apphost/foreground-hosted-tui-g15.md) ·

@@ -1,5 +1,7 @@
 # Harness 整体设计的证据与独立目标
 
+[11I · ARD-042 进程内多客户端观察](../decisions/accepted/ARD-042-mux-observation.md) · [详细设计](../appservice/mux-observation-design.md) · [独立评审](../appservice/mux-observation-review.md)
+
 - Authority: descriptive — Phase 11A evidence and delivery options
 - Design status: accepted for planning only
 - [整体架构](../decisions/accepted/ARD-038-harness-overall-architecture.md) · [评审与接受](overall-review.md)

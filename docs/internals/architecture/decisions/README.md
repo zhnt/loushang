@@ -104,6 +104,7 @@ draft/proposed and superseded groups only when they contain records.
 | [ARD-039: Harness consumer contracts](accepted/ARD-039-harness-consumer-contracts.md) | Accepted | Harness, AppHost, Coding, HarnessTUI and HarnessWork | Scoped operations and tool contributions. [Review](../harness/consumer-review.md) |
 | [ARD-040 Product Composition Selection](accepted/ARD-040-product-composition-selection.md) | Accepted | Coding, AppServer, AppService, AppHost, Harness, HarnessTUI and GUI | [Review](../harness/product-selection-review.md) |
 | [ARD-041 Session plugin activation](accepted/ARD-041-session-plugin-activation.md) | Accepted | Coding, Harness, AppHost, HarnessTUI and GUI | [Review](../harness/plugin-activation-review.md) |
+| [ARD-042 Mux observation](accepted/ARD-042-mux-observation.md) | Accepted | AppService, AppServer, AppHost and clients | [Review](../appservice/mux-observation-review.md) |
 
 ### Superseded
 

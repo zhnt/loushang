@@ -1,5 +1,7 @@
 # ARD-038 — Harness 整体架构与跨产品执行边界
 
+[11I · ARD-042 进程内多客户端观察](../../decisions/accepted/ARD-042-mux-observation.md) · [详细设计](../../appservice/mux-observation-design.md) · [独立评审](../../appservice/mux-observation-review.md)
+
 [ARD-040 · Product Composition Selection](../../decisions/accepted/ARD-040-product-composition-selection.md) · [Components](../../harness/product-selection-design.md) · [Review](../../harness/product-selection-review.md)
 
 - Authority: normative — cross-scope target

@@ -1,7 +1,7 @@
 # 11I · Mux 活动观察组件设计
 
-- Authority: component contract upon acceptance under ARD-042
-- Design status: proposed
+- Authority: normative — component contract under [ARD-042](../decisions/accepted/ARD-042-mux-observation.md)
+- Design status: accepted
 - Implementation status: pending
 - Owner: AppService
 

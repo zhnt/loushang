@@ -1,7 +1,7 @@
 # ARD-042 · 同一 Mux 的多客户端并发
 
-- Authority: cross-scope target upon acceptance
-- Design status: proposed
+- Authority: normative — cross-scope target
+- Design status: accepted
 - Implementation status: pending
 - Owner: Application architecture · AppService, AppServer, AppHost and clients
 
