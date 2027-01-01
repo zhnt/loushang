@@ -1,7 +1,7 @@
 # 11H1 · 托管长任务整体架构草案 R1
 
 - Authority: proposed
-- Design status: draft
+- Design status: superseded by [R2](hosted-execution-overview-r2.md)
 - Implementation status: not started for 11H
 - Owner: Harness architecture 与 Coding、AppHost、AppService、HarnessWork、客户端维护者
 - 基线 `5c762ea856f6401323a602a323f83bd4402bacdc`。供讨论，未接受。沿用 [ARD-038](../decisions/accepted/ARD-038-harness-overall-architecture.md)、[ARD-020](../decisions/accepted/ARD-020-hosted-goal-budget-and-observation.md) 和 [ARD-022](../decisions/accepted/ARD-022-command-execution-lifetime.md)。不替换现行合同、图或用户入口。

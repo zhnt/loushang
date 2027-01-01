@@ -1,7 +1,7 @@
 # 11H1 · 托管长任务整体架构R2
 
-- Authority: proposed — 11H planning only
-- Design status: draft
+- Authority: descriptive — 11H planning only
+- Design status: accepted for planning only · [三视角复审与技术接受](../hosted-execution-review.md)
 - Implementation status: not started for 11H
 - Owner: Loushang architecture。Harness 牵头，Coding、AppHost、AppServer、AppService、HarnessWork 和客户端协作。
 - 基线 `5c762ea856f6401323a602a323f83bd4402bacdc`。[R1 与评审记录](hosted-execution-overview-review.md)。沿用 [ARD-038](../decisions/accepted/ARD-038-harness-overall-architecture.md)、[ARD-020](../decisions/accepted/ARD-020-hosted-goal-budget-and-observation.md) 和 [ARD-022](../decisions/accepted/ARD-022-command-execution-lifetime.md)。不替换现行合同、图或用户入口。
