@@ -812,17 +812,10 @@ def _encode_open_spec(value: SessionOpenSpecV1) -> _Object:
 
 def _decode_open_spec(raw: object) -> SessionOpenSpecV1:
     selected = type(raw) is dict and "compositionSet" in raw
-    value = _object(
-        raw,
-        ({"compositionSet"} if selected else set()) | {
-            "continuityId",
-            "productId",
-            "scope",
-            "scopeFingerprint",
-            "sessionId",
-            "title",
-        },
-    )
+    fields = {"continuityId", "productId", "scope", "scopeFingerprint", "sessionId", "title"}
+    if selected:
+        fields.add("compositionSet")
+    value = _object(raw, fields)
     return _construct(
         SessionOpenSpecV1,
         composition_set=_string(value["compositionSet"]) if selected else None,
