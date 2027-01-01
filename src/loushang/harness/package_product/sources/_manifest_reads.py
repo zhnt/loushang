@@ -35,8 +35,13 @@ class _Parsed:
         return deepcopy(self.manifest, frozen)
 
 
+# Retention limits only. Larger captures still go through the original parser.
+_MAX_ROOTS = 8
+_MAX_BYTES_PER_ROOT = 1024 * 1024
+
+
 class _Reads(local):
-    current: _Parsed | None
+    current: dict[int, _Parsed] | None = None
 
 
 _reads = _Reads()
@@ -45,37 +50,44 @@ _reads = _Reads()
 @contextmanager
 def catalog_manifest_reads() -> Iterator[None]:
     """Keep nested synchronous assemblies separate, including on failure."""
-    outer = hasattr(_reads, "current")
-    previous = getattr(_reads, "current", None)
-    _reads.current = None
+    previous = _reads.current
+    _reads.current = {}
     try:
         yield
     finally:
-        if outer:
-            _reads.current = previous
-        else:
-            del _reads.current
+        _reads.current = previous
+
+
+def _retainable(files: _Files) -> bool:
+    if type(files) is not tuple or len(files) > 64:
+        return False
+    total = 0
+    for pair in files:
+        if (type(pair) is not tuple or len(pair) != 2
+                or type(pair[0]) is not str or type(pair[1]) is not bytes):
+            return False
+        total += len(pair[1])
+    return total <= _MAX_BYTES_PER_ROOT
 
 
 def parse_selected_files(
     root: PackageProductSelectedRootSnapshotV1, files: _Files, path: str,
 ) -> InertPluginFileManifest:
     """Match exact immutable inputs, never a caller's claimed digest or manifest."""
-    if not hasattr(_reads, "current"):
-        return PluginManifestParser().parse_file_set(dict(files), manifest_logical_path=path)
-    last = _reads.current
-    if (last is not None and last.root is root and last.files is files
-            and type(path) is str and last.path == path):
-        return last.independent_value()
+    scope = _reads.current
+    if scope is not None:
+        last = scope.get(id(root))
+        if (last is not None and last.root is root and last.files is files
+                and type(path) is str and last.path == path):
+            return last.independent_value()
+        scope.pop(id(root), None)
 
-    _reads.current = None
     parsed = PluginManifestParser().parse_file_set(dict(files), manifest_logical_path=path)
-    if type(path) is not str or type(files) is not tuple or not all(
-        type(pair) is tuple and type(pair[0]) is str and type(pair[1]) is bytes
-        for pair in files
-    ):
+    if scope is None or type(path) is not str or not _retainable(files):
         return parsed
     entry = _Parsed(root, files, path, parsed)
     result = entry.independent_value()
-    _reads.current = entry
+    if len(scope) >= _MAX_ROOTS:
+        del scope[next(iter(scope))]
+    scope[id(root)] = entry
     return result

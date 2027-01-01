@@ -295,7 +295,7 @@ def test_scoped_reads_invalidate_on_input_change_and_refusal(measure):
         assert parse_selected_files(identity, changed, path).version == "2"
         assert parse_selected_files(object(), changed, path).version == "2"
         assert parse_selected_files(identity, changed, path).version == "2"
-        assert measure("new inputs") == {"files": 4, "index": 4}
+        assert measure("new inputs") == {"files": 3, "index": 3}
         with pytest.raises(PluginManifestError):
             parse_selected_files(identity, changed, "other/plugin.json")
         broken = ((path, b"{"),)
@@ -304,3 +304,28 @@ def test_scoped_reads_invalidate_on_input_change_and_refusal(measure):
                 parse_selected_files(identity, broken, path)
         assert parse_selected_files(identity, changed, path).version == "2"
         assert measure("recover") == {"files": 4, "index": 1}
+
+
+def test_interleaved_roots_keep_only_bounded_independent_evidence(measure):
+    path = "plugin.json"
+    files = ((path, b'{"name":"test","version":"1"}'),)
+    roots = [object() for _ in range(9)]
+
+    def read(index, members=files):
+        return parse_selected_files(roots[index], members, path)
+
+    with catalog_manifest_reads():
+        measure("fixture")
+        for index in range(8):
+            assert read(index).name == "test"
+        assert read(0) == read(8)
+        assert read(1) == read(0)
+        # Reading 0 did not renew it. Reading it after eviction parsed it again.
+        assert measure("fifo") == {"files": 10, "index": 10}
+        with pytest.raises(PluginManifestError):
+            read(0, ((path, b"{"),))
+        assert read(8) == read(0)
+        assert measure("one invalidation") == {"files": 2, "index": 1}
+        large = (*files, ("extra.bin", bytes(1024 * 1024)))
+        assert read(0, large) == read(0, large) == read(8)
+        assert measure("oversize bypass") == {"files": 2, "index": 2}
