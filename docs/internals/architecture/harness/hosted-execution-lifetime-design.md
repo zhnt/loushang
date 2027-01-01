@@ -1,7 +1,7 @@
 # 11H2 · 托管执行生命周期与资源回收 D1
 
-- Authority: proposed — local component design
-- Design status: draft
+- Authority: normative — local component design
+- Design status: accepted · [独立评审](hosted-execution-lifetime-review.md)
 - Implementation status: not started
 - Owner: Harness Workspace Exec，协作方为 Harness Session、Coding Hosted、AppHost、AppService
 - 基线 `e95dd8fb5599fadaf9b9012cfec31fa275b76ac3`。[11H1](hosted-execution-overview-r2.md) · [ARD-022](../decisions/accepted/ARD-022-command-execution-lifetime.md)。本轮沿用现有合同和图，验证同一服务实例中的普通执行。安装版重连和 Goal 分别留给 11H3 和 11H4。

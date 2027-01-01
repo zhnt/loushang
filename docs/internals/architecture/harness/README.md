@@ -1,5 +1,7 @@
 # Loushang Harness Architecture
 
+[11H2 · 托管执行生命周期与回收](hosted-execution-lifetime-design.md) · [设计评审](hosted-execution-lifetime-review.md)
+
 [11H1 · 托管长任务整体规划](hosted-execution-overview-r2.md) · [复审与技术接受](../hosted-execution-review.md)
 
 [ARD-041 · Session plugin activation](../decisions/accepted/ARD-041-session-plugin-activation.md) · [Review](../harness/plugin-activation-review.md) · [Verification](plugin-activation-verification.md)
