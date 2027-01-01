@@ -88,7 +88,7 @@ class _ScopedInteractiveGoal:
     async def create_interactive_goal(
         self, control: SessionSnapshotRequestV1, expected_instance_id: str, target: str,
     ) -> InteractiveGoalViewV1:
-        port, check_current = await self._resolve_interactive_goal(control, expected_instance_id)
+        port, check_current = await self._resolve_interactive_goal(control, expected_instance_id, starts_work=True)
         result = await port.create_interactive_goal(target, check_current=check_current)
         check_current()
         return result

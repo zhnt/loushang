@@ -171,6 +171,12 @@ owns the implemented Capability Planner/Binder/Runtime/Projector substrate;
 composition and one Session graph. Arch remains independently mountable when
 LSP is disabled.
 
+## Hosted interactive Goal first use
+
+[11H4](../harness/hosted-goal-lifecycle-design.md) covers explicit Goal creation
+on a persistent live Coding Session with pending tools. The [local evidence](../harness/hosted-goal-lifecycle-verification.md)
+distinguishes that client port from GUI availability and lmux commands.
+
 ## Hosted Repository Goal Slice
 
 The [hosted repository Goal design](key-designs/hosted-repository-goal.md) specifies

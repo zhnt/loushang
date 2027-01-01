@@ -11,7 +11,6 @@ from loushang.appserver.client import AppServicePortV1
 from loushang.appserver.execution.client import ExecutionPortV1
 from loushang.appserver.execution.recovery import (
     PendingSubmissionV1,
-    SubmissionDeliveryV1,
     SubmissionRecoveryV1,
 )
 from loushang.appserver.protocol import (
@@ -135,7 +134,7 @@ def submit_hosted_conversation_action(
 ) -> bool:
     """Capture a view binding and borrow the shell's original action capacity."""
     attachment, generation = state.attachment_id, state.controller_generation
-    member, session = window.member_id, window.session_id
+    member, key_at_send = window.member_id, window.local_key
     pending = ConversationRequestPresentation(
         "interrupt" if mode == "interrupt" else "submit" if mode == "start"
         else "steer" if mode == "steer" else "follow_up", "pending",
@@ -147,7 +146,7 @@ def submit_hosted_conversation_action(
                 or active.controller_generation != generation):
             return
         target = next((item for item in active.windows
-                       if item.member_id == member and item.session_id == session), None)
+                       if item.local_key == key_at_send), None)
         if target is not None and target.request_id == request_id:
             target.request_presentation = ConversationRequestPresentation(pending.operation, delivery)
         # Interrupt may own the status now. The steer still owns its original
@@ -160,6 +159,11 @@ def submit_hosted_conversation_action(
                                               observed_cursor=window.last_cursor or None)
     port: ConversationActionHost = binding
     deferred_clear = mode == "steer"
+    key: ExecutionSubmissionKey = (window.identity, text)
+    recovery = None
+    if mode == "start":
+        prior = execution_submissions.get(key) if execution_submissions else None
+        recovery = window.retry_submission(prior, execution_client.service_instance_id if prior and execution_client else None)
     if mode == "interrupt":
         actions.submit(port.abort, control=True)
     elif mode == "start" and window.submission_mode is SessionSubmissionModeV1.EXECUTION:
@@ -169,36 +173,25 @@ def submit_hosted_conversation_action(
             raise ValueError("execution submission ownership is unavailable")
         action = ConversationTextAction(text)
         binding.validate_text(action)
-        key: ExecutionSubmissionKey = (window.identity, text)
-        recovery = execution_submissions.get(key)
-        if recovery is not None and recovery.delivery not in {
-            SubmissionDeliveryV1.UNKNOWN,
-            SubmissionDeliveryV1.NOT_FOUND,
-        }:
-            recovery = None
-        created = recovery is None
         if recovery is None:
             recovery = SubmissionRecoveryV1(
-                PendingSubmissionV1(
-                    execution_client.service_instance_id, window.identity, token_hex(16), text,
-                )
+                PendingSubmissionV1(execution_client.service_instance_id, window.identity, token_hex(16), text)
             )
         execution = HostedExecutionSubmitBinding(
-            execution_client,
-            recovery,
-            control=SessionSnapshotRequestV1(attachment, generation, member),
-            present=present,
-            acknowledged=lambda: acknowledged(recovery),
+            execution_client, recovery, control=SessionSnapshotRequestV1(attachment, generation, member),
+            present=present, acknowledged=lambda: acknowledged(recovery),
         )
         actions.submit(execution.submit)
-        if created:
-            execution_submissions[key] = recovery
+        execution_submissions[key] = recovery
+        window.mark_submission(recovery)
         deferred_clear = True
     else:
         action = ConversationTextAction(text)
         binding.validate_text(action)
         operation = {"start": port.submit, "steer": port.steer, "followup": port.follow_up}[mode]
         actions.submit(lambda: operation(action), steering=window.identity if mode == "steer" else None)
+        if mode == "start":
+            window.mark_submission(None)
     # The original publication-gated task is now retained. Rejected validation
     # or capacity leaves the draft and previous presentation untouched.
     window.request_id, window.request_presentation = request_id, pending

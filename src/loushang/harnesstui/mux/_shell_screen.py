@@ -111,10 +111,7 @@ class HostedMuxScreenV1(ScreenConversationApp):
         if not (window.pending_interaction_id and window.pending_interaction_text):
             return None
         return (
-            mux.attachment_id,
-            mux.controller_generation,
-            window.member_id,
-            window.session_id,
+            mux.attachment_id, mux.controller_generation, window.member_id, window.session_id,
             window.pending_interaction_id,
             window.pending_interaction_text,
         )
@@ -136,6 +133,9 @@ class HostedMuxScreenV1(ScreenConversationApp):
         summary = "\n\nCurrent capabilities (presentation, not permission):\n" + "\n".join(
             f"{entry.operation}: {entry.availability} ({entry.reason})" for entry in capabilities.entries
         )
+        window = self.shell.state.active_window
+        if window and window.submission_id:
+            summary = f"Submission ID {window.submission_id}\n" + summary
         self._help_capabilities = capabilities
         self._detail, self._detail_key = TextPager("Hosted help", _HELP.format(exit_help=exit_help, management_help=management_help) + summary), None
 
@@ -235,7 +235,7 @@ class HostedMuxScreenV1(ScreenConversationApp):
         window = mux.active_window
         key = (
             mux.attachment_id,
-            self.shell.notice,
+            self.shell.notice, (window.submission_id, window.lookup_status) if window else None,
             mux.active_index,
             self._approval_key(),
             None
@@ -265,7 +265,16 @@ class HostedMuxScreenV1(ScreenConversationApp):
                 self.state.request_presentation = None
                 self.state.status_message = "Approval pending: F2 details; /approve /deny"
             else:
-                self.state.status_message = safe_text(self.shell.notice)
+                notice = self.shell.notice
+                if window and not mux.snapshot_required and notice.startswith("cwd / user_home"):
+                    if window.joined_running:
+                        notice = "running; earlier partial output is not in the v1 snapshot"
+                    elif window.submission_id:
+                        prefix = "/command-result" if self.shell._session_commands.client else "Submission ID"
+                        notice = f"{prefix} {window.submission_id}"
+                if window and window.lookup_status and not mux.snapshot_required:
+                    notice = window.lookup_status
+                self.state.status_message = safe_text(notice)
         # Eligibility can change without a transcript/cache-key change.
         self.state.capabilities = capabilities
         tabs = " ".join(

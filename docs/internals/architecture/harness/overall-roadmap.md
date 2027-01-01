@@ -50,7 +50,7 @@
 | [11E · PackageProduct](package-product-design.md) · [本地验收](package-product-verification.md) | 如何隔离来源、平台执行和恢复 | 使用 11D 物理边界，验证既有工作区、旧身份、锁顺序、撤销、回执丢失和 GC 拒绝 |
 | [11F · Coding、AppHost 与客户端](hosted-tools-design.md) | 普通开发任务在 lmux 哪一步失败 | 按下面的对照旅程验证工具与审批。入口故障无需等待 11D、11E，依赖其变动的包行为单独复验 |
 | [11G · 产品与专业适配器](product-adapters-design.md) | 现有插件、Skill、Arch、LSP 各能否独立使用 | 逐项验证禁用、启用、拒绝、释放与刷新。需要新权限或远端操作时另立决定 |
-| 11H · Product、AppService、HarnessWork | 无观察者时长期任务如何结算 | 验证受理、预算、取消、进度、重连和最终事实，不承诺崩溃续跑 |
+| [11H · Product、AppService、HarnessWork](hosted-execution-overview-r2.md) | 无观察者时长期任务如何结算 | 验证受理、预算、取消、进度、重连和最终事实，不承诺崩溃续跑 |
 | 11I · 应用架构 | 是否支持同 Mux 多客户端 | 单独比较保持独占、只读观察与显式移交。先验证撤权、慢读、审批竞争和旧版本拒绝，再决定是否实施 |
 | 11J · 跨产品 | 变更能否在不同消费路径共存 | 对照 Embedded、lmux、GUI、PPT 可选路径和旧工作区，列明未验证部署与剩余差异 |
 

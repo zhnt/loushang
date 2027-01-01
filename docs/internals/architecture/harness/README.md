@@ -1,5 +1,15 @@
 # Loushang Harness Architecture
 
+[11H5 · [装配内复用](entry-manifest-reuse-design.md) · 跨入口验收与性能治理](entry-acceptance-design.md) · [设计评审](entry-acceptance-review.md) · [本地验证](entry-acceptance-verification.md)
+
+[11H4 · 托管 Goal 生命周期与验收](hosted-goal-lifecycle-design.md) · [设计评审](hosted-goal-lifecycle-review.md) · [本地验证](hosted-goal-lifecycle-verification.md)
+
+[11H3 · lmux 重连与结果核对](lmux-reconnect-design.md) · [设计评审](lmux-reconnect-review.md) · [本地验证](lmux-reconnect-verification.md)
+
+[11H2 · 托管执行生命周期与回收](hosted-execution-lifetime-design.md) · [设计评审](hosted-execution-lifetime-review.md) · [本地验证](hosted-execution-lifetime-verification.md)
+
+[11H1 · 托管长任务整体规划](hosted-execution-overview-r2.md) · [复审与技术接受](../hosted-execution-review.md)
+
 [ARD-041 · Session plugin activation](../decisions/accepted/ARD-041-session-plugin-activation.md) · [Review](../harness/plugin-activation-review.md) · [Verification](plugin-activation-verification.md)
 
 [ARD-040 · Product Composition Selection](../decisions/accepted/ARD-040-product-composition-selection.md) · [Components](../harness/product-selection-design.md) · [Review](../harness/product-selection-review.md) · [Local verification](product-selection-verification.md)

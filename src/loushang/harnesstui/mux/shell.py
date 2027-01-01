@@ -19,6 +19,7 @@ from loushang.appserver.protocol import (
     InteractionRespondV1,
     MuxMemberCloseV1,
     MuxSelectorV1,
+    SessionIdentityV1,
     SessionOpenSpecV1,
     SessionScopeV1,
 )
@@ -92,7 +93,7 @@ class HostedMuxShellV1:
             client, selector=selector, execution_client=self._execution_client,
         )
         self._actions = ShellActions(self._failed)
-        self._editors: dict[tuple[str, str, str], Composer] = {}
+        self._editors: dict[tuple[str, tuple[str, str, SessionIdentityV1]], Composer] = {}
         self._execution_submissions: dict[ExecutionSubmissionKey, SubmissionRecoveryV1] = {}
         self._completion = SlashCommandCompletionProvider(tuple(SlashCommand(name) for name in _LOCAL_COMMANDS))
         self._session_commands = HostedSessionCommandUI(self, _LOCAL_COMMANDS)
@@ -149,10 +150,6 @@ class HostedMuxShellV1:
             if self._closing:
                 raise ValueError("hosted shell closed")
             self._sync_editor()
-            if any(window.running for window in self.state.windows):
-                self.notice = (
-                    "running; earlier partial output is not in the v1 snapshot"
-                )
         except BaseException:
             await (self.close() if settlement is None else settlement())
             raise
@@ -311,15 +308,10 @@ class HostedMuxShellV1:
         self._session_commands.invalidate()
         self.screen.invalidate_binding()
         self.picker.dismiss()
-        keys = {
-            (self.state.mux_space_id, item.member_id, item.session_id)
-            for item in self.state.windows
-        }
-        self._editors = {
-            key: editor for key, editor in self._editors.items() if key in keys
-        }
+        keys = {(self.state.mux_space_id, item.local_key) for item in self.state.windows}
+        self._editors = {key: editor for key, editor in self._editors.items() if key in keys}
         window = self.state.active_window
-        key = (self.state.mux_space_id, window.member_id, window.session_id) if window else None
+        key = (self.state.mux_space_id, window.local_key) if window else None
         editor = self._editors.get(key) if key else None
         if editor is None:
             editor = Composer(max_undo_depth=16)
@@ -399,6 +391,8 @@ class HostedMuxShellV1:
 
         def acknowledged(recovery: SubmissionRecoveryV1 | None) -> None:
             if recovery is not None:
+                if recovery.record and window.submission_id == recovery.pending.submission_id:
+                    window.execution_id = recovery.record.state.execution_id
                 key = (window.identity, text)
                 if self._execution_submissions.get(key) is recovery:
                     del self._execution_submissions[key]
@@ -423,10 +417,10 @@ class HostedMuxShellV1:
         if current is None or current.mux_space_id != state.mux_space_id:
             return
         target = next((item for item in current.windows
-                       if item.member_id == window.member_id and item.identity == window.identity), None)
+                       if item.local_key == window.local_key), None)
         if target is None:
             return
-        editor = self._editors.get((current.mux_space_id, target.member_id, target.session_id))
+        editor = self._editors.get((current.mux_space_id, target.local_key))
         if editor is not None:
             editor.add_history(text)
         if target.draft_revision != draft_revision or target.draft != text:
