@@ -13,6 +13,7 @@
 | 新建 | `/new` | `/new <scope>` 打开 Mux 成员 | 侧栏新会话，草稿首次发送时提交 | AppService 和 Coding 生命周期管理当前实例。GUI 还处理已注册工作区和临时会话 |
 | 删除 | `/delete` | `/close --yes` 关闭 Mux 成员 | 侧栏会话菜单「删除会话」 | GUI 走工作区会话删除，包含记录清理。Hosted 的关闭成员具有独立语义 |
 | 重命名 | `/rename` 或直接给名称 | `/rename [name]`，写入会话元数据 | 「＋ → 工具 → 会话信息 → 重命名」，保存后回读 Host 确认的名称 | 通过 `session/command_submit` 提交 `rename`，由 Coding Session 写入元数据 |
+| 插件与 Skill 发现 | 本地 `/plugins` 预览和管理 | Coding 的空参 `/plugins` | 通用命令面板读取 `/plugins` | [会话摘要](harness/product-adapters-design.md)只报告当前持有、有效 Skill 和工具状态。工作区安装及启用状态须在本地核对 |
 | 工具管理 | `/tools` 及其子操作 | `/tools` 读取，变更走受控提交 | 「＋ → 工具 → 管理工具」 | 标准工具命令、Session ToolController 和 ToolActivation。GUI 展示已注册、允许与活动状态，并支持开关和恢复默认 |
 | 审批与权限 | 审批卡片与 `/permissions` | F2 查看，`/approve`、`/deny`、`/interrupt` 处理 | 对话内审批，工作面板「执行 → 权限」查看待审批项、设置模式和撤销授权 | Harness 决定审批选项与保留范围，AppHost 公开当前会话的审批编号 |
 | 手动压缩 | `/compact [instructions]` | `/compact [instructions]` | 「＋ → 工具 → 会话信息 → 压缩上下文」 | 同一 Session Compaction。GUI 可从 `/compact [instructions]` 或会话信息填写压缩要求，复用 Hosted 的 Execution Guard、Registry、中断及对账 |
