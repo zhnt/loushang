@@ -393,7 +393,7 @@ impl ReadSession {
             channel,
             None,
             None,
-            (&continuity_id, None),
+            (&continuity_id, None, None),
             "New Session",
             &request_id,
         )? {
@@ -847,11 +847,21 @@ impl ControlAuthority {
         channel: &mut Channel<R, W>,
         source_session_id: Option<&str>,
         workspace_scope: Option<&(super::WorkspaceScope, String)>,
-        identity: (&str, Option<&str>),
+        identity: (&str, Option<&str>, Option<&str>),
         title: &str,
         request_id: &str,
     ) -> Result<CreateSessionResult, ()> {
-        let (continuity_id, resume_session_id) = identity;
+        let (continuity_id, resume_session_id, composition_set) = identity;
+        if let Some(id) = composition_set {
+            if resume_session_id.is_some()
+                || !identifier(id, 128)
+                || !id
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"._-".contains(&b))
+            {
+                return Err(());
+            }
+        }
         if resume_session_id.is_some_and(|id| !identifier(id, 512)) {
             return Err(());
         }
@@ -874,20 +884,24 @@ impl ControlAuthority {
             (None, Some((scope, fingerprint))) => (scope.as_str(), fingerprint.as_str()),
             _ => (template.scope.as_str(), template.scope_fingerprint.as_str()),
         };
+        let mut session = json!({
+            "productId": template.product_id,
+            "continuityId": continuity_id,
+            "scope": scope,
+            "scopeFingerprint": fingerprint,
+            "title": title,
+            "sessionId": resume_session_id,
+        });
+        if let Some(id) = composition_set {
+            session["compositionSet"] = json!(id);
+        }
         let response = request(
             channel,
             "mux/member/open",
             request_id,
             json!({
                 "selector": {"muxSpaceId": null, "name": self.mux_name},
-                "session": {
-                    "productId": template.product_id,
-                    "continuityId": continuity_id,
-                    "scope": scope,
-                    "scopeFingerprint": fingerprint,
-                    "title": title,
-                    "sessionId": resume_session_id,
-                },
+                "session": session,
             }),
         )?;
         decode_create_result(
@@ -1664,16 +1678,18 @@ fn decode_create_result(
     {
         return Err(());
     }
+    let mut matched = None;
     for member in &mux.members {
         let value = member.value()?;
         let identity = &value["session"];
         if identity["continuityId"] == continuity_id && identity["productId"] == product_id {
-            return Ok(CreateSessionResult::Accepted(
-                identity["sessionId"].as_str().ok_or(())?.to_owned(),
-            ));
+            if matched.is_some() {
+                return Err(());
+            }
+            matched = Some(identity["sessionId"].as_str().ok_or(())?.to_owned());
         }
     }
-    Err(())
+    matched.map(CreateSessionResult::Accepted).ok_or(())
 }
 
 pub(super) fn decode_app_error(result_type: &str, result: &RawValue) -> Result<Option<String>, ()> {

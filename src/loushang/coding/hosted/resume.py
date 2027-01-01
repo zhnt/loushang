@@ -10,7 +10,10 @@ from loushang.apphost.integrations.session_control import (
     _HostedDeferredSession,
     _HostedResumeActivation,
 )
-from loushang.coding.composition.sets import resolve_coding_composition_set
+from loushang.coding.composition.sets import (
+    CodingCompositionSetPlan,
+    resolve_coding_composition_set,
+)
 from loushang.coding.hosted.catalog import (
     CodingHostedCatalogError,
     CodingHostedResumeSourceV1,
@@ -24,6 +27,7 @@ from loushang.coding.resume.activation_plan import (
 )
 from loushang.coding.session.agent_session import AgentSession
 from loushang.coding.session.manager import SessionManager
+from loushang.harness.session.resume_history import CodingResumeHistoryPreview
 from loushang.harness.transcript.resume_contracts import (
     CodingResumeRecoveryRequired,
 )
@@ -47,9 +51,26 @@ class CodingDeferredHostedSessionV1(
     _invalid_activation = CodingHostedCatalogError
     _planning_slot = staticmethod(ResumePlanningSlot)
     _planning_configuration = staticmethod(ResumePlanningConfiguration)
-    _read_composition = staticmethod(resolve_coding_composition_set)
     _planning_subject_namespace = "coding.hosted.resume-plan/v1"
     _recovery_error = CodingResumeRecoveryRequired
+
+    @staticmethod
+    def _read_composition(history: CodingResumeHistoryPreview) -> CodingCompositionSetPlan:
+        origin = history.header_preview.composition
+        if origin is not None:
+            try:
+                return resolve_coding_composition_set(origin.set_id)
+            except ValueError:
+                # A retired ID is comparable but must never activate the default.
+                pass
+        return resolve_coding_composition_set()
+
+    async def _current_plan(self) -> SessionActivationPlanV1:
+        plan = await super()._current_plan()
+        comparison = plan.composition_comparison
+        if comparison.status == "changed":
+            raise CodingResumeRecoveryRequired(comparison.difference_codes[0])
+        return plan
 
     @staticmethod
     def _load_resume_activation() -> _HostedResumeActivation[

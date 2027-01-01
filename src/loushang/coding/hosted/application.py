@@ -165,6 +165,26 @@ class CodingAppHostHostedSessionResolverV1(
     _load_work = staticmethod(_load_scoped_work)
     _load_execution = staticmethod(_load_execution_publisher)
 
+    def admits_composition(self, set_id: str) -> bool:
+        if self._scoped_work is not None or self._session_factory_type is None:
+            return False
+        from loushang.coding.composition.sets import CODING_COMPOSITION_SET_CHOICES
+        from loushang.coding.hosted.catalog import (
+            CodingHostedSessionCatalogV1,
+            _NativeResumeCatalog,
+        )
+        from loushang.coding.hosted.session import CodingRealHostedSessionFactoryV1
+
+        return (
+            self._session_factory_type is CodingRealHostedSessionFactoryV1
+            and type(self._sessions) in (
+                CodingHostedSessionCatalogV1, _NativeResumeCatalog,
+                _managed_catalog_type(), _workspace_catalog_type(),
+            )
+            and set_id in CODING_COMPOSITION_SET_CHOICES
+        )
+
+
 CodingAppHostHostedSessionResolverV1._managed_resolver_type = CodingAppHostHostedSessionResolverV1
 
 

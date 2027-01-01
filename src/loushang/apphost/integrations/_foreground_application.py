@@ -620,6 +620,7 @@ class _ForegroundApplicationBinding(Generic[_InstalledRequestT]):
                 runtime=runtime, sessions=request.sessions, profile_id=request.profile_id,
                 operation_id_factory=request.operation_id_factory, admitted_scopes=request.admitted_scopes,
                 execution=request.execution is not None, managed_selection=request.managed_selection,
+                session_factory_type=type(request.session_factory),
                 method=request.method if foreground_work else None,
                 goal=request.goal if foreground_work else None,
             ),

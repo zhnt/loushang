@@ -175,7 +175,7 @@ export default function LocalHostGate() {
     }
   };
 
-  const createChat = async (path: string | null, continuityId: string, title: string, resumeSessionId?: string): Promise<DraftBinding | null> => {
+  const createChat = async (path: string | null, continuityId: string, title: string, compositionSet?: string, resumeSessionId?: string): Promise<DraftBinding | null> => {
     const origin = connectionId.current;
     const destination = path ?? TEMPORARY_WORKSPACE;
     const previous = workspaceClients.current.get(destination);
@@ -186,7 +186,9 @@ export default function LocalHostGate() {
     try {
       if (origin !== connectionId.current) return null;
       const result = await webRequest<{ accepted: false } | { workspace: string; sessionId: string }>({
-        operation: "workspace", action: "create-chat", path, continuityId, title, ...(resumeSessionId && { resumeSessionId }),
+        operation: "workspace", action: compositionSet === undefined ? "create-chat" : "create-composed-chat",
+        path, continuityId, title, ...(resumeSessionId && { resumeSessionId }),
+        ...(compositionSet !== undefined && { compositionSet }),
       }, origin);
       if ("accepted" in result && result.accepted === false) return null;
       if ("sessionId" in result && typeof result.sessionId === "string" && result.workspace === destination) {
@@ -534,7 +536,7 @@ export default function LocalHostGate() {
       select: openConversation,
       openCreated: async (path, id, continuityId, title) => {
         const before = latestSelection.current;
-        const binding = await createChat(path === TEMPORARY_WORKSPACE ? null : path, continuityId, title, id);
+        const binding = await createChat(path === TEMPORARY_WORKSPACE ? null : path, continuityId, title, undefined, id);
         await workspaceClients.current.get(path)?.requestResync?.();
         const result = await refreshDirectory();
         const chats = path === TEMPORARY_WORKSPACE ? result?.temporarySessions

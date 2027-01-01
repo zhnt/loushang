@@ -417,10 +417,20 @@ export default interface Resources {
       "unknown": "The answer outcome is unknown. Your selection is preserved."
     },
     "composer": {
+      "advanced": "Advanced options",
       "attachHint": "Attachments are unavailable",
       "attachUnavailable": "Attach file unavailable",
       "checkConversation": "Check conversation",
       "checkCreation": "Check creation status",
+      "composition": "Product composition",
+      "compositionArchitecture": "Architecture · Dependencies",
+      "compositionArchitectureHint": "Add module dependency analysis to standard coding.",
+      "compositionDefault": "Default (standard)",
+      "compositionDefaultHint": "Use the service default, currently standard.",
+      "compositionMinimal": "Minimal · Chat",
+      "compositionMinimalHint": "Skip the coding toolkit, code navigation and dependency analysis.",
+      "compositionStandard": "Standard · Coding",
+      "compositionStandardHint": "Use the coding toolkit with on-demand code navigation.",
       "dismissNotice": "Dismiss",
       "fixtureAccess": "Fixture access",
       "fixturePlaceholder": "Type a fixture prompt…",
@@ -586,6 +596,18 @@ export default interface Resources {
       "user": "User default",
       "userGrants": "User grants",
       "userHint": "Apply now and save as the user default."
+    },
+    "plugins": {
+      "activate": "Activate",
+      "active": "Active",
+      "arch": "Inspect import dependencies between code modules.",
+      "archRequirement": "Choose Architecture under Advanced options in a new session.",
+      "available": "Available",
+      "excluded": "Outside this composition",
+      "help": "↑↓ Move · Space Request activation · Enter Details. This Session only. Tool permissions still apply.",
+      "lsp": "Explore document outlines and symbols. Servers start on use.",
+      "snapshot": "Session plugin and tool details",
+      "unavailable": "Unavailable"
     },
     "sessionControls": {
       "activeTools": "Active tools",

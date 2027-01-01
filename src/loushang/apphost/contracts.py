@@ -196,6 +196,7 @@ class SessionCreateRequestV1:
     contract_version: str = APPHOST_CONTRACT_VERSION
     requested_continuity_id: str | None = field(default=None, kw_only=True)
     requested_scope: SessionDiscoveryScope | None = field(default=None, kw_only=True)
+    requested_composition_set: str | None = field(default=None, kw_only=True)
 
     def __post_init__(self) -> None:
         _contract_version("contract_version", self.contract_version, APPHOST_CONTRACT_VERSION)
@@ -207,6 +208,8 @@ class SessionCreateRequestV1:
                 "requested_continuity_id",
                 self.requested_continuity_id,
             )
+        if self.requested_composition_set is not None:
+            _stable_id("requested_composition_set", self.requested_composition_set)
         if self.requested_scope is not None:
             _enum("requested_scope", self.requested_scope, SessionDiscoveryScope)
 

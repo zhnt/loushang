@@ -313,7 +313,7 @@ export function createWebLiveClient(workspace: string, connectionId?: string): W
       const executionId = current?.sessions.find((session) => session.id === sessionId)?.execution?.id;
       return executionId ? call("interrupt", { sessionId, executionId }) : Promise.resolve({ accepted: false });
     },
-    createSession: (input) => call("create", input),
+    createSession: (input) => call(input.compositionSet === undefined ? "create" : "create-composed", input),
     async sessionModels(sessionId) { return validateSessionModels(await call("models", { sessionId })); },
     async selectModel(sessionId, modelId, thinkingLevel) {
       return validateSessionModels(await call("select-model", { sessionId, modelId, thinkingLevel }));

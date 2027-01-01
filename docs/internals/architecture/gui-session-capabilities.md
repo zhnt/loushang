@@ -1,5 +1,9 @@
 # GUI、Embedded TUI 与 Hosted TUI 的会话能力
 
+[ARD-041 · Session plugin activation](decisions/accepted/ARD-041-session-plugin-activation.md) · [Review](harness/plugin-activation-review.md)
+
+[ARD-040 · Product Composition Selection](decisions/accepted/ARD-040-product-composition-selection.md) · [Components](harness/product-selection-design.md) · [Review](harness/product-selection-review.md)
+
 | 能力 | Embedded TUI | Hosted TUI | GUI | 后端拥有者与本轮处理 |
 | --- | --- | --- | --- | --- |
 | 命令发现 | 斜杠命令补全 | 会话命令目录与补全 | 输入 `/` 查看可用命令，Tab 补全，Enter 保留已输入的参数 | GUI 读取 Hosted 命令目录，未识别的命令不发送给模型 |
@@ -10,10 +14,10 @@
 | 导入导出 | `/export`、`/import` | 参数指定客户端文件 | 使用本机文件选择器 | 通过会话内分块传输，校验 SHA-256。HTML 仅供查看，JSONL 适用于无附件记录，附件随 ZIP 携带 |
 | 旁路提问 | `/btw` | `/btw 问题` | `/btw 问题` | 同一个 Session 的独立提问入口，回答不写入主对话 |
 | 直接执行 | `!`、`!!` | 同左 | 输入命令并确认 | 共用 Session 命令执行与权限检查。`!` 排除模型上下文，`!!` 保留 |
-| 新建 | `/new` | `/new <scope>` 打开 Mux 成员 | 侧栏新会话，草稿首次发送时提交 | AppService 和 Coding 生命周期管理当前实例。GUI 还处理已注册工作区和临时会话 |
+| 新建 | `--composition-set` 或原有推断 | `/new <scope>` 或 `/new-with <scope> <set> [title]` | 新会话草稿中选组合，首次发送时提交 | AppService 和 Coding 生命周期管理当前实例。GUI 还处理已注册工作区和临时会话 |
 | 删除 | `/delete` | `/close --yes` 关闭 Mux 成员 | 侧栏会话菜单「删除会话」 | GUI 走工作区会话删除，包含记录清理。Hosted 的关闭成员具有独立语义 |
 | 重命名 | `/rename` 或直接给名称 | `/rename [name]`，写入会话元数据 | 「＋ → 工具 → 会话信息 → 重命名」，保存后回读 Host 确认的名称 | 通过 `session/command_submit` 提交 `rename`，由 Coding Session 写入元数据 |
-| 插件与 Skill 发现 | 本地 `/plugins` 预览和管理 | Coding 的空参 `/plugins` | 通用命令面板读取 `/plugins` | [会话摘要](harness/product-adapters-design.md)只报告当前持有、有效 Skill 和工具状态。工作区安装及启用状态须在本地核对 |
+| 插件与 Skill 发现 | 本地 `/plugins` 预览和管理 | `/plugins` 会话列表与空格激活 | 同一列表，确认后提交激活 | [会话摘要](harness/product-adapters-design.md)只报告当前持有、有效 Skill 和工具状态。工作区安装及启用状态须在本地核对 |
 | 工具管理 | `/tools` 及其子操作 | `/tools` 读取，变更走受控提交 | 「＋ → 工具 → 管理工具」 | 标准工具命令、Session ToolController 和 ToolActivation。GUI 展示已注册、允许与活动状态，并支持开关和恢复默认 |
 | 审批与权限 | 审批卡片与 `/permissions` | F2 查看，`/approve`、`/deny`、`/interrupt` 处理 | 对话内审批，工作面板「执行 → 权限」查看待审批项、设置模式和撤销授权 | Harness 决定审批选项与保留范围，AppHost 公开当前会话的审批编号 |
 | 手动压缩 | `/compact [instructions]` | `/compact [instructions]` | 「＋ → 工具 → 会话信息 → 压缩上下文」 | 同一 Session Compaction。GUI 可从 `/compact [instructions]` 或会话信息填写压缩要求，复用 Hosted 的 Execution Guard、Registry、中断及对账 |

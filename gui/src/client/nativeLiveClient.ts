@@ -317,7 +317,7 @@ export function createNativeLiveClient(): HarnessClientUiPort {
       return { accepted: receipt.accepted, reason: receipt.reason ?? undefined };
     },
     async createSession(input) {
-      const value = object(await invoke("live_create_session", { input }));
+      const value = object(await invoke(input.compositionSet === undefined ? "live_create_session" : "live_create_composed_session", { input }));
       if (value.rejected === true) return { rejected: true };
       return { sessionId: identifier(value.sessionId) };
     },

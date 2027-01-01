@@ -122,6 +122,19 @@ Reload requires a saved local conversation with an application-owned
 writer. If reopening fails after shutdown starts, the terminal exits.
 Use `loushang --resume <session-id-or-path>` to recover that conversation.
 
+Keep the default for everyday work. In a live Coding Session, open `/plugins`.
+Use arrows to move, Enter for details, Space to request activation and Esc to
+close. The GUI asks for confirmation. Direct commands also work in plain
+terminals. Use `/plugins activate lsp` or `/plugins activate arch` to add tools
+for this Session. This never toggles a group off, runs a tool, starts a server,
+changes workspace preferences or grants permission.
+
+Standard supports on-demand LSP. If Arch is excluded, create an architecture
+Session with `loushang --composition-set coding-architecture`, lmux
+`/new-with cwd coding-architecture Work` or Advanced options in the GUI.
+Disabled and restricted capabilities stay unavailable. Use `/plugins status`
+for details. The local command also retains workspace diagnostics.
+
 Use `/plugins list` to compare the workspace selection with this Session.
 For one Plugin, try `/plugins info reviewpack`. A line such as
 `Workspace 2 · Session 1 · Update pending` means the Session still holds

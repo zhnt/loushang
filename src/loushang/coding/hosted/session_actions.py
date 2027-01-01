@@ -6,10 +6,11 @@ import asyncio
 import base64
 import hashlib
 import secrets
-from collections.abc import Callable, Iterable
+from collections.abc import Awaitable, Callable, Iterable
 from typing import Literal
 
 from loushang.ai.types import UserMessage
+from loushang.coding.session.plugin_activation import SessionPlugins, activation_target
 from loushang.harness.commands import CommandCatalog, CommandDescriptor
 from loushang.harness.session.agent_product import AgentProductSession
 from loushang.harness.transcript.interaction import (
@@ -24,7 +25,7 @@ from .plugin_status import plugin_status
 from .session_files import SessionFiles
 
 _PLUGINS: CommandDescriptor = CommandDescriptor(
-    "plugins", "Inspect Session plugins, Skills, Arch and LSP tools (read only)", "builtin",
+    "plugins", "Session plugins and Skills · /plugins activate arch | lsp", "builtin",
 )
 
 
@@ -125,8 +126,28 @@ class CodingSessionActions:
                 additions.append(item)
         return CommandCatalog([*catalog.commands(), *additions])
 
-    def observer(self, item: CommandDescriptor) -> Callable[[], dict[str, object]] | None:
-        if item is _PLUGINS:
+    def exclusive(
+        self, item: CommandDescriptor, args: str,
+    ) -> Callable[[Callable[[], None]], Awaitable[dict[str, object]]] | None:
+        session = self._session
+        if item is not _PLUGINS or not isinstance(session, SessionPlugins):
+            return None
+        key = activation_target(args)
+        if key is None:
+            return None
+
+        async def activate(check: Callable[[], None]) -> dict[str, object]:
+            try:
+                outcome = await session.activate_session_plugin(key, check)
+            except (ValueError, RuntimeError):
+                return {"command": "plugins", "source": "builtin", "status": "unavailable",
+                        "message": "Cannot activate in this Session. Check /plugins."}
+            return {**plugin_status(self._session), "message": f"{key} {outcome} in this Session."}
+
+        return activate
+
+    def observer(self, item: CommandDescriptor, args: str = "") -> Callable[[], dict[str, object]] | None:
+        if item is _PLUGINS and (not args.strip() or args == "status"):
             return lambda: plugin_status(self._session)
         return None
 

@@ -49,6 +49,7 @@ fn main() {
                     .send(app_client::ControlCommand::CreateSession {
                         workspace_scope: None,
                         resume_session_id: None,
+                        composition_set: None,
                         source_session_id: Some(source_session_id.clone()),
                         continuity_id: continuity_id.clone(),
                         title: title.clone(),

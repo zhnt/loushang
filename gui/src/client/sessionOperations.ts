@@ -125,6 +125,7 @@ export interface SessionCommandChoice {
 }
 
 export interface SessionCommandData {
+  readonly sessionPlugins?: Readonly<Record<string, string>>;
   readonly executionId?: string;
   readonly canContinue?: boolean;
   readonly results?: { completed: number; skipped: number; errors: number };

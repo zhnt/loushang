@@ -24,6 +24,7 @@ from loushang.harnesstui.surface.view import ScreenSurfaceView
 from loushang.harnesstui.surface.workflow import (
     ScreenSurfaceCommandCatalog,
 )
+from loushang.tui import InputIntent
 
 _CODING_MODEL_SELECTOR_PROFILE = SessionModelSelectorSurfaceProfile(
     subtitle=(
@@ -94,6 +95,17 @@ class ScreenSurfaceManager(AgentScreenSurfaceWorkflow):
                 if goal_command is not None else None
             ),
         )
+
+    async def handle_surface_intent(self, intent: InputIntent[str]) -> int | None:
+        if intent.kind == "select" and isinstance(self.current, ScreenSurfaceView):
+            from loushang.coding.interaction.session_plugins import EmbeddedPlugins
+
+            picker = self.current.content
+            if isinstance(picker, EmbeddedPlugins):
+                await picker.activate(intent.text)
+                self.app.request_render()
+                return None
+        return await super().handle_surface_intent(intent)
 
 
 __all__ = ["ScreenSurfaceManager"]

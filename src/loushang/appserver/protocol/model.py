@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 from typing import ClassVar, TypeAlias
 
@@ -268,9 +268,14 @@ class SessionOpenSpecV1:
     scope_fingerprint: str
     title: str
     session_id: str | None = None
+    composition_set: str | None = field(default=None, kw_only=True)
 
     def __post_init__(self) -> None:
         _require_stable_id(self.product_id, field="product_id")
+        if self.composition_set is not None:
+            _require_stable_id(self.composition_set, field="composition_set")
+            if self.session_id is not None:
+                raise ValueError("composition selection requires a new session")
         _require_opaque_id(self.continuity_id, field="continuity_id")
         if self.session_id is not None:
             _require_opaque_id(self.session_id, field="session_id")

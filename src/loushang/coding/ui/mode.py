@@ -35,6 +35,7 @@ from loushang.harnesstui.conversation.host import (
 )
 
 if TYPE_CHECKING:
+    from loushang.coding.interaction.session_plugins import EmbeddedPlugins
     from loushang.harness.cli.plugin_listing import PluginComparison
 
 log = get_log(__name__).bind(component="CodingUiMode")
@@ -100,6 +101,18 @@ def _bind_screen_controls(
         surfaces = manager
         return manager
 
+    def show_plugins(picker: EmbeddedPlugins) -> None:
+        from loushang.harnesstui.surface.view import ScreenSurfaceView
+
+        if surfaces is None or surfaces.current is not None or app.composer.value:
+            raise RuntimeError("The command target changed")
+        surfaces.open(ScreenSurfaceView(
+            title="Plugins", purpose="command", content=picker,
+            footer="/plugins manage · Workspace plugins", presentation="bottom-exclusive",
+            preferred_height=11,
+        ))
+        app.request_render()
+
     def present(rows: tuple[PluginComparison, ...], check: Callable[[], None]) -> None:
         from loushang.coding.interaction.plugin_browser import PluginBrowserContent
 
@@ -118,7 +131,9 @@ def _bind_screen_controls(
 
     return binding.bind_controls(
         app=app, stderr=stderr, verbose=verbose,
-        build_controller=partial(build_coding_ui_controller, present_plugins=present), cwd=cwd,
+        build_controller=partial(
+            build_coding_ui_controller, present_plugins=present, present_session_plugins=show_plugins,
+        ), cwd=cwd,
         build_debug=lambda: bind_coding_screen_debug(
             current_session=binding.current_session,
             current_cwd=lambda: app.state.cwd,

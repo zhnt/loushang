@@ -582,6 +582,10 @@ class AgentProductSession(AgentSessionAdapterMixin):
         self._retain_deferred_tool_cleanup(management_cleanup)
 
     async def set_active_tools(self, tool_names: list[str]) -> None:
+        await self._prepare_requested_tools(tool_names)
+        await super().set_active_tools(tool_names)
+
+    async def _prepare_requested_tools(self, tool_names: list[str]) -> None:
         if self._deferred_tool_slot is not None:
             from loushang.harness.session.tool_owner_binding import (
                 activate_requested_deferred_tools,
@@ -599,7 +603,20 @@ class AgentProductSession(AgentSessionAdapterMixin):
             )
             if generation is not None:
                 self._bind_deferred_tool_access(generation)
-        await super().set_active_tools(tool_names)
+
+    async def _activate_session_tools(
+        self, names: list[str], check: Callable[[], object],
+    ) -> None:
+        """Publish an admitted group without replacing other pending requests."""
+        if self._deferred_tool_slot is not None and set(names).intersection(self._deferred_tool_names):
+            await self._prepare_requested_tools(names)
+        else:
+            await self.prepare_model_call_runtime()
+        check()
+        if any(self.get_tool_definition(name) is None for name in names):
+            raise ValueError("Tool group was not published")
+        self._composition.tool_controller.activate_tool_names(names)
+        await self._composition.extension_bridge.refresh(reason="active_tools_changed")
 
     def _bind_deferred_tool_access(
         self, generation: PreparedDeferredCapability

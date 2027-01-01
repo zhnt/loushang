@@ -20,6 +20,25 @@ service, creates an empty named Mux, and opens the terminal. Use
 `/new cwd Work` for the first Session Tab, `/resume` to discover existing
 sessions, and `/help` for supported operations. An empty Mux does not call a model.
 
+Use `/new-with cwd coding-architecture Work` to select a set for a new
+Session. The scope can also be `user_home`. The original `/new` keeps its
+title syntax and standard default. In the GUI choose **Product composition**
+on the draft before sending the first message.
+
+| Set | Requested contributions |
+| --- | --- |
+| `coding-minimal` | No Coding Base, LSP or Arch |
+| `coding-standard` | Coding Base and optional LSP |
+| `coding-architecture` | Standard plus optional Arch |
+
+Selection does not install, enable or start a plugin. Workspace settings,
+policy and approvals still control actual tools. To change a set, start a
+new Session. If the recorded set is retired or its definition changes,
+history remains available for viewing. Upgrade older services before using
+explicit selection. After rollback, only view nonstandard histories because
+old planners may continue them as standard. The Embedded CLI keeps
+`--composition-set` and its existing settings inference.
+
 `/detach` leaves the client without stopping the service. After reconnecting
 over SSH to the same machine, run `lmux attach -t dev` from any directory.
 Names are global within the machine/user namespace; no `server:mux` prefix

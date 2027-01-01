@@ -1,4 +1,16 @@
 {
+  "plugins": {
+    "help": "↑↓ Move · Space Request activation · Enter Details. This Session only. Tool permissions still apply.",
+    "active": "Active",
+    "available": "Available",
+    "excluded": "Outside this composition",
+    "unavailable": "Unavailable",
+    "activate": "Activate",
+    "arch": "Inspect import dependencies between code modules.",
+    "lsp": "Explore document outlines and symbols. Servers start on use.",
+    "archRequirement": "Choose Architecture under Advanced options in a new session.",
+    "snapshot": "Session plugin and tool details"
+  },
   "turn": {
     "steer": "Steer · Enter",
     "followUp": "Follow up · Alt+Enter",
@@ -241,8 +253,18 @@
     "answerNotes": "Additional notes: {{notes}}"
   },
   "composer": {
+    "advanced": "Advanced options",
     "checkConversation": "Check conversation",
     "dismissNotice": "Dismiss",
+    "composition": "Product composition",
+    "compositionDefault": "Default (standard)",
+    "compositionMinimal": "Minimal · Chat",
+    "compositionStandard": "Standard · Coding",
+    "compositionArchitecture": "Architecture · Dependencies",
+    "compositionDefaultHint": "Use the service default, currently standard.",
+    "compositionMinimalHint": "Skip the coding toolkit, code navigation and dependency analysis.",
+    "compositionStandardHint": "Use the coding toolkit with on-demand code navigation.",
+    "compositionArchitectureHint": "Add module dependency analysis to standard coding.",
     "checkCreation": "Check creation status",
     "fixturePlaceholder": "Type a fixture prompt…",
     "livePlaceholder": "Message the live Agent…",

@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import unicodedata
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
@@ -18,6 +19,7 @@ from ..conversation.screen_app import ScreenConversationApp
 from ..conversation.screen_frame import ScreenFrameCopy, ScreenFramePresentation
 from ..conversation.screen_state import ScreenConversationState
 from ..selection.model import ModelSelectorSurface
+from ..selection.plugins import SessionPluginPicker, plugin_picker
 from ..status.line import StatusLineSettings
 from .projection import project_active_conversation
 
@@ -30,6 +32,7 @@ Shift+Enter inserts a newline. // sends text beginning with a literal slash.
 Tab / Shift+Tab or Ctrl+B n/p selects another Session window.
 Ctrl+B 1..9 selects a window. Each window retains its own local draft.
 PageUp / PageDown scrolls history, or the open read-only details.
+/plugins shows Session plugins. Use ↑↓ to select, Space to activate, Enter for details.
 F1 or /help opens this help. Esc closes details without changing a draft.
 Details and the picker consume ordinary keys; Ctrl+B remains a mux shortcut.
 F2 or /question opens the current approval details.
@@ -42,6 +45,7 @@ global means admitted user_home, not a union or filesystem-wide search.
 /interrupt or Ctrl+C interrupts the selected Session.
 /steer <text> sends steering; /followup <text> sends a follow-up.
 /new cwd|user_home [title] creates a scoped Session in this mux.
+/new-with cwd|user_home SET [title] requests a Product composition set.
 /resume <scope> <continuity> <session> opens an explicit saved identity.
 /refresh reconciles an unknown outcome; it does not retry a mutation.
 /close --yes closes this member and its execution, not the application.
@@ -75,8 +79,8 @@ class HostedMuxScreenV1(ScreenConversationApp):
         self._view_key: object = None
         self._view_revision = 0
         self._detail: TextPager | None = None
-        self._model_picker: ModelSelectorSurface | None = None
-        self._select_model: Callable[[str], None] | None = None
+        self._choice_picker: ModelSelectorSurface | SessionPluginPicker | None = None
+        self._select_choice: Callable[[str], None] | None = None
         self._detail_key: tuple[object, ...] | None = None
         self._reviewed_key: tuple[object, ...] | None = None
         self._help_capabilities: object = None
@@ -139,9 +143,30 @@ class HostedMuxScreenV1(ScreenConversationApp):
         self.dismiss_details()
         self._detail = TextPager(safe_text(title), safe_text(body))
 
+    def show_command_result(self, title: str, data: Mapping[str, object]) -> None:
+        if title == "Session command" and data.get("command") == "plugins":
+            message = data.get("message")
+            if isinstance(message, str):
+                self.show_command_details("Session plugins", message + "\n/plugins status · Full details")
+                return
+        self.show_command_details(title, json.dumps(data, indent=2, ensure_ascii=False))
+
+    def show_plugins(self, data: Mapping[str, object], select: Callable[[str], None]) -> bool:
+        picker = plugin_picker(data)
+        if picker is None:
+            return False
+        self.dismiss_details()
+        self._choice_picker, self._select_choice = picker, select
+        return True
+
+    @property
+    def _model_picker(self) -> ModelSelectorSurface | None:
+        """Expose only the model selection surface to model-specific callers."""
+        return self._choice_picker if isinstance(self._choice_picker, ModelSelectorSurface) else None
+
     def show_model_picker(self, picker: ModelSelectorSurface, select: Callable[[str], None]) -> None:
         self.dismiss_details()
-        self._model_picker, self._select_model = picker, select
+        self._choice_picker, self._select_choice = picker, select
         picker.focus()
 
     def show_approval(self) -> None:
@@ -162,7 +187,7 @@ class HostedMuxScreenV1(ScreenConversationApp):
     def dismiss_details(self) -> None:
         self._help_capabilities = None
         self._detail, self._detail_key = None, None
-        self._model_picker, self._select_model = None, None
+        self._choice_picker, self._select_choice = None, None
         # The detail surface replaced the conversation frame. Rebuild that
         # frame even when its underlying transcript cursor did not change.
         self._view_key = None
@@ -184,11 +209,11 @@ class HostedMuxScreenV1(ScreenConversationApp):
 
     def handle_details(self, event: InputEvent) -> bool:
         self._sync_details()
-        if self._model_picker is not None:
+        if self._choice_picker is not None:
             if event.kind == "key" and event.key in {"esc", "escape"}:
                 self.dismiss_details()
-            elif (intent := self._model_picker.handle_input(event)) is not None and intent.kind == "select":
-                select = self._select_model
+            elif (intent := self._choice_picker.handle_input(event)) is not None and intent.kind == "select":
+                select = self._select_choice
                 self.dismiss_details()
                 if select is not None:
                     select(intent.text)
@@ -221,88 +246,54 @@ class HostedMuxScreenV1(ScreenConversationApp):
             self._view_key = key
             self._view_revision += 1
             # Sanitize the terminal copy, never the authoritative transcript.
-            windows = []
-            for item in mux.windows:
-                if item is window:
-                    records = (
-                        item.records[: item.scroll_anchor]
-                        if item.scroll_anchor is not None
-                        else item.records
-                    )
-                    windows.append(
-                        replace(
-                            item,
-                            title=safe_text(item.title),
-                            records=[
-                                replace(record, text=safe_text(record.text))
-                                for record in records
-                            ],
-                            assistant_draft=safe_text(item.assistant_draft)
-                            if item.scroll_anchor is None
-                            else "",
-                        )
-                    )
-                else:
-                    windows.append(item)
+            windows = mux.windows.copy()
+            if window is not None:
+                records = window.records if window.scroll_anchor is None else window.records[:window.scroll_anchor]
+                windows[mux.active_index] = replace(
+                    window,
+                    title=safe_text(window.title),
+                    records=[replace(record, text=safe_text(record.text)) for record in records],
+                    assistant_draft=safe_text(window.assistant_draft) if window.scroll_anchor is None else "",
+                )
             self.state = project_active_conversation(replace(mux, windows=windows))
             self.state.records_revision = self._view_revision
             self.state.model_label = safe_text(window.model_label) if window and window.model_label else "Hosted"
             self.state.permission_profile = None
-            self.state.statusline_settings = StatusLineSettings(
-                workspace=False,
-                branch=False,
-                permissions=False,
-            )
-            self.state.status_message = safe_text(self.shell.notice)
+            self.state.statusline_settings = StatusLineSettings(workspace=False, branch=False, permissions=False)
             if self._approval_key() is not None:
-                # The accepted submit has progressed to an approval boundary.
-                # Keep the current approval visible instead of combining it
-                # with the older delivery receipt and dropping both for width.
+                # Show the current approval in place of the older delivery receipt.
                 self.state.request_presentation = None
-                self.state.status_message = (
-                    "Approval pending: F2 details; /approve /deny"
-                )
+                self.state.status_message = "Approval pending: F2 details; /approve /deny"
+            else:
+                self.state.status_message = safe_text(self.shell.notice)
         # Eligibility can change without a transcript/cache-key change.
         self.state.capabilities = capabilities
-        footer = (
-            safe_text(mux.mux_name)
-            + " | "
-            + " ".join(
-                f"{'*' if index == mux.active_index else ''}{index + 1}"
-                f"{'!' if item.pending_interaction_id else '+' if item.unread else '~' if item.running else ''}"
-                for index, item in enumerate(mux.windows)
-            )
+        tabs = " ".join(
+            f"{'*' if index == mux.active_index else ''}{index + 1}"
+            f"{'!' if item.pending_interaction_id else '+' if item.unread else '~' if item.running else ''}"
+            for index, item in enumerate(mux.windows)
         )
+        footer = f"{safe_text(mux.mux_name)} | {tabs}"
         if summary := self.shell._session_commands.job_summary():
             footer += " | " + summary
         footer += " | /help " + ("/exit ends app" if self.shell.exit_ends_application else "/detach")
-        row = RenderLine(
-            truncate_to_width(footer, max_width=max(1, constraints.width - 1))
-        )
+        row = RenderLine(truncate_to_width(footer, max_width=max(1, constraints.width - 1)))
         if constraints.max_height == 1:
             return RenderResult.from_lines((row,), constraints=constraints)
         inner = replace(
             constraints,
             max_height=constraints.max_height - 1,
-            visible_height=max(
-                1, (constraints.visible_height or constraints.max_height) - 1
-            ),
+            visible_height=max(1, (constraints.visible_height or constraints.max_height) - 1),
         )
         self._sync_details()
         if self.shell.picker.visible:
             rendered = self.shell.picker.render(inner)
-        elif self._model_picker is not None:
-            rendered = self._model_picker.render(inner)
+        elif self._choice_picker is not None:
+            rendered = self._choice_picker.render(inner)
+        elif self._detail is not None:
+            rendered = self._detail.render(inner)
         else:
-            rendered = (
-                self._detail.render(inner) if self._detail else super().render(inner)
-            )
-        if (
-            self._detail is not None
-            and self._detail.fully_presented
-            and self._detail_key is not None
-        ):
+            rendered = super().render(inner)
+        if self._detail_key is not None and self._detail is not None and self._detail.fully_presented:
             self._reviewed_key = self._detail_key
-        return RenderResult.from_lines(
-            (*rendered.lines, row), constraints=constraints, cursor=rendered.cursor
-        )
+        return RenderResult.from_lines((*rendered.lines, row), constraints=constraints, cursor=rendered.cursor)

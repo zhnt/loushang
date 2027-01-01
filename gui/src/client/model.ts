@@ -304,6 +304,7 @@ export interface SessionModels {
 }
 
 export interface CreateSessionInput {
+  readonly compositionSet?: string;
   readonly sourceSessionId?: string;
   readonly continuityId?: string;
   readonly title: string;
