@@ -2,7 +2,7 @@
 
 - Authority: normative — local component design
 - Design status: accepted · [独立评审](hosted-goal-lifecycle-review.md)
-- Implementation status: in progress
+- Implementation status: [verified locally](hosted-goal-lifecycle-verification.md)
 - Owner: Harness 与 AppHost。协作方为 Coding、HarnessWork 和 AppService。
 - 基线 `309f119f23d30f922ce8714d56d5c0e51cd46993`。[11H1](hosted-execution-overview-r2.md) · [ARD-020](../decisions/accepted/ARD-020-hosted-goal-budget-and-observation.md) · [预算与观察](../coding/key-designs/hosted-goal-budget-observation.md) · [11H3](lmux-reconnect-verification.md)。沿用现有图、端口、日志和命令。
 
