@@ -243,6 +243,11 @@
   "composer": {
     "checkConversation": "核对会话",
     "dismissNotice": "关闭提示",
+    "composition": "产品组合",
+    "compositionDefault": "使用默认设置",
+    "compositionMinimal": "Coding 精简",
+    "compositionStandard": "Coding 标准",
+    "compositionArchitecture": "Coding 架构",
     "checkCreation": "检查创建状态",
     "fixturePlaceholder": "输入测试提示词…",
     "livePlaceholder": "向在线智能体发送消息…",

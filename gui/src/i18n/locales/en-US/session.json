@@ -243,6 +243,11 @@
   "composer": {
     "checkConversation": "Check conversation",
     "dismissNotice": "Dismiss",
+    "composition": "Product composition",
+    "compositionDefault": "Use default",
+    "compositionMinimal": "Coding minimal",
+    "compositionStandard": "Coding standard",
+    "compositionArchitecture": "Coding architecture",
     "checkCreation": "Check creation status",
     "fixturePlaceholder": "Type a fixture prompt…",
     "livePlaceholder": "Message the live Agent…",

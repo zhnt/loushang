@@ -72,5 +72,5 @@ export interface ManagedProjectNavigation extends Omit<ProjectNavigationProps, "
   readonly openProjectPath?: (path: string, fingerprint: string, file?: string) => Promise<{ fileMissing: boolean }>;
   readonly clientDirectories?: Pick<HarnessClientUiPort, "pickClientDirectory" | "revokeClientDirectory">;
   readonly draftModels?: (path: string | null, modelId?: string) => Promise<SessionModels>;
-  readonly createChat: (path: string | null, continuityId: string, title: string) => Promise<DraftBinding | null>;
+  readonly createChat: (path: string | null, continuityId: string, title: string, compositionSet?: string) => Promise<DraftBinding | null>;
 }

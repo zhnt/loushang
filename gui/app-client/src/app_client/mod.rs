@@ -178,6 +178,7 @@ pub enum ControlCommand {
         workspace_scope: Option<(WorkspaceScope, String)>,
         source_session_id: Option<String>,
         resume_session_id: Option<String>,
+        composition_set: Option<String>,
         continuity_id: String,
         title: String,
         reply: SyncSender<Result<CreateSessionResult, ()>>,
@@ -836,6 +837,7 @@ fn process_controls<R: Read, W: Write>(
                 workspace_scope,
                 source_session_id,
                 resume_session_id,
+                composition_set,
                 continuity_id,
                 title,
                 reply,
@@ -844,7 +846,11 @@ fn process_controls<R: Read, W: Write>(
                     channel,
                     source_session_id.as_deref(),
                     workspace_scope.as_ref(),
-                    (&continuity_id, resume_session_id.as_deref()),
+                    (
+                        &continuity_id,
+                        resume_session_id.as_deref(),
+                        composition_set.as_deref(),
+                    ),
                     &title,
                     &request_id,
                 );

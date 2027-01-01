@@ -243,6 +243,8 @@ details[open] > summary::after { transform: translateY(1px) rotate(225deg); }
 .playback-strip strong { color: var(--warning); font-size: 12px; }
 .playback-strip span { color: var(--warning); font-size: 12px; }
 .playback-strip button { padding: 5px 8px; border: 1px solid var(--warning-line); border-radius: 6px; color: var(--warning); background: var(--paper); font-size: 12px; }
+.composition-choice { display: flex; align-items: center; gap: 8px; margin: 0 2px 6px; font-size: 12px; color: var(--faint); }
+.composition-choice select { min-width: 0; padding: 3px 6px; font: inherit; color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: 6px; }
 .composer-stack { position: relative; margin: 0 max(28px, calc((100% - 760px) / 2)) 16px; }
 .task-status { display: inline-grid; width: 18px; height: 18px; place-items: center; color: var(--faint); }
 .task-status.running { color: var(--control-focus); animation: spin 1.25s linear infinite; }

@@ -986,11 +986,15 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
       hostKey: draftHost,
       workspace: path,
       loadModels: loadModels ? (modelId) => modelId === undefined ? loadModels(path) : loadModels(path, modelId) : undefined,
-      create: async (continuityId) => {
-        if (projectNavigation) return projectNavigation.createChat(path, continuityId, draftTitle);
+      create: async (continuityId, compositionSet) => {
+        if (projectNavigation) return compositionSet
+          ? projectNavigation.createChat(path, continuityId, draftTitle, compositionSet)
+          : projectNavigation.createChat(path, continuityId, draftTitle);
         let sessionId: string | undefined;
         try {
-          const receipt = await client.createSession?.({ sourceSessionId, title: draftTitle, continuityId });
+          const receipt = await client.createSession?.({
+            sourceSessionId, title: draftTitle, continuityId, ...(compositionSet && { compositionSet }),
+          });
           if (!receipt) return null;
           if ("rejected" in receipt) return null;
           sessionId = receipt.sessionId;
@@ -1355,6 +1359,17 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
                   {!failure.pending ? <button type="button" className="secondary-button"
                     onClick={clearFailure}>{t("session:composer.dismissNotice")}</button> : null}
                 </div> : null}
+                {draft && !fixture && <label className="composition-choice">
+                  {t("session:composer.composition")}
+                  <select value={draft.compositionSet ?? ""}
+                    disabled={Boolean(draft.binding) || (draft.status !== "ready" && draft.status !== "createFailed")}
+                    onChange={(event) => draftCreation.selectComposition(draft.target, event.target.value)}>
+                    <option value="">{t("session:composer.compositionDefault")}</option>
+                    <option value="coding-minimal">{t("session:composer.compositionMinimal")}</option>
+                    <option value="coding-standard">{t("session:composer.compositionStandard")}</option>
+                    <option value="coding-architecture">{t("session:composer.compositionArchitecture")}</option>
+                  </select>
+                </label>}
                 <MessageComposer {...composer} title={conversationTitle} fixture={Boolean(fixture)} permissionAction={permissionAction}
                   messages={draft ? undefined : selected?.messages}
                   commands={!draft && sessionControlKey && modelScope && permissionPort ? {
