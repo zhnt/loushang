@@ -59,7 +59,8 @@ def _process_task(
 
     The process is already owned: an external factory must not detach a reader
     or cleanup task by scheduling it and then losing its publication receipt.
-    Ordinary execution retains its existing task-factory behavior.
+    Ordinary I/O retains its task factory. Mandatory local cleanup always
+    uses the trusted primitive, independently of output capture.
     """
     if captured:
         return asyncio.Task(coroutine, loop=asyncio.get_running_loop(), name=name)
@@ -381,16 +382,13 @@ class LocalExecBackend:
                         stdout_capture.close()
                         stderr_capture.close()
 
-            if capture is None:
-                await finish_process()
-            else:
-                # This mandatory cleanup must not be published through an
-                # external task factory after the process is already owned.
-                cleanup_task = _process_task(
-                    finish_process(), captured=True,
-                    name="harness-captured-local-cleanup",
-                )
-                await _await_cancellation_atomic(cleanup_task)
+            # Join the readers before propagating cancellation during post-exit drain.
+            # Use the same trusted task as captured execution, even for plain I/O.
+            cleanup_task = _process_task(
+                finish_process(), captured=True,
+                name="harness-captured-local-cleanup" if capture is not None else "harness-local-cleanup",
+            )
+            await _await_cancellation_atomic(cleanup_task)
 
         if capture_guard is not None and capture_guard.stop_error is not None:
             raise capture_guard.stop_error
