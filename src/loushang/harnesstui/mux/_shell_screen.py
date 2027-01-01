@@ -246,88 +246,54 @@ class HostedMuxScreenV1(ScreenConversationApp):
             self._view_key = key
             self._view_revision += 1
             # Sanitize the terminal copy, never the authoritative transcript.
-            windows = []
-            for item in mux.windows:
-                if item is window:
-                    records = (
-                        item.records[: item.scroll_anchor]
-                        if item.scroll_anchor is not None
-                        else item.records
-                    )
-                    windows.append(
-                        replace(
-                            item,
-                            title=safe_text(item.title),
-                            records=[
-                                replace(record, text=safe_text(record.text))
-                                for record in records
-                            ],
-                            assistant_draft=safe_text(item.assistant_draft)
-                            if item.scroll_anchor is None
-                            else "",
-                        )
-                    )
-                else:
-                    windows.append(item)
+            windows = mux.windows.copy()
+            if window is not None:
+                records = window.records if window.scroll_anchor is None else window.records[:window.scroll_anchor]
+                windows[mux.active_index] = replace(
+                    window,
+                    title=safe_text(window.title),
+                    records=[replace(record, text=safe_text(record.text)) for record in records],
+                    assistant_draft=safe_text(window.assistant_draft) if window.scroll_anchor is None else "",
+                )
             self.state = project_active_conversation(replace(mux, windows=windows))
             self.state.records_revision = self._view_revision
             self.state.model_label = safe_text(window.model_label) if window and window.model_label else "Hosted"
             self.state.permission_profile = None
-            self.state.statusline_settings = StatusLineSettings(
-                workspace=False,
-                branch=False,
-                permissions=False,
-            )
-            self.state.status_message = safe_text(self.shell.notice)
+            self.state.statusline_settings = StatusLineSettings(workspace=False, branch=False, permissions=False)
             if self._approval_key() is not None:
-                # The accepted submit has progressed to an approval boundary.
-                # Keep the current approval visible instead of combining it
-                # with the older delivery receipt and dropping both for width.
+                # Show the current approval in place of the older delivery receipt.
                 self.state.request_presentation = None
-                self.state.status_message = (
-                    "Approval pending: F2 details; /approve /deny"
-                )
+                self.state.status_message = "Approval pending: F2 details; /approve /deny"
+            else:
+                self.state.status_message = safe_text(self.shell.notice)
         # Eligibility can change without a transcript/cache-key change.
         self.state.capabilities = capabilities
-        footer = (
-            safe_text(mux.mux_name)
-            + " | "
-            + " ".join(
-                f"{'*' if index == mux.active_index else ''}{index + 1}"
-                f"{'!' if item.pending_interaction_id else '+' if item.unread else '~' if item.running else ''}"
-                for index, item in enumerate(mux.windows)
-            )
+        tabs = " ".join(
+            f"{'*' if index == mux.active_index else ''}{index + 1}"
+            f"{'!' if item.pending_interaction_id else '+' if item.unread else '~' if item.running else ''}"
+            for index, item in enumerate(mux.windows)
         )
+        footer = f"{safe_text(mux.mux_name)} | {tabs}"
         if summary := self.shell._session_commands.job_summary():
             footer += " | " + summary
         footer += " | /help " + ("/exit ends app" if self.shell.exit_ends_application else "/detach")
-        row = RenderLine(
-            truncate_to_width(footer, max_width=max(1, constraints.width - 1))
-        )
+        row = RenderLine(truncate_to_width(footer, max_width=max(1, constraints.width - 1)))
         if constraints.max_height == 1:
             return RenderResult.from_lines((row,), constraints=constraints)
         inner = replace(
             constraints,
             max_height=constraints.max_height - 1,
-            visible_height=max(
-                1, (constraints.visible_height or constraints.max_height) - 1
-            ),
+            visible_height=max(1, (constraints.visible_height or constraints.max_height) - 1),
         )
         self._sync_details()
         if self.shell.picker.visible:
             rendered = self.shell.picker.render(inner)
         elif self._choice_picker is not None:
             rendered = self._choice_picker.render(inner)
+        elif self._detail is not None:
+            rendered = self._detail.render(inner)
         else:
-            rendered = (
-                self._detail.render(inner) if self._detail else super().render(inner)
-            )
-        if (
-            self._detail is not None
-            and self._detail.fully_presented
-            and self._detail_key is not None
-        ):
+            rendered = super().render(inner)
+        if self._detail_key is not None and self._detail is not None and self._detail.fully_presented:
             self._reviewed_key = self._detail_key
-        return RenderResult.from_lines(
-            (*rendered.lines, row), constraints=constraints, cursor=rendered.cursor
-        )
+        return RenderResult.from_lines((*rendered.lines, row), constraints=constraints, cursor=rendered.cursor)
