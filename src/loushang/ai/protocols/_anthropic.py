@@ -143,24 +143,27 @@ class AnthropicMessagesProtocol:
 
         if block_type == "thinking":
             thinking = getattr(block, "thinking", "")
-            if not isinstance(thinking, str) or not thinking.strip():
-                return None
-
+            thinking_text = thinking if isinstance(thinking, str) else ""
             signature = getattr(block, "thinking_signature", None)
+            has_signature = isinstance(signature, str) and bool(signature.strip())
             redacted = getattr(block, "redacted", False)
 
             if redacted:
-                if isinstance(signature, str) and signature.strip():
+                if has_signature:
                     return {"type": "redacted_thinking", "data": signature}
-                return {"type": "text", "text": sanitize_surrogates(thinking)}
+                if thinking_text.strip():
+                    return {"type": "text", "text": sanitize_surrogates(thinking_text)}
+                return None
 
-            if isinstance(signature, str) and signature.strip():
+            if has_signature:
                 return {
                     "type": "thinking",
-                    "thinking": sanitize_surrogates(thinking),
+                    "thinking": sanitize_surrogates(thinking_text),
                     "signature": signature,
                 }
-            return {"type": "text", "text": sanitize_surrogates(thinking)}
+            if thinking_text.strip():
+                return {"type": "text", "text": sanitize_surrogates(thinking_text)}
+            return None
 
         return None
 

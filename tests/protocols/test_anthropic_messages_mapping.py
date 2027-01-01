@@ -191,10 +191,16 @@ def test_anthropic_provider_complete_mode_maps_non_stream_response(
         "stop_reason",
         "response_error",
     ]
-    assert parts[2] == {"type": "thinking_delta", "text": "plan"}
+    assert parts[2] == {"type": "thinking_delta", "text": "plan", "index": 0}
     assert parts[3] == {
         "type": "thinking_signature_delta",
         "signature": "sig_thinking",
+        "index": 0,
+    }
+    assert parts[4] == {
+        "type": "redacted_thinking",
+        "signature": "sig_redacted",
+        "index": 1,
     }
     assert parts[5]["id"] == "tool_call_2"
     assert parts[6]["delta"] == '{"x":1}'
@@ -1652,3 +1658,160 @@ class _Model:
     defaults: dict[str, object] = field(default_factory=dict)
     provider_id: str = "anthropic"
     endpoint_id: str = "anthropic-messages"
+
+
+def test_anthropic_assistant_block_preserves_signed_empty_and_redacted_thinking() -> None:
+    from loushang.ai.protocols._anthropic import AnthropicMessagesProtocol
+    from loushang.ai.types import ThinkingPart
+
+    omitted = ThinkingPart(
+        type="thinking", thinking="", thinking_signature="EqMBsig-reasoning-A"
+    )
+    assert AnthropicMessagesProtocol.assistant_block_to_anthropic_payload(omitted) == {
+        "type": "thinking",
+        "thinking": "",
+        "signature": "EqMBsig-reasoning-A",
+    }
+
+    redacted_empty = ThinkingPart(
+        type="thinking",
+        thinking="",
+        thinking_signature="EmwKAhgBEgy3va3pzix-redacted-D",
+        redacted=True,
+    )
+    assert AnthropicMessagesProtocol.assistant_block_to_anthropic_payload(
+        redacted_empty
+    ) == {
+        "type": "redacted_thinking",
+        "data": "EmwKAhgBEgy3va3pzix-redacted-D",
+    }
+
+    unsigned_empty = ThinkingPart(type="thinking", thinking="", thinking_signature=None)
+    assert (
+        AnthropicMessagesProtocol.assistant_block_to_anthropic_payload(unsigned_empty)
+        is None
+    )
+
+
+def test_anthropic_stream_thinking_blocks_replay_unchanged_in_order(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from loushang.ai.event_stream.assembler import RawAssembler
+    from loushang.ai.event_stream.stream import AssistantMessageEventStream
+    from loushang.ai.protocols._anthropic import AnthropicMessagesProtocol
+
+    events = [
+        SimpleNamespace(
+            type="message_start",
+            message=SimpleNamespace(id="msg_replay", usage=None),
+        ),
+        SimpleNamespace(
+            type="content_block_start",
+            index=0,
+            content_block=SimpleNamespace(type="thinking", thinking=""),
+        ),
+        SimpleNamespace(
+            type="content_block_delta",
+            index=0,
+            delta=SimpleNamespace(type="signature_delta", signature="EqMBsig-A"),
+        ),
+        SimpleNamespace(type="content_block_stop", index=0),
+        SimpleNamespace(
+            type="content_block_start",
+            index=1,
+            content_block=SimpleNamespace(type="thinking", thinking=""),
+        ),
+        SimpleNamespace(
+            type="content_block_delta",
+            index=1,
+            delta=SimpleNamespace(
+                type="thinking_delta", thinking="Checking weather."
+            ),
+        ),
+        SimpleNamespace(
+            type="content_block_delta",
+            index=1,
+            delta=SimpleNamespace(type="signature_delta", signature="Es8Csig-B"),
+        ),
+        SimpleNamespace(type="content_block_stop", index=1),
+        SimpleNamespace(
+            type="content_block_start",
+            index=2,
+            content_block=SimpleNamespace(
+                type="redacted_thinking", data="EmwKAhgB-redacted-C"
+            ),
+        ),
+        SimpleNamespace(type="content_block_stop", index=2),
+        SimpleNamespace(
+            type="content_block_start",
+            index=3,
+            content_block=SimpleNamespace(
+                type="tool_use", id="toolu_01", name="get_weather", input={}
+            ),
+        ),
+        SimpleNamespace(
+            type="content_block_delta",
+            index=3,
+            delta=SimpleNamespace(
+                type="input_json_delta", partial_json='{"city":"Paris"}'
+            ),
+        ),
+        SimpleNamespace(type="content_block_stop", index=3),
+        SimpleNamespace(
+            type="message_delta",
+            delta=SimpleNamespace(stop_reason="tool_use"),
+            usage=None,
+        ),
+        SimpleNamespace(type="message_stop"),
+    ]
+    _fake_anthropic_module(monkeypatch, events)
+    provider = AnthropicMessagesAdapter()
+
+    parts = asyncio.run(
+        _collect_parts(
+            _invoke_raw_parts(
+                provider,
+                _Model(id="claude-fable-5", reasoning=True),
+                {"messages": [UserMessage(role="user", content="weather", timestamp=0.0)]},
+                CallOptions(auth=ApiKeyAuth("test-key")),
+            )
+        )
+    )
+
+    stream = AssistantMessageEventStream()
+    assembler = RawAssembler(
+        stream=stream,
+        api="anthropic-messages",
+        provider="anthropic",
+        endpoint="anthropic-messages",
+        model="claude-fable-5",
+    )
+    for part in parts:
+        assembler.feed(part)
+    message = asyncio.run(stream.result())
+
+    replayed = [
+        payload
+        for block in message.content
+        if (
+            payload := AnthropicMessagesProtocol.assistant_block_to_anthropic_payload(
+                block
+            )
+        )
+        is not None
+    ]
+    assert replayed == [
+        {"type": "thinking", "thinking": "", "signature": "EqMBsig-A"},
+        {
+            "type": "thinking",
+            "thinking": "Checking weather.",
+            "signature": "Es8Csig-B",
+        },
+        {"type": "redacted_thinking", "data": "EmwKAhgB-redacted-C"},
+        {
+            "type": "tool_use",
+            "id": "toolu_01",
+            "name": "get_weather",
+            "input": {"city": "Paris"},
+        },
+    ]

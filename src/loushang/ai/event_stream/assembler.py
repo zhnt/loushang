@@ -62,6 +62,15 @@ from loushang.foundation.json import JSONValue
 
 
 @dataclass
+class _ThinkingBuffer:
+    key: str | None
+    chunks: list[str] = field(default_factory=list)
+    signature_chunks: list[str] = field(default_factory=list)
+    redacted: bool = False
+    started: bool = False
+
+
+@dataclass
 class _ToolCallBuffer:
     id: str
     name: str
@@ -93,9 +102,7 @@ class RawAssembler:
         self._response_id: str | None = None
         self._text_chunks: list[str] = []
         self._text_signature: str | None = None
-        self._thinking_chunks: list[str] = []
-        self._thinking_signature_chunks: list[str] = []
-        self._thinking_redacted = False
+        self._thinking_buffers: dict[str | None, _ThinkingBuffer] = {}
         self._images: list[ImagePart] = []
         self._tool_calls: list[ToolCall] = []
         self._tool_calls_by_id: dict[str, ToolCall] = {}
@@ -116,7 +123,6 @@ class RawAssembler:
         self._final_message: AssistantMessage | None = None
         self._started = False
         self._text_started = False
-        self._thinking_started = False
         self._queued_events: list[AssistantMessageEvent] | None = None
         self._terminal_emitted = False
 
@@ -155,8 +161,9 @@ class RawAssembler:
 
         if part_type == "thinking_delta":
             thinking_part = cast(ThinkingDeltaPart, part)
-            content_index = self._ensure_thinking_started()
-            self._thinking_chunks.append(thinking_part["text"])
+            thinking_key = _thinking_block_key(thinking_part.get("index"))
+            content_index = self._ensure_thinking_started(thinking_key)
+            self._thinking_buffers[thinking_key].chunks.append(thinking_part["text"])
             self._push_event(
                 cast(
                     ThinkingDeltaEvent,
@@ -172,17 +179,22 @@ class RawAssembler:
 
         if part_type == "thinking_signature_delta":
             thinking_signature_part = cast(ThinkingSignatureDeltaPart, part)
-            self._ensure_thinking_started()
-            self._thinking_signature_chunks.append(thinking_signature_part["signature"])
+            thinking_key = _thinking_block_key(thinking_signature_part.get("index"))
+            self._ensure_thinking_started(thinking_key)
+            self._thinking_buffers[thinking_key].signature_chunks.append(
+                thinking_signature_part["signature"]
+            )
             return
 
         if part_type == "redacted_thinking":
             redacted_part = cast(RedactedThinkingPart, part)
-            self._ensure_thinking_started()
-            if not self._thinking_chunks:
-                self._thinking_chunks.append("[Reasoning redacted]")
-            self._thinking_redacted = True
-            self._thinking_signature_chunks = [redacted_part["signature"]]
+            thinking_key = _thinking_block_key(redacted_part.get("index"))
+            self._ensure_thinking_started(thinking_key)
+            buf = self._thinking_buffers[thinking_key]
+            if not buf.chunks:
+                buf.chunks.append("[Reasoning redacted]")
+            buf.redacted = True
+            buf.signature_chunks = [redacted_part["signature"]]
             return
 
         if part_type == "tool_call_start":
@@ -381,18 +393,20 @@ class RawAssembler:
                             },
                         )
                     )
-                elif kind == "thinking" and self._thinking_started:
-                    self._push_event(
-                        cast(
-                            ThinkingEndEvent,
-                            {
-                                "type": "thinking_end",
-                                "content_index": self._thinking_content_index(),
-                                "content": "".join(self._thinking_chunks),
-                                "partial": self._build_partial_message(),
-                            },
+                elif kind == "thinking":
+                    buf = self._thinking_buffers.get(_key)
+                    if buf is not None and buf.started:
+                        self._push_event(
+                            cast(
+                                ThinkingEndEvent,
+                                {
+                                    "type": "thinking_end",
+                                    "content_index": self._thinking_content_index(_key),
+                                    "content": "".join(buf.chunks),
+                                    "partial": self._build_partial_message(),
+                                },
+                            )
                         )
-                    )
             message = self._build_message(
                 stop_reason=self._stop_reason, error_message=None
             )
@@ -504,11 +518,15 @@ class RawAssembler:
             return content_index
         return self._text_content_index()
 
-    def _ensure_thinking_started(self) -> int:
+    def _ensure_thinking_started(self, key: str | None = None) -> int:
         self._ensure_started()
-        if not self._thinking_started:
-            self._thinking_started = True
-            content_index = self._ensure_content_block("thinking")
+        buf = self._thinking_buffers.get(key)
+        if buf is None:
+            buf = _ThinkingBuffer(key=key)
+            self._thinking_buffers[key] = buf
+        if not buf.started:
+            buf.started = True
+            content_index = self._ensure_content_block("thinking", key)
             self._push_event(
                 cast(
                     ThinkingStartEvent,
@@ -520,7 +538,7 @@ class RawAssembler:
                 )
             )
             return content_index
-        return self._thinking_content_index()
+        return self._thinking_content_index(key)
 
     def result_nowait(self) -> AssistantMessage:
         if self._final_message is None:
@@ -589,16 +607,18 @@ class RawAssembler:
                         text_signature=self._text_signature,
                     )
                 )
-            elif kind == "thinking" and self._has_thinking_content():
-                thinking_signature = "".join(self._thinking_signature_chunks) or None
-                content.append(
-                    ThinkingPart(
-                        type="thinking",
-                        thinking="".join(self._thinking_chunks),
-                        thinking_signature=thinking_signature,
-                        redacted=self._thinking_redacted,
+            elif kind == "thinking":
+                buf = self._thinking_buffers.get(key)
+                if buf is not None and self._has_thinking_content(buf):
+                    thinking_signature = "".join(buf.signature_chunks) or None
+                    content.append(
+                        ThinkingPart(
+                            type="thinking",
+                            thinking="".join(buf.chunks),
+                            thinking_signature=thinking_signature,
+                            redacted=buf.redacted,
+                        )
                     )
-                )
             elif kind == "tool" and key is not None:
                 tool_call = self._tool_calls_by_id.get(key)
                 if tool_call is not None:
@@ -664,8 +684,8 @@ class RawAssembler:
     def _text_content_index(self) -> int:
         return self._content_block_index("text")
 
-    def _thinking_content_index(self) -> int:
-        return self._content_block_index("thinking")
+    def _thinking_content_index(self, key: str | None = None) -> int:
+        return self._content_block_index("thinking", key)
 
     def _image_content_index(self) -> int:
         return len(self._build_content()) - 1
@@ -686,12 +706,12 @@ class RawAssembler:
     def _has_text_content(self) -> bool:
         return bool(self._text_started or self._text_chunks or self._text_signature)
 
-    def _has_thinking_content(self) -> bool:
+    def _has_thinking_content(self, buf: _ThinkingBuffer) -> bool:
         return bool(
-            self._thinking_started
-            or self._thinking_chunks
-            or self._thinking_signature_chunks
-            or self._thinking_redacted
+            buf.started
+            or buf.chunks
+            or buf.signature_chunks
+            or buf.redacted
         )
 
 
@@ -722,6 +742,11 @@ def _optional_int(value: object) -> int | None:
     if isinstance(value, bool):
         return None
     return value if isinstance(value, int) else None
+
+
+def _thinking_block_key(value: object) -> str | None:
+    index = _optional_int(value)
+    return str(index) if index is not None else None
 
 
 def _derive_total_tokens(
