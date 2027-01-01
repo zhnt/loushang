@@ -27,7 +27,7 @@ def state_from_attachment(attachment: MuxAttachmentV1) -> HostedMuxState:
             identity=item.member.session,
             records=list(item.snapshot.records),
             last_cursor=item.snapshot.cursor,
-            running=item.snapshot.running,
+            running=item.snapshot.running, joined_running=item.snapshot.running,
             submission_mode=item.snapshot.submission_mode,
         )
         for item in attachment.sessions
@@ -46,13 +46,13 @@ def preserve_local_state(fresh: HostedMuxState, previous: HostedMuxState) -> Non
     """Copy editing/navigation only; authority and execution come from the barrier."""
     if fresh.mux_space_id != previous.mux_space_id:
         return
-    old = {(item.member_id, item.session_id): item for item in previous.windows}
+    old = {item.local_key: item for item in previous.windows}
     for index, item in enumerate(fresh.windows):
-        source = old.get((item.member_id, item.session_id))
+        source = old.get(item.local_key)
         if source is None:
             continue
         item.draft, item.draft_revision = source.draft, source.draft_revision
-        item.scroll_anchor, item.unread, item.submission_mode = source.scroll_anchor, source.unread, source.submission_mode
+        item.scroll_anchor, item.unread = source.scroll_anchor, source.unread
         if source is previous.active_window:
             fresh.active_index = index
 
@@ -136,7 +136,7 @@ def _apply_event(
     interaction_id: str | None,
 ) -> None:
     if kind is SessionEventKindV1.TURN_STARTED:
-        window.running = True
+        window.running, window.joined_running = True, False
     elif kind is SessionEventKindV1.USER_MESSAGE:
         _append(window, TranscriptRecordKindV1.USER, text)
     elif kind is SessionEventKindV1.ASSISTANT_DELTA:
@@ -156,7 +156,7 @@ def _apply_event(
         SessionEventKindV1.TURN_COMPLETED,
         SessionEventKindV1.TURN_INTERRUPTED,
     }:
-        window.running = False
+        window.running = window.joined_running = False
     elif kind is SessionEventKindV1.INTERACTION_REQUESTED:
         window.pending_interaction_id = interaction_id
         window.pending_interaction_text = text

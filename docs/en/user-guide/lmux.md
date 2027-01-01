@@ -46,6 +46,19 @@ is needed. Multiple Muxes in one workspace share a service, and a Mux may
 contain multiple Session Tabs. Another controller is not displaced; attach
 may report busy until the previous connection releases its authority.
 
+Select the original Session tab after attaching. If you join a running turn,
+the snapshot may omit earlier streamed output. The notice clears when the
+turn ends. Use `/refresh` to get a fresh snapshot after `snapshot_required`.
+
+If the terminal shows `/command-result <submission ID>`, copy it before
+leaving. Run it in the same Session and service instance to check progress
+and retrieve any available command result. For a prompt with a stable ID,
+F1 also shows the ID until the next prompt, refresh or exit. Ordinary
+prompts may have no ID. Check history and actual effects before retrying,
+as a missing result does not rule out execution. With no ID, the command
+only recalls the last tree navigation remembered in this terminal.
+Explicit navigation recovery can open an existing copy.
+
 Attach never restarts an offline service implicitly; use `lmux start -t dev`.
 A new instance is allowed only after the previous instance is proven cleanly
 stopped. Crashes or insufficient cleanup evidence are refused; start does not

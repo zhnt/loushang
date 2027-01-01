@@ -88,6 +88,7 @@ class CodingRealHostedSessionV1(
         goal_type=_load_goal_type,
         construction_error=_load_goal_construction_error,
         command_task_name="coding-hosted-goal-command",
+        tools_pending=lambda session: session._composition.command_controller.pending_tool_reader() is not None,
     )
 
 

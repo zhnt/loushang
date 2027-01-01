@@ -15,10 +15,8 @@ from loushang.appserver.execution.model import (
 )
 from loushang.appserver.execution.recovery import (
     PendingSubmissionV1,
+    SubmissionDeliveryV1,
     SubmissionRecoveryV1,
-)
-from loushang.appserver.execution.recovery import (
-    SubmissionDeliveryV1 as Delivery,
 )
 from loushang.appserver.execution.session_commands import (
     SessionCommandCatalogV1,
@@ -99,9 +97,7 @@ class HostedSessionCommandUI:
         self._catalog_pending = False
         self._checked_at = 0.0
         self._transfers: set[SessionIdentityV1] = set()
-        self._submissions: dict[
-            tuple[SessionIdentityV1, SessionCommandInvocationV1], SubmissionRecoveryV1
-        ] = {}
+        self._submissions: dict[tuple[SessionIdentityV1, SessionCommandInvocationV1], SubmissionRecoveryV1] = {}
 
     @property
     def client(self) -> SessionCommandClientV1 | None:
@@ -130,9 +126,7 @@ class HostedSessionCommandUI:
         if self._catalog is None:
             return model_commands
         name, separator, _ = self._prefix.lstrip("/").partition(" ")
-        arguments = CompletionProvider(
-            tuple(CompletionItem(value) for value in self._catalog.completions)
-        )
+        arguments = CompletionProvider(tuple(CompletionItem(value) for value in self._catalog.completions))
         return model_commands + [
             SlashCommand(
                 candidate,
@@ -264,9 +258,7 @@ class HostedSessionCommandUI:
                         _model_choices(models), current_value=models.current_id
                     )
                 elif client is not None:
-                    catalog = await client.session_command_catalog(
-                        control, client.service_instance_id, prefix
-                    )
+                    catalog = await client.session_command_catalog(control, client.service_instance_id, prefix)
             except (AppServiceError, ExecutionServiceErrorV1):
                 catalog = None
             finally:
@@ -315,13 +307,7 @@ class HostedSessionCommandUI:
             if not current():
                 return
             models = await shell._client.select_session_model(
-                SessionModelSelectV1(
-                    control.attachment_id,
-                    control.controller_generation,
-                    control.member_id,
-                    model_id,
-                    level,
-                )
+                SessionModelSelectV1(control.attachment_id, control.controller_generation, control.member_id, model_id, level)
             )
             if current():
                 update_model_label(models)
@@ -338,20 +324,14 @@ class HostedSessionCommandUI:
             update_model_label(models)
             choices = _model_choices(models)
             if name == "models":
-                summary = format_model_choices(
-                    choices, query=query, current_value=models.current_id
-                )
+                summary = format_model_choices(choices, query=query, current_value=models.current_id)
                 shell.screen.show_command_details(
                     "Models", "\n".join(filter(None, (summary, _thinking_hint(models))))
                 )
                 return
             if query == "--thinking" or query.startswith("--thinking "):
                 level = query.removeprefix("--thinking").strip()
-                if (
-                    models.current_id
-                    and models.thinking
-                    and level in ("default", *models.thinking.available_levels)
-                ):
+                if models.current_id and models.thinking and level in ("default", *models.thinking.available_levels):
                     await select(models.current_id, level)
                 else:
                     shell.screen.show_command_details(
@@ -367,30 +347,28 @@ class HostedSessionCommandUI:
                 await select(resolution.choice.value)
             elif resolution.matches:
                 items = model_choice_select_items(
-                    current_model_choice_first(
-                        resolution.matches, current_value=models.current_id
-                    ),
+                    current_model_choice_first(resolution.matches, current_value=models.current_id),
                     current_value=models.current_id,
                 )
                 shell.screen.show_model_picker(
-                    ModelSelectorSurface(
-                        tuple(items), selected_value=models.current_id
-                    ),
+                    ModelSelectorSurface(tuple(items), selected_value=models.current_id),
                     lambda value: self._run_read(lambda: select(value), current),
                 )
             else:
                 shell.screen.show_command_details(
                     "Models",
-                    format_model_choices(
-                        choices, query=query, current_value=models.current_id
-                    ),
+                    format_model_choices(choices, query=query, current_value=models.current_id),
                 )
 
         self._run_read(run, current)
 
     def submit(self, text: str, *, uploaded: str | None = None) -> None:
-        client, control, window, current = self._target()
+        client, control, window, view_current = self._target()
         instance = client.service_instance_id
+
+        def current() -> bool:
+            return view_current() and client.service_instance_id == instance
+
         parts = text[1:].split(maxsplit=1)
         if not parts:
             raise ValueError("command name required")
@@ -423,20 +401,36 @@ class HostedSessionCommandUI:
                 raise ValueError("Session changed")
             return (await client.read_session_command(control, instance, SessionCommandInvocationV1("tree", page))).data
 
-        async def wait_for_result(record: ExecutionRecordV1, sid: str) -> None:
-            while current() and not record.state.status.terminal:
-                await asyncio.sleep(0.2)
-                record = await client.get_execution(control, instance, record.state.execution_id)
-            if not record.state.status.terminal:
+        async def wait_for_result(record: ExecutionRecordV1, sid: str, known: ExecutionRecordV1 | None = None) -> None:
+            receipt = sid == window.submission_id
+            execution = (window.execution_id if receipt else None) or (known or record).state.execution_id
+            while current():
+                actual = record.service_instance_id, record.identity, record.submission_id, record.state.execution_id
+                if actual != (instance, window.identity, sid, execution):
+                    self._shell.notice = "Execution identity mismatch. Result unavailable."
+                    return
+                if record.state.status.terminal:
+                    break
+                progress = f"Execution {record.state.status.value} /command-result {sid}"
+                if name == "command-result":
+                    window.lookup_status = progress
+                try:
+                    await asyncio.sleep(0.2)
+                    if current():
+                        record = await client.get_execution(control, instance, execution)
+                finally:
+                    if window.lookup_status is progress:
+                        window.lookup_status = ""
+            else:
+                return
+            result = await client.session_command_result(control, instance, execution)
+            if not current():
                 return
             for key, item in tuple(self._submissions.items()):
                 if (item.pending.service_instance_id, key[0], item.pending.submission_id) == (instance, window.identity, sid):
                     self._submissions.pop(key)
-            if not current():
-                return
-            result = await client.session_command_result(control, instance, record.state.execution_id)
-            if not current():
-                return
+            if receipt:
+                window.execution_id = execution
             if files.destination and result and result.data.get("token"):
                 path = await files.save(result.data)
                 if current():
@@ -445,7 +439,7 @@ class HostedSessionCommandUI:
                              result.data.get("command") == "tree" and result.data.get("status") == "ok"):
                 await picker.navigate(self._shell, window.identity, result.data, read_page, current, revision, sid)
             else:
-                self._present_result(record, result)
+                self._present_result(record, result, lookup=name == "command-result")
 
         if name == "jobs":
             self.control("jobs", args)
@@ -464,28 +458,34 @@ class HostedSessionCommandUI:
         if name == "command-result":
 
             async def find_result() -> None:
+                if not current():
+                    return
                 key = next((key for key, item in self._submissions.items() if key[0] == window.identity
                             and (item.pending.service_instance_id, item.pending.submission_id) == (instance, args)), None)
                 saved = self._submissions.get(key) if key else None
-                if key and saved and saved.delivery in {Delivery.UNKNOWN, Delivery.NOT_FOUND}:
+                if key and saved and saved.delivery in {SubmissionDeliveryV1.UNKNOWN, SubmissionDeliveryV1.NOT_FOUND}:
                     # A concurrent lookup or retry owns its own waiter.
                     lookup = SubmissionRecoveryV1(saved.pending)
                     await lookup.recover(client, control)
-                    if self._submissions.get(key) is saved:
+                    if current() and self._submissions.get(key) is saved:
                         self._submissions[key] = saved = lookup
                     record = lookup.record
                 else:
                     record = await client.find_execution_by_submission(control, instance, args)
                 if record is not None:
-                    await wait_for_result(record, args)
+                    await wait_for_result(record, args, saved.record if saved else None)
                 elif current():
                     self._shell.notice = ("Not found; retry the original command"
-                                          if saved and saved.delivery is Delivery.NOT_FOUND
+                                          if saved and saved.delivery is SubmissionDeliveryV1.NOT_FOUND
                                           else "Command result unavailable for this Session and Host instance")
 
             args = args or picker.last_navigation(instance, window.identity)
             if not args:
-                raise ValueError("submission ID required")
+                self._shell.notice = "Submission ID required. Use /command-result ID"
+                return
+            if args == window.submission_id and instance != window.submission_instance:
+                self._shell.notice = "Host instance changed. Result unavailable."
+                return
             self._run_read(find_result, current)
             return
 
@@ -493,7 +493,7 @@ class HostedSessionCommandUI:
         key = window.identity, invocation
         prior = self._submissions.get(key)
         if prior and prior.pending.service_instance_id == instance:
-            if prior.delivery is not Delivery.NOT_FOUND or prior.record is not None:
+            if prior.delivery is not SubmissionDeliveryV1.NOT_FOUND or prior.record is not None:
                 self._shell.notice = f"Command already submitted; /command-result {prior.pending.submission_id}"
                 return
             # Only an explicit retry after a negative lookup reuses the exact original request.
@@ -548,16 +548,16 @@ class HostedSessionCommandUI:
                 if current():
                     message = (f"/{name}: {error.code.value}" if isinstance(error, (AppServiceError, ExecutionServiceErrorV1))
                                else "Session file operation failed")
-                    if self._submissions.get(key) is recovery and recovery.delivery in {Delivery.UNKNOWN, Delivery.KNOWN}:
+                    if self._submissions.get(key) is recovery and recovery.delivery in {SubmissionDeliveryV1.UNKNOWN, SubmissionDeliveryV1.KNOWN}:
                         message += f"; /command-result {submission_id}"
                     self._shell.notice = message
             finally:
                 if transfer:
                     self._transfers.discard(window.identity)
                 if self._submissions.get(key) is recovery:
-                    if prior and recovery.delivery is Delivery.READY:
+                    if prior and recovery.delivery is SubmissionDeliveryV1.READY:
                         self._submissions[key] = prior
-                    elif recovery.delivery in {Delivery.READY, Delivery.REJECTED, Delivery.INSTANCE_CHANGED}:
+                    elif recovery.delivery in {SubmissionDeliveryV1.READY, SubmissionDeliveryV1.REJECTED, SubmissionDeliveryV1.INSTANCE_CHANGED}:
                         self._submissions.pop(key)
 
         self._shell._actions.submit(run)
@@ -593,11 +593,12 @@ class HostedSessionCommandUI:
     def _show_result(self, title: str, result: SessionCommandResultV1) -> None:
         self._shell.screen.show_command_result(title, result.data)
 
-    def _present_result(self, record: ExecutionRecordV1, result: SessionCommandResultV1 | None) -> None:
+    def _present_result(self, record: ExecutionRecordV1, result: SessionCommandResultV1 | None, *, lookup: bool) -> None:
         status = record.state.status.value
         outcome = record.state.outcome
         reason = f" ({outcome.error_code})" if outcome is not None and outcome.error_code else ""
-        self._shell.notice = f"Session command {status}{reason}"
+        label = "Execution" if lookup and result is None else "Session command"
+        self._shell.notice = f"{label} {status}{reason}"
         if result is not None:
             self._show_result("Session command", result)
 
@@ -608,6 +609,7 @@ class HostedSessionCommandUI:
         record = next((
             recovery.record for (identity, _), recovery in self._submissions.items()
             if identity == window.identity and recovery.record is not None
+            and recovery.pending.service_instance_id == client.service_instance_id
             and not recovery.record.state.status.terminal
         ), None)
         if record is None:

@@ -906,6 +906,10 @@ class _HostedLivePresentation(
         return self._goal.goal_command_running
 
     @property
+    def goal_busy(self) -> bool:
+        return self._goal.goal_busy
+
+    @property
     def execution_available(self) -> bool:
         return self._goal.execution_available
 

@@ -1,5 +1,7 @@
 # Loushang HarnessWork Architecture
 
+[11H1 · 托管长任务整体规划](../harness/hosted-execution-overview-r2.md) · [复审与技术接受](../hosted-execution-review.md)
+
 [ARD-039 · Harness consumer contracts](../decisions/accepted/ARD-039-harness-consumer-contracts.md) · [Review](../harness/consumer-review.md)
 
 [Architecture](../README.md)
