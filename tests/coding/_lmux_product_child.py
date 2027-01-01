@@ -14,11 +14,12 @@ import sys
 from dataclasses import replace
 from pathlib import Path
 
+# Bind before the fixed parent replaces the process module attribute.
+from loushang.coding.hosted.managed.process import coding_managed_process_request
+
 
 def request_factory(invocation, descriptor, *, executable, environment, session_root=None, admission_diagnostic=False):
     """Keep original launch facts; select only this fixed, frozen test entry."""
-    from loushang.coding.hosted.managed.process import coding_managed_process_request
-
     original = coding_managed_process_request(
         invocation, descriptor, executable=executable,
         environment=environment, session_root=session_root,
