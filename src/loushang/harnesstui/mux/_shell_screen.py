@@ -159,6 +159,11 @@ class HostedMuxScreenV1(ScreenConversationApp):
         self._choice_picker, self._select_choice = picker, select
         return True
 
+    @property
+    def _model_picker(self) -> ModelSelectorSurface | None:
+        """Expose only the model selection surface to model-specific callers."""
+        return self._choice_picker if isinstance(self._choice_picker, ModelSelectorSurface) else None
+
     def show_model_picker(self, picker: ModelSelectorSurface, select: Callable[[str], None]) -> None:
         self.dismiss_details()
         self._choice_picker, self._select_choice = picker, select
