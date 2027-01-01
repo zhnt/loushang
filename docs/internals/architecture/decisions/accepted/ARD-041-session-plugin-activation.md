@@ -1,7 +1,7 @@
 # ARD-041 Session plugin activation
 
-- Authority: proposed cross-scope decision after 11G+
-- Design status: proposed
+- Authority: normative cross-scope decision after 11G+
+- Design status: accepted
 - Implementation status: pending
 - Owners: Coding, Harness, AppHost, HarnessTUI and GUI
 

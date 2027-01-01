@@ -1,5 +1,7 @@
 # Embedded and Hosted TUI session commands
 
+[ARD-041 · Session plugin activation](decisions/accepted/ARD-041-session-plugin-activation.md) · [Review](harness/plugin-activation-review.md)
+
 ## Ownership and execution
 
 Phase two builds on the command implementation merged at `6740f9c55`. Embedded Coding TUI uses
