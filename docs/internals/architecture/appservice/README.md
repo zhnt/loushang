@@ -1,5 +1,7 @@
 # Loushang AppService Architecture
 
+[11I6 · GUI 与 lmux 服务端活动观察](../coding/service-client-adoption.md) · [独立评审](../coding/service-client-review.md) · 仅扩展显式服务模式。
+
 [11I5 · 服务端可选模式及组件设计](../appservice/service-observation-design.md) · [独立评审](../appservice/service-observation-detail-review.md) · 原 app 与 stop 模式继续有效。
 
 [11I4 · ARD-046 服务端授权与只读观察](../decisions/accepted/ARD-046-service-observation.md) · [三视角评审](../appservice/service-observation-review.md) · [11I5 本地验证](../appservice/service-observation-verification.md)，客户端接入待验证。

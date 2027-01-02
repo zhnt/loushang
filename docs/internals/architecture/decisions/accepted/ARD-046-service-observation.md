@@ -1,5 +1,7 @@
 # ARD-046 · 11I4 多客户端的服务端授权与活动观察
 
+[11I6 · GUI 与 lmux 服务端活动观察](../../coding/service-client-adoption.md) · [独立评审](../../coding/service-client-review.md) · 仅扩展显式服务模式。
+
 [11I5 · 服务端可选模式及组件设计](../../appservice/service-observation-design.md) · [独立评审](../../appservice/service-observation-detail-review.md) · 原 app 与 stop 模式继续有效。
 
 - Authority: normative — cross-scope target

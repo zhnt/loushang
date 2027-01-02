@@ -1,5 +1,7 @@
 # 11I3 · 双向配对组件与时序
 
+[11I6 · GUI 与 lmux 服务端活动观察](../coding/service-client-adoption.md) · [独立评审](../coding/service-client-review.md) · 仅扩展显式服务模式。
+
 - Authority: normative — accepted for [ARD-045](../decisions/accepted/ARD-045-local-client-pairing.md)
 - Design status: accepted
 - Implementation status: [local](local-client-pairing-verification.md)

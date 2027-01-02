@@ -1,7 +1,7 @@
 # 11I6 · GUI 与 lmux 接入服务端活动观察
 
-- Authority: normative — proposed under [ARD-046](../decisions/accepted/ARD-046-service-observation.md)
-- Design status: proposed
+- Authority: normative — under [ARD-046](../decisions/accepted/ARD-046-service-observation.md)
+- Design status: accepted · [评审与接受](service-client-review.md)
 - Implementation status: not-started
 - Owner: Coding CLI、AppHost managed、Rust AppClient 与 HarnessGUI
 
