@@ -1,6 +1,6 @@
 # Loushang AppService Architecture
 
-[11J2d · 工具进展、审批与用户提问](../harnesstui/hosted-tool-interactions.md) · [评审记录](../harnesstui/hosted-tool-interactions-review.md)
+[11J2d · 工具进展、审批与用户提问](../harnesstui/hosted-tool-interactions.md) · [评审记录](../harnesstui/hosted-tool-interactions-review.md) · [实现验证](../harnesstui/hosted-tool-interactions-verification.md)
 
 [11J2c · 托管终端的有界事件读取](../harnesstui/lmux-event-delivery.md) · [技术评审](../harnesstui/lmux-event-delivery-review.md)
 

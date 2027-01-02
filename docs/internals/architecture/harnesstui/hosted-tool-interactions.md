@@ -2,7 +2,7 @@
 
 - Authority: prescriptive — Target
 - Design status: Accepted。见[评审记录](hosted-tool-interactions-review.md)
-- Implementation status: 基线 `6a999a80b`
+- Implementation status: 本地已实现，见[验证范围与差距](hosted-tool-interactions-verification.md)
 - Owner: AppHost 投影、HarnessTUI 托管交互
 
 ## 适用性与范围

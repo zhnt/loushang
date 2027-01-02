@@ -1,6 +1,6 @@
 # Loushang AppHost Architecture
 
-[11J2d · 工具进展、审批与用户提问](../harnesstui/hosted-tool-interactions.md) · [评审记录](../harnesstui/hosted-tool-interactions-review.md)
+[11J2d · 工具进展、审批与用户提问](../harnesstui/hosted-tool-interactions.md) · [评审记录](../harnesstui/hosted-tool-interactions-review.md) · [实现验证](../harnesstui/hosted-tool-interactions-verification.md)
 
 [11J2b · ARD-049 单控制端的 Hosted 能力复用](../decisions/accepted/ARD-049-hosted-client-parity.md) · [公共合同盘点](../harnesstui/hosted-contract-inventory.md) · [独立评审](../harnesstui/hosted-parity-review.md) · [验证范围](../harnesstui/hosted-parity-verification.md)
 

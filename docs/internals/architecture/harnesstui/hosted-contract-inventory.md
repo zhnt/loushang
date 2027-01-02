@@ -9,7 +9,7 @@
 
 本文为 [ARD-049](../decisions/accepted/ARD-049-hosted-client-parity.md) 的现状依据。[独立评审](hosted-parity-review.md) · [验证范围](hosted-parity-verification.md)
 
-事件读取后续设计见 [11J2c](lmux-event-delivery.md)。以下保留盘点时的基线。
+后续见 [11J2c 事件读取](lmux-event-delivery.md)及 [11J2d 工具进展、审批和业务提问](hosted-tool-interactions-verification.md)。以下保留盘点时的基线。
 
 ## 先分清四层事实
 
