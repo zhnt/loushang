@@ -449,7 +449,9 @@ implementation findings and native results must be recorded at delivery.
 - Contract: outgoing JSON is encoded incrementally within the same 1 MiB
   bound as input. Excessive nesting and unexpected result variants fail
   closed. Safe semantic error codes preserve the connection; raw exception
-  details are not serialized. Polling returns at most one event per frame.
+  details are not serialized. This slice initially returned at most one event
+  per frame. [11J2c](../harnesstui/lmux-event-delivery.md) retains that path
+  for legacy ports and single reads. Scoped ports can batch small deltas.
 
 This review covers only the connection slice. Real Coding/Harnesstui/G13
 integration, complete code review and native Windows/macOS evidence remain

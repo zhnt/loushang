@@ -2,7 +2,7 @@
 
 - Authority: prescriptive — Target
 - Design status: Accepted
-- Implementation status: 基线 `db252c166`，按[评审记录](lmux-event-delivery-review.md)判断接受状态
+- Implementation status: 本地已实现，见[验证范围](lmux-event-delivery-verification.md)及[评审记录](lmux-event-delivery-review.md)
 - Owner: AppServer、AppService、HarnessTUI
 
 ## 适用性与证据
