@@ -26,7 +26,8 @@ from .test_mux_terminal_process import _terminal_environment
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="Linux native lmux")
-def test_first_message_and_reconnect(standalone_workspace):
+@pytest.mark.parametrize("gap", [False, True])
+def test_first_message_and_reconnect(standalone_workspace, gap):
     tmp_path = standalone_workspace
     env = _terminal_environment(tmp_path)
     env.pop("LOUSHANG_TMPDIR", None)
@@ -45,7 +46,9 @@ def test_first_message_and_reconnect(standalone_workspace):
         return driver
 
     try:
-        driver = launch([sys.executable, "-I", entry, "new", "-s", "perf"])
+        gap_entry = str(Path(__file__).with_name("_lmux_gap_entry.py"))
+        driver = launch([sys.executable, "-I", gap_entry] if gap else
+                        [sys.executable, "-I", entry, "new", "-s", "perf"])
         _see(driver, "perf |")
         assert "planned_creation" not in driver.raw_output
         assert "create-status --server" in driver.raw_output
@@ -53,6 +56,18 @@ def test_first_message_and_reconnect(standalone_workspace):
         nonce = uuid4().hex
         driver.write(f"reply {nonce}\r")
         _see(driver, "LMUX_REPLY_" + nonce)
+        prompts = [nonce]
+        if gap:
+            _see(driver, "F5 refresh")
+            following = uuid4().hex
+            driver.write(f"reply {following}\r")
+            _see(driver, "Send blocked")
+            driver.write("\x1b[15~")
+            _see(driver, "Synced")
+            assert following in driver.raw_output and "LMUX_REPLY_" + following not in driver.raw_output
+            driver.write("\r")
+            _see(driver, "LMUX_REPLY_" + following)
+            prompts.append(following)
         observed = managed_read_observation(env, "first-member")
         assert len(observed["members"]) == 1
         driver.write("/detach\r")
@@ -74,8 +89,10 @@ def test_first_message_and_reconnect(standalone_workspace):
                         view.attachment_id, view.controller_generation, mux.members[0].member_id,
                     ))
                     assert [(r.kind, r.text) for r in snapshot.records] == [
-                        (TranscriptRecordKindV1.USER, "reply " + nonce),
-                        (TranscriptRecordKindV1.ASSISTANT, "LMUX_REPLY_" + nonce),
+                        record for prompt in prompts for record in (
+                            (TranscriptRecordKindV1.USER, "reply " + prompt),
+                            (TranscriptRecordKindV1.ASSISTANT, "LMUX_REPLY_" + prompt),
+                        )
                     ]
                 finally:
                     await client.detach_mux(MuxDetachV1(view.attachment_id, view.controller_generation))

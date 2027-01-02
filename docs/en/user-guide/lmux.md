@@ -58,7 +58,11 @@ may report busy until the previous connection releases its authority.
 
 Select the original Session tab after attaching. If you join a running turn,
 the snapshot may omit earlier streamed output. The notice clears when the
-turn ends. Use `/refresh` to get a fresh snapshot after `snapshot_required`.
+turn ends. When `snapshot_required` appears, Enter cannot send a new prompt.
+Use F1 to copy any submission ID, then Esc to return to the editor.
+Press **F5** to refresh while keeping the draft for the same window and Session.
+You can also type `/refresh` in an empty editor. Neither action resends a prompt.
+Check history and actual effects before deciding whether to send again.
 
 If the terminal shows `/command-result <submission ID>`, copy it before
 leaving. Run it in the same Session and service instance to check progress

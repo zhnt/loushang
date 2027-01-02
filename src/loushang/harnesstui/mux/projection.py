@@ -77,8 +77,9 @@ def project_active_conversation(state: HostedMuxState) -> ScreenConversationStat
     projected.replace_transcript_window(records)
     projected.session_label = window.title
     projected.session_id = window.session_id
-    projected.request_presentation = window.request_presentation
-    if window.running:
+    if not state.snapshot_required:
+        projected.request_presentation = window.request_presentation
+    if window.running and not state.snapshot_required:
         projected.begin_run(started_at=0.0)
     if window.assistant_draft:
         projected.append_assistant_chunk(window.assistant_draft)

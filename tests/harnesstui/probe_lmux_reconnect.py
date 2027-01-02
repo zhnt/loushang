@@ -15,6 +15,7 @@ from loushang.appserver.execution.model import (
 )
 from loushang.appserver.execution.session_commands import SessionCommandResultV1
 from loushang.appserver.protocol import (
+    AppErrorCodeV1,
     AppServiceError,
     AttachmentEventV1,
     SessionEventKindV1,
@@ -23,6 +24,7 @@ from loushang.appserver.protocol import (
 )
 from loushang.harnesstui.mux import reduce_events
 from loushang.tui import RenderConstraints
+from loushang.tui.input import InputEvent
 
 from .test_hosted_mux_profile import _Client
 from .test_hosted_mux_requests import _execution_shell, _ExecutionClient, send, settle
@@ -271,6 +273,129 @@ def test_late_result_cannot_open_a_session(change):
             port.session_command_result.assert_awaited_once()
             assert not any(op == "open_member" for op, _ in client.calls)
             assert "succeeded" not in shell.notice
+        finally:
+            await shell.close()
+
+    asyncio.run(scenario())
+
+
+def _frame(shell, width=80):
+    result = shell.screen.render(RenderConstraints(width=width, max_height=24))
+    return "\n".join(line.text for line in result.lines)
+
+
+@pytest.mark.parametrize("cause", ["lag", "gap", "snapshot", "stale"])
+def test_frozen_turn_keeps_next_draft_until_explicit_refresh_and_send(cause):
+    async def scenario():
+        client = _Client()
+        release = asyncio.Event()
+        execution = _ExecutionClient(client.attachments[0].sessions[0].member.session, wait=release)
+        shell = _execution_shell(client, execution)
+        await shell.start()
+
+        def press(key):
+            shell.handle(InputEvent(kind="key", key=key))
+
+        try:
+            send(shell, "first")
+            await asyncio.sleep(0)
+            window = shell.state.active_window
+            window.running = True
+            assert "request_pending" in _frame(shell, 160)
+            press("ctrl+u")
+            draft = "当前目录有什么文件"
+            shell.handle(InputEvent(kind="text", text=draft))
+            if cause == "gap":
+                event = SessionEventV1("session-1", window.last_cursor + 2, SessionEventKindV1.TURN_COMPLETED)
+                client.events = (AttachmentEventV1("attachment-1", "member-1", event),)
+            elif cause == "lag":
+                client.lag_once = True
+            else:
+                code = AppErrorCodeV1.SNAPSHOT_REQUIRED if cause == "snapshot" else AppErrorCodeV1.STALE_ATTACHMENT
+                client.read_events = AsyncMock(side_effect=AppServiceError(code))
+            await shell.poll()
+            assert shell.state.snapshot_required
+            client.read_events = AsyncMock(side_effect=AssertionError("read on frozen attachment"))
+            press("enter")  # No intervening frame may be needed to block this key.
+            await shell.poll()
+            frame = _frame(shell)
+            assert "Send blocked" in frame and "F5 refresh" in frame and "/refresh" in frame
+            assert "request_pending" not in frame and "running" not in frame and "*1~" not in frame
+            assert "F5 refresh" in _frame(shell, 24)
+            assert len(execution.calls) == 1 and shell.screen.composer.value == draft
+            assert not any(call in {"steer", "follow_up"} for call, _ in client.calls)
+            assert window.running and window.request_presentation.state == "pending"
+            press("f1")
+            press("f5")
+            assert shell.pending_actions == 1
+            press("esc")
+            press("f5")
+            press("f5")
+            assert "Refreshing" in _frame(shell)
+            release.set()
+            await settle(shell)
+            client.read_events.assert_not_called()
+            assert [op for op, _ in client.calls] == ["attach", "detach", "attach"]
+            assert "Synced" in _frame(shell)
+            assert shell.screen.composer.value == shell.state.active_window.draft == draft
+            assert len(execution.calls) == 1
+            press("enter")
+            await settle(shell)
+            assert [call[-1] for call in execution.calls] == ["first", draft]
+            assert execution.calls[-1][0].attachment_id == "attachment-2"
+            assert shell.screen.composer.value == ""
+        finally:
+            release.set()
+            await shell.close()
+
+    asyncio.run(scenario())
+
+
+def test_refresh_failure_remains_visible_until_explicit_retry_and_identity_change():
+    async def scenario():
+        client = _Client()
+        shell = _shell(client)
+        await shell.start()
+        try:
+            client.lag_once = True
+            await shell.poll()
+            shell.handle(InputEvent(kind="text", text="private"))
+            client.detach_failure = AppErrorCodeV1.OPERATION_UNAVAILABLE
+            shell.handle(InputEvent(kind="key", key="f5"))
+            await settle(shell)
+            await shell.poll()
+            assert "operation_unavailable" in _frame(shell, 160) and "F5 refresh" in _frame(shell)
+            assert shell.screen.composer.value == "private"
+            client.detach_failure = None
+            window = shell.state.active_window
+            window.identity = replace(window.identity, scope_fingerprint="a" * 64)
+            shell.handle(InputEvent(kind="key", key="f5"))
+            await settle(shell)
+            assert not shell.state.snapshot_required
+            assert shell.screen.composer.value == shell.state.active_window.draft == ""
+            assert [op for op, _ in client.calls] == ["attach", "detach", "detach", "attach"]
+        finally:
+            await shell.close()
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("stale", [True, False])
+def test_typed_refresh_still_consumes_the_command_once(stale):
+    async def scenario():
+        client = _Client()
+        shell = _shell(client)
+        await shell.start()
+        try:
+            shell.state.active_window.running = True
+            client.lag_once = stale
+            await shell.poll()
+            send(shell, "/refresh")
+            await settle(shell)
+            assert [op for op, _ in client.calls] == ["attach", "detach", "attach"]
+            assert shell.screen.composer.value == shell.state.active_window.draft == ""
+            assert not shell.state.snapshot_required
+            assert ("Synced" in _frame(shell)) is stale
         finally:
             await shell.close()
 

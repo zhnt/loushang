@@ -47,7 +47,8 @@ global means admitted user_home, not a union or filesystem-wide search.
 /new cwd|user_home [title] creates a scoped Session in this mux.
 /new-with cwd|user_home SET [title] requests a Product composition set.
 /resume <scope> <continuity> <session> opens an explicit saved identity.
-/refresh reconciles an unknown outcome; it does not retry a mutation.
+/refresh checks the latest state without resending anything.
+When out of sync, press F5 in the editor to refresh and keep a matching Session draft.
 /close --yes closes this member and its execution, not the application.
 {exit_help}
 Ctrl+D with an empty editor or terminal EOF also exits. Image paste is unavailable.
@@ -234,7 +235,7 @@ class HostedMuxScreenV1(ScreenConversationApp):
             self.show_help()
         window = mux.active_window
         key = (
-            mux.attachment_id,
+            mux.attachment_id, mux.snapshot_required,
             self.shell.notice, (window.submission_id, window.lookup_status) if window else None,
             mux.active_index,
             self._approval_key(),
@@ -259,7 +260,9 @@ class HostedMuxScreenV1(ScreenConversationApp):
             self.state.records_revision = self._view_revision
             self.state.model_label = safe_text(window.model_label) if window and window.model_label else "Hosted"
             self.state.permission_profile = None
-            self.state.statusline_settings = StatusLineSettings(workspace=False, branch=False, permissions=False)
+            self.state.statusline_settings = StatusLineSettings(
+                workspace=False, branch=False, permissions=False, runtime=not mux.snapshot_required,
+            )
             if self._approval_key() is not None:
                 # Show the current approval in place of the older delivery receipt.
                 self.state.request_presentation = None
@@ -283,7 +286,14 @@ class HostedMuxScreenV1(ScreenConversationApp):
             for index, item in enumerate(mux.windows)
         )
         footer = f"{safe_text(mux.mux_name)} | {tabs or '/resume'}"
-        if summary := self.shell._session_commands.job_summary():
+        if mux.snapshot_required:
+            if self.shell._membership_pending:
+                footer = "Refreshing…"
+            else:
+                modal = self.shell.picker.visible or self._detail is not None or self._choice_picker is not None
+                footer = ("Esc then " if modal else "") + "F5 refresh | /refresh"
+            footer += f" | {safe_text(mux.mux_name)} | snapshot_required"
+        elif summary := self.shell._session_commands.job_summary():
             footer += " | " + summary
         footer += " | /help " + ("/exit ends app" if self.shell.exit_ends_application else "/detach")
         row = RenderLine(truncate_to_width(footer, max_width=max(1, constraints.width - 1)))

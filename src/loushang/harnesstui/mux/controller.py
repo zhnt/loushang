@@ -86,6 +86,8 @@ class HostedMuxControllerV1:
 
     async def poll(self) -> HostedMuxState:
         state = self._require_state()
+        if state.snapshot_required:
+            return state
         try:
             events = await self._client.read_events(
                 attachment_id=state.attachment_id,
@@ -94,6 +96,7 @@ class HostedMuxControllerV1:
         except AppServiceError as error:
             if error.code not in {
                 AppErrorCodeV1.ATTACHMENT_LAGGED,
+                AppErrorCodeV1.SNAPSHOT_REQUIRED,
                 AppErrorCodeV1.STALE_ATTACHMENT,
             }:
                 raise

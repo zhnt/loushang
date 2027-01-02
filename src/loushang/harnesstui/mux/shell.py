@@ -50,6 +50,7 @@ _LOCAL_COMMANDS = (
     "commands", "command-result",
     *MODEL_COMMANDS,
 )
+_SYNCED = "Synced. Check history before resending."
 MAX_SHELL_DRAFT_BYTES = 1024 * 1024
 T = TypeVar("T")
 
@@ -219,6 +220,10 @@ class HostedMuxShellV1:
             return
         if self.picker.handle(event) or self.screen.handle_details(event):
             return
+        if key == "f5" and self.state.snapshot_required:
+            if not self._membership_pending:
+                self._refresh()
+            return
         if key == "ctrl+d" and not self.screen.composer.value:
             self.exit_requested = True
             return
@@ -263,7 +268,8 @@ class HostedMuxShellV1:
         window = self.state.active_window
         # Rendering is not an authority barrier; route against the current
         # remote run fact even when no frame has been drawn since it changed.
-        self.screen.state.active_started_at = 0.0 if window is not None and window.running else None
+        running = window is not None and window.running and not self.state.snapshot_required
+        self.screen.state.active_started_at = 0.0 if running else None
         if key == "enter":
             self._session_commands.preserve_typed_command()
         result = self._router.handle(event)
@@ -280,6 +286,9 @@ class HostedMuxShellV1:
         elif result.kind == "local" or result.kind == "shell":
             deferred_clear = self._command(result.text)
         elif result.kind == "prompt" or result.kind == "steer" or result.kind == "follow_up":
+            if self.state.snapshot_required:
+                self.notice = "Send blocked. Refresh, then check history."
+                return
             text = result.text
             deferred_clear = self._turn(
                 text[1:] if text.startswith("//") else text,
@@ -426,6 +435,8 @@ class HostedMuxShellV1:
             acknowledged=acknowledged,
         )
         self._request_serial = request_id
+        if self.notice == _SYNCED:
+            self.notice = "cwd / user_home; /help"
         return deferred_clear
 
     def _clear_acknowledged_draft(
@@ -479,7 +490,7 @@ class HostedMuxShellV1:
             self._target()
             self.screen.show_approval()
         elif command == "/refresh" and not args:
-            self._membership(self._controller.refresh_snapshot)
+            self._refresh()
         elif command in {"/sessions", "/resume"} and len(args) <= 1:
             self.screen.dismiss_details()
             self.picker.open(args[0] if args else None)
@@ -616,6 +627,14 @@ class HostedMuxShellV1:
 
         self._membership(open_first, after_sync=send)
 
+    def _refresh(self) -> None:
+        recovering = self.state.snapshot_required
+
+        def reconciled(state: HostedMuxState) -> None:
+            self.notice = _SYNCED if state.windows else self._empty_hint()
+
+        self._membership(self._controller.refresh_snapshot, after_sync=reconciled if recovering else None)
+
     def _membership(
         self, operation: Callable[[], Coroutine[object, object, HostedMuxState]],
         *, after_sync: Callable[[HostedMuxState], None] | None = None,
@@ -625,7 +644,6 @@ class HostedMuxShellV1:
 
         async def apply() -> HostedMuxState:
             try:
-                self.notice = "cwd / user_home; /help"
                 result = await operation()
                 self._sync_editor()
             finally:
@@ -637,6 +655,7 @@ class HostedMuxShellV1:
             return result
 
         self._actions.submit(apply)
+        self.notice = "cwd / user_home; /help"
         self._first_prompt = False
         self._membership_pending = True
         if self.activity:
@@ -645,18 +664,19 @@ class HostedMuxShellV1:
         self.screen.invalidate_binding()
 
     async def poll(self) -> None:
-        if self._closing or self._membership_pending:
+        if self._closing or self._membership_pending or self.state.snapshot_required:
             return
+        state = self.state
         try:
-            state = await self._controller.poll()
+            await self._controller.poll()
+            if self._closing or self._membership_pending or state is not self.state:
+                return
             if self.activity:
-                self.activity(state if state is self.state and not state.snapshot_required else None)
+                self.activity(None if state.snapshot_required else state)
             if not self.activity_command or command_name(self.screen.composer.value.strip()) != "activity":
                 self._session_commands.refresh()
             self._session_commands.refresh_jobs()
             self.screen.approval_presented()  # Revoke receipts on observed invalidation, even with details closed.
-            if self.state.snapshot_required:
-                self.notice = "snapshot_required: /refresh"
             # Presentation retention does not delete canonical history.
             for window in self.state.windows:
                 total = sum(len(record.text.encode("utf-8")) for record in window.records)
@@ -667,7 +687,11 @@ class HostedMuxShellV1:
                 if len(window.assistant_draft.encode("utf-8")) > 512 * 1024:
                     window.assistant_draft = window.assistant_draft[-128 * 1024 :]
                     self.notice = "local_stream_window_limited; canonical history retained"
+            if state.snapshot_required:
+                self.notice = "Out of sync. Check history before resending."
         except AppServiceError as error:
+            if self._closing or self._membership_pending or state is not self.state:
+                return
             if self.activity:
                 self.activity(None)
             self._failed(error)
