@@ -2,7 +2,7 @@
 
 - Authority: normative — accepted for [ARD-045](../decisions/accepted/ARD-045-local-client-pairing.md)
 - Design status: accepted
-- Implementation status: pending
+- Implementation status: [local](local-client-pairing-verification.md)
 - Owner: Coding CLI, HarnessTUI, AppServer, HarnessGUI
 
 ## 接口与流程

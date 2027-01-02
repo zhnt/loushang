@@ -1,6 +1,8 @@
 # ARD-044 · lmux 控制与 GUI 同时观察
 
-- Authority: normative — cross-scope decision
+[ARD-045](../accepted/ARD-045-local-client-pairing.md) 已替代本文，不提供专用观察程序。
+
+- Authority: historical — cross-scope decision
 - Design status: superseded by ARD-045
 - Implementation status: withdrawn before delivery
 - Owner: Coding entry, HarnessTUI, AppServer and HarnessGUI

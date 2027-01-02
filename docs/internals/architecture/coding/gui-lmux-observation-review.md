@@ -5,7 +5,7 @@
 - Implementation status: tracked separately
 - Owner: Application architecture, Coding, HarnessTUI, AppServer and HarnessGUI
 
-2027-01-02，方法库本地 master 干净，e3eee9793c5eb572191bbf88a777b464b7eeb649。三位独立评审者静态核对同一提交 9378ce399eef6c4f7eb6c2cde41fb3bc54b08a02 的 [ARD-044](../decisions/accepted/ARD-044-gui-lmux-observation.md)（原 proposed，fd2f5eff2f70ae9e6bf35d326f35914c44fbfc3e）和[组件设计](gui-lmux-observation.md)（d188486b82d05f6666a034b4484189cf33828157）。GUI 独立任务基线 ecba87528 文件树与 main 7f7d25717 一致。
+2027-01-02，方法库本地 master 干净，e3eee9793c5eb572191bbf88a777b464b7eeb649。三位独立评审者静态核对同一提交 9378ce399eef6c4f7eb6c2cde41fb3bc54b08a02 的 [ARD-044](../decisions/superseded/ARD-044-gui-lmux-observation.md)（原 proposed，fd2f5eff2f70ae9e6bf35d326f35914c44fbfc3e）和[组件设计](gui-lmux-observation.md)（d188486b82d05f6666a034b4484189cf33828157）。GUI 独立任务基线 ecba87528 文件树与 main 7f7d25717 一致。
 
 | 评审者 | 架构与详细设计 | 证据、意见和处理 |
 | --- | --- | --- |
