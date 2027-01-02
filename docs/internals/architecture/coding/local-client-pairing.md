@@ -1,7 +1,7 @@
 # 11I3 · 双向配对组件与时序
 
-- Authority: normative — candidate for [ARD-045](../decisions/proposed/ARD-045-local-client-pairing.md)
-- Design status: proposed
+- Authority: normative — accepted for [ARD-045](../decisions/accepted/ARD-045-local-client-pairing.md)
+- Design status: accepted
 - Implementation status: pending
 - Owner: Coding CLI, HarnessTUI, AppServer, HarnessGUI
 

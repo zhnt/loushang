@@ -1,6 +1,6 @@
 # Loushang AppServer Architecture
 
-[11I3 · ARD-044 终端分享至 GUI](../decisions/accepted/ARD-044-gui-lmux-observation.md) · [详细设计](../coding/gui-lmux-observation.md) · [独立评审](../coding/gui-lmux-observation-review.md)
+[11I3 · ARD-045 双向显式配对](../decisions/accepted/ARD-045-local-client-pairing.md) · [详细设计](../coding/local-client-pairing.md) · [独立评审](../coding/local-client-pairing-review.md)
 
 [11I2 · ARD-043 私有进程观察](../decisions/accepted/ARD-043-local-mux-observation.md) · [详细设计](../appserver/mux-observation-design.md) · [三视角评审](mux-observation-review.md) · [实现与验证](mux-observation-verification.md)
 

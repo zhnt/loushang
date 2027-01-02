@@ -1,7 +1,7 @@
 # ARD-045 · GUI 与 lmux 双向显式配对
 
-- Authority: normative — candidate
-- Design status: proposed
+- Authority: normative — accepted
+- Design status: accepted
 - Implementation status: pending
 - Owner: AppServer, HarnessTUI, Coding CLI and HarnessGUI
 

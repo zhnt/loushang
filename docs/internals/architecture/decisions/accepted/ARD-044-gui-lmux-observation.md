@@ -1,8 +1,8 @@
 # ARD-044 · lmux 控制与 GUI 同时观察
 
 - Authority: normative — cross-scope decision
-- Design status: accepted
-- Implementation status: pending
+- Design status: superseded by ARD-045
+- Implementation status: withdrawn before delivery
 - Owner: Coding entry, HarnessTUI, AppServer and HarnessGUI
 
 ## 任务与取舍

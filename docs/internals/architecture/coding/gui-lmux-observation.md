@@ -1,8 +1,8 @@
 # 11I3 · 终端分享与 GUI 只读窗口
 
 - Authority: normative — component contract for [ARD-044](../decisions/accepted/ARD-044-gui-lmux-observation.md)
-- Design status: accepted
-- Implementation status: pending
+- Design status: superseded by ARD-045
+- Implementation status: withdrawn before delivery
 - Owner: Coding, HarnessTUI, AppServer, HarnessGUI
 
 ## 入口与生命周期

@@ -1,6 +1,6 @@
 # Loushang Harness TUI
 
-[11I3 · ARD-044 终端分享至 GUI](../decisions/accepted/ARD-044-gui-lmux-observation.md) · [详细设计](../coding/gui-lmux-observation.md) · [独立评审](../coding/gui-lmux-observation-review.md)
+[11I3 · ARD-045 双向显式配对](../decisions/accepted/ARD-045-local-client-pairing.md) · [详细设计](../coding/local-client-pairing.md) · [独立评审](../coding/local-client-pairing-review.md)
 
 [ARD-041 · Session plugin activation](../decisions/accepted/ARD-041-session-plugin-activation.md) · [Review](../harness/plugin-activation-review.md)
 
