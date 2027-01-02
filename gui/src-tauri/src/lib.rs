@@ -1,3 +1,5 @@
+#[cfg(target_os = "linux")]
+mod activity;
 mod client_settings;
 mod connection_directory;
 mod connection_lifecycle;
@@ -98,9 +100,13 @@ pub fn run() {
         .plugin(tauri_plugin_os::init())
         .manage(Arc::new(ConnectionLifecycle::default()))
         .manage(client_settings::AttachmentFiles::default());
+    #[cfg(target_os = "linux")]
+    let builder = builder.manage(activity::Activity::default());
     let builder = builder.manage(live_bridge::LiveLaunchState::from_process());
     #[cfg(feature = "fixture-bridge")]
     let builder = builder.invoke_handler(tauri::generate_handler![
+        #[cfg(target_os = "linux")]
+        activity::pair_activity,
         sync_tray,
         windows::new_window,
         web_link::open_web_link,
@@ -141,6 +147,8 @@ pub fn run() {
     ]);
     #[cfg(not(feature = "fixture-bridge"))]
     let builder = builder.invoke_handler(tauri::generate_handler![
+        #[cfg(target_os = "linux")]
+        activity::pair_activity,
         sync_tray,
         windows::new_window,
         web_link::open_web_link,

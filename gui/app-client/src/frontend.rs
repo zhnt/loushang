@@ -1,4 +1,6 @@
 //! Browser and desktop requests use the same AppServer client.
+#[cfg(target_os = "linux")]
+mod activity;
 mod client_directories;
 mod live_view;
 mod service;
@@ -42,6 +44,8 @@ struct ViewRegistration {
     workspace_scope: (WorkspaceScope, String),
     view: Arc<View>,
     last_seen: Instant,
+    #[cfg(target_os = "linux")]
+    registration: Arc<()>,
 }
 
 impl ViewRegistration {
@@ -267,6 +271,8 @@ impl Backend {
                     workspace_scope,
                     view,
                     last_seen: Instant::now(),
+                    #[cfg(target_os = "linux")]
+                    registration: Arc::new(()),
                 },
             );
         }

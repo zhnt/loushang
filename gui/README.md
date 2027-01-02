@@ -659,3 +659,39 @@ both programs, verify their independent startup and connection with
 
 See [macOS installed acceptance](../scripts/gui/macos-package.md) for the packaged
 command entry points and the opt-in native acceptance script.
+
+## Pair desktop and terminal activity on Linux
+
+In the main desktop window choose **Settings → Host → Pair activity**.
+The panel stays open when you return to your conversation.
+
+- To watch a terminal, select **Watch another client** and enter
+  `/activity share CODE` in the running lmux.
+- To share the current local workspace, use `/activity watch` in lmux or
+  run `lmux observe` separately. Paste the displayed code into the desktop
+  panel and choose **Share this workspace**.
+
+Use only trusted windows in the same local account. Copy the code directly
+within two minutes. It names a temporary endpoint and is not a password.
+Only session order and activity changes are visible. A change is no proof
+of success or failure. All actions and approvals stay in the original client.
+Stop or close the panel to end pairing. Reconnects require a new pairing.
+Tunnels, browser clients and special direct-launch mode are outside this scope.
+
+Run the panel checks explicitly with
+`npm exec -- vitest run --config vitest.observation.config.ts`.
+For the Linux interoperability probes, build the actual desktop client
+library from this directory and link the standalone programs against it.
+
+```sh
+cargo build --locked --manifest-path app-client/Cargo.toml --features frontend
+lib=${CARGO_TARGET_DIR:-app-client/target}/debug
+for name in observation_pipe observation_view; do
+  rustc --edition 2021 tests/$name.rs -L dependency="$lib/deps" \
+    --extern loushang_app_client="$lib/libloushang_app_client.rlib" -o "$lib/$name"
+done
+```
+
+Set `LOUSHANG_OBSERVER_PROBE` and `LOUSHANG_VIEW_PROBE` to the absolute
+program paths, respectively, when running the opt-in Python probes in
+`tests/coding/probe_gui_observation.py` and `tests/coding/probe_activity_view.py`.

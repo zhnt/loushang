@@ -558,7 +558,14 @@ fn run_attempt(
                     if let Some(commands) = control_commands {
                         process_controls(&mut session, &control_authority, &mut channel, commands)?;
                     }
-                    let Some(round) = session.poll(&mut channel, &attempt, Some(stop))? else {
+                    let round = session.poll(&mut channel, &attempt, Some(stop))?;
+                    #[cfg(all(target_os = "linux", feature = "frontend"))]
+                    if let Some(source) = &client.2 {
+                        if !stop.requested()? && continue_reading()? {
+                            session.confirm_activity(source);
+                        }
+                    }
+                    let Some(round) = round else {
                         if stop.requested()? {
                             break;
                         }
@@ -592,6 +599,10 @@ fn run_attempt(
             }
             Ok(())
         })();
+        #[cfg(all(target_os = "linux", feature = "frontend"))]
+        if let Some(source) = &client.2 {
+            source.close();
+        }
         let detached = session.detach(&mut channel, &attempt);
         let control_released = publish_control(None);
         outcome?;
@@ -603,7 +614,12 @@ fn run_attempt(
 }
 
 #[derive(Default)]
-pub struct AppClient(connection_epoch::ConnectionOwner, Cell<&'static str>);
+pub struct AppClient(
+    connection_epoch::ConnectionOwner,
+    Cell<&'static str>,
+    #[cfg(all(target_os = "linux", feature = "frontend"))]
+    pub(crate)  Option<crate::observation::ActivitySource>,
+);
 
 impl AppClient {
     pub fn failure_code(&self) -> &'static str {

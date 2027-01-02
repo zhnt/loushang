@@ -50,6 +50,8 @@ pub(super) struct View {
     pub(super) credential_binding: [u8; 32],
     pub(super) mux: String,
     pub(super) epoch: u64,
+    #[cfg(target_os = "linux")]
+    pub(super) activity: crate::observation::ActivitySource,
     stop: ReadStop,
     worker: Option<JoinHandle<()>>,
     seen: Arc<Mutex<Instant>>,
@@ -74,11 +76,23 @@ impl View {
 
         let (worker_target, worker_stop, worker_latest, worker_seen) =
             (target.clone(), stop.clone(), latest.clone(), seen.clone());
+        #[cfg(target_os = "linux")]
+        let activity = crate::observation::ActivitySource::default();
+        #[cfg(target_os = "linux")]
+        let worker_source = activity.clone();
         let worker_mux = mux.clone();
         let worker = thread::Builder::new()
             .name("app-client-view".into())
             .spawn(move || {
                 let client = AppClient::default();
+                #[cfg(target_os = "linux")]
+                let client = {
+                    let mut client = client;
+                    if matches!(worker_target, Target::Local(_)) {
+                        client.2 = Some(worker_source);
+                    }
+                    client
+                };
                 let connection = ConnectionOptions {
                     control_commands: Some(&receive),
                     stop: Some(worker_stop.clone()),
@@ -110,6 +124,8 @@ impl View {
         let view = Self {
             target,
             credential_binding,
+            #[cfg(target_os = "linux")]
+            activity,
             mux,
             epoch,
             stop,

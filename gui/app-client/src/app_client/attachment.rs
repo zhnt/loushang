@@ -515,6 +515,13 @@ impl ReadSession {
         take_request_id(&mut self.next_id)
     }
 
+    #[cfg(all(target_os = "linux", feature = "frontend"))]
+    pub(crate) fn confirm_activity(&self, source: &crate::observation::ActivitySource) {
+        if let Some(readers) = &self.readers {
+            source.confirm(readers.iter().map(|r| r.cursor.as_str()));
+        }
+    }
+
     /// One complete round, with no hard-coded lifetime or round count.
     /// No partial per-member cursor changes survive a failed round.
     pub(crate) fn poll<R: Read, W: Write>(

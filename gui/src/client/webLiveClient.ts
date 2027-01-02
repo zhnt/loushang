@@ -15,6 +15,7 @@ import type { WorkspacePreview, WorkspacePreviewRequest, WorkspacePreviewScope }
 
 /** Same projection/contracts as desktop; authoritative snapshots arrive from AppHost. */
 export interface WebLiveClient extends HarnessClientUiPort {
+  activityTarget?(): { workspace: string; epoch: string; viewId: string } | undefined;
   dispose(): void;
   suspend(): Promise<() => void>;
 }
@@ -164,6 +165,11 @@ export function createWebLiveClient(workspace: string, connectionId?: string): W
     } else void close();
   };
   return {
+    activityTarget() {
+      const source = current?.source;
+      if (suspended || !viewId || source?.kind !== "live" || connectionId !== "local") return;
+      return { workspace, epoch: source.connectionEpoch, viewId };
+    },
     dispose() {
       stopPolling();
       void close(false);
