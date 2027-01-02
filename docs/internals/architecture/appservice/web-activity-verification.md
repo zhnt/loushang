@@ -18,3 +18,5 @@ Web 锁文件构建、Clippy、前端类型与生产构建通过。两个手动 
 ## 依赖与资源
 
 源码统计含注释空行。Web Rust 927 → 1322 行，新增 access、lifetime、policy 集中处理新增授权。原 Tauri 活动桥 253 → 18 行，通用操作集合 265 行归入 AppClient frontend。两端共用同一份逐操作状态与心跳，每个操作只留一份最新变化。Python 模块分析脚本不支持 Rust，按锁文件和源码核实，业务 crate 间 AppClient 入度 2、出度 0，Web 与 Tauri 各入度 0、出度 1。两端均只依赖 AppClient，无跨 crate 环或新增第三方依赖。Web 使用已有控制 View，未增加事件订阅、索引或历史读取。
+
+原始 npm run check:full 已通过，包括 216 个前端测试、原生格式化与两种配置检查。11I6 的两个超时场景在本轮通过。原有 Web Rust 测试 9 项全部通过。
