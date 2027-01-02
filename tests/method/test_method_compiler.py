@@ -42,6 +42,57 @@ def test_method_compiler_returns_single_turn_plan_with_main_step() -> None:
     assert step.projection["temperature"] == 0.2
 
 
+@pytest.mark.parametrize("plan_fields", [{}, {"plan_mode": "fixed", "steps": ["inspect", "verify"]}])
+def test_method_compiler_adds_composition_hints_to_each_step(plan_fields: dict[str, object]) -> None:
+    descriptor = MethodDescriptor(
+        id="method:task:review",
+        name="review",
+        description="Review changes.",
+        content="Review the diff carefully.",
+        kind="method_resource",
+        metadata={
+            "frontmatter": {
+                **plan_fields,
+                "allowed_skills": "review",
+                "suggested_tools": ["search", 7, "", "read"],
+                "expected_artifacts": ("report",),
+                "approval_gates": ["publish"],
+            },
+        },
+    )
+
+    plan = MethodCompiler().compile(descriptor)
+
+    for step in plan.steps:
+        assert step.projection["allowed_skills"] == ("review",)
+        assert step.projection["suggested_tools"] == ("search", "read")
+        assert step.projection["expected_artifacts"] == ("report",)
+        assert step.projection["approval_gates"] == ("publish",)
+
+
+def test_method_compiler_trims_hints_and_preserves_duplicates() -> None:
+    descriptor = MethodDescriptor(
+        id="method:task:review",
+        name="review",
+        description="",
+        content="Review changes.",
+        kind="method_resource",
+        metadata={
+            "frontmatter": {
+                "allowed_skills": " review ",
+                "suggested_tools": [" search", "  ", "read ", "search"],
+                "unrelated": "ignored",
+            },
+        },
+    )
+
+    step = MethodCompiler().compile(descriptor).steps[0]
+
+    assert step.projection["allowed_skills"] == ("review",)
+    assert step.projection["suggested_tools"] == ("search", "read", "search")
+    assert "unrelated" not in step.projection
+
+
 def test_method_compiler_uses_none_for_missing_hints() -> None:
     descriptor = MethodDescriptor(
         id="skill:debug",

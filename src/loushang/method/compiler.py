@@ -27,6 +27,7 @@ class MethodCompiler:
                 "content": descriptor.content,
                 "meta_role": descriptor.meta_role,
                 "temperature": _temperature_hint(descriptor.metadata),
+                **_composition_hints(frontmatter),
             },
         )
         return MethodPlan(
@@ -50,6 +51,7 @@ def _compile_fixed_plan(descriptor: MethodDescriptor, *, frontmatter: MappingABC
     step_constraints = _mapping_map_hint(frontmatter, "step_constraints")
     step_audit = _mapping_map_hint(frontmatter, "step_audit")
     temperature = _temperature_hint(descriptor.metadata)
+    composition_hints = _composition_hints(frontmatter)
     steps = tuple(
         MethodStep(
             id=step_id,
@@ -68,6 +70,7 @@ def _compile_fixed_plan(descriptor: MethodDescriptor, *, frontmatter: MappingABC
                 "step_count": len(step_ids),
                 "meta_role": descriptor.meta_role,
                 "temperature": temperature,
+                **composition_hints,
             },
             constraint=step_constraints.get(step_id, {}),
             audit=step_audit.get(step_id, {}),
@@ -120,6 +123,20 @@ def _frontmatter_hint(metadata: MappingABC[str, object]) -> MappingABC[str, obje
     if isinstance(frontmatter, MappingABC):
         return frontmatter
     return {}
+
+
+def _composition_hints(frontmatter: MappingABC[str, object]) -> dict[str, tuple[str, ...]]:
+    hints = {}
+    for key in ("allowed_skills", "suggested_tools", "expected_artifacts", "approval_gates"):
+        value = frontmatter.get(key)
+        if isinstance(value, str):
+            value = (value,)
+        if not isinstance(value, list | tuple):
+            continue
+        items = tuple(text for item in value if isinstance(item, str) and (text := item.strip()))
+        if items:
+            hints[key] = items
+    return hints
 
 
 def _string_hint(frontmatter: MappingABC[str, object], key: str) -> str | None:

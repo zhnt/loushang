@@ -34,6 +34,10 @@ class MethodProjector:
             system_guidance=f"Use the following method guidance when performing this turn:\n\n{method_content}",
             meta_role=_string_projection_value(step, "meta_role"),
             role_variant=step.role_variant,
+            allowed_skills=_string_tuple_projection_value(step, "allowed_skills"),
+            suggested_tools=_string_tuple_projection_value(step, "suggested_tools"),
+            expected_artifacts=_string_tuple_projection_value(step, "expected_artifacts"),
+            approval_gates=_string_tuple_projection_value(step, "approval_gates"),
             temperature=_float_projection_value(step, "temperature"),
             metadata={
                 "plan_facts": _plan_facts(plan),
@@ -50,6 +54,13 @@ def _string_projection_value(step: MethodStep, key: str) -> str | None:
     if isinstance(value, str) and value:
         return value
     return None
+
+
+def _string_tuple_projection_value(step: MethodStep, key: str) -> tuple[str, ...]:
+    value = step.projection.get(key)
+    if isinstance(value, tuple) and all(isinstance(item, str) for item in value):
+        return value
+    return ()
 
 
 def _float_projection_value(step: MethodStep, key: str) -> float | None:
