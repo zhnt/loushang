@@ -31,6 +31,9 @@ class Recipient(Lease, Protocol):
 class ServiceBindings:
     claim: Callable[[bytes, bytes], Awaitable[tuple[Recipient, bytes]]]
     offer: Callable[[str, int, int, bytes, bytes], Awaitable[tuple[Sender, bytes]]] | None
+    give: Callable[
+        [str, int, Callable[[str], None], Callable[[int, str], Awaitable[None]]], Awaitable[str],
+    ] | None = None
 
 
 async def _send(writer: asyncio.StreamWriter, data: bytes) -> None:
@@ -48,7 +51,7 @@ class Operation:
         self.protocol, self.show, self.alive = protocol, show, alive
         self.ask = ask
         self.pending: asyncio.Event | None = None
-        self.active = False
+        self.active = self.committed = False
         self.stopping = asyncio.Event()
         self.registration = token_bytes(16)
         self.port: Lease | None = None
@@ -120,6 +123,27 @@ class Operation:
                 if await source.readexactly(1) != b"K":
                     raise ValueError
                 await reader.ready()
+
+    async def handoff(self, attachment: str, generation: int, retire: Callable[[], None]) -> None:
+        async def confirm(pid: int, name: str) -> None:
+            self.pending = asyncio.Event()
+            try:
+                self._report(f"Give control of {name} to PID {pid}? /activity confirm")
+                await self.pending.wait()
+                self._current()
+                self.committed = True
+            finally:
+                self.pending = None
+
+        try:
+            assert self.protocol.give is not None
+            await self.protocol.give(attachment, generation, self._report, confirm)
+            self.show("Control transferred")
+            retire()
+        except Exception:
+            self.show("Transfer unconfirmed | verify control before continuing")
+            if self.committed and not self.alive():
+                retire()
 
     async def run(self, code: str | None, attachment: str = "", generation: int = 0) -> None:
         try:

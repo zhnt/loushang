@@ -6,6 +6,7 @@ import asyncio
 from secrets import compare_digest, token_bytes
 
 from ..framing import AsyncioStreamTransportV1, _SizedFramedStream
+from ..handoff.service import serve as serve_handoff
 from . import wire
 from .authority import RecipientV1, ShareV1, SharingV1
 from .service_wire import require
@@ -136,7 +137,17 @@ class Admission:
         stream: _SizedFramedStream, pipe: AsyncioStreamTransportV1,
     ) -> None:
         require(not self._closed)
-        if data.startswith(b"M1"):
+        if data.startswith((b"G1", b"J1")):
+            require(pid == self._pid and compare_digest(data[2:34], self._key))
+            giving = data.startswith(b"G1")
+
+            def alive() -> bool:
+                return not self._closed and (
+                    not giving or (not reader.at_eof() and not writer.is_closing())
+                )
+
+            await serve_handoff(self._authority.handoff, data, pid, reader, stream, alive)
+        elif data.startswith(b"M1"):
             require(78 < len(data) <= 206 and pid == self._pid
                     and compare_digest(data[2:34], self._key) and len(self._active) < 8)
             ticket = token_bytes(32)

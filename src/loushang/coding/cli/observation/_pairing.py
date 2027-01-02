@@ -86,7 +86,7 @@ class Pairing:
         self._status = self.shell.notice = message
 
     def command(self, args: list[str]) -> None:
-        if self._operations and (self._operations.work or args[:1] in (["service"], ["confirm"])):
+        if self._operations and (self._operations.work or args[:1] in (["service"], ["confirm"], ["handoff"])):
             if self.task and not self.task.done():
                 self.shell.notice = "Activity busy | /activity stop"
             else:

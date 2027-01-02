@@ -6,6 +6,7 @@ import asyncio
 from collections.abc import Callable
 from secrets import compare_digest
 
+from loushang.appserver.handoff.authority import Handoff
 from loushang.appserver.observation.authority import RecipientV1
 from loushang.appserver.protocol import AppErrorCodeV1, AppServiceError
 
@@ -27,8 +28,9 @@ class Sharing:
     def __init__(
         self, source: Callable[[str, int], tuple[
             set[Share], Callable[[], object], Callable[[], MuxObservationV1],
-        ]],
+        ]], handoff: Handoff,
     ) -> None:
+        self.handoff = handoff
         self._source = source
 
     def propose(

@@ -25,6 +25,8 @@ def build_managed_mux_parser(*, program: str, description: str, allow_observe: b
     parser = argparse.ArgumentParser(prog=program, description=description)
     commands = parser.add_subparsers(dest="action")
     if allow_observe:
+        receive = commands.add_parser("receive", help="receive control from another local client")
+        receive.add_argument("--server", required=True, help="exact existing service ID")
         observe = commands.add_parser("observe", help="wait for one local read-only activity share")
     new = commands.add_parser("new", help="create a named mux, start/reuse its service, and attach")
     new.add_argument("-s", "--name", required=True)
@@ -103,7 +105,7 @@ def parse_managed_mux_arguments(
         parser.error(f"--limit must be between 1 and {_MAX_MANAGED_LOG_TAIL}")
     if getattr(args, "trace_for", None) is not None and not 1 <= args.trace_for <= _MAX_MANAGED_TRACE_SECONDS:
         parser.error(f"--trace-for must be between 1 and {_MAX_MANAGED_TRACE_SECONDS} seconds")
-    if args.action in (None, "new", "attach") and (not stdin.isatty() or not stdout.isatty()):
+    if args.action in (None, "new", "attach", "receive") and (not stdin.isatty() or not stdout.isatty()):
         parser.error(f"interactive {parser.prog} requires a terminal on stdin and stdout")
     if args.action in ("stop", "close") and not args.yes and (not stdin.isatty() or not stdout.isatty()):
         parser.error("non-interactive " + args.action + " requires --yes")
@@ -125,7 +127,7 @@ def parse_managed_mux_arguments(
                 (require_service_alias if args.action == "server" else require_mux_name)(name)
             except ManagedContractError:
                 parser.error("invalid service alias" if args.action == "server" else "invalid mux name")
-    if args.action in ("stop", "close", "close-status", "create", "create-status", "status", "logs"):
+    if args.action in ("receive", "stop", "close", "close-status", "create", "create-status", "status", "logs"):
         try:
             if args.server is not None:
                 if args.action in ("stop", "status", "logs") and _HEX64.fullmatch(args.server) is None:

@@ -3,6 +3,7 @@
 from collections.abc import Callable
 from typing import Protocol
 
+from ..handoff.authority import Handoff
 from . import MuxObservationV1
 
 
@@ -18,6 +19,9 @@ class ShareV1(Protocol):
 
 
 class SharingV1(Protocol):
+    @property
+    def handoff(self) -> Handoff: ...
+
     def propose(
         self, attachment_id: str, generation: int, pid: int,
         sender: bytes, recipient: bytes, challenge: bytes, revoked: Callable[[], None],

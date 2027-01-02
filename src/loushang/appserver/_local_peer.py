@@ -175,7 +175,7 @@ class _LocalPeer:
                 self._connection = AppServerConnectionV1(
                     self._scope, frames, profile=self._profile,
                     phase_timeout=self._timeout, discovery=discovery,
-                    execution=execution,
+                    execution=execution, lost=self.fence_sharing,
                     managed_mux=managed_mux,
                     managed_mux_close=managed_mux_close,
                 )

@@ -55,6 +55,7 @@ from ._scope_interactions import _ScopeInteractions
 from .execution_registry import ExecutionErrorCodeV1, ExecutionServiceErrorV1
 from .execution_service import ScopedExecutionClientV1
 from .goal import ScopedGoalClientV1, ScopedGoalExecutionObserverV1
+from .handoff.registry import Offer, Port, Registry, require
 from .method_work import ScopedMethodWorkClientV1
 from .observation import MuxObservationV1
 from .observation._grants import _ObservationGrants
@@ -84,9 +85,13 @@ class _Controller:
     fenced: bool = False
     observations: _ObservationGrants | None = None
 
+    moving: bool = False
+    offer: Offer[_Controller] | None = None
     shares: set[Share] = field(default_factory=set)
 
     def revoke_observations(self) -> None:
+        if self.offer is not None:
+            self.offer.cancel()
         for share in tuple(self.shares):
             share.close()
         if self.observations is not None:
@@ -116,6 +121,7 @@ class ScopedAppServiceV1:
         self._timeout = float(close_timeout)
         self._scopes: set[ScopedAppServicePortV1] = set()
         self._controllers: dict[str, _Controller] = {}
+        self._offers: Registry[_Controller] = Registry()
         self._opening = 0
         self._creating = 0
         self._closed = False
@@ -158,7 +164,43 @@ class ScopedAppServiceV1:
             return (controller.shares, lambda: self._activity(controller, value, project=False),
                     lambda: self.grant_mux_observation(scope, value))
 
-        return Sharing(source)
+        def offer(
+            attachment_id: str, generation: int, pid: int, alive: Callable[[], bool],
+        ) -> Offer[_Controller]:
+            slot = scope._attachment(attachment_id, generation)
+            value = slot.attachment
+            assert value is not None
+            require(slot.offer is None and alive())
+            scope._controller(slot.mux_id)
+            self._activity(slot, value, project=False)
+
+            def valid() -> bool:
+                self._activity(slot, value, project=False)
+                return slot.offer is intent and alive()
+
+            def remove() -> None:
+                slot.offer = None
+
+            intent = Offer(self._offers, slot, value.mux_space.name, pid, valid, remove)
+            slot.offer = intent
+            return intent
+
+        def join(locator: bytes, pid: int, alive: Callable[[], bool]) -> Offer[_Controller]:
+            scope._require_open()
+            require(not scope._used and not scope._controllers)
+            scope._used = scope._restricted = True
+            intent = self._offers.pending.get(locator)
+            if intent is None or intent.source.scope is scope:
+                raise AppServiceError(AppErrorCodeV1.PERMISSION_DENIED)
+
+            def release() -> None:
+                scope._incoming = None
+
+            intent.join(pid, lambda: not scope._closed and alive(), release)
+            scope._incoming = intent
+            return intent
+
+        return Sharing(source, Port(offer, join))
 
     def grant_mux_observation(
         self, scope: ScopedAppServicePortV1, attachment: MuxAttachmentV1,
@@ -185,13 +227,21 @@ class ScopedAppServiceV1:
         scope = controller.scope
         scope._require_open()
         service._require_open()
-        pair = service._attachments.get(value.attachment_id)
         if (
-            pair is None or controller.fenced or controller.cleanup is not None
+            controller.fenced or controller.cleanup is not None
             or controller.attachment is not value or scope not in self._scopes
             or self._controllers.get(controller.mux_id) is not controller
             or scope._controllers.get(controller.mux_id) is not controller
         ):
+            raise AppServiceError(AppErrorCodeV1.STALE_ATTACHMENT)
+        return self._verify(controller, value, project)
+
+    def _verify(
+        self, controller: _Controller, value: MuxAttachmentV1, project: bool,
+    ) -> tuple[int, ...]:
+        service = self._service
+        pair = service._attachments.get(value.attachment_id)
+        if pair is None:
             raise AppServiceError(AppErrorCodeV1.STALE_ATTACHMENT)
         mux, attachment = pair
         if (
@@ -208,6 +258,7 @@ class ScopedAppServiceV1:
             session = member.session
             if (
                 member.member_id != attached.member.member_id
+                or attachment.member_ids.get(session.identity.session_id) != member.member_id
                 or session.identity is not attached.member.session
                 or service._sessions.get(session.identity.session_id) is not session
                 or not session._accepting
@@ -300,6 +351,8 @@ class ScopedAppServiceV1:
             await asyncio.wait({operation}, timeout=self._timeout)
             if not operation.done():
                 raise AppServiceError(AppErrorCodeV1.CLEANUP_INCOMPLETE)
+        if self._controllers.get(controller.mux_id) is not controller:
+            return
         await self._reset_attachment(controller)
         if self._controllers.get(controller.mux_id) is controller:
             self._controllers.pop(controller.mux_id)
@@ -318,6 +371,9 @@ class AppClientScopeV1:
     def __init__(self, owner: ScopedAppServiceV1, *, _token: object) -> None:
         if _token is not owner:
             raise TypeError("client scopes require the application factory")
+        self._used = self._restricted = False
+        self._incoming: Offer[_Controller] | None = None
+        self._retired: set[str] = set()
         self._owner = owner
         self._service = owner._service
         self._discovery = (
@@ -391,6 +447,8 @@ class AppClientScopeV1:
         return self if self._service._managed_mux is not None else None
 
     async def create_managed_mux(self, request: ManagedMuxCreateV1) -> ManagedMuxCreatedV1:
+        require(not self._restricted)
+        self._used = True
         self._require_open()
         self._service._require_request(request, ManagedMuxCreateV1)
         if self._service._managed_mux is None:
@@ -408,6 +466,8 @@ class AppClientScopeV1:
         return self if binding is not None and binding.closing is not None else None
 
     async def close_managed_mux(self, request: ManagedMuxCloseV1) -> ManagedMuxCloseStateV1:
+        require(not self._restricted)
+        self._used = True
         self._require_open()
         self._service._require_request(request, ManagedMuxCloseV1)
         if self.managed_mux_close_client is None:
@@ -422,6 +482,8 @@ class AppClientScopeV1:
         return await self._owner._operations.execute(lambda: self._service.read_managed_mux_close(request), control=True)
 
     async def create_mux(self, request: MuxCreateV1) -> MuxSpaceV1:
+        require(not self._restricted)
+        self._used = True
         self._require_open()
         self._service._require_legacy_mux_mutation()
         self._service._require_request(request, MuxCreateV1)
@@ -464,7 +526,7 @@ class AppClientScopeV1:
     def _controller(self, mux_id: str) -> _Controller:
         self._require_open()
         controller = self._controllers.get(mux_id)
-        if controller is None or controller.cleanup is not None:
+        if controller is None or controller.moving or controller.cleanup is not None:
             raise AppServiceError(AppErrorCodeV1.STALE_ATTACHMENT)
         if controller.operation is not None and not controller.operation.done():
             raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
@@ -480,7 +542,18 @@ class AppClientScopeV1:
 
     async def attach_mux(self, request: MuxAttachV1) -> MuxAttachmentV1:
         self._service._require_request(request, MuxAttachV1)
+        self._used = True
+        if self._restricted:
+            intent, self._incoming = self._incoming, None
+            if intent is None:
+                raise AppServiceError(AppErrorCodeV1.PERMISSION_DENIED)
+            try:
+                mux = await self._canonical(request.selector)
+                return await self._take_control(intent, request, mux)
+            finally:
+                intent.cancel()
         mux = await self._canonical(request.selector)
+        require(mux.mux_space_id not in self._retired)
         controller = self._owner._controllers.get(mux.mux_space_id)
         fresh = controller is None
         if controller is not None and controller.scope is not self:
@@ -516,6 +589,69 @@ class AppClientScopeV1:
             self._owner._controllers[selected.mux_id] = selected
             self._controllers[selected.mux_id] = selected
         return await asyncio.shield(task)
+
+    async def _take_control(
+        self, intent: Offer[_Controller], request: MuxAttachV1, mux: MuxSpaceV1,
+    ) -> MuxAttachmentV1:
+        owner, old = self._owner, intent.source
+        intent.ready()
+        original = old.attachment
+        if original is None or original.mux_space != mux or old.offer is not intent:
+            raise AppServiceError(AppErrorCodeV1.STALE_ATTACHMENT)
+        old.scope._controller(old.mux_id)
+        require(owner._interactions.transferable(original.attachment_id))
+        sessions = frozenset(item.session.session_id for item in mux.members)
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + owner._timeout
+
+        async def switch() -> MuxAttachmentV1:
+            try:
+                async with asyncio.timeout_at(deadline):
+                    await owner._reset_attachment(old)
+                    await owner._operations.join_sessions(sessions)
+                    await owner._interactions.settle_unowned(sessions)
+                    self._require_open()
+                    value = await self._service.attach_mux(replace(
+                        request, selector=MuxSelectorV1(mux_space_id=old.mux_id)
+                    ))
+                    old.attachment = value  # Provisional. Only old cleanup can release it.
+                    await owner._interactions.settle_unowned(sessions)
+                    self._require_open()
+                    require(self in owner._scopes and not self._controllers
+                            and old.operation is asyncio.current_task()
+                            and owner._controllers.get(old.mux_id) is old
+                            and old.scope._controllers.get(old.mux_id) is old
+                            and value.mux_space == mux
+                            and value.controller_generation > original.controller_generation)
+                    owner._verify(old, value, False)
+                    new = _Controller(self, old.mux_id, value)
+                    require(loop.time() < deadline)
+                    # No await from this final connection check through publication.
+                    intent.publish()
+                    del old.scope._controllers[old.mux_id]
+                    old.attachment = None
+                    owner._controllers[old.mux_id] = self._controllers[old.mux_id] = new
+                    self._restricted = False
+                    return value
+            except BaseException:
+                intent.finish()
+                if old.attachment is not original:
+                    await owner._release_controller(old)
+                raise
+
+        task = owner._operations.admit(switch)
+        intent.begin()
+        old.moving = True
+        old.scope._retired.intersection_update(self._service._mux_by_id)
+        old.scope._retired.add(old.mux_id)
+        old.operation = task
+        old.fence()
+        try:
+            async with asyncio.timeout_at(deadline):
+                return await asyncio.shield(task)
+        except TimeoutError:
+            intent.finish()
+            raise AppServiceError(AppErrorCodeV1.CLEANUP_INCOMPLETE) from None
 
     def _attachment(self, attachment_id: str, generation: int) -> _Controller:
         self._require_open()
@@ -757,6 +893,8 @@ class AppClientScopeV1:
 
     async def close(self) -> None:
         self._closed = True
+        if self._incoming is not None:
+            self._incoming.cancel()
         if self._execution_client is not None:
             self._execution_client.detach()
         if self._discovery is not None:

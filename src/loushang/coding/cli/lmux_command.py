@@ -13,6 +13,7 @@ from loushang.coding.hosted.managed.service import ServiceControlError
 
 if TYPE_CHECKING:
     import asyncio
+    from collections.abc import Awaitable, Callable
 
     from loushang.apphost.integrations._managed_mux_command import (
         _ShellFactory,
@@ -43,6 +44,7 @@ def _protocol() -> ProtocolBindings:
 
 
 def _service_protocol(connection: ManagedConnectionLeaseV1 | None) -> ServiceBindings:
+    from loushang.appserver.handoff.client import exchange
     from loushang.appserver.local import open_activity_stream
     from loushang.appserver.observation.service_client import Manager, Receiver
     from loushang.appserver.observation.service_wire import Introduction
@@ -63,7 +65,18 @@ def _service_protocol(connection: ManagedConnectionLeaseV1 | None) -> ServiceBin
         intro = await manager.propose(control, attachment, generation, pid, sender, recipient)
         return manager, intro.encode()
 
-    return ServiceBindings(claim, offer if connection is not None else None)
+    async def give(
+        attachment: str, generation: int, show: Callable[[str], None],
+        consent: Callable[[int, str], Awaitable[None]],
+    ) -> str:
+        assert connection is not None
+        control = connection.activity
+        return await exchange(
+            await open_activity_stream(control.endpoint), control.value, consent,
+            attachment=attachment, generation=generation, show=show,
+        )
+
+    return ServiceBindings(claim, offer if connection else None, give if connection else None)
 
 
 def observe_service(stdin: TextIO, stdout: TextIO) -> int:
@@ -84,6 +97,18 @@ class ManagedMuxCommand(_ManagedMuxCommandLifecycle["HostedMuxShellV1"]):
     _managed_launch = _MANAGED_LAUNCH
     _managed_command_name = "lmux"
     _managed_safe_errors = (ServiceControlError,)
+
+    async def _receive_handoff(self, connection: ManagedConnectionLeaseV1) -> str:
+        from loushang.appserver.handoff.client import exchange
+        from loushang.appserver.local import open_activity_stream
+
+        from .handoff import receive
+
+        async def claim(code: str, confirm: Callable[[int, str], Awaitable[None]]) -> str:
+            control = connection.activity
+            return await exchange(await open_activity_stream(control.endpoint), control.value, confirm, code=code)
+
+        return await receive(claim, self.stdin, self.stdout)
 
     def _bind_presentation(self) -> tuple[_ShellFactory[HostedMuxShellV1], _TerminalRunner[HostedMuxShellV1]]:
         from loushang.harnesstui.mux.launch import (

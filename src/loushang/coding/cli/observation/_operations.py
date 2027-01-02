@@ -33,6 +33,9 @@ class Operations:
         elif args[0] == "stop":
             for number, (op, task) in tuple(self.work.items()):
                 if len(args) == 1 or args[1:] == [str(number)]:
+                    if op.committed:
+                        self.shell.notice = "Final confirmation sent | awaiting control status"
+                        continue
                     op.stopping.set()
                     op.status = "Stopping"
                     self.shell.notice = f"{number} stopping | confirmation pending"
@@ -40,28 +43,30 @@ class Operations:
                         task.cancel()
         elif len(self.work) >= 8 or any(not op.active or op.stopping.is_set() for op, _ in self.work.values()):
             self.shell.notice = "Service activity busy"
+        elif args == ["handoff"]:
+            self._start(None, handoff=True)
         elif args == ["service", "watch"] and not any(op.reader for op, _ in self.work.values()):
             self._start(None)
         elif len(args) == 3 and args[:2] == ["service", "share"]:
             self._start(args[-1])
         else:
-            self.shell.notice = "/activity service watch | service share CODE | confirm | stop N"
+            self.shell.notice = "/activity service watch | service share CODE | handoff | confirm | stop N"
 
     def _poll(self, state: HostedMuxState | None) -> None:
         for key, view in self._sources.items():
-            if not view.current(state):
+            if not self.work[key][0].committed and not view.current(state):
                 view.close()
                 self.command(["stop", str(key)])
 
-    def _start(self, code: str | None) -> None:
+    def _start(self, code: str | None, *, handoff: bool = False) -> None:
         protocol = self.protocol()
-        if code and not protocol.offer:
+        if (code and not protocol.offer) or (handoff and not protocol.give):
             self.shell.notice = "Start lmux new or attach with --service-activity to share"
             return
         self._serial += 1
         key = self._serial
         shell, state = self.shell, self.shell.state
-        view = ActivityView(shell, state) if code else None
+        view = ActivityView(shell, state) if code or handoff else None
 
         if view:
             self._sources[key] = view
@@ -75,7 +80,15 @@ class Operations:
             return view.current(shell.state) if view else not shell.exit_requested
 
         op = Operation(protocol, report, active)
-        task = asyncio.create_task(op.run(code, state.attachment_id, state.controller_generation))
+
+        def retire() -> None:
+            if shell.state is state:
+                shell.exit_requested = True
+
+        task = asyncio.create_task(
+            op.handoff(state.attachment_id, state.controller_generation, retire)
+            if handoff else op.run(code, state.attachment_id, state.controller_generation)
+        )
         self.work[key] = (op, task)
 
         def done(finished: asyncio.Task[None]) -> None:
@@ -92,4 +105,7 @@ class Operations:
 
     async def close(self) -> None:
         self.command(["stop"])
+        for op, task in self.work.values():
+            if op.committed:
+                task.cancel()
         await asyncio.gather(*(task for _, task in self.work.values()), return_exceptions=True)
