@@ -121,3 +121,37 @@ it("starts exactly once during the development remount", async () => {
   expect(call).toHaveBeenCalledTimes(1);
   expect(screen.getByText("S1-unique")).toBeVisible();
 });
+
+it("retires the original registration before the final confirmation, including lost replies", async () => {
+  vi.useFakeTimers();
+  const retireControl = vi.fn();
+  const client = { activityTarget: () => ({ workspace: "dev", viewId: "old", epoch: "2" }), retireControl };
+  const call = vi.fn().mockResolvedValueOnce({ phase: "confirm", pid: 94, mux: "dev" })
+    .mockImplementationOnce(async () => {
+      expect(retireControl).toHaveBeenCalledTimes(1);
+      throw new Error("lost acknowledgement");
+    }).mockResolvedValue(null);
+  render(<ActivityPanel call={call} close={vi.fn()} client={client} adopt={vi.fn()} />);
+  fireEvent.click(screen.getByText("Give control"));
+  await advance(0);
+  expect(retireControl).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText("Confirm transfer"));
+  await advance(6000);
+  expect(screen.getByText(/Transfer unconfirmed/)).toBeVisible();
+  expect(call.mock.calls.filter(([, req]) => req.action === "confirm")).toHaveLength(1);
+});
+
+it("adopts only the registration returned after explicit consent", async () => {
+  vi.useFakeTimers();
+  const adopt = vi.fn();
+  const call = vi.fn().mockResolvedValueOnce({ phase: "confirm", pid: 44, mux: "dev" })
+    .mockResolvedValueOnce({ phase: "received", workspace: "@handoff-test", viewId: "new" });
+  render(<ActivityPanel call={call} close={vi.fn()} adopt={adopt} />);
+  fireEvent.change(screen.getByLabelText("Transfer code"), { target: { value: "T1-" + "1".repeat(32) } });
+  fireEvent.click(screen.getByText("Receive control"));
+  await advance(0);
+  expect(adopt).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText("Accept control"));
+  await advance(0);
+  expect(adopt).toHaveBeenCalledWith("@handoff-test", "new");
+});

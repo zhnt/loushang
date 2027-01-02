@@ -50,7 +50,22 @@ try {
   }
   await panel();
   assert.equal(await button("Watch another client").count(),0);
-  if (mode === "share") {
+  if (mode === "handoff") {
+    const code = (await command.next()).value;
+    await page.getByLabel("Transfer code").fill(code);
+    await button("Receive control").click();
+    await button("Accept control").click();
+    await page.locator(".activity-panel").waitFor({ state: "hidden" });
+    await page.waitForFunction(() => !document.querySelector(".activity-panel"));
+    await panel();
+    await button("Give control").click();
+    console.log("ready");
+    const offered = page.locator(".activity-panel code");
+    await offered.waitFor();
+    console.log(await offered.textContent());
+    await button("Confirm transfer").click({ timeout: 90000 });
+    await page.getByText("Control transferred", { exact: true }).waitFor();
+  } else if (mode === "share") {
     const code = (await command.next()).value;
     await page.getByLabel("Pairing code").fill(code);
     await button("Share this workspace").click();

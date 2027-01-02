@@ -17,6 +17,7 @@ import type { WorkspacePreview, WorkspacePreviewRequest, WorkspacePreviewScope }
 /** Same projection/contracts as desktop; authoritative snapshots arrive from AppHost. */
 export interface WebLiveClient extends HarnessClientUiPort {
   activityTarget?(): { workspace: string; epoch: string; viewId: string } | undefined;
+  retireControl?(): void;
   dispose(): void;
   suspend(): Promise<() => void>;
 }
@@ -39,21 +40,22 @@ export function clientDirectoryControls(connectionId?: string) {
   };
 }
 
-export function createWebLiveClient(workspace: string, connectionId?: string): WebLiveClient {
+export function createWebLiveClient(workspace: string, connectionId?: string, receivedId?: string): WebLiveClient {
   const listeners = new Set<(snapshot: ClientSnapshot) => void>();
   const connections = new Set<(state: "disconnected" | "resync-required") => void>();
   let current: ClientSnapshot | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let generation = 0;
   let running: Promise<ClientSnapshot> | null = null;
-  let viewId: string | undefined;
+  let viewId = receivedId;
+  let retired = false;
   let suspended = false;
   let hasActiveTurn = false;
   let submissions = 0;
   let missedPolls = 0;
   let closing: Promise<unknown> | undefined;
   const call = <T,>(action: string, input = {}): Promise<T> =>
-    viewId ? webRequest<T>({ operation: "live", workspace, viewId, action, input }, connectionId)
+    viewId && !retired ? webRequest<T>({ operation: "live", workspace, viewId, action, input }, connectionId)
       : Promise.reject(new Error("connection_failed"));
   const publish = (snapshot: ClientSnapshot) => {
     for (const listener of listeners) listener(snapshot);
@@ -81,7 +83,7 @@ export function createWebLiveClient(workspace: string, connectionId?: string): W
     return closing;
   }
   const refresh = (): Promise<ClientSnapshot> => {
-    if (suspended) return Promise.reject(new Error("connection_suspended"));
+    if (retired || (receivedId && !viewId) || suspended) return Promise.reject(new Error("connection_suspended"));
     const serial = generation;
     const id = viewId ??= randomId();
     running ??= Promise.resolve(closing).then(() => {
@@ -108,7 +110,7 @@ export function createWebLiveClient(workspace: string, connectionId?: string): W
   // Leaving a workspace is navigation, not a controller detach. The Host
   // denies outstanding approvals on detach, so renew the view until idle.
   function releaseIfIdle() {
-    if (listeners.size || submissions || (hasActiveTurn && missedPolls < 3)) return;
+    if (listeners.size || submissions || (!receivedId && hasActiveTurn && missedPolls < 3)) return;
     stopPolling();
     void close();
   }
@@ -137,7 +139,7 @@ export function createWebLiveClient(workspace: string, connectionId?: string): W
   };
   function previewScope(input: WorkspacePreviewScope) {
     const source = current?.source;
-    if (!viewId || source?.kind !== "live" || source.serviceInstanceId !== input.serviceInstanceId
+    if (receivedId || !viewId || source?.kind !== "live" || source.serviceInstanceId !== input.serviceInstanceId
       || source.connectionEpoch !== input.connectionEpoch) throw new Error("instance_changed");
     const fingerprint = current?.sessions.find((session) => session.id === input.sessionId)?.context.scopeFingerprint;
     if (!fingerprint) throw new Error("permission_denied");
@@ -155,20 +157,25 @@ export function createWebLiveClient(workspace: string, connectionId?: string): W
     return result;
   }
 
-  const clientDirectories = clientDirectoryControls(connectionId);
+  const clientDirectories = receivedId ? undefined : clientDirectoryControls(connectionId);
   const pageHidden = () => {
     stopPolling();
     // A native WebView reload can rejoin the same Rust worker within its
     // existing lease. Never retain the old renderer’s decision capability.
-    if (isTauri() && hasActiveTurn) {
+    if (!receivedId && isTauri() && hasActiveTurn) {
       viewId = undefined;
       invalidate();
     } else void close();
   };
   return {
+    retireControl() {
+      retired = suspended = true;
+      stopPolling();
+      invalidate();
+    },
     activityTarget() {
       const source = current?.source;
-      if (suspended || !viewId || source?.kind !== "live" || (connectionId !== "local" && !(connectionId === undefined && signedIn()))) return;
+      if (retired || suspended || !viewId || source?.kind !== "live" || (connectionId !== "local" && !(connectionId === undefined && signedIn()))) return;
       return { workspace, epoch: source.connectionEpoch, viewId };
     },
     dispose() {
@@ -189,7 +196,7 @@ export function createWebLiveClient(workspace: string, connectionId?: string): W
     subscribe: () => () => {},
     subscribeSnapshots(listener) {
       listeners.add(listener);
-      if (timer === undefined) {
+      if (!retired && timer === undefined) {
         missedPolls = 0;
         const serial = ++generation;
         timer = setTimeout(() => void poll(serial), 500);
@@ -208,7 +215,7 @@ export function createWebLiveClient(workspace: string, connectionId?: string): W
       return () => { suspended = false; };
     },
     async requestResync() {
-      if (hasActiveTurn) invalidate(false);
+      if (receivedId || hasActiveTurn) invalidate(false);
       else await close(false);
       publish(await refresh());
     },

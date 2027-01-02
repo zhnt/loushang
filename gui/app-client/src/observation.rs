@@ -1,4 +1,6 @@
 //! Read-only activity over a dedicated, explicitly paired local channel.
+#[cfg(all(target_os = "linux", feature = "frontend"))]
+pub(crate) mod handoff;
 #[cfg(target_os = "linux")]
 pub mod pairing;
 #[cfg(target_os = "linux")]

@@ -7,22 +7,28 @@ import type { WebLiveClient } from "../client/webLiveClient";
 import "./activity.css";
 
 type Status = {
-  phase: "connecting" | "waiting" | "confirm" | "sharing" | "watching" | "stopping" | "stopped" | "disconnected";
+  phase: "connecting" | "waiting" | "confirm" | "sharing" | "watching" | "stopping" | "stopped" | "disconnected" | "received" | "transferred" | "unconfirmed";
+  mux?: string;
+  workspace?: string;
+  viewId?: string;
   code?: string;
   cursors?: string[];
   pid?: number;
 };
-type Start = { action: "watch" | "serviceWatch" } |
+type Adopt = (workspace: string, id: string) => void;
+type Start = { action: "give"; workspace: string; epoch: string; viewId: string } |
+  { action: "receive"; code: string } | { action: "watch" | "serviceWatch" } |
   { action: "share" | "serviceShare"; code: string; workspace: string; epoch: string; viewId: string };
 type Request = Start | { action: "status" | "stop" | "confirm" };
 type Call = (id: string, request: Request) => Promise<Status | null>;
-type Client = Pick<WebLiveClient, "activityTarget">;
+type Client = Pick<WebLiveClient, "activityTarget" | "retireControl">;
 type Session = { id: string; request: Start; service: boolean; owner?: Client };
 const native: Call = (id, request) => signedIn()
   ? accessRequest("activity", { id, request }, request.action === "stop")
   : invoke("pair_activity", { id, request });
 
-function ActivityLink({ session, client, call, finish, ready }: {
+function ActivityLink({ session, client, call, finish, ready, adopt }: {
+  adopt?: Adopt;
   session: Session; client?: Client; call: Call;
   finish: (id: string, result?: Status["phase"]) => void;
   ready: (id: string) => void;
@@ -32,7 +38,11 @@ function ActivityLink({ session, client, call, finish, ready }: {
   const [updates, setUpdates] = useState<number[]>([]);
   const submit = useRef<(action: "stop" | "confirm") => void>(() => {});
   const { id, request, service } = session;
+  const transfer = request.action === "give" || request.action === "receive";
+  const received = useRef(adopt);
+  received.current = adopt;
   useEffect(() => {
+    let committed = false;
     let active = true;
     let last: string[] | undefined;
     let next: number | undefined;
@@ -48,7 +58,7 @@ function ActivityLink({ session, client, call, finish, ready }: {
     function disconnected() {
       if (!active) return;
       stop();
-      finish(id, "disconnected");
+      finish(id, committed ? "unconfirmed" : "disconnected");
     }
     async function poll(input: Request) {
       if (!active) return;
@@ -56,10 +66,14 @@ function ActivityLink({ session, client, call, finish, ready }: {
       window.clearTimeout(next);
       window.clearTimeout(deadline);
       try {
-        if ("viewId" in request) {
+        if (!committed && "viewId" in request) {
           const current = client?.activityTarget?.();
           if (current?.viewId !== request.viewId || current.epoch !== request.epoch ||
               current.workspace !== request.workspace) return disconnected();
+        }
+        if (input.action === "confirm" && request.action === "give") {
+          committed = true;
+          client?.retireControl?.();
         }
         deadline = window.setTimeout(disconnected, 5000);
         const result = await call(id, input);
@@ -70,6 +84,17 @@ function ActivityLink({ session, client, call, finish, ready }: {
         if (revision !== serial) return;
         window.clearTimeout(deadline);
         if (!result || result.phase === "disconnected") return disconnected();
+        if (result.phase === "received" && result.workspace && result.viewId) {
+          active = false;
+          finish(id, "received");
+          received.current?.(result.workspace, result.viewId);
+          return;
+        }
+        if (result.phase === "transferred") {
+          active = false;
+          finish(id, "transferred");
+          return;
+        }
         if (result.phase === "stopped") {
           active = false;
           finish(id, "stopped");
@@ -107,14 +132,15 @@ function ActivityLink({ session, client, call, finish, ready }: {
   }, [call, session, client, finish, ready, request, id, service]);
 
   return <section className="activity-link">
-    {service && <strong>{t("observer.service")}</strong>}
+    {service && <strong>{transfer ? t("observer.control") : t("observer.service")}</strong>}
     {status.phase === "confirm" && status.pid ? <>
-      <p>{t("observer.consent", { pid: status.pid })}</p>
-      <button type="button" onClick={() => submit.current("confirm")}>
-        {"viewId" in request ? t("observer.allowShare") : t("observer.allowWatch")}
+      <p>{transfer && status.mux ? t("observer.checkControl", { mux: status.mux, pid: status.pid }) : t("observer.consent", { pid: status.pid })}</p>
+      <button type="button" disabled={transfer && !status.mux} onClick={() => submit.current("confirm")}>
+        {request.action === "give" ? t("observer.giveYes") : request.action === "receive" ? t("observer.receiveYes")
+          : "viewId" in request ? t("observer.allowShare") : t("observer.allowWatch")}
       </button>
     </> : status.phase === "waiting" ? <>
-      <p>{service ? t("observer.serviceInstruction") : t("observer.instruction")}</p><code>{status.code}</code>
+      <p>{transfer ? t("observer.transferInstruction") : service ? t("observer.serviceInstruction") : t("observer.instruction")}</p><code>{status.code}</code>
     </> : status.phase === "watching" ? <section className="activity-window">
       <header><strong>{t("observer.title")}</strong><span>{t("observer.readOnly")}</span></header>
       {!updates.length ? <div role="status">{t("observer.empty")}</div> :
@@ -135,10 +161,12 @@ function ActivityLink({ session, client, call, finish, ready }: {
   </section>;
 }
 
-export function ActivityPanel({ client, close, call = native }: {
+export function ActivityPanel({ client, close, call = native, adopt }: {
+  adopt?: Adopt;
   client?: Client; close: () => void; call?: Call;
 }) {
   const { t } = useTranslation("shell");
+  const [transferCode, setTransferCode] = useState("");
   const [code, setCode] = useState("");
   const [links, setLinks] = useState<Session[]>([]);
   const [pending, setPending] = useState<string>();
@@ -153,17 +181,20 @@ export function ActivityPanel({ client, close, call = native }: {
   function begin(request: Start) {
     const id = randomId();
     setCode("");
+    setTransferCode("");
     setOutcome(undefined);
     setPending(id);
-    setLinks(values => [...values, { id, request, service: request.action.startsWith("service"),
+    setLinks(values => [...values, { id, request, service: ["receive", "give"].includes(request.action) || request.action.startsWith("service"),
       owner: "viewId" in request ? client : undefined }]);
   }
   return <aside className="activity-panel" aria-label={t("observer.pair")}>
     <header><strong>{t("observer.pair")}</strong>
       <button type="button" onClick={close}>{t("observer.close")}</button></header>
-    {links.map(link => <ActivityLink key={link.id} session={link} call={call}
+    {links.map(link => <ActivityLink key={link.id} session={link} call={call} adopt={adopt}
       client={"viewId" in link.request ? client : undefined} finish={finish} ready={ready} />)}
     {outcome === "disconnected" && <p role="status">{t("observer.disconnected")}</p>}
+    {outcome === "unconfirmed" && <p role="status">{t("observer.unconfirmed")}</p>}
+    {outcome === "transferred" && <p role="status">{t("observer.transferred")}</p>}
     {outcome === "stopped" && <p role="status">{t("observer.stopped")}</p>}
     {!pending && links.length < 8 && links.every(link => link.service) && <>
       {!signedIn() && !links.length && <>
@@ -172,6 +203,15 @@ export function ActivityPanel({ client, close, call = native }: {
       </>}
       {links.every(link => "viewId" in link.request) &&
         <button type="button" onClick={() => begin({ action: "serviceWatch" })}>{t("observer.serviceWatch")}</button>}
+      {adopt && <>
+        {!signedIn() && <p>{t("observer.transferSetup")}</p>}
+        {target && <button type="button" onClick={() => begin({ action: "give", ...target })}>{t("observer.give")}</button>}
+        <form onSubmit={event => { event.preventDefault(); begin({ action: "receive", code: transferCode }); }}>
+          <label>{t("observer.transferCode")}<input autoComplete="off" spellCheck={false} maxLength={35}
+            value={transferCode} onChange={e => setTransferCode(e.target.value)} /></label>
+          <button type="submit" disabled={!/^T1-[0-9a-f]{32}$/.test(transferCode)}>{t("observer.receive")}</button>
+        </form>
+      </>}
       {target && <form onSubmit={(e) => {
         e.preventDefault();
         begin({ action: code.trim().startsWith("S1-") ? "serviceShare" : "share", code: code.trim(), ...target });

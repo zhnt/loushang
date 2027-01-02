@@ -20,7 +20,7 @@ pub(crate) struct Source {
 fn input(stream: &UnixStream, until: Instant) -> Deadline<'_> {
     Deadline { stream, until }
 }
-fn service(intro: &[u8; 52]) -> io::Result<UnixStream> {
+pub(super) fn service(intro: &[u8; 52]) -> io::Result<UnixStream> {
     let pid = i32::from_be_bytes(intro[..4].try_into().map_err(|_| invalid())?);
     let address = u128::from_be_bytes(intro[4..20].try_into().map_err(|_| invalid())?);
     dial_endpoint(&format!("loushang.service.activity.1.{address:032x}"), pid)

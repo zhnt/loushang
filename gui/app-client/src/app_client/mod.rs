@@ -531,8 +531,14 @@ fn run_attempt(
             recovery,
         )
     };
+    #[cfg(all(target_os = "linux", feature = "frontend"))]
+    let receipt = client.2.as_ref().and_then(|s| s.2.as_ref());
+    #[cfg(all(target_os = "linux", feature = "frontend"))]
+    let taking = receipt.is_some();
+    #[cfg(not(all(target_os = "linux", feature = "frontend")))]
+    let taking = false;
     let (stream, _cancel_owner, mut channel, hello) = open(interactive).or_else(|()| {
-        if interactive && client.1.get() == "goal_recovery_negotiation" {
+        if !taking && interactive && client.1.get() == "goal_recovery_negotiation" {
             // Old Hosts close on an unrecognized echo. Try their original shape
             // on a fresh authenticated channel with the same startup deadline.
             open(false)
@@ -543,6 +549,17 @@ fn run_attempt(
     let instance = &hello.service_instance_id;
     if attach {
         client.1.set("attachment_unavailable");
+        #[cfg(all(target_os = "linux", feature = "frontend"))]
+        let selected = if let Some(receipt) = receipt {
+            let slot = client.2.as_ref().and_then(|s| s.1.as_ref()).ok_or(())?;
+            let intro = slot.lock().map_err(|_| ())?.introduction.ok_or(())?;
+            deadline.enter_session()?;
+            Some(crate::observation::handoff::receive(receipt, intro).map_err(|_| ())?)
+        } else {
+            None
+        };
+        #[cfg(all(target_os = "linux", feature = "frontend"))]
+        let mux_name = selected.as_deref().unwrap_or(mux_name);
         let mut session = attachment::ReadSession::attach(
             &mut channel,
             instance,
@@ -576,7 +593,9 @@ fn run_attempt(
                 })
             })?;
             client.1.set("client_disconnected");
-            deadline.enter_session()?;
+            if !taking {
+                deadline.enter_session()?;
+            }
             let mut sequence = 0_u64;
             if let Some(stop) = stop.as_ref() {
                 while !stop.requested()? && continue_reading()? {

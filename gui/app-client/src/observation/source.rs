@@ -16,12 +16,13 @@ enum Pending {
 pub struct ActivitySource(
     Arc<Mutex<Pending>>,
     #[cfg(feature = "frontend")] pub(crate) Option<Arc<Mutex<super::service::Source>>>,
+    #[cfg(feature = "frontend")] pub(crate) Option<super::handoff::Receipt>,
 );
 
 impl ActivitySource {
     #[cfg(feature = "frontend")]
     pub(crate) fn for_view(enabled: bool) -> Self {
-        Self(Arc::default(), enabled.then(Arc::default))
+        Self(Arc::default(), enabled.then(Arc::default), None)
     }
 
     pub fn confirm<'a>(&self, cursors: impl Iterator<Item = &'a str>) {

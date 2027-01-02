@@ -82,13 +82,18 @@ export default function LocalHostGate() {
     return selected;
   }
 
-  function openConversation(path: string, id?: string) {
+  function openConversation(path: string, id?: string, receivedId?: string) {
+    if (workspace.startsWith("@handoff-") && workspace !== path) {
+      workspaceClients.current.get(workspace)?.dispose();
+      workspaceClients.current.delete(workspace);
+    }
+    if (receivedId) workspaceClients.current.set(path, createWebLiveClient(path, connectionId.current, receivedId));
     setWorkspace(path);
     setSelection({ workspace: path, id });
     const selected = workspaceClient(path);
     clientRef.current = selected;
     setClient(selected);
-    void webRequest({ operation: "remember-workspace", workspace: path }, connectionId.current).catch(() => {});
+    if (!receivedId) void webRequest({ operation: "remember-workspace", workspace: path }, connectionId.current).catch(() => {});
   }
 
   function refreshDirectory() {
@@ -521,6 +526,7 @@ export default function LocalHostGate() {
   const requestConnection = connectionId.current;
   return <>
     {pairing && canPair && <ActivityPanel key={workspace} close={() => setPairing(false)}
+      adopt={(selector, id) => { setPairing(false); openConversation(selector, undefined, id); }}
       client={client === activeView ? activeView : undefined} />}
     <HarnessGui client={client} account={account} hostSettings={hostSettings}
     webSettings={isTauri() ? <WebSettings onApplied={() => { void refreshDirectory().catch(() => {}); }} /> : undefined}

@@ -62,10 +62,11 @@ pub(super) struct View {
 impl View {
     pub(super) fn open(
         target: Target,
-        workspace: WorkspaceInfo,
+        workspace: Option<WorkspaceInfo>,
         mux: String,
         epoch: u64,
         _service_activity: bool,
+        #[cfg(target_os = "linux")] receipt: Option<crate::observation::handoff::Receipt>,
     ) -> Result<Self> {
         let credential_binding =
             AppClient::target_binding(target.borrow()).map_err(|_| "connection_failed")?;
@@ -78,9 +79,14 @@ impl View {
         let (worker_target, worker_stop, worker_latest, worker_seen) =
             (target.clone(), stop.clone(), latest.clone(), seen.clone());
         #[cfg(target_os = "linux")]
-        let activity = crate::observation::ActivitySource::for_view(_service_activity);
+        let activity = {
+            let mut source = crate::observation::ActivitySource::for_view(_service_activity);
+            source.2 = receipt;
+            source
+        };
         #[cfg(target_os = "linux")]
         let worker_source = activity.clone();
+        let taking = workspace.is_none();
         let worker_mux = mux.clone();
         let worker = thread::Builder::new()
             .name("app-client-view".into())
@@ -97,7 +103,7 @@ impl View {
                 let connection = ConnectionOptions {
                     control_commands: Some(&receive),
                     stop: Some(worker_stop.clone()),
-                    ..options(worker_target.borrow(), &worker_mux, Some(&workspace))
+                    ..options(worker_target.borrow(), &worker_mux, workspace.as_ref())
                 };
                 let _ = client.run_stream(
                     connection,
@@ -122,7 +128,7 @@ impl View {
             })
             .map_err(|_| "host_unavailable")?;
 
-        let view = Self {
+        let mut view = Self {
             target,
             credential_binding,
             #[cfg(target_os = "linux")]
@@ -136,8 +142,22 @@ impl View {
             commands,
         };
         initialized
-            .recv_timeout(TIMEOUT)
+            .recv_timeout(if taking {
+                Duration::from_secs(76)
+            } else {
+                TIMEOUT
+            })
             .map_err(|_| "connection_failed")?;
+        if taking {
+            view.mux = view.snapshot()?["muxSpace"]["name"]
+                .as_str()
+                .ok_or("invalid_host_reply")?
+                .to_owned();
+            #[cfg(target_os = "linux")]
+            {
+                view.activity.2 = None;
+            }
+        }
         if AppClient::target_binding(view.target.borrow()).ok() != Some(view.credential_binding) {
             return Err("connection_failed".into());
         }

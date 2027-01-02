@@ -743,3 +743,20 @@ set `LOUSHANG_WEB_BIN` to that binary, then run
 `node tests/web_activity.probe.mjs` with Playwright Chromium installed.
 The standalone probe uses a fresh foreground process. Its watch and share
 modes are driven by the managed terminal interoperability probe.
+
+### Transfer an existing local session
+
+Enable the local service profile on both sides. Use the foreground Web process
+above or launch the Linux desktop with `LOUSHANG_SERVICE_ACTIVITY=1`. Select
+**Settings → Host → Pair activity → Give control** and copy the two-minute
+transfer code to the receiving panel. The recipient chooses **Receive control**.
+Check the Mux name and both process IDs, then accept on the recipient and
+confirm on the sender within 55 seconds. See the
+[terminal procedure](../docs/en/user-guide/lmux.md) for command-line peers.
+
+After confirmation the original view stops accepting input and approvals.
+Only existing sessions are available on the new temporary view. The view
+expires when unused and is never persisted as a workspace. Check the receiving
+client before any recovery. A missing confirmation does not imply that
+a transfer failed. Restart and explicitly reconnect or accept a new transfer.
+Normal Web, tunnels and read-only observers cannot perform the transfer.

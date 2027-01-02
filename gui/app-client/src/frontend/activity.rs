@@ -17,7 +17,7 @@ impl Backend {
         let denied = || io::Error::from(io::ErrorKind::PermissionDenied);
         let (source, registration) = {
             let views = self.views.try_lock().map_err(|_| denied())?;
-            let entry = views.get(view_id).ok_or_else(denied)?;
+            let entry = views.entries.get(view_id).ok_or_else(denied)?;
             if self.tunnel.is_some()
                 || !matches!(entry.view.target, Target::Local(_))
                 || entry.selector != workspace
@@ -37,7 +37,7 @@ impl Backend {
             || alive() && registration.strong_count() > 0,
             |send| {
                 let views = self.views.try_lock().map_err(|_| denied())?;
-                let entry = views.get(view_id).ok_or_else(denied)?;
+                let entry = views.entries.get(view_id).ok_or_else(denied)?;
                 if !registration.ptr_eq(&Arc::downgrade(&entry.registration)) || !entry.active() {
                     return Err(denied());
                 }
@@ -65,7 +65,7 @@ impl Backend {
         let denied = || io::Error::from(io::ErrorKind::PermissionDenied);
         let (slot, registration) = {
             let views = self.views.try_lock().map_err(|_| denied())?;
-            let entry = views.get(selection.view_id).ok_or_else(denied)?;
+            let entry = views.entries.get(selection.view_id).ok_or_else(denied)?;
             if self.tunnel.is_some()
                 || !matches!(entry.view.target, Target::Local(_))
                 || entry.selector != selection.workspace
@@ -83,7 +83,7 @@ impl Backend {
         let current = || {
             alive()
                 && self.views.try_lock().is_ok_and(|views| {
-                    views.get(selection.view_id).is_some_and(|entry| {
+                    views.entries.get(selection.view_id).is_some_and(|entry| {
                         entry.active()
                             && entry.selector == selection.workspace
                             && entry.view.epoch.to_string() == selection.epoch

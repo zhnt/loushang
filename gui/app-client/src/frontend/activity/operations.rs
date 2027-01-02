@@ -24,6 +24,15 @@ pub enum Action {
         workspace: String,
         epoch: String,
     },
+    Give {
+        #[serde(rename = "viewId")]
+        view_id: String,
+        workspace: String,
+        epoch: String,
+    },
+    Receive {
+        code: String,
+    },
     Confirm,
     Status,
     Stop,
@@ -79,6 +88,15 @@ fn publish(state: &Shared, value: Value) {
 
 fn confirm(state: &Shared, pid: i32, until: Instant) -> bool {
     publish(state, json!({"phase":"confirm","pid":pid}));
+    wait_confirmation(state, until)
+}
+
+fn transfer_consent(state: &Shared, pid: i32, mux: &str) -> bool {
+    publish(state, json!({"phase":"confirm","pid":pid,"mux":mux}));
+    wait_confirmation(state, Instant::now() + Duration::from_secs(55))
+}
+
+fn wait_confirmation(state: &Shared, until: Instant) -> bool {
     while Instant::now() < until {
         {
             let Ok(view) = state.lock() else { return false };
@@ -161,6 +179,37 @@ fn run(backend: frontend::Backend, action: Action, state: &Shared) -> std::io::R
             |pid, until| confirm(state, pid, until),
             |pid| publish(state, json!({"phase":"sharing","pid":pid})),
         ),
+        Action::Give {
+            view_id,
+            workspace,
+            epoch,
+        } => {
+            backend.give_control(
+                &view_id,
+                &workspace,
+                &epoch,
+                alive,
+                |code| publish(state, json!({"phase":"waiting","code":code})),
+                |pid, name| transfer_consent(state, pid, name),
+            )?;
+            publish(state, json!({"phase":"transferred"}));
+            Ok(())
+        }
+        Action::Receive { code } => {
+            let first = state.clone();
+            let second = state.clone();
+            let (view_id, workspace) =
+                backend.take_control(crate::observation::handoff::Receipt {
+                    code,
+                    live: Arc::new(move || first.lock().is_ok_and(|s| s.active())),
+                    consent: Arc::new(move |pid, name| transfer_consent(&second, pid, name)),
+                })?;
+            publish(
+                state,
+                json!({"phase":"received","workspace":workspace,"viewId":view_id}),
+            );
+            Ok(())
+        }
         _ => unreachable!(),
     }
 }
@@ -213,7 +262,9 @@ impl Activity {
             return Ok(view.value.clone());
         }
         slot.retain(|w| !w.handle.is_finished());
-        let service = matches!(request, Action::ServiceWatch | Action::ServiceShare { .. });
+        let transfer = matches!(request, Action::Give { .. } | Action::Receive { .. });
+        let service =
+            transfer || matches!(request, Action::ServiceWatch | Action::ServiceShare { .. });
         let receiver = matches!(request, Action::ServiceWatch | Action::Watch);
         if slot.len() >= 8
             || slot.iter().any(|w| {
@@ -241,6 +292,10 @@ impl Activity {
             .spawn(move || {
                 let result = run(backend, request, &copy);
                 if let Ok(mut value) = copy.lock() {
+                    if transfer && result.is_ok() && value.active() {
+                        value.stopped = true;
+                        return;
+                    }
                     let stopped = value.stopped;
                     value.stop();
                     if service {
