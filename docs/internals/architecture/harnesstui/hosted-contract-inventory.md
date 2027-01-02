@@ -9,6 +9,8 @@
 
 本文为 [ARD-049](../decisions/accepted/ARD-049-hosted-client-parity.md) 的现状依据。[独立评审](hosted-parity-review.md) · [验证范围](hosted-parity-verification.md)
 
+事件读取后续设计见 [11J2c](lmux-event-delivery.md)。以下保留盘点时的基线。
+
 ## 先分清四层事实
 
 1. **业务能力**。[Coding 本地绑定](../../../../src/loushang/coding/ui/product_binding.py)直接组合产品端口。[托管 Coding](../../../../src/loushang/coding/hosted/session.py)经 AppHost 绑定 Session。Embedded 提供任务对照，既不要求联网，也不获得托管执行寿命。

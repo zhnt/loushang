@@ -1,7 +1,7 @@
 # 11J2c · 托管终端的有界事件读取
 
 - Authority: prescriptive — Target
-- Design status: Proposed
+- Design status: Accepted
 - Implementation status: 基线 `db252c166`，按[评审记录](lmux-event-delivery-review.md)判断接受状态
 - Owner: AppServer、AppService、HarnessTUI
 
