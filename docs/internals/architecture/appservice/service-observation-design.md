@@ -2,7 +2,7 @@
 
 - Authority: normative — under [ARD-046](../decisions/accepted/ARD-046-service-observation.md)
 - Design status: accepted · [三视角独立评审](service-observation-detail-review.md)
-- Implementation status: not-started
+- Implementation status: local · [11I5 本地验证](../appservice/service-observation-verification.md)
 - Owner: AppHost、AppServer、AppService
 
 ## 架构适用性
