@@ -120,6 +120,20 @@ lmux create --server SERVICE_ID --operation OPERATION_ID --continue --yes
 正文、工作区名称、输入和审批留在原控制端。当前支持常规本地桌面工作区，
 不支持浏览器、隧道或特殊直连启动方式。
 
+### 使用服务端活动观察
+
+在启动控制端时显式选择 `lmux new -s dev --service-activity` 或
+`lmux attach -t dev --service-activity`。分享桌面活动则需在启动 GUI 前为该进程设置
+`LOUSHANG_SERVICE_ACTIVITY=1`。原控制连接不能中途启用此项，仍可使用上面的直连或接收观察。
+
+1. 接收方在 GUI 选择“观察服务端活动”，或使用 `/activity service watch`、独立终端的 `lmux observe --service-activity`。
+2. 分享方在两分钟内向 GUI 面板输入完整的 `S1-` 配对码，或执行 `/activity service share 配对码`。
+3. 双方核对本机对端 PID 和只读范围。收到提示后，先由接收方确认，再由分享方确认。终端使用 `/activity confirm`。确认窗口共 55 秒。
+
+只能看到服务端记录的会话数量和变化。每次最多 30 分钟。每端最多八份服务操作，至多一份接收。
+用 `/activity` 查看编号，`/activity stop 2` 停止第二份，`/activity stop` 全停。
+GUI 可逐份停止。断线时无法确认对端何时停止，请等服务回收过期授权后再配对。
+
 ## 提前启动服务
 
 ```bash

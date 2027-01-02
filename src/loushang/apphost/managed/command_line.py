@@ -25,7 +25,7 @@ def build_managed_mux_parser(*, program: str, description: str, allow_observe: b
     parser = argparse.ArgumentParser(prog=program, description=description)
     commands = parser.add_subparsers(dest="action")
     if allow_observe:
-        commands.add_parser("observe", help="wait for one local read-only activity share")
+        observe = commands.add_parser("observe", help="wait for one local read-only activity share")
     new = commands.add_parser("new", help="create a named mux, start/reuse its service, and attach")
     new.add_argument("-s", "--name", required=True)
     new.add_argument("--workspace", help="workspace for the new mux; defaults to cwd")
@@ -41,6 +41,10 @@ def build_managed_mux_parser(*, program: str, description: str, allow_observe: b
     attach = commands.add_parser("attach", help="reconnect by global name; never start a service")
     attach.add_argument("-t", "--target")
     attach.add_argument("--workspace", help="workspace for an empty mux")
+    if allow_observe:
+        for command in (observe, new, attach):
+            command.add_argument("--service-activity", action="store_true",
+                                 help="use explicit service-authorized read-only activity")
     listing = commands.add_parser("ls", help="read-only global reservations and recorded state (not liveness)")
     listing.add_argument("--after", help="page after this global name")
     diagnostic = commands.add_parser("status", help="read recorded service state and paths; never start or probe readiness")
@@ -151,12 +155,17 @@ def run_managed_mux_entry(
     product_id: str,
     application_id: str,
     observe: Callable[[TextIO], int] | None = None,
+    observe_service: Callable[[TextIO, TextIO], int] | None = None,
 ) -> int:
     """Admit the CLI request before resolving its managed runtime or credential."""
     parser = build_managed_mux_parser(program=program, description=description, allow_observe=observe is not None)
     stdin, stdout = sys.stdin, sys.stdout
     args = parse_managed_mux_arguments(parser, argv, stdin=stdin, stdout=stdout)
     if args.action == "observe" and observe is not None:
+        if args.service_activity:
+            if not observe_service or not stdin.isatty() or not stdout.isatty():
+                parser.error("service activity requires interactive confirmation")
+            return observe_service(stdin, stdout)
         return observe(stdout)
     if getattr(args, "server_action", None) != "provision-tunnel":
         return load_command()(args, stdin=sys.stdin, stdout=sys.stdout, stderr=sys.stderr)

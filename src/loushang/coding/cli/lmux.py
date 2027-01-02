@@ -21,10 +21,16 @@ def _observe(stdout: TextIO) -> int:
     return observe(stdout)
 
 
+def _observe_service(stdin: TextIO, stdout: TextIO) -> int:
+    from .lmux_command import observe_service
+
+    return observe_service(stdin, stdout)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     return run_managed_mux_entry(
         argv, program="lmux", description="Linux named workspace muxes (managed preview).",
-        load_command=_load_command, observe=_observe if sys.platform == "linux" else None,
+        load_command=_load_command, observe_service=_observe_service, observe=_observe if sys.platform == "linux" else None,
         product_id="coding", application_id="coding.default",
     )
 

@@ -18,9 +18,11 @@ if TYPE_CHECKING:
         _ShellFactory,
         _TerminalRunner,
     )
+    from loushang.apphost.managed.connection import ManagedConnectionLeaseV1
     from loushang.harnesstui.mux.shell import HostedMuxShellV1
 
     from .observation import ActivityView, ProtocolBindings
+    from .observation._service import Recipient, Sender, ServiceBindings
 
 
 def _protocol() -> ProtocolBindings:
@@ -38,6 +40,36 @@ def _protocol() -> ProtocolBindings:
         return ObservationServerV1(pipe, ObservationApprovalV1(pipe, lambda: view), before_read=view.prepare)
 
     return ProtocolBindings(lambda r, w: ObservationClientV1(AsyncioStreamTransportV1(r, w)), serve)
+
+
+def _service_protocol(connection: ManagedConnectionLeaseV1 | None) -> ServiceBindings:
+    from loushang.appserver.local import open_activity_stream
+    from loushang.appserver.observation.service_client import Manager, Receiver
+    from loushang.appserver.observation.service_wire import Introduction
+
+    from .observation._service import ServiceBindings
+
+    async def claim(raw: bytes, registration: bytes) -> tuple[Recipient, bytes]:
+        invitation = Introduction.parse(raw)
+        receiver = Receiver(await open_activity_stream(invitation.endpoint))
+        return receiver, await receiver.claim(invitation, registration)
+
+    async def offer(
+        attachment: str, generation: int, pid: int, sender: bytes, recipient: bytes,
+    ) -> tuple[Sender, bytes]:
+        assert connection is not None
+        control = connection.activity
+        manager = Manager(await open_activity_stream(control.endpoint))
+        intro = await manager.propose(control, attachment, generation, pid, sender, recipient)
+        return manager, intro.encode()
+
+    return ServiceBindings(claim, offer if connection is not None else None)
+
+
+def observe_service(stdin: TextIO, stdout: TextIO) -> int:
+    from .observation._service import standalone
+
+    return standalone(_service_protocol(None), stdin, stdout)
 
 
 def observe(stdout: TextIO) -> int:
@@ -63,5 +95,9 @@ class ManagedMuxCommand(_ManagedMuxCommandLifecycle["HostedMuxShellV1"]):
         if sys.platform == "linux":
             from .observation import bind_activity
 
-            runner = bind_activity(runner, _protocol)
+            connection = self.creation.connection if self.creation else self.connection
+            runner = bind_activity(
+                runner, _protocol,
+                lambda: _service_protocol(connection if self._service_activity else None),
+            )
         return bind_mux_connection_shell(product_id=self._managed_launch.product_id), runner

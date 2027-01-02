@@ -207,6 +207,7 @@ class _ManagedMuxCommandLifecycle(Generic[ShellT]):
     ) -> None:
         self.defaults, self.environment = defaults, dict(environment)
         self.stdin, self.stdout = stdin, stdout
+        self._service_activity = False
         self.namespace: ManagedNamespaceAdmissionV1 | None = None
         self.service: ManagedServiceAdmissionV1 | None = None
         self.journal: ManagedServiceJournalV1 | None = None
@@ -422,6 +423,7 @@ class _ManagedMuxCommandLifecycle(Generic[ShellT]):
     def prepare(self, args: argparse.Namespace) -> bool:
         """Admit the parsed command and retain its owners before native IO."""
         action = args.action
+        self._service_activity = action in ("new", "attach") and getattr(args, "service_activity", False)
         self.deadline = monotonic() + 30
         trace_for = getattr(args, "trace_for", None)
         if trace_for is not None:
@@ -567,7 +569,7 @@ class _ManagedMuxCommandLifecycle(Generic[ShellT]):
         self.creation = ManagedMuxCreateOperationV1(
             registry, self._admit_service(service), self.defaults.namespace, reservation,
             runtime_root=str(self.defaults.platform.runtime), endpoint=self._managed_launch.endpoint,
-            application_id=self._managed_launch.application_id,
+            application_id=self._managed_launch.application_id, activity=self._service_activity,
             temporary_override=self.defaults.temporary_override,
             check_start=partial(self._managed_launch.check_start, service.host_root),
             request_factory=self._managed_request_factory,
@@ -598,7 +600,7 @@ class _ManagedMuxCommandLifecycle(Generic[ShellT]):
     def _bind_connection(self, service: ManagedServiceKeyV1, instance: ManagedInstanceRefV1) -> None:
         assert self.journal is not None
         self.connection = ManagedConnectionLeaseV1(
-            self.journal, self.defaults.namespace, service, instance,
+            self.journal, self.defaults.namespace, service, instance, activity=self._service_activity,
             runtime_root=str(self.defaults.platform.runtime), endpoint=self._managed_launch.endpoint,
         )
 

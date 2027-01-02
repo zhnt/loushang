@@ -7,7 +7,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol, TextIO
 
+from ._operations import Operations
 from ._projection import ActivityView
+from ._service import ServiceBindings
 
 if TYPE_CHECKING:
     from loushang.harnesstui.mux.model import HostedMuxState
@@ -69,7 +71,11 @@ def observe_once(protocol: ProtocolBindings, stdout: TextIO) -> int:
 
 
 class Pairing:
-    def __init__(self, shell: HostedMuxShellV1, protocol: Callable[[], ProtocolBindings]) -> None:
+    def __init__(
+        self, shell: HostedMuxShellV1, protocol: Callable[[], ProtocolBindings],
+        service: Callable[[], ServiceBindings] | None = None,
+    ) -> None:
+        self._operations = Operations(shell, service) if service else None
         self.shell, self._protocol = shell, protocol
         self._status = "/activity watch | share CODE | stop"
         self.task: asyncio.Task[None] | None = None
@@ -80,6 +86,12 @@ class Pairing:
         self._status = self.shell.notice = message
 
     def command(self, args: list[str]) -> None:
+        if self._operations and (self._operations.work or args[:1] in (["service"], ["confirm"])):
+            if self.task and not self.task.done():
+                self.shell.notice = "Activity busy | /activity stop"
+            else:
+                self._operations.command(args)
+            return
         if not args:
             self.shell.notice = self._status
         elif args == ["stop"]:
@@ -154,16 +166,21 @@ class Pairing:
 
     async def close(self) -> None:
         self.shell.activity_command = None
+        if self._operations and self._operations.work:
+            await self._operations.close()
         if self.task:
             self.stop()
             await asyncio.gather(self.task, return_exceptions=True)
 
 
-def bind_activity(runner: _Runner, protocol: Callable[[], ProtocolBindings]) -> _Runner:
+def bind_activity(
+    runner: _Runner, protocol: Callable[[], ProtocolBindings],
+    service: Callable[[], ServiceBindings] | None = None,
+) -> _Runner:
     async def run(
         shell: HostedMuxShellV1, *, stdin: TextIO, stdout: TextIO, startup_deadline: float,
     ) -> int:
-        pairing = Pairing(shell, protocol)
+        pairing = Pairing(shell, protocol, service)
         shell.activity_command = pairing.command
         try:
             return await runner(shell, stdin=stdin, stdout=stdout, startup_deadline=startup_deadline)

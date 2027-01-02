@@ -406,6 +406,7 @@ class LocalAppClientConnectionV1(ClientCapabilities):
         ):
             raise ValueError("invalid local activity selection")
         self._activity = activity
+        self._negotiating = False
         self._introduction: Introduction | None = None
         require_timeout(timeout)
         if timeout > 30 or type(mode) is not LocalConnectionModeV1:
@@ -431,6 +432,10 @@ class LocalAppClientConnectionV1(ClientCapabilities):
         self._closed = False
         self._ready = False
         self._stop_requested = False
+
+    @property
+    def activity_negotiated_or_attempted(self) -> bool:
+        return self._negotiating
 
     @property
     def activity(self) -> Introduction:
@@ -472,6 +477,7 @@ class LocalAppClientConnectionV1(ClientCapabilities):
                 raise AppConnectionClosedError()
             frames = await authenticate_local_client(self._transport, record.authentication)
             if self._activity:
+                self._negotiating = True
                 await frames.send(MODE + os.getpid().to_bytes(4, "big"))
                 answer = await frames.receive()
                 require(answer[:1] == b"A")
