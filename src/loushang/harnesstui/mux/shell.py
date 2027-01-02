@@ -72,10 +72,12 @@ class HostedMuxShellV1:
         discovery_client: SessionDiscoveryPortV1 | None = None,
         execution_client: ExecutionPortV1 | None = None,
         exit_ends_application: bool = False,
+        first_prompt: bool = False,
         transcript_theme: ThemeResolver | None = None,
     ) -> None:
         if (
             type(exit_ends_application) is not bool
+            or type(first_prompt) is not bool
             or type(close_timeout) not in (float, int)
             or not 0 < close_timeout <= 20
             or not 1 <= len(scopes) <= 2
@@ -113,6 +115,7 @@ class HostedMuxShellV1:
         self.activity_command: Callable[[list[str]], None] | None = None
         self.activity: Callable[[HostedMuxState | None], None] | None = None
         self._request_serial = 0
+        self._first_prompt = first_prompt and tuple(self._scopes) == (SessionScopeV1.CWD,)
         self.notice = "cwd / user_home: /new <scope>; /help"
         self.exit_requested = False
         self.exit_code = 0
@@ -148,10 +151,20 @@ class HostedMuxShellV1:
             await asyncio.shield(self._start_task)
             if self._closing:
                 raise ValueError("hosted shell closed")
+            if self.state.windows:
+                self._first_prompt = False
+            else:
+                self.notice = self._empty_hint()
             self._sync_editor()
         except BaseException:
             await (self.close() if settlement is None else settlement())
             raise
+
+    def _empty_hint(self) -> str:
+        if self._first_prompt:
+            return "Type a message to start, or use /new cwd"
+        scope = next(iter(self._scopes))
+        return f"Start with /new {scope.value} or /resume"
 
     def handle(self, event: InputEvent) -> None:
         if self._closing or self.exit_requested or event.event_type == "release":
@@ -198,7 +211,7 @@ class HostedMuxShellV1:
             choice = event.text if event.kind == "text" else key
             if choice == "d":
                 self.exit_requested = True
-            elif choice in {"n", "p"}:
+            elif choice in {"n", "p"} and self.state.windows:
                 self._select(choice == "n")
             elif choice.isdecimal() and 1 <= int(choice) <= len(self.state.windows):
                 select_window(self.state, int(choice) - 1)
@@ -208,6 +221,9 @@ class HostedMuxShellV1:
             return
         if key == "ctrl+d" and not self.screen.composer.value:
             self.exit_requested = True
+            return
+        if self._membership_pending and self.state.active_window is None:
+            self.notice = "member_pending: wait for the first Session"
             return
         if key == "alt+up" and self.state.active_window is not None:
             self._session_commands.control("queue", "")
@@ -229,7 +245,8 @@ class HostedMuxShellV1:
             self.screen.show_approval()
             return
         if key in {"tab", "shift+tab"} and not self.screen.composer.has_completions:
-            self._select(key == "tab")
+            if self.state.windows:
+                self._select(key == "tab")
             return
         if key in {"pageUp", "pageDown"}:
             window = self.state.active_window
@@ -237,9 +254,6 @@ class HostedMuxShellV1:
                 end = len(window.records) if window.scroll_anchor is None else window.scroll_anchor
                 end = max(1, min(len(window.records), end + (-8 if key == "pageUp" else 8)))
                 window.scroll_anchor = None if end == len(window.records) else end
-            return
-        if self._membership_pending and self.state.active_window is None:
-            self.notice = "member_pending: wait for the first Session"
             return
         before = self.screen.composer.value
         if event.kind in {"text", "paste"}:
@@ -274,10 +288,13 @@ class HostedMuxShellV1:
         elif result.kind == "abort":
             self._command("/interrupt")
         if result.kind in {"shell", "local", "prompt", "steer", "follow_up"} and not deferred_clear:
-            if not self.activity_command or command_name(before.strip()) != "activity":
-                self.screen.composer.add_history(self.screen.composer.value)
-            self.screen.composer.clear()
-            self._set_draft("")
+            self._finish_input(record=not self.activity_command or command_name(before.strip()) != "activity")
+
+    def _finish_input(self, *, record: bool = True) -> None:
+        if record:
+            self.screen.composer.add_history(self.screen.composer.value)
+        self.screen.composer.clear()
+        self._set_draft("")
 
     def _check_draft(self, text: str) -> None:
         size = len(text.encode("utf-8"))
@@ -379,6 +396,12 @@ class HostedMuxShellV1:
         return state, window
 
     def _turn(self, text: str, *, mode: ConversationMode = "start") -> bool:
+        if mode == "start" and not self.state.windows and not self.state.snapshot_required:
+            if self._first_prompt:
+                self._open_for_prompt(text)
+            else:
+                self.notice = self._empty_hint()
+            return True
         state, window = self._target()
         if mode != "interrupt" and self._actions.steering_pending(window.identity):
             return True  # Keep the draft; only the original request can clear it.
@@ -555,8 +578,47 @@ class HostedMuxShellV1:
         # Failed publication leaves the prior request and draft untouched.
         self._request_serial = request_id
 
+    def _open_for_prompt(self, text: str) -> None:
+        """Open once and submit only to the exact new member after reattachment."""
+        mux_id = self.state.mux_space_id
+        scope = SessionScopeV1.CWD
+        spec = SessionOpenSpecV1(self._product_id, token_hex(16), scope, self._scopes[scope], "Session")
+        draft = self.screen.composer.value
+
+        async def open_first() -> HostedMuxState:
+            if self._closing or self.exit_requested:
+                return self.state
+            self.notice = "Starting session…"
+            try:
+                return await self._controller.open_member(spec)
+            except Exception:
+                # A lost response can leave an already-created member on the server.
+                self.state.snapshot_required = True
+                raise
+
+        def send(state: HostedMuxState) -> None:
+            if self._closing or self.exit_requested:
+                return
+            window = state.active_window
+            if (state is not self.state or state.snapshot_required or state.mux_space_id != mux_id
+                    or len(state.windows) != 1 or window is None or window.running
+                    or window.identity.product_id != spec.product_id
+                    or window.identity.continuity_id != spec.continuity_id
+                    or window.identity.scope != spec.scope
+                    or window.identity.scope_fingerprint != spec.scope_fingerprint):
+                self.notice = "Message not sent. Check /refresh"
+                return
+            self.notice = "cwd / user_home; /help"
+            self.screen.composer.set_text(draft)
+            self._set_draft(draft)
+            if not self._turn(text):
+                self._finish_input()
+
+        self._membership(open_first, after_sync=send)
+
     def _membership(
-        self, operation: Callable[[], Coroutine[object, object, HostedMuxState]]
+        self, operation: Callable[[], Coroutine[object, object, HostedMuxState]],
+        *, after_sync: Callable[[HostedMuxState], None] | None = None,
     ) -> None:
         if self._membership_pending:
             raise ValueError("membership change pending")
@@ -566,11 +628,16 @@ class HostedMuxShellV1:
                 self.notice = "cwd / user_home; /help"
                 result = await operation()
                 self._sync_editor()
-                return result
             finally:
                 self._membership_pending = False
+            if after_sync is not None:
+                after_sync(result)
+            elif not result.windows:
+                self.notice = self._empty_hint()
+            return result
 
         self._actions.submit(apply)
+        self._first_prompt = False
         self._membership_pending = True
         if self.activity:
             self.activity(None)
@@ -606,9 +673,10 @@ class HostedMuxShellV1:
             self._failed(error)
 
     def _failed(self, error: BaseException) -> None:
-        self.notice = (
-            error.code.value if isinstance(error, AppServiceError) else "action_failed"
-        ) + "; outcome unknown, no retry"
+        code = error.code.value if isinstance(error, AppServiceError) else "action_failed"
+        self.notice = code + "; outcome unknown, no retry"
+        if self.state.snapshot_required and not self.state.windows:
+            self.notice = code + " | Check /refresh"
         if isinstance(error, AppServiceError) and error.code is AppErrorCodeV1.SERVICE_CLOSED:
             self.exit_code, self.exit_requested = 1, True
 

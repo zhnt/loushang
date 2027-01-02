@@ -23,6 +23,8 @@ _DEFAULT_LOG_LIMIT = 50
 
 def build_managed_mux_parser(*, program: str, description: str, allow_observe: bool = False) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog=program, description=description)
+    parser.add_argument("--json", dest="creation_json", action="store_true",
+                        help="print the original JSON plan when creating a mux")
     commands = parser.add_subparsers(dest="action")
     if allow_observe:
         receive = commands.add_parser("receive", help="receive control from another local client")
@@ -30,6 +32,10 @@ def build_managed_mux_parser(*, program: str, description: str, allow_observe: b
         observe = commands.add_parser("observe", help="wait for one local read-only activity share")
     new = commands.add_parser("new", help="create a named mux, start/reuse its service, and attach")
     new.add_argument("-s", "--name", required=True)
+    new.add_argument("--empty", action="store_true",
+                     help="require /new or /resume instead of opening a session on the first message")
+    new.add_argument("--json", dest="creation_json", action="store_true", default=argparse.SUPPRESS,
+                     help="print the original JSON plan before reserving the name")
     new.add_argument("--workspace", help="workspace for the new mux; defaults to cwd")
     creation = commands.add_parser("create", help="query an exact previous creation, or explicitly continue it")
     creation.add_argument("--server", required=True, help="exact original service ID (not an alias)")
@@ -101,6 +107,8 @@ def parse_managed_mux_arguments(
 ) -> argparse.Namespace:
     """Validate the management request and terminal admission before dispatch."""
     args = parser.parse_args(argv)
+    if args.creation_json and args.action not in (None, "new"):
+        parser.error("--json applies only to mux creation")
     if args.action == "logs" and not 1 <= args.limit <= _MAX_MANAGED_LOG_TAIL:
         parser.error(f"--limit must be between 1 and {_MAX_MANAGED_LOG_TAIL}")
     if getattr(args, "trace_for", None) is not None and not 1 <= args.trace_for <= _MAX_MANAGED_TRACE_SECONDS:

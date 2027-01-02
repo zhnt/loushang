@@ -15,10 +15,20 @@ future work.
 
 ## Create and reconnect
 
-Run `lmux new -s dev` in your workspace. It starts or reuses the workspace
-service, creates an empty named Mux, and opens the terminal. Use
-`/new cwd Work` for the first Session Tab, `/resume` to discover existing
-sessions, and `/help` for supported operations. An empty Mux does not call a model.
+Run `lmux new -s dev` in your workspace. It starts or reuses the service and
+opens an empty Mux. **Type `hi` and press Enter** to create the first standard
+Session and send the message in the registered workspace. With `--workspace`,
+that directory is used. This also works when bare `lmux` creates `main`.
+Opening the terminal or reading help does not call a model.
+
+You can start with `/new cwd Work` to choose a title, `/resume` to select a
+saved Session, or `/help` for available operations. Use `lmux new -s dev --empty`
+to require explicit Session creation. When reconnecting to an empty Mux, use
+`/new cwd` or `/resume`. Reconnecting from another directory never implicitly
+opens a Session there.
+
+Wait for the first Tab. If the outcome is uncertain, use `/refresh` or reconnect
+and check the Session history before resending. There is no automatic replay.
 
 Use `/new-with cwd coding-architecture Work` to select a set for a new
 Session. The scope can also be `user_home`. The original `/new` keeps its
@@ -88,10 +98,12 @@ not supported.
 
 ### Recover an interrupted creation
 
-Before reserving a name, `new` (including bare `lmux`) prints a JSON
-`planned_creation` with exact `serviceId` and `operationId`. This is **not** a
-success receipt or proof that the reservation committed. `lmux ls` also reports
-`creationOperationId` for retained reservations.
+Before reserving a name, the terminal displays a read-only status command
+with the original `serviceId` and `operationId`. Use `lmux new -s dev --json`
+or `lmux --json` for the original JSON plan. The default also prints
+`planned_creation` on reportable creation failures. A plan does not prove
+success. Check the original IDs against `creationOperationId` in `lmux ls`
+since names can be reused.
 
 ```bash
 lmux create-status --server SERVICE_ID --operation OPERATION_ID

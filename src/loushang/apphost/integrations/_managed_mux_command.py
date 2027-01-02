@@ -9,6 +9,7 @@ import argparse
 import asyncio
 import os
 from collections.abc import Callable
+from contextlib import suppress
 from functools import partial
 from pathlib import Path
 from secrets import token_hex
@@ -214,6 +215,8 @@ class _ManagedMuxCommandLifecycle(Generic[ShellT]):
         self.log_directory: PrivateManagedDirectory | None = None
         self.creation: ManagedMuxCreateOperationV1 | None = None
         self.creation_recovery = False
+        self.first_prompt = False
+        self._creation_json = False
         self.creation_reservation: ManagedMuxReservationV1 | None = None
         self.starter: ManagedServiceCoordinatorV1 | None = None
         self.alias_reservation: ManagedServiceAliasReservationV1 | None = None
@@ -292,6 +295,11 @@ class _ManagedMuxCommandLifecycle(Generic[ShellT]):
             status = 1
         finally:
             if command is not None:
+                if (status and not command._creation_json and command.creation_reservation is not None
+                        and args.action in (None, "new")):
+                    # A closed terminal must not prevent native cleanup.
+                    with suppress(OSError, ValueError):
+                        command._creation_output("planned_creation")
                 if command.active:
                     print(diagnostic_prefix + "cleanup_incomplete", file=stderr, flush=True)
                     os._exit(status or 1)
@@ -427,6 +435,7 @@ class _ManagedMuxCommandLifecycle(Generic[ShellT]):
         """Admit the parsed command and retain its owners before native IO."""
         action = args.action
         self._service_activity = action in ("new", "attach") and getattr(args, "service_activity", False)
+        self._creation_json = getattr(args, "creation_json", False)
         self.deadline = monotonic() + 30
         trace_for = getattr(args, "trace_for", None)
         if trace_for is not None:
@@ -517,6 +526,7 @@ class _ManagedMuxCommandLifecycle(Generic[ShellT]):
             )
         if action == "new":
             assert selected_service is not None
+            self.first_prompt = not getattr(args, "empty", False)
             self._new(args.name, selected_service)
             return True
         target = getattr(args, "target", None)
@@ -526,6 +536,7 @@ class _ManagedMuxCommandLifecycle(Generic[ShellT]):
             if not page:
                 if action is None:
                     assert selected_service is not None
+                    self.first_prompt = True
                     self._new("main", selected_service)
                     return True
                 raise ManagedStorageError("not_found")
@@ -568,7 +579,15 @@ class _ManagedMuxCommandLifecycle(Generic[ShellT]):
         reservation = self.creation_reservation = ManagedMuxReservationV1(name, service, token_hex(16))
         # Printed before the first fallible commit: this is only a planned
         # intent, not a creation receipt, serving claim, or proof of reservation.
-        self._creation_output("planned_creation")
+        if self._creation_json:
+            self._creation_output("planned_creation")
+        else:
+            print(
+                f"Creating {name}… If interrupted, check with:\n"
+                f"{self._managed_command_name} create-status --server {service.service_id} "
+                f"--operation {reservation.operation_id}",
+                file=self.stdout, flush=True,
+            )
         # Reserve the exact intent before service creation; retries rejoin it.
         registry.reserve_mux(reservation, deadline=self.deadline, wait_for_lock=True)
         self._prepare_creation_owner(reservation)

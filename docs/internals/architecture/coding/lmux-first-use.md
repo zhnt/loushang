@@ -2,7 +2,7 @@
 
 - Authority: scoped interaction design under [ARD-038](../decisions/accepted/ARD-038-harness-overall-architecture.md) and [ARD-040](../decisions/accepted/ARD-040-product-composition-selection.md)
 - Design status: accepted · [评审记录](lmux-first-use-review.md)
-- Implementation status: pending
+- Implementation status: [本地验证](lmux-first-use-verification.md)
 - Owner: Coding CLI、AppHost managed command、HarnessTUI Mux
 
 ## 意图和范围

@@ -125,4 +125,6 @@ class ManagedMuxCommand(_ManagedMuxCommandLifecycle["HostedMuxShellV1"]):
                 runner, _protocol,
                 lambda: _service_protocol(connection if self._service_activity else None),
             )
-        return bind_mux_connection_shell(product_id=self._managed_launch.product_id), runner
+        return bind_mux_connection_shell(
+            product_id=self._managed_launch.product_id, first_prompt=self.first_prompt,
+        ), runner

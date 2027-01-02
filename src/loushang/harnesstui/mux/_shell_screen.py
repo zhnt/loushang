@@ -282,7 +282,7 @@ class HostedMuxScreenV1(ScreenConversationApp):
             f"{'!' if item.pending_interaction_id else '+' if item.unread else '~' if item.running else ''}"
             for index, item in enumerate(mux.windows)
         )
-        footer = f"{safe_text(mux.mux_name)} | {tabs}"
+        footer = f"{safe_text(mux.mux_name)} | {tabs or '/resume'}"
         if summary := self.shell._session_commands.job_summary():
             footer += " | " + summary
         footer += " | /help " + ("/exit ends app" if self.shell.exit_ends_application else "/detach")

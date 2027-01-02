@@ -20,9 +20,11 @@
 lmux new -s dev
 ```
 
-命令会启动或复用该工作区服务，创建名为 `dev` 的空 Mux 并进入终端。
-在界面中用 `/new cwd 工作会话` 创建第一个 Tab；`/help` 显示当前支持的操作，
-`/resume` 用于发现已有会话。空 Mux 不会自动调用模型。
+命令启动或复用工作区服务，打开名为 `dev` 的空 Mux。**直接输入 `hi` 并回车**，终端会在已注册的工作区按标准组合创建首个会话并发送消息。指定 `--workspace` 时使用该目录。裸 `lmux` 新建 `main` 时也支持直接输入。仅打开界面或查看帮助不会调用模型。
+
+也可以先输入 `/new cwd 工作会话` 指定标题，或用 `/resume` 选择已有会话。输入 `/help` 查看操作。希望手动创建首个会话时使用 `lmux new -s dev --empty`。重连空 Mux 时请先用 `/new cwd` 或 `/resume`，终端不会用重连目录自动建会话。
+
+首次创建时请等待标签页出现。若结果不明，用 `/refresh` 或重新连接核实会话和历史，避免重复发送。首条消息不会自动重放。
 
 新建时可用 `/new-with cwd coding-architecture 工作会话` 选择组合。
 作用域也可用 `user_home`。原有 `/new` 仍使用标准组合，标题语法不变。
@@ -79,9 +81,7 @@ Mux 名是当前机器和用户命名空间内的全局名字，不需要 `serve
 
 ### 恢复中断的创建
 
-`new`（包括裸 `lmux`）在预留名称前输出 JSON `planned_creation`，包含原始
-`serviceId` 和 `operationId`。它**不是成功回执**，也不证明名称预留已提交。
-`lmux ls` 同时显示已保留名称的 `creationOperationId`，便于找回原操作。
+新建 Mux 在预留名称前显示只读查询命令，包含本次的 `serviceId` 和 `operationId`。需要原始 JSON 计划时使用 `lmux new -s dev --json` 或 `lmux --json`。默认模式发生可报告的创建错误时也会输出 `planned_creation`。计划不代表创建成功。请按原标识查询，可用 `lmux ls` 核对登记的 `creationOperationId`，不能仅凭同名 Mux 判断。
 
 ```bash
 lmux create-status --server SERVICE_ID --operation OPERATION_ID
