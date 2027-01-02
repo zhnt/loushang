@@ -2,7 +2,7 @@
 
 - Authority: normative — under [ARD-046](../decisions/accepted/ARD-046-service-observation.md)
 - Design status: accepted · [评审与接受](service-client-review.md)
-- Implementation status: not-started
+- Implementation status: [local task branches](service-client-verification.md)
 - Owner: Coding CLI、AppHost managed、Rust AppClient 与 HarnessGUI
 
 ## 架构适用性
