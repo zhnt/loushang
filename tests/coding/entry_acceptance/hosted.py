@@ -45,6 +45,9 @@ def watch(scope, sample, binding, patch):
 
         patch.setattr(owner, method, call)
 
+    track(type(scope), "read_mux", "membership")
+    track(type(scope), "snapshot_session", "session_snapshot")
+    track(type(scope), "respond_interaction", "response")
     track(type(scope), "read_events", "attachment")
     track(type(scope), "read_event_frame", "attachment")
     track(type(scope), "start_turn", "legacy")
