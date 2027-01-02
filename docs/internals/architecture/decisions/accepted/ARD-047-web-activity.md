@@ -4,7 +4,7 @@
 
 - Authority: normative — cross-scope
 - Design status: accepted · [评审与接受](../../appservice/web-activity-review.md)
-- Implementation status: [local task branches](../../appservice/web-activity-verification.md)
+- Implementation status: [integrated in main (fe9354d08) · local verification](../../appservice/web-activity-verification.md)
 - Owner: 应用架构、Rust AppClient 与 HarnessGUI
 
 ## 架构决策

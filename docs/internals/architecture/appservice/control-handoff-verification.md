@@ -2,12 +2,12 @@
 
 - Authority: descriptive — local implementation evidence
 - Design status: accepted · [ARD-048](../decisions/accepted/ARD-048-control-handoff.md) · [组件设计](control-handoff-design.md) · [三视角复审](control-handoff-review.md)
-- Implementation status: local task branches · Linux
+- Implementation status: integrated in main (fe9354d08) · local verification · Linux
 - Owner: AppService、AppServer、AppHost、Coding、AppClient 与 GUI
 
 ## 范围与职责
 
-2027-01-02。设计接受提交 39f801eb3。服务端、CLI 与 GUI 分别保留在本地任务分支。使用同一受管服务实测两棵工作树。不更改默认入口、原协议协商、门禁或工作区格式。操作见 [lmux](../../../zh-CN/user-guide/lmux.md)。
+2027-01-02。设计接受提交 39f801eb3。验收时服务端、CLI 与 GUI 分属两条开发线。使用同一受管服务实测两棵工作树。不更改默认入口、原协议协商、门禁或工作区格式。操作见 [lmux](../../../zh-CN/user-guide/lmux.md)。
 
 | 阶段 | 交付 | 范围与证据 |
 | --- | --- | --- |
@@ -27,7 +27,7 @@ AppServer 验证连接并转发意向。AppService 复用原控制槽、审批�
 ## 回归与复验
 
 - 最终跨端组合包含 14 项，耗时 135.57 秒。六向移交再通过一次，同时覆盖旧直连、原注册失效、独立分享、终端与浏览器双向只读观察、旧版协商失败后零创建。测试使用独立的 Linux 本机客户端进程和现有受管测试服务，不访问真实账号，不提交模型任务。
-- 本地验收分别在 harness/control-handoff-11i8 与 feature/gui-control-handoff-11i8 上完成。两端共同基线为 7f7d25717。用 Git merge-tree 对两端实现提交进行无分支变更的试合并，无冲突。当前目标没有交付到集成分支。
+- 本地验收分别在 harness/control-handoff-11i8 与 feature/gui-control-handoff-11i8 上完成。两端共同基线为 7f7d25717。用 Git merge-tree 对两端实现提交进行无分支变更的试合并，无冲突。后续交付经 [#1157](https://github.com/zhnt/loushang/pull/1157) 进入 lane/harness，再经 [#1158](https://github.com/zhnt/loushang/pull/1158) 合入 main。两次合并与联合候选 10c9de56a 的文件树相同。以下数字沿用原验收环境。
 - AppServer 与 AppService 常规非联网回归 1220 通过，12 跳过。架构、协议与独立探针组合 121 通过。去掉一次重复挂接表查询后，受影响的活动、移交与 G16 验证再跑 51 项通过。旧终端与应用边界组合首次 124 通过、3 项依赖断言失败。修正装配后相关架构及移交探针 44 项全部通过。以上批次有重叠。
 - GUI 首轮 npm run check:full 通过 215 项，一个未改的会话回放用例超出默认 5 秒。单独复跑曾用时 5109 毫秒。与相邻用例一起按原超时参数复跑 5 项全部通过。最后完整重跑 npm run check:full 成功，25 个文件、216 项全部通过，Vitest 阶段耗时 200.76 秒。TypeScript、生产构建、格式、两套 Rust 配置均通过。构建仍报告单个 JavaScript 文件大于 500 kB 的提示。
 - AppClient 与 Web 的 Clippy、Web 原有九个用例、两个显式授权探针和八个界面探针通过。界面探针包含发出最终确认后遗失回复、迟到样本不恢复、一次确认只采用新注册。未修改测试路由或超时配置。

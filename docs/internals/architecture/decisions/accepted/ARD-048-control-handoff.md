@@ -2,7 +2,7 @@
 
 - Authority: normative — cross-scope
 - Design status: accepted · [评审与接受](../../appservice/control-handoff-review.md)
-- Implementation status: [local task branches](../../appservice/control-handoff-verification.md)
+- Implementation status: [integrated in main (fe9354d08) · local verification](../../appservice/control-handoff-verification.md)
 - Owner: 应用架构、AppService、AppServer、AppHost、Coding、AppClient 与 GUI
 
 ## 目标与约束

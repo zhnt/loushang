@@ -2,7 +2,7 @@
 
 - Authority: descriptive — local behavior and evidence
 - Design status: [ARD-045](../decisions/accepted/ARD-045-local-client-pairing.md) · [详细设计](local-client-pairing.md) · [独立评审](local-client-pairing-review.md)
-- Implementation status: local task branches only
+- Implementation status: integrated in main (fe9354d08) · local verification
 - Owner: Coding CLI, HarnessTUI, AppServer and HarnessGUI
 
 ## 当前实现

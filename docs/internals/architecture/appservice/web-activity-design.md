@@ -2,7 +2,7 @@
 
 - Authority: normative — [ARD-047](../decisions/accepted/ARD-047-web-activity.md)
 - Design status: accepted · [评审与接受](../appservice/web-activity-review.md)
-- Implementation status: [local task branches](../appservice/web-activity-verification.md)
+- Implementation status: [integrated in main (fe9354d08) · local verification](../appservice/web-activity-verification.md)
 - Owner: Rust Web、AppClient、桌面与 WebUI
 
 ## 组合根与认证

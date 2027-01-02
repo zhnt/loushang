@@ -2,7 +2,7 @@
 
 - Authority: descriptive — local verification
 - Design status: [ARD-047](../decisions/accepted/ARD-047-web-activity.md) · [详细设计](web-activity-design.md) · [三视角接受](web-activity-review.md)
-- Implementation status: local task branches
+- Implementation status: integrated in main (fe9354d08) · local verification
 - Owner: HarnessGUI 与 AppClient
 
 ## 接入与回退
