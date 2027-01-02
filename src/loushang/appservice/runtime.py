@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+from collections import deque
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass, replace
@@ -137,9 +138,7 @@ class _Attachment:
         self.attachment_id = attachment_id
         self.mux_space_id = mux_space_id
         self.controller_generation = controller_generation
-        self.queue: asyncio.Queue[AttachmentEventV1] = asyncio.Queue(
-            maxsize=mailbox_capacity
-        )
+        self.queue: deque[AttachmentEventV1] = deque(maxlen=mailbox_capacity)
         self.member_ids: dict[str, str] = {}
         self.member_cursors: dict[str, int] | None = None
         self.lagged = False
@@ -180,42 +179,42 @@ class _Attachment:
         self._put(AttachmentEventV1(self.attachment_id, member_id, event))
 
     def _put(self, event: AttachmentEventV1) -> None:
-        try:
-            self.queue.put_nowait(event)
-        except asyncio.QueueFull:
-            self.lagged = True
-            self._drain_raw()
+        if len(self.queue) == self.queue.maxlen:
+            self.invalidate()
+            return
+        self.queue.append(event)
 
-    def read(self, *, limit: int) -> tuple[AttachmentEventV1, ...]:
+    def read(
+        self, *, limit: int, can_batch: Callable[[AttachmentEventV1], bool] | None = None,
+    ) -> tuple[AttachmentEventV1, ...]:
         if self.settled:
             raise _error(AppErrorCodeV1.STALE_ATTACHMENT)
         if self.lagged:
             raise _error(AppErrorCodeV1.ATTACHMENT_LAGGED)
         values: list[AttachmentEventV1] = []
-        while len(values) < limit:
-            try:
-                values.append(self.queue.get_nowait())
-            except asyncio.QueueEmpty:
+        while self.queue and len(values) < limit:
+            if can_batch is not None and not can_batch(self.queue[0]):
+                # A boundary is a frame of its own. Never consume it as lookahead.
+                if not values:
+                    values.append(self.queue.popleft())
                 break
+            values.append(self.queue.popleft())
         return tuple(values)
 
     def invalidate(self) -> None:
         self.lagged = True
-        self._drain_raw()
+        self.queue.clear()
 
     def settle(self) -> None:
         self.settled = True
-        self._drain_raw()
+        self.queue.clear()
         self.member_ids.clear()
         self.member_cursors = None
 
     def _drain_raw(self) -> list[AttachmentEventV1]:
-        values: list[AttachmentEventV1] = []
-        while True:
-            try:
-                values.append(self.queue.get_nowait())
-            except asyncio.QueueEmpty:
-                return values
+        values = list(self.queue)
+        self.queue.clear()
+        return values
 
 
 class _SessionOwner:

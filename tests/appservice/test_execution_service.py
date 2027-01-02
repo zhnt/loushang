@@ -277,7 +277,7 @@ async def test_execution_reads_consume_covered_legacy_copies_without_eventual_fa
         events = await client.read_execution_events(control, "instance")
         assert len(events) == 1
     assert service._attachments[control.attachment_id][1].active
-    assert service._attachments[control.attachment_id][1].queue.empty()
+    assert not service._attachments[control.attachment_id][1].queue
     await service.close()
 
 

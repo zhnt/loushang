@@ -230,7 +230,7 @@ def test_G14_WIRE_every_client_method_reaches_its_exact_semantic_target() -> Non
             assert await client.read_events(
                 attachment_id="a", controller_generation=1, limit=64
             ) == (event,)
-            # The transport deliberately polls one bounded event per wire frame.
+            # Legacy ports without frame selection still serve one event per frame.
             semantic.read_events.assert_awaited_once_with(
                 attachment_id="a", controller_generation=1, limit=1
             )

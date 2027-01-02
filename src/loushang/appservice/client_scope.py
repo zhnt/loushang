@@ -26,6 +26,7 @@ from loushang.appserver.protocol import (
     AppErrorCodeV1,
     AppServiceError,
     AttachmentEventV1,
+    AttachmentReadEventsV1,
     InteractionRespondV1,
     MuxAttachmentV1,
     MuxAttachV1,
@@ -879,6 +880,16 @@ class AppClientScopeV1:
         )
         await asyncio.shield(task)
         return AckV1()
+
+    async def read_event_frame(
+        self, request: AttachmentReadEventsV1, can_batch: Callable[[AttachmentEventV1], bool],
+    ) -> tuple[AttachmentEventV1, ...]:
+        attachment_id, generation = request.attachment_id, request.controller_generation
+        self._attachment(attachment_id, generation)
+        _, attachment = await self._service._resolve_attachment(attachment_id, generation)
+        # The controller may have been fenced while waiting for the service lock.
+        self._attachment(attachment_id, generation)
+        return attachment.read(limit=request.limit, can_batch=can_batch)
 
     async def read_events(
         self, *, attachment_id: str, controller_generation: int, limit: int = 64

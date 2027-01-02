@@ -19,6 +19,7 @@ from loushang.appserver.protocol import (
     InteractionRespondV1,
     MuxMemberCloseV1,
     MuxSelectorV1,
+    SessionEventKindV1,
     SessionIdentityV1,
     SessionOpenSpecV1,
     SessionScopeV1,
@@ -668,9 +669,24 @@ class HostedMuxShellV1:
             return
         state = self.state
         try:
-            await self._controller.poll()
-            if self._closing or self._membership_pending or state is not self.state:
-                return
+            # Catch up on bursts without tying content throughput to redraw frequency.
+            loop = asyncio.get_running_loop()
+            deadline = loop.time() + 0.025
+            remaining = 256
+            for _ in range(16):
+                events = await self._controller.poll_frame(limit=min(64, remaining))
+                if self._closing or self._membership_pending or state is not self.state:
+                    return
+                remaining -= len(events)
+                if (
+                    not events or remaining <= 0 or state.snapshot_required or self.exit_requested
+                    or loop.time() >= deadline
+                    or any(item.event.kind in {
+                        SessionEventKindV1.INTERACTION_REQUESTED,
+                        SessionEventKindV1.INTERACTION_DISMISSED,
+                    } for item in events)
+                ):
+                    break
             if self.activity:
                 self.activity(None if state.snapshot_required else state)
             if not self.activity_command or command_name(self.screen.composer.value.strip()) != "activity":

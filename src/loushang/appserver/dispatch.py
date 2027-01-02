@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import cast
+from collections.abc import Callable
+from typing import Protocol, cast, runtime_checkable
 
 from .client import AppServicePortV1, SessionDiscoveryPortV1, WorkspaceModelsPortV1
 from .protocol import (
@@ -12,6 +13,7 @@ from .protocol import (
     AppResultPayloadV1,
     AppServiceError,
     AttachmentEventsV1,
+    AttachmentEventV1,
     AttachmentReadEventsV1,
     InteractionRespondV1,
     MuxAttachV1,
@@ -22,6 +24,7 @@ from .protocol import (
     MuxMemberCloseV1,
     MuxMemberOpenV1,
     MuxReadV1,
+    SessionEventKindV1,
     SessionListV1,
     SessionModelSelectV1,
     SessionSnapshotRequestV1,
@@ -30,6 +33,31 @@ from .protocol import (
     WorkspaceModelsRequestV1,
     WorkspaceRequestV1,
 )
+
+
+@runtime_checkable
+class _EventFramePort(Protocol):
+    """Optional scoped read. Legacy service ports only need single-event reads."""
+
+    async def read_event_frame(
+        self, request: AttachmentReadEventsV1, can_batch: Callable[[AttachmentEventV1], bool],
+    ) -> tuple[AttachmentEventV1, ...]: ...
+
+
+def _can_batch(item: AttachmentEventV1) -> bool:
+    # V1: 64 * (1024 * 6 escaped bytes + 4 * 512 ID bytes + 512 metadata)
+    # + 2048 envelope bytes fits MAX_MESSAGE_BYTES. Keep bad UTF-8 isolated.
+    event = item.event
+    if (
+        event.kind is not SessionEventKindV1.ASSISTANT_DELTA
+        or event.text is None or len(event.text) > 1024 or event.cursor.bit_length() > 63
+    ):
+        return False
+    try:
+        event.text.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
 
 
 async def dispatch_request(
@@ -86,7 +114,8 @@ async def dispatch_request(
             return await service_port.respond_interaction(cast(InteractionRespondV1, value))
         case AppOperationV1.ATTACHMENT_READ_EVENTS:
             poll = cast(AttachmentReadEventsV1, value)
-            # One event per frame avoids multiplying maximum-sized event values.
+            if poll.limit > 1 and isinstance(service_port, _EventFramePort):
+                return AttachmentEventsV1(await service_port.read_event_frame(poll, _can_batch))
             return AttachmentEventsV1(
                 await service_port.read_events(
                     attachment_id=poll.attachment_id,

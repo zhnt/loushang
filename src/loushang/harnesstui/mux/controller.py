@@ -14,6 +14,7 @@ from loushang.appserver.protocol import (
     AppErrorCodeV1,
     AppFailureV1,
     AppServiceError,
+    AttachmentEventV1,
     InteractionOutcomeV1,
     InteractionRespondV1,
     MuxAttachV1,
@@ -86,12 +87,18 @@ class HostedMuxControllerV1:
 
     async def poll(self) -> HostedMuxState:
         state = self._require_state()
+        await self.poll_frame(limit=64)
+        return state
+
+    async def poll_frame(self, *, limit: int) -> tuple[AttachmentEventV1, ...]:
+        state = self._require_state()
         if state.snapshot_required:
-            return state
+            return ()
         try:
             events = await self._client.read_events(
                 attachment_id=state.attachment_id,
                 controller_generation=state.controller_generation,
+                limit=limit,
             )
         except AppServiceError as error:
             if error.code not in {
@@ -102,7 +109,9 @@ class HostedMuxControllerV1:
                 raise
             state.snapshot_required = True
             state.status_message = "snapshot_required"
-            return state
+            return ()
+        if self.state is not state or state.snapshot_required:
+            return ()
         reduce_events(state, events)
         if not state.snapshot_required and any(
             item.event.kind is SessionEventKindV1.STATUS and item.event.text is None for item in events
@@ -112,7 +121,7 @@ class HostedMuxControllerV1:
                 titles = {(member.member_id, member.session): member.title for member in mux.members}
                 for window in state.windows:
                     window.title = titles.get((window.member_id, window.identity), window.title)
-        return state
+        return events
 
     async def refresh_snapshot(self) -> HostedMuxState:
         state = self._require_state()
