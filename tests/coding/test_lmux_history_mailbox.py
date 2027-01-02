@@ -39,8 +39,7 @@ def test_seed_consumes_events_without_replacing_or_enlarging_attachment():
 
         async def read_events(self, **kwargs):
             assert kwargs == {"attachment_id": "attachment", "controller_generation": 1, "limit": 64}
-            # The real wire dispatcher caps each response at one event even
-            # when the client requests 64 (bounded maximum frame size).
+            # Exercise the single-event fallback even when the client requests 64.
             events = mailbox.read(limit=1)
             consumed.extend(events)
             return events
@@ -52,4 +51,4 @@ def test_seed_consumes_events_without_replacing_or_enlarging_attachment():
     result = asyncio.run(run())
     assert len(result["rounds"]) == 128 and len(consumed) == 640
     assert sent == [f"history {index:04d}" for index in range(128)]
-    assert mailbox.active and mailbox.queue.empty() and mailbox.queue.maxsize == 256
+    assert mailbox.active and not mailbox.queue and mailbox.queue.maxlen == 256
