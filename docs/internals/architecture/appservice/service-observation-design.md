@@ -1,6 +1,6 @@
 # 11I5 · 服务端活动分享
 
-[11I6 · GUI 与 lmux 服务端活动观察](../coding/service-client-adoption.md) · [独立评审](../coding/service-client-review.md) · 仅扩展显式服务模式。
+[11I6 · GUI 与 lmux 服务端活动观察](../coding/service-client-adoption.md) · [独立评审](../coding/service-client-review.md) · [本地验证](../coding/service-client-verification.md)。
 
 - Authority: normative — under [ARD-046](../decisions/accepted/ARD-046-service-observation.md)
 - Design status: accepted · [三视角独立评审](service-observation-detail-review.md)
