@@ -5,49 +5,26 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Awaitable, Callable, Coroutine
 from contextlib import suppress
-from typing import Protocol, cast
+from typing import cast
 
-from .client import AppServicePortV1, SessionDiscoveryPortV1
+from ._local_ports import (
+    OwnedLocalClientScopeV1,
+    OwnedLocalDiscoveryScopeV1,
+    OwnedLocalExecutionScopeV1,
+    OwnedLocalManagedMuxCloseScopeV1,
+    OwnedLocalManagedMuxScopeV1,
+)
 from .connection import AppServerConnectionV1
-from .execution.client import ExecutionPortV1
 from .framing import AppByteTransportV1, AppConnectionClosedError
 from .local_auth import LocalAuthenticationV1, authenticate_local_server
-from .managed_mux import ManagedMuxCreationPortV1
-from .managed_mux_close import ManagedMuxClosePortV1
+from .observation.entrance import Entrance
+from .observation.service_wire import MODE, require
 from .protocol import AppErrorCodeV1, AppServiceError
 from .protocol.connection_profile import AppConnectionProfileV1
 
 LOCAL_APP_MODE = b"app"
 LOCAL_STOP_MODE = b"stop"
 LOCAL_STOP_ACK = b'{"result":"stop_requested"}'
-
-
-class OwnedLocalClientScopeV1(AppServicePortV1, Protocol):
-    """Factory result owned by one authenticated peer; not the application."""
-
-    async def close(self) -> None: ...
-
-
-class OwnedLocalDiscoveryScopeV1(OwnedLocalClientScopeV1, Protocol):
-    """Optional factory result; the legacy scope surface stays unchanged."""
-
-    @property
-    def discovery_client(self) -> SessionDiscoveryPortV1 | None: ...
-
-
-class OwnedLocalExecutionScopeV1(OwnedLocalDiscoveryScopeV1, Protocol):
-    @property
-    def execution_client(self) -> ExecutionPortV1 | None: ...
-
-
-class OwnedLocalManagedMuxScopeV1(OwnedLocalExecutionScopeV1, Protocol):
-    @property
-    def managed_mux_client(self) -> ManagedMuxCreationPortV1 | None: ...
-
-
-class OwnedLocalManagedMuxCloseScopeV1(OwnedLocalManagedMuxScopeV1, Protocol):
-    @property
-    def managed_mux_close_client(self) -> ManagedMuxClosePortV1 | None: ...
 
 
 def _observe(task: asyncio.Task[None]) -> None:
@@ -80,7 +57,10 @@ class _LocalPeer:
         execution_scope_factory: Callable[[], OwnedLocalExecutionScopeV1] | None = None,
         managed_mux_scope_factory: Callable[[], OwnedLocalManagedMuxScopeV1] | None = None,
         mux_closure: bool = False,
+        entrance: Callable[[object, int], Entrance] | None = None,
     ) -> None:
+        self._entrance = entrance
+        self._sharing: Entrance | None = None
         self.mode: bytes | None = None
         self.task: asyncio.Task[None] | None = None
         self._transport, self._credentials = transport, credentials
@@ -138,6 +118,12 @@ class _LocalPeer:
             )
             async with asyncio.timeout(self._auth_timeout):
                 mode = await frames.receive()
+            pid = None
+            if mode.startswith(MODE) and self._entrance is not None:
+                require(len(mode) == len(MODE) + 4)
+                pid = int.from_bytes(mode[-4:], "big")
+                require(0 < pid < 2**31)
+                mode = LOCAL_APP_MODE
             if (self._closed or mode not in {LOCAL_APP_MODE, LOCAL_STOP_MODE}
                     or not self._admit(self, mode)):
                 raise AppConnectionClosedError()
@@ -182,6 +168,10 @@ class _LocalPeer:
                     discovery = scope.discovery_client
                     if discovery is None:
                         raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
+                if pid is not None and self._entrance is not None:
+                    self._sharing = self._entrance(self._scope, pid)
+                    async with asyncio.timeout(self._auth_timeout):
+                        await frames.send(await self._sharing.start())
                 self._connection = AppServerConnectionV1(
                     self._scope, frames, profile=self._profile,
                     phase_timeout=self._timeout, discovery=discovery,
@@ -210,8 +200,13 @@ class _LocalPeer:
             with suppress(AppServiceError):
                 await self.close()
 
+    def fence_sharing(self) -> None:
+        if self._sharing is not None:
+            self._sharing.fence()
+
     async def close(self) -> None:
         self._closed = True
+        self.fence_sharing()
         self._fence()
         task = self._close_task
         if task is None or _failed(task):
@@ -238,6 +233,11 @@ class _LocalPeer:
         if self._scope is not None:
             try:
                 await self._scope.close()
+            except Exception:
+                failed = True
+        if self._sharing is not None:
+            try:
+                await self._sharing.close()
             except Exception:
                 failed = True
         if failed:

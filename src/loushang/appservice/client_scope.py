@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import TypeVar
 
 from loushang.appserver.managed_mux import (
@@ -58,6 +58,7 @@ from .goal import ScopedGoalClientV1, ScopedGoalExecutionObserverV1
 from .method_work import ScopedMethodWorkClientV1
 from .observation import MuxObservationV1
 from .observation._grants import _ObservationGrants
+from .observation._lease import Share, Sharing
 from .resume_ports import (
     _current_resume_subject,
     _current_resume_submission_id,
@@ -83,7 +84,11 @@ class _Controller:
     fenced: bool = False
     observations: _ObservationGrants | None = None
 
+    shares: set[Share] = field(default_factory=set)
+
     def revoke_observations(self) -> None:
+        for share in tuple(self.shares):
+            share.close()
         if self.observations is not None:
             self.observations.revoke_all()
             self.observations = None
@@ -135,6 +140,26 @@ class ScopedAppServiceV1:
         self._scopes.add(scope)
         return scope
 
+    def bind_sharing(self, scope: object) -> Sharing:
+        """Application-only. Do not attach this issuer to the client port."""
+        if (self._closed or type(scope) is not AppClientScopeV1
+                or scope not in self._scopes or scope._owner is not self):
+            raise AppServiceError(AppErrorCodeV1.PERMISSION_DENIED)
+        scope._require_open()
+
+        def source(attachment_id: str, generation: int) -> tuple[
+            set[Share], Callable[[], object], Callable[[], MuxObservationV1],
+        ]:
+            controller = scope._attachment(attachment_id, generation)
+            value = controller.attachment
+            if value is None:
+                raise AppServiceError(AppErrorCodeV1.STALE_ATTACHMENT)
+            self._activity(controller, value, project=False)
+            return (controller.shares, lambda: self._activity(controller, value, project=False),
+                    lambda: self.grant_mux_observation(scope, value))
+
+        return Sharing(source)
+
     def grant_mux_observation(
         self, scope: ScopedAppServicePortV1, attachment: MuxAttachmentV1,
     ) -> MuxObservationV1:
@@ -145,7 +170,7 @@ class ScopedAppServiceV1:
         ):
             raise AppServiceError(AppErrorCodeV1.STALE_ATTACHMENT)
         controller = scope._attachment(attachment.attachment_id, attachment.controller_generation)
-        self._activity(controller, attachment)
+        self._activity(controller, attachment, project=False)
         if controller.observations is None:
             controller.observations = _ObservationGrants(
                 lambda: self._activity(controller, attachment)
@@ -153,7 +178,7 @@ class ScopedAppServiceV1:
         return controller.observations.grant()
 
     def _activity(
-        self, controller: _Controller, value: MuxAttachmentV1,
+        self, controller: _Controller, value: MuxAttachmentV1, *, project: bool = True,
     ) -> tuple[int, ...]:
         """Check and project in one loop step without reading the Product or mailbox."""
         service = self._service
@@ -188,7 +213,8 @@ class ScopedAppServiceV1:
                 or not session._accepting
             ):
                 raise AppServiceError(AppErrorCodeV1.STALE_ATTACHMENT)
-            cursors.append(session._latest_cursor)
+            if project:
+                cursors.append(session._latest_cursor)
         return tuple(cursors)
 
     def fence(self) -> None:
