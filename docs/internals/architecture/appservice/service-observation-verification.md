@@ -29,3 +29,7 @@
 | apphost.local | 428 → 429 | 1 → 1 | 2 → 2 |
 
 AppServer、AppService 和 AppHost 包内去重边分别从 161、77、332 变为 185、79、332。包含类型和延迟依赖时参与环的模块集合各自不变。原生 I/O 仍在 local.py，纯校验、端口与属性移至 _local_ports。同步现有源码精确清单，未增加或削弱门禁。
+
+## 补充回归
+
+同一 11I5 工作树执行现有 Hosting、AppHost、AppService 相关测试路径和显式活动探针，保留非 live 与跳过宿主运行时选择器。首轮 3265 项通过、77 项跳过，一项 test_prepare_waiter_cancel_does_not_stop_and_business_failure_stays_nonzero 出现启动超时。停止其他回归负载后在原工作树按原参数单独复跑该项，1.37 秒通过。未改超时或检查范围。
