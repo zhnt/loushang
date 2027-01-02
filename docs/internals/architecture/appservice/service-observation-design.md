@@ -1,7 +1,7 @@
 # 11I5 · 服务端活动分享
 
-- Authority: normative — proposed under [ARD-046](../decisions/accepted/ARD-046-service-observation.md)
-- Design status: proposed
+- Authority: normative — under [ARD-046](../decisions/accepted/ARD-046-service-observation.md)
+- Design status: accepted · [三视角独立评审](service-observation-detail-review.md)
 - Implementation status: not-started
 - Owner: AppHost、AppServer、AppService
 
