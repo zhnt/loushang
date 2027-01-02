@@ -1,0 +1,29 @@
+.web-access {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: var(--canvas);
+  color: var(--ink);
+  font: var(--font-size-ui)/1.6 var(--font-ui);
+}
+.web-access section {
+  width: min(24rem, calc(100vw - 80px));
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+}
+.web-access h1 { font-size: 1.25rem; margin: 0; }
+.web-access p { color: var(--ink-secondary); }
+.web-access input {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 6px 0 16px;
+  padding: 8px;
+  color: inherit;
+  background: var(--canvas);
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  font: var(--font-size-ui)/1.5 var(--font-mono);
+  -webkit-text-security: disc;
+}

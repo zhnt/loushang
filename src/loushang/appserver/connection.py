@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 from dataclasses import replace
 
 from .client import AppServicePortV1, SessionDiscoveryPortV1
@@ -79,6 +80,7 @@ class AppServerConnectionV1:
         client: AppServicePortV1,
         stream: AppMessageStreamV1,
         *,
+        lost: Callable[[], None] | None = None,
         phase_timeout: float = 10.0,
         profile: AppConnectionProfileV1 = AppConnectionProfileV1.STDIO,
         discovery: SessionDiscoveryPortV1 | None = None,
@@ -86,6 +88,7 @@ class AppServerConnectionV1:
         managed_mux: ManagedMuxCreationPortV1 | None = None,
         managed_mux_close: ManagedMuxClosePortV1 | None = None,
     ) -> None:
+        self._lost = lost
         require_timeout(phase_timeout)
         if supports_execution(profile):
             if execution is None:
@@ -149,7 +152,18 @@ class AppServerConnectionV1:
         finally:
             await self.close()
 
+    def _fence(self) -> None:
+        if self._lost is not None:
+            lost, self._lost = self._lost, None
+            lost()
+
     async def _receive_requests(self) -> None:
+        try:
+            await self._read_loop()
+        finally:
+            self._fence()
+
+    async def _read_loop(self) -> None:
         while not self._closed:
             try:
                 payload = await self._stream.receive()
@@ -235,8 +249,10 @@ class AppServerConnectionV1:
                 encode_response(AppResponseV1(request.request_id, result))
             )
         except asyncio.CancelledError:
+            self._fence()
             raise
         except Exception:
+            self._fence()
             if self._fault is not None and not self._fault.done():
                 self._fault.set_result(None)
         finally:
@@ -292,6 +308,7 @@ class AppServerConnectionV1:
         ))
 
     async def close(self) -> None:
+        self._fence()
         async with self._close_lock:
             self._closed = True
             tasks = set(self._tasks)

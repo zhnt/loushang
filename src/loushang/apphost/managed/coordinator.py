@@ -66,7 +66,7 @@ class ManagedServiceCoordinatorV1:
         request_factory: ManagedLaunchRequestFactoryV1,
         check_start: Callable[[], None] | None = None,
         temporary_override: str | None = None,
-        trace_deadline_ms: int | None = None,
+        trace_deadline_ms: int | None = None, activity: bool = False,
     ) -> None:
         require_endpoint(endpoint)
         self._starter = ManagedServiceStarterV1(
@@ -77,6 +77,7 @@ class ManagedServiceCoordinatorV1:
         )
         self._journal, self._namespace, self._service = journal, namespace, service
         self._runtime_root, self._endpoint = runtime_root, endpoint
+        self._activity = activity
         self._trace_deadline_ms = trace_deadline_ms
         self._instance: ManagedInstanceRefV1 | None = None
         self._connection: ManagedConnectionLeaseV1 | None = None
@@ -234,11 +235,13 @@ class ManagedServiceCoordinatorV1:
             if state.handoff.phase is ManagedHandoffPhaseV1.COMMITTED:
                 self._connection = ManagedConnectionLeaseV1(
                     self._journal, self._namespace, self._service, self._instance,
-                    runtime_root=self._runtime_root, endpoint=self._endpoint,
+                    runtime_root=self._runtime_root, endpoint=self._endpoint, activity=self._activity,
                 )
                 try:
                     await self._connection.prepare(deadline=deadline)
                 except (LocalRecordError, ConnectionRefusedError, AppConnectionClosedError, ManagedStorageError) as error:
+                    if self._activity and self._connection.activity_attempted:
+                        raise
                     if isinstance(error, LocalRecordError) and error.code is not LocalRecordErrorCodeV1.NOT_FOUND:
                         raise
                     if isinstance(error, ManagedStorageError) and error.code != "busy":

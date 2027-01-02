@@ -1,5 +1,9 @@
 # Harness 整体设计的证据与独立目标
 
+[11I4 · ARD-046 服务端授权与只读观察](../decisions/accepted/ARD-046-service-observation.md) · [三视角评审](../appservice/service-observation-review.md) · [11I5 本地验证](../appservice/service-observation-verification.md)，[11I6 客户端验证](../coding/service-client-verification.md)。
+
+[11I · ARD-042 进程内多客户端观察](../decisions/accepted/ARD-042-mux-observation.md) · [详细设计](../appservice/mux-observation-design.md) · [独立评审](../appservice/mux-observation-review.md)
+
 - Authority: descriptive — Phase 11A evidence and delivery options
 - Design status: accepted for planning only
 - [整体架构](../decisions/accepted/ARD-038-harness-overall-architecture.md) · [评审与接受](overall-review.md)
@@ -51,7 +55,7 @@
 | [11F · Coding、AppHost 与客户端](hosted-tools-design.md) | 普通开发任务在 lmux 哪一步失败 | 按下面的对照旅程验证工具与审批。入口故障无需等待 11D、11E，依赖其变动的包行为单独复验 |
 | [11G · 产品与专业适配器](product-adapters-design.md) | 现有插件、Skill、Arch、LSP 各能否独立使用 | 逐项验证禁用、启用、拒绝、释放与刷新。需要新权限或远端操作时另立决定 |
 | [11H · Product、AppService、HarnessWork](hosted-execution-overview-r2.md) | 无观察者时长期任务如何结算 | 验证受理、预算、取消、进度、重连和最终事实，不承诺崩溃续跑 |
-| 11I · 应用架构 | 是否支持同 Mux 多客户端 | 单独比较保持独占、只读观察与显式移交。先验证撤权、慢读、审批竞争和旧版本拒绝，再决定是否实施 |
+| 11I · 应用架构 | 同一 Mux 如何支持多个客户端 | 11I1–3 已有本地验证。11I4 接受服务端授权的活动观察设计。11I5–6 已有服务与客户接入的本地验证。[11I7](../appservice/web-activity-verification.md) 采用前台 Web 单页授权。[11I8](../appservice/control-handoff-verification.md) 验证双确认移交。跨机和多写仍未开放 |
 | 11J · 跨产品 | 变更能否在不同消费路径共存 | 对照 Embedded、lmux、GUI、PPT 可选路径和旧工作区，列明未验证部署与剩余差异 |
 
 ## 可复验的任务与退出条件

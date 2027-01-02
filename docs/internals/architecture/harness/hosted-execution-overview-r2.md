@@ -1,5 +1,7 @@
 # 11H1 · 托管长任务整体架构R2
 
+[11I · ARD-042 进程内多客户端观察](../decisions/accepted/ARD-042-mux-observation.md) · [详细设计](../appservice/mux-observation-design.md) · [独立评审](../appservice/mux-observation-review.md)
+
 - Authority: descriptive — 11H planning only
 - Design status: accepted for planning only · [三视角复审与技术接受](../hosted-execution-review.md)
 - Implementation status: not started for 11H

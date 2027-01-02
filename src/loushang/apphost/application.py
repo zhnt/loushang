@@ -47,6 +47,7 @@ from .integrations._foreground_launch import (
 )
 
 if TYPE_CHECKING:
+    from loushang.appserver.observation.authority import SharingV1
     from loushang.appservice import client_scope
 
 HOSTED_APPLICATION_CONTRACT_VERSION = "loushang.apphost.application/v1"
@@ -314,6 +315,11 @@ class HostedApplicationRuntimeV1:
         if self._scoped_clients is None:
             raise HostedApplicationError("hosted_application_client_scopes_not_enabled")
         return self._scoped_clients.open_client_scope()
+
+    def bind_sharing(self, scope: object) -> SharingV1:
+        if not self._accepting or self._scoped_clients is None or self._shutdown_task is not None:
+            raise HostedApplicationError("hosted_application_not_ready")
+        return self._scoped_clients.bind_sharing(scope)
 
     def fence_client_scopes(self) -> None:
         """Stop admission before asynchronous connection/application settlement."""

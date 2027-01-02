@@ -194,7 +194,8 @@ or default activation. Those extensions require their own accepted contracts.
 
 Accepted Target directions include:
 
-- [ARD-038](decisions/accepted/ARD-038-harness-overall-architecture.md) keeps Harness composition optional and locates execution authority across local and hosted paths. Existing Mux exclusivity remains in force.
+- [ARD-038](decisions/accepted/ARD-038-harness-overall-architecture.md) keeps Harness composition optional and locates execution authority across local and hosted paths. Exclusive Mux control remains in force.
+- [ARD-046](decisions/accepted/ARD-046-service-observation.md) accepts an optional local service path for read-only activity tied to the original controller generation. [Review](appservice/service-observation-review.md) covers the overall design only. Browser access and control transfer remain open.
 - [ARD-036](decisions/accepted/ARD-036-programming-selection.md) allows a Harness Session with no programming adapters or an independent selection of them.
 - [ARD-037](decisions/accepted/ARD-037-ppt-product.md) defines PPT with optional workspace operations and explicit Coding delegation.
 

@@ -35,6 +35,15 @@ pub(crate) async fn new_window(app: AppHandle) -> Result<(), String> {
 
 pub(crate) fn on_window_event(window: &Window, event: &WindowEvent) {
     let label = window.label();
+    #[cfg(target_os = "linux")]
+    if label == MAIN
+        && matches!(
+            event,
+            WindowEvent::CloseRequested { .. } | WindowEvent::Destroyed
+        )
+    {
+        window.state::<crate::activity::Activity>().stop();
+    }
     if label != MAIN && !label.starts_with(SECONDARY_PREFIX) {
         return;
     }

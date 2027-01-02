@@ -443,7 +443,28 @@ fn open_channel(
     let send_deadline = deadline.clone();
     channel.before_send(move || send_deadline.before_send());
     client.1.set("connection_failed");
-    channel.send(b"app")?;
+    #[cfg(all(target_os = "linux", feature = "frontend"))]
+    let sharing = client.2.as_ref().and_then(|source| source.1.as_ref());
+    #[cfg(all(target_os = "linux", feature = "frontend"))]
+    let service = sharing.is_some();
+    #[cfg(not(all(target_os = "linux", feature = "frontend")))]
+    let service = false;
+    if service {
+        #[cfg(all(target_os = "linux", feature = "frontend"))]
+        {
+            let slot = sharing.ok_or(())?;
+            *slot.lock().map_err(|_| ())? = Default::default();
+            channel.send(&[&b"app/activity/1"[..], &std::process::id().to_be_bytes()].concat())?;
+            let bytes = channel.receive()?;
+            if bytes.len() != 53 || bytes[0] != b'A' {
+                return Err(());
+            }
+            slot.lock().map_err(|_| ())?.introduction =
+                Some(bytes[1..].try_into().map_err(|_| ())?);
+        }
+    } else {
+        channel.send(b"app")?;
+    }
     let bytes = channel.receive()?;
     client.1.set("protocol_incompatible");
     let hello = validate_hello(&bytes, profile)?;
@@ -510,8 +531,14 @@ fn run_attempt(
             recovery,
         )
     };
+    #[cfg(all(target_os = "linux", feature = "frontend"))]
+    let receipt = client.2.as_ref().and_then(|s| s.2.as_ref());
+    #[cfg(all(target_os = "linux", feature = "frontend"))]
+    let taking = receipt.is_some();
+    #[cfg(not(all(target_os = "linux", feature = "frontend")))]
+    let taking = false;
     let (stream, _cancel_owner, mut channel, hello) = open(interactive).or_else(|()| {
-        if interactive && client.1.get() == "goal_recovery_negotiation" {
+        if !taking && interactive && client.1.get() == "goal_recovery_negotiation" {
             // Old Hosts close on an unrecognized echo. Try their original shape
             // on a fresh authenticated channel with the same startup deadline.
             open(false)
@@ -522,6 +549,17 @@ fn run_attempt(
     let instance = &hello.service_instance_id;
     if attach {
         client.1.set("attachment_unavailable");
+        #[cfg(all(target_os = "linux", feature = "frontend"))]
+        let selected = if let Some(receipt) = receipt {
+            let slot = client.2.as_ref().and_then(|s| s.1.as_ref()).ok_or(())?;
+            let intro = slot.lock().map_err(|_| ())?.introduction.ok_or(())?;
+            deadline.enter_session()?;
+            Some(crate::observation::handoff::receive(receipt, intro).map_err(|_| ())?)
+        } else {
+            None
+        };
+        #[cfg(all(target_os = "linux", feature = "frontend"))]
+        let mux_name = selected.as_deref().unwrap_or(mux_name);
         let mut session = attachment::ReadSession::attach(
             &mut channel,
             instance,
@@ -536,6 +574,10 @@ fn run_attempt(
             }
             let initial = session.initialize(&mut channel, &attempt)?;
             let authority = session.control_authority()?;
+            #[cfg(all(target_os = "linux", feature = "frontend"))]
+            if let Some(slot) = client.2.as_ref().and_then(|s| s.1.as_ref()) {
+                slot.lock().map_err(|_| ())?.attachment = Some(authority.activity_binding()?);
+            }
             let control_authority = authority.clone();
             let mux_space_id = initial.mux_space["muxSpaceId"].clone();
             attempt.apply(|| publish_control(Some(authority)))?;
@@ -551,14 +593,23 @@ fn run_attempt(
                 })
             })?;
             client.1.set("client_disconnected");
-            deadline.enter_session()?;
+            if !taking {
+                deadline.enter_session()?;
+            }
             let mut sequence = 0_u64;
             if let Some(stop) = stop.as_ref() {
                 while !stop.requested()? && continue_reading()? {
                     if let Some(commands) = control_commands {
                         process_controls(&mut session, &control_authority, &mut channel, commands)?;
                     }
-                    let Some(round) = session.poll(&mut channel, &attempt, Some(stop))? else {
+                    let round = session.poll(&mut channel, &attempt, Some(stop))?;
+                    #[cfg(all(target_os = "linux", feature = "frontend"))]
+                    if let Some(source) = &client.2 {
+                        if !stop.requested()? && continue_reading()? {
+                            session.confirm_activity(source);
+                        }
+                    }
+                    let Some(round) = round else {
                         if stop.requested()? {
                             break;
                         }
@@ -592,6 +643,10 @@ fn run_attempt(
             }
             Ok(())
         })();
+        #[cfg(all(target_os = "linux", feature = "frontend"))]
+        if let Some(source) = &client.2 {
+            source.close();
+        }
         let detached = session.detach(&mut channel, &attempt);
         let control_released = publish_control(None);
         outcome?;
@@ -603,7 +658,12 @@ fn run_attempt(
 }
 
 #[derive(Default)]
-pub struct AppClient(connection_epoch::ConnectionOwner, Cell<&'static str>);
+pub struct AppClient(
+    connection_epoch::ConnectionOwner,
+    Cell<&'static str>,
+    #[cfg(all(target_os = "linux", feature = "frontend"))]
+    pub(crate)  Option<crate::observation::ActivitySource>,
+);
 
 impl AppClient {
     pub fn failure_code(&self) -> &'static str {

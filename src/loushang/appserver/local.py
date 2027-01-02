@@ -10,27 +10,31 @@ from __future__ import annotations
 import asyncio
 import os
 import socket
+import struct
+import sys
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
-from enum import Enum
 from functools import partial
 
 from ._local_peer import (
     LOCAL_APP_MODE,
     LOCAL_STOP_ACK,
     LOCAL_STOP_MODE,
-    OwnedLocalClientScopeV1,
-    OwnedLocalDiscoveryScopeV1,
-    OwnedLocalExecutionScopeV1,
-    OwnedLocalManagedMuxScopeV1,
     _failed,
     _LocalPeer,
     _observe,
     _spawn,
 )
+from ._local_ports import (
+    ClientCapabilities,
+    LocalConnectionModeV1,
+    OwnedLocalClientScopeV1,
+    OwnedLocalDiscoveryScopeV1,
+    OwnedLocalExecutionScopeV1,
+    OwnedLocalManagedMuxScopeV1,
+    validate_options,
+)
 from ._local_record_values import _hex
-from .client import AppServicePortV1, SessionDiscoveryPortV1
-from .execution.client import ExecutionPortV1
 from .framing import AppConnectionClosedError, AsyncioStreamTransportV1, require_timeout
 from .local_auth import authenticate_local_client
 from .local_record import APP_TUNNEL_ENDPOINT as APP_TUNNEL_ENDPOINT
@@ -40,11 +44,11 @@ from .local_record import (
     LocalEndpointReservationV1,
     LocalRecordScopeV1,
 )
-from .managed_mux import ManagedMuxCreationPortV1
-from .managed_mux_close import ManagedMuxClosePortV1
+from .observation.authority import Binding
+from .observation.entrance import Entrance, Handler
+from .observation.service_wire import MODE, Endpoint, Introduction, require
 from .protocol import AppErrorCodeV1, AppServiceError
 from .remote_client import RemoteAppClientV1
-from .resume_model import ResumeInputLookupPortV1
 
 MAX_LOCAL_CONNECTIONS = 8
 MAX_LOCAL_APP_CONNECTIONS = 7  # One authenticated slot is reserved for stop.
@@ -53,14 +57,38 @@ _LOOPBACK = "127.0.0.1"
 _READ_LIMIT = 64 * 1024
 
 
-class LocalConnectionModeV1(str, Enum):
-    APP = "app"
-    STOP = "stop"
+def _identity(writer: asyncio.StreamWriter) -> int:
+    native = writer.get_extra_info("socket")
+    pid, uid, _ = struct.unpack("3i", native.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
+    require(pid > 0 and uid == os.geteuid())
+    return pid
+
+
+async def _serve_activity(address: bytes, handler: Handler) -> asyncio.Server:
+    return await asyncio.start_unix_server(handler, address.decode("ascii"), limit=1024, backlog=4)
+
+
+def _entrance(binding: Binding, writer: asyncio.StreamWriter, scope: object, pid: int) -> Entrance:
+    # The opt-in introduction and the original hello are adjacent small frames.
+    writer.get_extra_info("socket").setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+    return Entrance(binding(scope), pid, os.getpid(), _serve_activity, _identity)
+
+
+async def open_activity_stream(endpoint: Endpoint) -> AsyncioStreamTransportV1:
+    require(sys.platform == "linux")
+    async with asyncio.timeout(5):
+        reader, writer = await asyncio.open_unix_connection(endpoint.address.decode("ascii"), limit=1024)
+        try:
+            require(_identity(writer) == endpoint.pid)
+            return _LocalTransport(reader, writer)
+        except BaseException:
+            writer.transport.abort()
+            raise
 
 
 class _LocalTransport(AsyncioStreamTransportV1):
     async def close(self) -> None:
-        # A native plain-TCP reset is not itself residual ownership. Still
+        # A native stream reset is not itself residual ownership. Still
         # require the admitted handle to be closed after connection_lost.
         self._writer.close()
         with suppress(ConnectionError, OSError):
@@ -98,41 +126,14 @@ class LocalAppServerV1:
         resume_input_lookup: bool = False,
         instance: str | None = None,
         app_tunnel: LocalConnectionRecordV1 | None = None,
+        sharing: Binding | None = None,
     ) -> None:
-        require_timeout(auth_timeout)
-        require_timeout(close_timeout)
-        if auth_timeout > 5 or close_timeout > 30:
-            raise ValueError("local deployment timeout exceeds profile bound")
-        if discovery_scope_factory is not None and not callable(discovery_scope_factory):
-            raise TypeError("invalid discovery scope factory")
-        if execution_scope_factory is not None and not callable(execution_scope_factory):
-            raise TypeError("invalid execution scope factory")
-        if managed_mux_scope_factory is not None and not callable(managed_mux_scope_factory):
-            raise TypeError("invalid managed Mux scope factory")
-        if type(mux_closure) is not bool or mux_closure and managed_mux_scope_factory is None:
-            raise ValueError("close requires an explicit managed scope factory")
-        self._mux_closure = mux_closure
-        if type(resume_input_lookup) is not bool or resume_input_lookup and execution_scope_factory is None:
-            raise ValueError("Resume lookup requires an explicit execution scope factory")
-        self._resume_input_lookup = resume_input_lookup
-        # Validate all record facts before obtaining a lock or opening IO.
-        local = LocalConnectionRecordV1(
-            endpoint=endpoint, application_id=application_id, product_id=product_id,
-            scopes=scopes, port=1, instance="0" * 32 if instance is None else instance, key=bytes(32),
-            session_discovery=discovery_scope_factory is not None,
-            session_execution=execution_scope_factory is not None,
-            mux_management=managed_mux_scope_factory is not None,
-            mux_closure=mux_closure, resume_input_lookup=resume_input_lookup,
-        )
-        if app_tunnel is not None and (
-            type(app_tunnel) is not LocalConnectionRecordV1
-            or app_tunnel.endpoint != APP_TUNNEL_ENDPOINT
-            or app_tunnel.application_id != local.application_id
-            or app_tunnel.product_id != local.product_id
-            or app_tunnel.scopes != local.scopes
-            or app_tunnel.semantic_profile != local.semantic_profile
-        ):
-            raise ValueError("app tunnel must be separately provisioned for this application")
+        validate_options(endpoint, application_id, product_id, scopes, instance, app_tunnel,
+                         auth_timeout, close_timeout, discovery_scope_factory,
+                         execution_scope_factory, managed_mux_scope_factory, mux_closure,
+                         resume_input_lookup)
+        self._mux_closure, self._resume_input_lookup = mux_closure, resume_input_lookup
+        self._sharing = sharing
         self._app_tunnel = app_tunnel
         self._tunnel_server: asyncio.Server | None = None
         self._instance = instance
@@ -315,6 +316,8 @@ class LocalAppServerV1:
                 execution_scope_factory=self._execution_factory,
                 managed_mux_scope_factory=self._managed_mux_factory,
                 mux_closure=self._mux_closure,
+                entrance=partial(_entrance, self._sharing, writer)
+                if not app_only and self._sharing is not None and sys.platform == "linux" else None,
             )
         except Exception:
             writer.transport.abort()
@@ -344,6 +347,8 @@ class LocalAppServerV1:
     def fence(self) -> None:
         self._closed = True
         self._ready = False
+        for peer in tuple(self._peers):
+            peer.fence_sharing()
         for server in (self._server, self._tunnel_server):
             if server is not None:
                 server.close()
@@ -387,15 +392,22 @@ class LocalAppServerV1:
             self._reservation = None
 
 
-class LocalAppClientConnectionV1:
+class LocalAppClientConnectionV1(ClientCapabilities):
     """One explicit record selection; never discovers, spawns or retries work."""
 
     def __init__(
         self, directory: LocalConnectionDirectoryV1, endpoint: str, *,
         mode: LocalConnectionModeV1 = LocalConnectionModeV1.APP, timeout: float = 10.0,
         expected_product_id: str | None = None,
-        expected_instance: str | None = None,
+        expected_instance: str | None = None, activity: bool = False,
     ) -> None:
+        if type(activity) is not bool or activity and (
+            mode is not LocalConnectionModeV1.APP or sys.platform != "linux"
+        ):
+            raise ValueError("invalid local activity selection")
+        self._activity = activity
+        self._negotiating = False
+        self._introduction: Introduction | None = None
         require_timeout(timeout)
         if timeout > 30 or type(mode) is not LocalConnectionModeV1:
             raise ValueError("invalid local client selection")
@@ -422,58 +434,14 @@ class LocalAppClientConnectionV1:
         self._stop_requested = False
 
     @property
-    def client(self) -> AppServicePortV1:
-        if not self._ready or self._closed or self._client is None:
+    def activity_negotiated_or_attempted(self) -> bool:
+        return self._negotiating
+
+    @property
+    def activity(self) -> Introduction:
+        if not self._ready or self._closed or self._introduction is None:
             raise AppConnectionClosedError()
-        return self._client
-
-    @property
-    def discovery_client(self) -> SessionDiscoveryPortV1 | None:
-        if not self._ready or self._closed or self._client is None:
-            return None
-        return self._client.discovery_client
-
-    @property
-    def execution_client(self) -> ExecutionPortV1 | None:
-        if not self._ready or self._closed or self._client is None:
-            return None
-        return self._client.execution_client
-
-    @property
-    def resume_input_lookup_client(self) -> ResumeInputLookupPortV1 | None:
-        if not self._ready or self._closed or self._client is None:
-            return None
-        return self._client.resume_input_lookup_client
-
-    @property
-    def managed_mux_client(self) -> ManagedMuxCreationPortV1 | None:
-        if not self._ready or self._closed or self._client is None:
-            return None
-        return self._client.managed_mux_client
-
-    @property
-    def managed_mux_close_client(self) -> ManagedMuxClosePortV1 | None:
-        if not self._ready or self._closed or self._client is None:
-            return None
-        return self._client.managed_mux_close_client
-
-    @property
-    def application_id(self) -> str:
-        """Identity from this exact authenticated record, never a fresh lookup."""
-        if not self._ready or self._closed or self._authenticated_application_id is None:
-            raise AppConnectionClosedError()
-        return self._authenticated_application_id
-
-    @property
-    def stop_requested(self) -> bool:
-        return self._stop_requested
-
-    @property
-    def scopes(self) -> tuple[LocalRecordScopeV1, ...]:
-        """Pathless scope facts from the exact mutually authenticated record."""
-        if not self._ready or self._closed or self._mode is not LocalConnectionModeV1.APP:
-            raise AppConnectionClosedError()
-        return self._scopes
+        return self._introduction
 
     async def start(self) -> None:
         if self._closed or self._start_task is not None:
@@ -508,7 +476,14 @@ class LocalAppClientConnectionV1:
                 self._writer.transport.abort()
                 raise AppConnectionClosedError()
             frames = await authenticate_local_client(self._transport, record.authentication)
-            await frames.send(LOCAL_APP_MODE if self._mode is LocalConnectionModeV1.APP else LOCAL_STOP_MODE)
+            if self._activity:
+                self._negotiating = True
+                await frames.send(MODE + os.getpid().to_bytes(4, "big"))
+                answer = await frames.receive()
+                require(answer[:1] == b"A")
+                self._introduction = Introduction.parse(answer[1:])
+            else:
+                await frames.send(LOCAL_APP_MODE if self._mode is LocalConnectionModeV1.APP else LOCAL_STOP_MODE)
             if self._mode is LocalConnectionModeV1.APP:
                 self._client = RemoteAppClientV1(
                     frames, profile=record.semantic_profile, phase_timeout=self._timeout,

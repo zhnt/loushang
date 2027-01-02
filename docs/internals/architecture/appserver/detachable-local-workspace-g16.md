@@ -1,5 +1,13 @@
 # Detachable Local Hosted Workspace G16
 
+[11I5 · 服务端可选模式及组件设计](../appservice/service-observation-design.md) · [独立评审](../appservice/service-observation-detail-review.md) · 原 app 与 stop 模式继续有效。
+
+[11I4 · ARD-046 服务端授权与只读观察](../decisions/accepted/ARD-046-service-observation.md) · [三视角评审](../appservice/service-observation-review.md) · [11I5 本地验证](../appservice/service-observation-verification.md)，[11I6 客户端验证](../coding/service-client-verification.md)。
+
+[11I2 · ARD-043 私有进程观察](../decisions/accepted/ARD-043-local-mux-observation.md) · [详细设计](../appserver/mux-observation-design.md) · [三视角评审](../appserver/mux-observation-review.md)
+
+[11I · ARD-042 进程内多客户端观察](../decisions/accepted/ARD-042-mux-observation.md) · [详细设计](../appservice/mux-observation-design.md) · [独立评审](../appservice/mux-observation-review.md)
+
 [Architecture](../README.md) · [AppServer](README.md) ·
 [AppService](../appservice/README.md) · [AppHost](../apphost/README.md) ·
 [G15 design](../apphost/foreground-hosted-tui-g15.md) ·

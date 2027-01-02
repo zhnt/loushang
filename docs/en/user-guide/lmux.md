@@ -7,7 +7,7 @@ English | [中文](../../zh-CN/user-guide/lmux.md)
 [lmux M0 contract §97](../../internals/architecture/apphost/lmux-contract-m0.md)).
 Check `lmux --help` against your installed version; older installations may not
 provide the commands below. Automatic background services currently target
-Linux only; native systemd/linger service control, GUI integration, and
+Linux only; native systemd/linger service control, direct GUI selection of arbitrary named Muxes, and
 cross-machine access are not included. Performance gates check the accepted
 25% stability / 30% regression thresholds and do not claim a performance
 improvement; full Harnesstui parity and broader deployment profiles remain
@@ -113,6 +113,62 @@ The existing clean-stop and recovery checks still apply. A prior-instance
 permission without sufficient durable creation history is refused, not guessed
 safe to replay. Closed/released operations cannot reclaim a reused name.
 Repeating `new -s NAME` remains a conflict, not a recovery action.
+
+## Pair with the desktop
+
+On Linux, use the same trusted local account. Open **Settings → Host →
+Pair activity** in the main desktop window. The panel stays open while
+you work. Pick one direction.
+
+| Who controls the workspace | What to do |
+| --- | --- |
+| lmux | Choose **Watch another client** in the desktop. In the attached terminal enter `/activity share CODE`. |
+| Desktop | In an attached terminal enter `/activity watch`, or run `lmux observe` in a separate terminal. Enter that code in the desktop panel and choose **Share this workspace**. |
+
+Copy the whole code from the intended window within two minutes. Use only
+a trusted local client. The code identifies a temporary endpoint and is not a
+password. Never send it as a chat message. Each side can participate in one
+pair at a time. In lmux, `/activity` shows the current status or waiting code.
+Use `/activity stop`, Ctrl+C in standalone observe, or stop or close the panel
+to end sharing. A controller refresh, membership change, workspace switch or
+disconnect can also end it. To resume, generate a new code.
+
+Only session positions and activity changes are shared. These do not indicate
+success or failure. Text, workspace names, input and approvals stay with
+the controller. Ordinary local desktop workspaces are supported. Browser,
+tunnel and special direct-launch connections are outside this preview.
+
+### Use service activity
+
+Start the controller with `lmux new -s dev --service-activity` or
+`lmux attach -t dev --service-activity`. To share from the desktop set
+`LOUSHANG_SERVICE_ACTIVITY=1` for that desktop process at launch.
+An existing controller can still receive or use direct pairing.
+
+1. Choose **Watch service activity**, enter `/activity service watch` or run
+   `lmux observe --service-activity` in a separate terminal.
+2. Within two minutes paste the full `S1-` code into the sharing desktop
+   or enter `/activity service share CODE` in the controlling terminal.
+3. Check the other process ID and scope. Confirm as the receiver first,
+   then as the sender, within 55 seconds. In a terminal use
+   `/activity confirm` when prompted.
+
+Only service-side session counts and changes are visible, for up to 30 minutes.
+Each client can run up to eight operations, including at most one receiver.
+Use `/activity` to find IDs, `/activity stop 2` to stop one or `/activity stop`
+to stop all. Desktop links have individual stop buttons. A disconnect leaves
+the stop unconfirmed until the service cleans up the grant.
+
+### Transfer control on one Linux host
+
+A transfer gives the other process access to the current Mux, session contents, input and new approvals. Use read-only observation for activity alone. Both clients must independently connect to the same application instance.
+
+1. Enable the service profile above. Open an existing session and use `/activity handoff` or **Give control** in the Host pairing panel. For Web use `loushang-web --service-activity` and enter the private terminal's one-use login code in one tab.
+2. Find the exact 64-character service ID using `lmux status`. In a separate terminal run `lmux receive --server SERVICE_ID` and enter the `T1-` code when prompted. Alternatively, enter it in an opted-in desktop or foreground Web panel and choose **Receive control**. Copy the code from the trusted window within two minutes. Keep it out of chat, command arguments and logs.
+3. Check the Mux and peer PID on both sides. The recipient confirms first with **Accept control** or `yes`. The sender then uses **Confirm transfer** or `/activity confirm`. Both decisions share 55 seconds. Cancel before final confirmation.
+4. The old controller and its observers lose access. Undecided questions are denied. Pending or uncertain approvals block the transfer. Accepted work continues without replay. The terminal needs an existing session scope. No default member is created.
+
+After an uncertain result, verify the receiving client and service state before reconnecting. Avoid resubmitting input or approvals. A failed switch can leave the Mux without a controller until cleanup. Reattach explicitly from a fresh authorized connection. Desktop and foreground Web retain up to 16 protected destinations per backend. At capacity a new transfer is refused. Restart and explicitly select a workspace or accept a fresh transfer to regain access.
 
 ## Start ahead of time and inspect
 
