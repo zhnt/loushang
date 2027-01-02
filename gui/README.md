@@ -659,3 +659,104 @@ both programs, verify their independent startup and connection with
 
 See [macOS installed acceptance](../scripts/gui/macos-package.md) for the packaged
 command entry points and the opt-in native acceptance script.
+
+## Pair desktop and terminal activity on Linux
+
+In the main desktop window choose **Settings → Host → Pair activity**.
+The panel stays open when you return to your conversation.
+
+- To watch a terminal, select **Watch another client** and enter
+  `/activity share CODE` in the running lmux.
+- To share the current local workspace, use `/activity watch` in lmux or
+  run `lmux observe` separately. Paste the displayed code into the desktop
+  panel and choose **Share this workspace**.
+
+Use only trusted windows in the same local account. Copy the code directly
+within two minutes. It names a temporary endpoint and is not a password.
+Only session order and activity changes are visible. A change is no proof
+of success or failure. All actions and approvals stay in the original client.
+Stop or close the panel to end pairing. Reconnects require a new pairing.
+Tunnels, browser clients and special direct-launch mode are outside this scope.
+
+### Use service activity
+
+Start the controller with `lmux new -s dev --service-activity` or
+`lmux attach -t dev --service-activity`. To share from the desktop set
+`LOUSHANG_SERVICE_ACTIVITY=1` for that desktop process at launch.
+An existing controller can still receive or use direct pairing.
+
+1. Choose **Watch service activity**, enter `/activity service watch` or run
+   `lmux observe --service-activity` in a separate terminal.
+2. Within two minutes paste the full `S1-` code into the sharing desktop
+   or enter `/activity service share CODE` in the controlling terminal.
+3. Check the other process ID and scope. Confirm as the receiver first,
+   then as the sender, within 55 seconds. In a terminal use
+   `/activity confirm` when prompted.
+
+Only service-side session counts and changes are visible, for up to 30 minutes.
+Each client can run up to eight operations, including at most one receiver.
+Use `/activity` to find IDs, `/activity stop 2` to stop one or `/activity stop`
+to stop all. Desktop links have individual stop buttons. A disconnect leaves
+the stop unconfirmed until the service cleans up the grant.
+
+Run the panel checks explicitly with
+`npm exec -- vitest run --config vitest.observation.config.ts`.
+For the Linux interoperability probes, build the actual desktop client
+library from this directory and link the standalone programs against it.
+
+```sh
+cargo build --locked --manifest-path app-client/Cargo.toml --features frontend
+lib=${CARGO_TARGET_DIR:-app-client/target}/debug
+for name in observation_pipe observation_view; do
+  rustc --edition 2021 tests/$name.rs -L dependency="$lib/deps" \
+    --extern loushang_app_client="$lib/libloushang_app_client.rlib" -o "$lib/$name"
+done
+```
+
+Set `LOUSHANG_OBSERVER_PROBE` and `LOUSHANG_VIEW_PROBE` to the absolute
+program paths, respectively, when running the opt-in Python probes in
+`tests/coding/probe_gui_observation.py` and `tests/coding/probe_activity_view.py`.
+
+## Foreground Web activity on Linux
+
+Run `loushang-web --service-activity` from a private interactive terminal
+on the same machine as the trusted desktop or terminal client. During
+development add `--dist /absolute/path/to/gui/dist` for a trusted local build.
+Open the displayed loopback URL and enter the one-use code within two minutes.
+The original Web listener and its settings are independent of this session.
+
+Choose **Settings → Host → Pair activity** to watch without a workspace.
+To share, open an existing conversation first. Use the service activity steps
+above. The Web process selects the service profile automatically. Check the
+other process ID in both windows before confirming. The service controls the
+read-only grant and the original client retains all decisions.
+
+Each foreground process admits one document. Opening another authenticated tab
+requires another launch. Close the tab or select **Sign out of this tab** to
+finish. Refreshing ends the session. A closed page may lose its final message.
+Activity heartbeat expires in six seconds, the local control view in eight,
+and the listener closes after five minutes without admitted requests or
+eight hours total. Do not expose this loopback listener through a proxy.
+
+For explicit local testing only, build `web/Cargo.toml` and the frontend,
+set `LOUSHANG_WEB_BIN` to that binary, then run
+`node tests/web_activity.probe.mjs` with Playwright Chromium installed.
+The standalone probe uses a fresh foreground process. Its watch and share
+modes are driven by the managed terminal interoperability probe.
+
+### Transfer an existing local session
+
+Enable the local service profile on both sides. Use the foreground Web process
+above or launch the Linux desktop with `LOUSHANG_SERVICE_ACTIVITY=1`. Select
+**Settings → Host → Pair activity → Give control** and copy the two-minute
+transfer code to the receiving panel. The recipient chooses **Receive control**.
+Check the Mux name and both process IDs, then accept on the recipient and
+confirm on the sender within 55 seconds. See the
+[terminal procedure](../docs/en/user-guide/lmux.md) for command-line peers.
+
+After confirmation the original view stops accepting input and approvals.
+Only existing sessions are available on the new temporary view. The view
+expires when unused and is never persisted as a workspace. Check the receiving
+client before any recovery. A missing confirmation does not imply that
+a transfer failed. Restart and explicitly reconnect or accept a new transfer.
+Normal Web, tunnels and read-only observers cannot perform the transfer.

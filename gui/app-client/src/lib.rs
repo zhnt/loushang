@@ -2,6 +2,7 @@
 mod app_client;
 #[cfg(feature = "frontend")]
 pub mod frontend;
+pub mod observation;
 pub mod read_stop;
 
 pub use app_client::{

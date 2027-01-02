@@ -1,5 +1,9 @@
 //! Browser and desktop requests use the same AppServer client.
+#[cfg(target_os = "linux")]
+pub mod activity;
 mod client_directories;
+#[cfg(target_os = "linux")]
+mod handoff;
 mod live_view;
 mod service;
 use crate::{
@@ -29,19 +33,33 @@ pub struct Backend {
     root: PathBuf,
     tunnel: Option<(PathBuf, NonZeroU16)>,
     requests: Arc<Mutex<()>>,
-    views: Arc<Mutex<HashMap<String, ViewRegistration>>>,
+    views: Arc<Mutex<ViewTable>>,
     next_view_epoch: Arc<Mutex<u64>>,
     manager: Option<PathBuf>,
     allow_service_control: bool,
+    service_activity: bool,
     managed_record: Arc<Mutex<Option<PathBuf>>>,
     client_directories: Arc<Mutex<client_directories::Grants>>,
 }
 
+#[derive(Default)]
+struct ViewTable {
+    entries: HashMap<String, ViewRegistration>,
+    reserved: usize,
+    retired: Vec<(Target, String)>,
+}
+impl ViewTable {
+    fn protected(&self, target: &Target, mux: &str) -> bool {
+        self.retired.iter().any(|(t, m)| t == target && m == mux)
+    }
+}
 struct ViewRegistration {
     selector: String,
-    workspace_scope: (WorkspaceScope, String),
+    workspace_scope: Option<(WorkspaceScope, String)>,
     view: Arc<View>,
     last_seen: Instant,
+    #[cfg(target_os = "linux")]
+    registration: Arc<()>,
 }
 
 impl ViewRegistration {
@@ -60,9 +78,16 @@ impl Backend {
             next_view_epoch: Arc::default(),
             manager: None,
             allow_service_control: false,
+            service_activity: false,
             managed_record: Arc::new(Mutex::new(None)),
             client_directories: Arc::default(),
         }
+    }
+
+    #[cfg(target_os = "linux")]
+    pub fn with_service_activity(mut self) -> Self {
+        self.service_activity = self.tunnel.is_none();
+        self
     }
 
     pub fn with_service_discovery(mut self) -> Self {
@@ -86,6 +111,7 @@ impl Backend {
             next_view_epoch: self.next_view_epoch.clone(),
             manager: None,
             allow_service_control: false,
+            service_activity: false,
             managed_record: Arc::new(Mutex::new(None)),
             client_directories: self.client_directories.clone(),
         }
@@ -102,7 +128,15 @@ impl Backend {
     }
 
     pub fn call(&self, request: Value) -> Result<Value> {
+        self.call_if_current(request, || true)
+    }
+
+    /// A queued caller must still own its request at dispatch time.
+    pub fn call_if_current(&self, request: Value, current: impl FnOnce() -> bool) -> Result<Value> {
         let _request = self.requests.lock().map_err(|_| "host_unavailable")?;
+        if !current() {
+            return Err("host_unavailable".into());
+        }
         self.dispatch(&request)
     }
 
@@ -143,6 +177,9 @@ impl Backend {
             })),
             "preferences" => self.preferences(request),
             "remember-workspace" => {
+                if field(request, "workspace")?.starts_with("@handoff-") {
+                    return Err("invalid_request".into());
+                }
                 self.set_last_workspace(field(request, "workspace")?)?;
                 Ok(json!({}))
             }
@@ -218,27 +255,34 @@ impl Backend {
         let action = field(request, "action")?;
         let identity = Target::from(target);
         let mut views = self.views.lock().map_err(|_| "host_unavailable")?;
-        views.retain(|_, registration| registration.active());
-        if views.get(id).is_some_and(|registration| {
+        views
+            .entries
+            .retain(|_, registration| registration.active());
+        if views.entries.get(id).is_some_and(|registration| {
             registration.view.target != identity || registration.selector != path
         }) {
             return Err("invalid_request".into());
         }
         if action == "close" {
-            views.remove(id);
+            views.entries.remove(id);
             return Ok(json!({}));
         }
-        if matches!(action, "snapshot" | "find-submission") && !views.contains_key(id) {
-            if views.len() >= 16 {
+        if matches!(action, "snapshot" | "find-submission") && !views.entries.contains_key(id) {
+            if views.entries.len() + views.reserved >= 16 || path.starts_with("@handoff-") {
                 return Err("connection_failed".into());
             }
             // A Mux has one controller. Windows/tabs at this endpoint keep
             // separate view IDs and share the attachment until the last closes.
             let workspace = open_workspace(target, path)?;
             let mux = workspace_mux_name(&workspace);
-            let workspace_scope = (workspace.scope, workspace.scope_fingerprint.clone());
+            if views.protected(&identity, &mux) {
+                return Err("connection_failed".into());
+            }
+            let workspace_scope = Some((workspace.scope, workspace.scope_fingerprint.clone()));
             let shared = views
+                .entries
                 .values()
+                .filter(|reg| reg.workspace_scope.is_some())
                 .map(|registration| &registration.view)
                 .find(|view| view.target == identity && view.mux == mux)
                 .cloned();
@@ -258,21 +302,44 @@ impl Backend {
                     *counter = counter.checked_add(1).ok_or("host_unavailable")?;
                     *counter
                 };
-                Arc::new(View::open(identity, workspace, mux, epoch)?)
+                Arc::new(View::open(
+                    identity,
+                    Some(workspace),
+                    mux,
+                    epoch,
+                    self.service_activity,
+                    #[cfg(target_os = "linux")]
+                    None,
+                )?)
             };
-            views.insert(
+            views.entries.insert(
                 id.to_owned(),
                 ViewRegistration {
                     selector: path.to_owned(),
                     workspace_scope,
                     view,
                     last_seen: Instant::now(),
+                    #[cfg(target_os = "linux")]
+                    registration: Arc::new(()),
                 },
             );
         }
-        let registration = views.get_mut(id).ok_or("connection_failed")?;
+        let registration = views.entries.get_mut(id).ok_or("connection_failed")?;
         registration.last_seen = Instant::now();
         let view = &registration.view;
+        if registration.workspace_scope.is_none() {
+            if AppClient::target_binding(target).ok() != Some(view.credential_binding)
+                || matches!(
+                    action,
+                    "create" | "create-composed" | "client-directory-reference"
+                )
+            {
+                return Err("connection_failed".into());
+            }
+            if action == "snapshot" {
+                return view.snapshot();
+            }
+        }
         match action {
             "snapshot" => {
                 let snapshot = view.snapshot()?;
@@ -287,14 +354,19 @@ impl Backend {
                 .lock()
                 .map_err(|_| "host_unavailable")?
                 .reference(view, &request["input"]),
-            "create" | "create-composed" => created(view.control(
-                None,
-                create_command(
-                    &request["input"],
-                    registration.workspace_scope.clone(),
-                    composition(&request["input"], action == "create-composed")?,
+            "create" | "create-composed" => created(
+                view.control(
+                    None,
+                    create_command(
+                        &request["input"],
+                        registration
+                            .workspace_scope
+                            .clone()
+                            .ok_or("invalid_request")?,
+                        composition(&request["input"], action == "create-composed")?,
+                    )?,
                 )?,
-            )?),
+            ),
             _ => session_control(view, action, &request["input"]),
         }
     }
@@ -302,9 +374,16 @@ impl Backend {
     fn attached_view(&self, target: AppTarget<'_>, mux: &str) -> Result<Option<Arc<View>>> {
         let identity = Target::from(target);
         let mut views = self.views.lock().map_err(|_| "host_unavailable")?;
-        views.retain(|_, registration| registration.active());
+        views
+            .entries
+            .retain(|_, registration| registration.active());
+        if views.protected(&identity, mux) {
+            return Err("connection_failed".into());
+        }
         let view = views
+            .entries
             .values()
+            .filter(|reg| reg.workspace_scope.is_some())
             .map(|registration| &registration.view)
             .find(|view| view.target == identity && view.mux == mux);
         if let Some(view) = view {
@@ -401,6 +480,12 @@ impl Backend {
     }
 
     fn workspace(&self, target: AppTarget<'_>, request: &Value) -> Result<Value> {
+        if request["path"]
+            .as_str()
+            .is_some_and(|path| path.starts_with("@handoff-"))
+        {
+            return Err("invalid_request".into());
+        }
         let action = field(request, "action")?;
         let operation = match action {
             "navigation" => return self.navigation(target),
@@ -729,6 +814,9 @@ fn preview_workspace(target: AppTarget<'_>, request: &Value) -> Result<Value> {
     let path = field(request, "path")?;
     let fingerprint = field(request, "fingerprint")?;
     let located;
+    if path.starts_with("@handoff-") {
+        return Err("invalid_request".into());
+    }
     let path = if path == TEMPORARY {
         located = workspace_by_fingerprint(target, fingerprint)?;
         located.path.as_str()
