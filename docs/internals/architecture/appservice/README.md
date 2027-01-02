@@ -1,5 +1,7 @@
 # Loushang AppService Architecture
 
+[11J2f · 跨入口能力验收](../harnesstui/hosted-entry-acceptance.md) · [三视角评审](../harnesstui/hosted-entry-acceptance-review.md) · [实测与边界](../harnesstui/hosted-entry-acceptance-verification.md)
+
 [11J2e · 托管会话 Goal 与可选能力](../harnesstui/hosted-goal.md) · [三视角复审](../harnesstui/hosted-goal-review.md) · [验证记录](../harnesstui/hosted-goal-verification.md)
 
 [11J2d · 工具进展、审批与用户提问](../harnesstui/hosted-tool-interactions.md) · [评审记录](../harnesstui/hosted-tool-interactions-review.md) · [实现验证](../harnesstui/hosted-tool-interactions-verification.md)
