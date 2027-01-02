@@ -6,7 +6,7 @@ Implemented and first adopted by Coding. `loushang.harness.runtime.profile`
 provides the product-neutral profile contract, resolver, snapshot, registry,
 and binding lifecycle. The optional
 `loushang.harness.transcript.runtime_profile` composes those primitives
-with existing transcript/store/compaction owners. `loushang.coding.product_plan`
+with existing transcript/store/compaction owners. `loushang.coding.composition.plan`
 now only declares Coding's current selections.
 
 ## Purpose And Requirement Traceability
@@ -240,7 +240,7 @@ the `ProductRuntimePlan` and registers exact factories for:
 3. `agent_transcript.turn_aware_summary/v1`, the existing Harness-owned
    transcript compaction mechanism.
 
-`loushang.coding.product_plan` instantiates that adapter with the established
+`loushang.coding.composition.plan` instantiates that adapter with the established
 Coding identities and declares its standard capability-composition plan.
 `SessionManager` creates, loads, and forks the resulting bindings. New session
 headers persist the pure JSON `runtimeProfile` snapshot. Persistent resume

@@ -79,7 +79,7 @@ owner settlement before transport and process survival add new failure domains.
 | `loushang.apphost.application` | optional process-local service/runtime composition, application admission fence, close report and dependency order | App protocol behavior, Product construction policy, transport, listener, OS process or presentation |
 | AppHost core | catalog, routing, canonical live Product binding, profile leases and runtime shutdown | AppService semantics, Product internals, Session storage roots or UI |
 | `loushang.appservice` | named mux, logical attachment, hosted Session ownership and bounded delivery | AppHost routing, Product selection, transport or process lifetime |
-| `loushang.coding.hosted_application` | explicit foreground Product registration/factory, AppHost-backed resolver, canonical scope mapping and Coding binding validation | mux policy, generic AppHost core, Harnesstui state, transport or Hosting |
+| `loushang.coding.hosted.application` | explicit foreground Product registration/factory, AppHost-backed resolver, canonical scope mapping and Coding binding validation | mux policy, generic AppHost core, Harnesstui state, transport or Hosting |
 | `loushang.coding.appservice_adapter` | Product-specific Session control/projection adapter | AppHost routing, mux registry or process lifetime |
 | `loushang.harnesstui.mux` | client-side hosted presentation and attachment controller | service construction, Product/session ownership or AppHost shutdown |
 

@@ -1,9 +1,8 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
-from dataclasses import dataclass, replace
+from collections.abc import Callable, Iterator, Mapping
+from dataclasses import dataclass
 from hashlib import sha256
-from pathlib import Path
 from typing import Literal
 
 from loushang.harness.diagnostics.service import DiagnosticsService
@@ -23,6 +22,7 @@ from loushang.harness.resources.packages.source import (
     PackageSourceConfig,
     PackageSourceIdentity,
     is_remote_package_source,
+    normalize_package_source_for_scope,
     package_source_from_raw,
     package_source_match_key,
 )
@@ -298,26 +298,9 @@ def configured_package_sources(
 
     seen: set[str] = set()
     values: list[PackageSourceConfig] = []
-    for getter_name, scope in _SETTINGS_SCOPES:
-        getter = getattr(settings_manager, getter_name, None)
-        if not callable(getter):
-            continue
-        patch = getter()
-        if not isinstance(patch, Mapping):
-            continue
-        raw_sources = patch.get("packages", patch.get("package_sources"))
-        if not isinstance(raw_sources, list | tuple):
-            continue
-        for raw_source in raw_sources:
-            package_source = package_source_from_raw(raw_source)
-            if package_source is None:
-                continue
-            package_source = _normalize_package_source_for_scope(
-                package_source, scope, settings_manager
-            )
-            source_key = package_source_match_key(package_source.source)
-            if source_key in seen:
-                continue
+    for package_source, _ in _scoped_package_sources(settings_manager):
+        source_key = package_source_match_key(package_source.source)
+        if source_key not in seen:
             seen.add(source_key)
             values.append(package_source)
     if values:
@@ -330,6 +313,14 @@ def package_source_scopes(settings_manager: object) -> dict[str, str]:
     """Return the source scope for configured package declarations."""
 
     scopes: dict[str, str] = {}
+    for package_source, scope in _scoped_package_sources(settings_manager):
+        scopes.setdefault(package_source.source, scope)
+    return scopes
+
+
+def _scoped_package_sources(
+    settings_manager: object,
+) -> Iterator[tuple[PackageSourceConfig, PackageSourceScope]]:
     for getter_name, scope in _SETTINGS_SCOPES:
         getter = getattr(settings_manager, getter_name, None)
         if not callable(getter):
@@ -343,11 +334,9 @@ def package_source_scopes(settings_manager: object) -> dict[str, str]:
         for raw_source in raw_sources:
             package_source = package_source_from_raw(raw_source)
             if package_source is not None:
-                package_source = _normalize_package_source_for_scope(
+                yield normalize_package_source_for_scope(
                     package_source, scope, settings_manager
-                )
-                scopes.setdefault(package_source.source, scope)
-    return scopes
+                ), scope
 
 
 _SETTINGS_SCOPES: tuple[tuple[str, PackageSourceScope], ...] = (
@@ -355,32 +344,3 @@ _SETTINGS_SCOPES: tuple[tuple[str, PackageSourceScope], ...] = (
     ("get_global_settings", "user"),
     ("get_session_settings", "session"),
 )
-
-
-def _normalize_package_source_for_scope(
-    package_source: PackageSourceConfig,
-    scope: PackageSourceScope,
-    settings_manager: object,
-) -> PackageSourceConfig:
-    source = package_source.source
-    if is_remote_package_source(source):
-        return package_source
-    path = Path(source).expanduser()
-    if path.is_absolute():
-        return replace(package_source, source=str(path.resolve()))
-    base_dir = _scope_base_dir(settings_manager, scope)
-    if base_dir is None:
-        return package_source
-    return replace(package_source, source=str((base_dir / path).resolve()))
-
-
-def _scope_base_dir(settings_manager: object, scope: PackageSourceScope) -> Path | None:
-    attr = (
-        "global_base_dir"
-        if scope == "user"
-        else "project_base_dir"
-        if scope == "project"
-        else ""
-    )
-    value = getattr(settings_manager, attr, None) if attr else None
-    return Path(value).expanduser().resolve() if value is not None else None

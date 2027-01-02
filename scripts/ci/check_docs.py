@@ -13,6 +13,13 @@ from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
 LINK = re.compile(r"!?\[[^\]]*\]\((<[^>]+>|[^\s)]+)(?:\s+[^)]*)?\)")
+LINE_SUFFIX = re.compile(r":\d+$")
+
+
+def is_governed_doc(path: Path, *, docs_root: Path) -> bool:
+    """Return whether a Markdown file belongs to the full-tree link gate."""
+    relative = path.relative_to(docs_root)
+    return "history" not in relative.parts[:-1]
 
 
 def check_links(path: Path, *, root: Path = ROOT) -> list[str]:
@@ -25,9 +32,22 @@ def check_links(path: Path, *, root: Path = ROOT) -> list[str]:
         parsed = urlsplit(target)
         if parsed.scheme or parsed.netloc or not parsed.path:
             continue
-        resolved = (path.parent / unquote(parsed.path)).resolve()
+        # Source references such as path/to/file.py:123 point to a line in an
+        # existing file; validate the file path without the line suffix.
+        file_path = LINE_SUFFIX.sub("", unquote(parsed.path))
+        resolved = (path.parent / file_path).resolve()
         if not resolved.is_relative_to(root) or not resolved.exists():
             errors.append(f"{path.relative_to(root)}: invalid repository link {target}")
+    return errors
+
+
+def check_tree_links(*, root: Path = ROOT) -> list[str]:
+    """Check local links across governed docs, excluding history/ subtrees."""
+    docs_root = root / "docs"
+    errors = []
+    for path in sorted(docs_root.rglob("*.md")):
+        if is_governed_doc(path, docs_root=docs_root):
+            errors.extend(check_links(path, root=root))
     return errors
 
 
@@ -60,15 +80,20 @@ def main() -> None:
     )
     if not result.wasSuccessful():
         raise SystemExit(1)
+    errors = check_tree_links(root=ROOT)
     if args.plan or args.plan_env:
-        errors = []
         plan = json.loads(os.environ["CI_PLAN"] if args.plan_env else args.plan.read_text())
         for relative in plan["paths"]:
             path = ROOT / relative
-            if path.suffix == ".md" and path.is_file():
+            if (
+                path.suffix == ".md"
+                and path.is_file()
+                and path.is_relative_to(ROOT / "docs")
+                and is_governed_doc(path, docs_root=ROOT / "docs")
+            ):
                 errors.extend(check_links(path))
-        if errors:
-            raise SystemExit("\n".join(errors))
+    if errors:
+        raise SystemExit("\n".join(sorted(set(errors))))
 
 
 if __name__ == "__main__":

@@ -1,0 +1,55 @@
+"""Compatibility exports for worker.windows.recovery."""
+
+from .worker.history import windows_proof as _windows_proof
+from .worker.history.windows_proof import _AttemptT as _AttemptT
+from .worker.history.windows_proof import _FullReviewT as _FullReviewT
+from .worker.history.windows_proof import _ObservationT as _ObservationT
+from .worker.history.windows_proof import _OrphanReviewT as _OrphanReviewT
+from .worker.history.windows_proof import _PartialReviewT as _PartialReviewT
+from .worker.history.windows_proof import _ReferenceFactT as _ReferenceFactT
+from .worker.history.windows_proof import _ReservedReviewT as _ReservedReviewT
+from .worker.history.windows_proof import _SnapshotT as _SnapshotT
+from .worker.history.windows_proof import _StageReviewT as _StageReviewT
+from .worker.history.windows_proof import (
+    find_windows_product_worker_attempt_under_guard as find_windows_product_worker_attempt_under_guard,
+)
+from .worker.windows import recovery as _recovery
+from .worker.windows.recovery import _CleanupReceiptOwnerT as _CleanupReceiptOwnerT
+from .worker.windows.recovery import _CrashReviewT as _CrashReviewT
+from .worker.windows.recovery import _LiveCleanupReviewT as _LiveCleanupReviewT
+
+WindowsAttemptGcObservationFields = _windows_proof.WindowsAttemptGcObservationFields
+WindowsProductWorkerGcHistoryAuthority = _windows_proof.WindowsProductWorkerGcHistoryAuthority
+WindowsProductWorkerHistoryJournals = _windows_proof.WindowsProductWorkerHistoryJournals
+WindowsWorkerRetirementProofs = _windows_proof.WindowsWorkerRetirementProofs
+_ActivationHistory = _windows_proof._ActivationHistory
+_AttemptFact = _windows_proof._AttemptFact
+_CompleteWindowsRetirement = _windows_proof._CompleteWindowsRetirement
+_OptInHistory = _windows_proof._OptInHistory
+_WindowsAttemptReferenceFacts = _windows_proof._WindowsAttemptReferenceFacts
+_WindowsRetirementProof = _windows_proof._WindowsRetirementProof
+
+CrashStageRetirementProfile = _recovery.CrashStageRetirementProfile
+ReadWindowsStageUnderGuard = _recovery.ReadWindowsStageUnderGuard
+WindowsCrashCleanupReview = _recovery.WindowsCrashCleanupReview
+WindowsCrashRecoveryCommand = _recovery.WindowsCrashRecoveryCommand
+WindowsLocalWheelProductSessionOwner = _recovery.WindowsLocalWheelProductSessionOwner
+WindowsProductWorkerCleanupEvidence = _recovery.WindowsProductWorkerCleanupEvidence
+WindowsProductWorkerCrashRecovery = _recovery.WindowsProductWorkerCrashRecovery
+WindowsProductWorkerStageReviews = _recovery.WindowsProductWorkerStageReviews
+WindowsWorkerBackendRelease = _recovery.WindowsWorkerBackendRelease
+_ClosedWindowsCrashRecoveryAuthority = _recovery._ClosedWindowsCrashRecoveryAuthority
+_PARTIAL_STAGE_DEBTS = _recovery._PARTIAL_STAGE_DEBTS
+_c5_attempt_document = _recovery._c5_attempt_document
+_crash_cleanup_history_matches = _recovery._crash_cleanup_history_matches
+_crash_settled_history_matches = _recovery._crash_settled_history_matches
+_rebuild_windows_lpac_cleanup_spec = _recovery._rebuild_windows_lpac_cleanup_spec
+_require_crash_native_identity = _recovery._require_crash_native_identity
+_retained_c5_attempt = _recovery._retained_c5_attempt
+capture_windows_product_worker_stage = _recovery.capture_windows_product_worker_stage
+inspect_windows_worker_provisioning_attempts = _recovery.inspect_windows_worker_provisioning_attempts
+observe_windows_worker_job_absent = _recovery.observe_windows_worker_job_absent
+open_windows_directory = _recovery.open_windows_directory
+os = _recovery.os
+settle_windows_product_worker_reserved_no_effect = _recovery.settle_windows_product_worker_reserved_no_effect
+windows_stat_at = _recovery.windows_stat_at

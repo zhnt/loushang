@@ -9,26 +9,25 @@ from types import SimpleNamespace
 
 import pytest
 
-import loushang.coding.package_product_worker_windows_cleanup_evidence as cleanup_module
-from loushang.coding.package_product_worker_activation_history import (
-    CodingProductWorkerRetainedAttemptV1,
-)
-from loushang.coding.package_product_worker_receipt import CodingWorkerReceiptRecordV1
-from loushang.coding.package_product_worker_windows_cleanup_evidence import (
+from loushang.coding.package.product_worker_session_composition import (
     CodingWindowsWorkerCleanupEvidenceAuthority,
+)
+from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
     CodingWindowsWorkerLiveCleanupReviewV1,
-)
-from loushang.coding.package_product_worker_windows_orphan_review import (
     CodingWindowsWorkerOrphanRuntimeReviewV1,
-)
-from loushang.coding.package_product_worker_windows_provisioning_journal import (
-    WindowsWorkerProvisioningAttemptV1,
-)
-from loushang.coding.package_product_worker_windows_recovery_inventory import (
     CodingWindowsWorkerRecoveryAttemptV1,
 )
 from loushang.harness.worker._native_profile_bridge import (
     _WindowsNativeContainmentSettlementWitness,
+)
+from loushang.harness.worker._windows_provisioning_journal import (
+    WindowsWorkerProvisioningAttemptV1,
+)
+from loushang.harness.worker.history._activation import (
+    CodingProductWorkerRetainedAttemptV1,
+)
+from loushang.harness.worker.history._receipts import (
+    CodingWorkerReceiptRecordV1,
 )
 from tests.harness.worker.test_native_profile_bridge import _windows_profile_context
 
@@ -160,7 +159,9 @@ def test_windows_c5_cleanup_review_requires_exact_settled_product_join(
     )
     assert not fenced_attempt.clean_exit_settled
     assert fenced_attempt.fenced_exit_settled
-    fenced_review = replace(review, runtime=replace(review.runtime, attempt=fenced_attempt))
+    fenced_review = replace(
+        review, runtime=replace(review.runtime, attempt=fenced_attempt)
+    )
     assert authority._review_matches(fenced_review)
     assert not authority._review_matches(
         replace(
@@ -205,22 +206,23 @@ def test_windows_c5_cleanup_read_preserves_registry_orphan_lease(
     authority._product.gc_gate = SimpleNamespace(guard=nullcontext)
     authority._product.assert_root_gc_authority_current = lambda: None
     monkeypatch.setattr(
-        cleanup_module,
-        "_review_under_gc_guard",
-        lambda product, *, attempt_id, orphans: replace(
+        type(authority._cleanup_histories),
+        "capture_orphan_runtime",
+        lambda histories, product, *, attempt_id, orphans: replace(
             review.runtime, orphan_leases=orphans
         ),
     )
     monkeypatch.setattr(
-        cleanup_module,
-        "inspect_coding_windows_product_worker_provisioning_attempts",
-        lambda product: (review.native,),
+        type(authority._cleanup_histories), "inspect_native", lambda *_: (review.native,)
     )
     monkeypatch.setattr(
-        cleanup_module,
-        "CodingWindowsWorkerActivationStateJournal",
-        lambda product: SimpleNamespace(
-            retained_attempts_read_only=lambda: (review.activation,)
+        CodingWindowsWorkerCleanupEvidenceAuthority,
+        "_cleanup_histories",
+        replace(
+            authority._cleanup_histories,
+            activation=lambda product: SimpleNamespace(
+                retained_attempts_read_only=lambda: (review.activation,)
+            ),
         ),
     )
     fresh = authority.current_tree_witness(attempt_id=review.runtime.attempt_id)

@@ -6,7 +6,7 @@ import hashlib
 import json
 import os
 import stat
-import sys
+import sys  # noqa: F401 - retained for platform monkeypatch compatibility
 from contextlib import suppress
 from pathlib import Path
 from threading import RLock, current_thread, main_thread
@@ -38,32 +38,52 @@ class DirectoryWriterLease:
     _lock_directory = ".directory-writers"
     _hash_domain = "directory-writer/v1"
 
-    def __init__(self, root: Path, owner_id: str, authority_id: str, *, create_root: bool = False,
-                 expected_root_identity: tuple[int, int] | None = None,
-                 expected_parent_identity: tuple[int, int] | None = None,
-                 exclusive_root: bool = False, create_lock: bool = True) -> None:
+    def __init__(
+        self,
+        root: Path,
+        owner_id: str,
+        authority_id: str,
+        *,
+        create_root: bool = False,
+        expected_root_identity: tuple[int, int] | None = None,
+        expected_parent_identity: tuple[int, int] | None = None,
+        exclusive_root: bool = False,
+        create_lock: bool = True,
+    ) -> None:
         root = Path(root)
         if not root.is_absolute() or len(str(root)) > 4096 or "\0" in str(root):
             raise self._error_type("invalid")
         if type(create_root) is not bool:
             raise self._error_type("invalid")
-        if (type(exclusive_root) is not bool or type(create_lock) is not bool
-                or (exclusive_root and not create_root)):
+        if (
+            type(exclusive_root) is not bool
+            or type(create_lock) is not bool
+            or (exclusive_root and not create_root)
+        ):
             raise self._error_type("invalid")
         for identity in (expected_root_identity, expected_parent_identity):
             if identity is not None and (
-                type(identity) is not tuple or len(identity) != 2
-                or any(type(item) is not int or not 0 <= item < 2**64 for item in identity)
+                type(identity) is not tuple
+                or len(identity) != 2
+                or any(
+                    type(item) is not int or not 0 <= item < 2**64 for item in identity
+                )
                 or identity[1] == 0
             ):
                 raise self._error_type("invalid")
-        if ((expected_parent_identity is not None and expected_root_identity is None)
-                or (create_root and expected_root_identity is not None)):
+        if (
+            expected_parent_identity is not None and expected_root_identity is None
+        ) or (create_root and expected_root_identity is not None):
             raise self._error_type("invalid")
         if create_root:
             try:
-                if (root == root.parent or ".." in root.parts or str(root).startswith("//")
-                        or len(root.parts) > 64 or len(str(root).encode("utf-8")) > 4096):
+                if (
+                    root == root.parent
+                    or ".." in root.parts
+                    or str(root).startswith("//")
+                    or len(root.parts) > 64
+                    or len(str(root).encode("utf-8")) > 4096
+                ):
                     raise self._error_type("invalid")
             except UnicodeError:
                 raise self._error_type("invalid") from None
@@ -76,7 +96,9 @@ class DirectoryWriterLease:
             except UnicodeError:
                 raise self._error_type("invalid") from None
         self._root, self._owner_id, self._authority_id = root, owner_id, authority_id
-        payload = json.dumps([self._hash_domain, authority_id], ensure_ascii=True).encode()
+        payload = json.dumps(
+            [self._hash_domain, authority_id], ensure_ascii=True
+        ).encode()
         self._name = hashlib.sha256(payload).hexdigest() + ".lock"
         self._canonical: Path | None = None
         self._fds: dict[str, int] = {}
@@ -104,31 +126,46 @@ class DirectoryWriterLease:
         """Recover the exact owner after a claimed preparation's lost delivery."""
         return self._claim_owner
 
-    def _claim_binding(self, owner: object, *, root: Path, owner_id: str, authority_id: str) -> None:
+    def _claim_binding(
+        self, owner: object, *, root: Path, owner_id: str, authority_id: str
+    ) -> None:
         self._enter()
         try:
             if self._closing or not self._held or self._claim_owner is not None:
                 raise self._error_type("closed")
-            if (self._canonical != root or self._owner_id != owner_id
-                    or self._authority_id != authority_id):
+            if (
+                self._canonical != root
+                or self._owner_id != owner_id
+                or self._authority_id != authority_id
+            ):
                 raise self._error_type("conflict")
             self._claim_owner = owner  # Final commit; recovery reference retained.
         finally:
             self._mutex.release()
 
-    def _borrow_root_io(self, *, root: Path, owner_id: str, authority_id: str,
-                        directory_bindings: tuple[tuple[tuple[int, int], str, tuple[int, int]], ...] = ()) -> RootedFileIO:
+    def _borrow_root_io(
+        self,
+        *,
+        root: Path,
+        owner_id: str,
+        authority_id: str,
+        directory_bindings: tuple[
+            tuple[tuple[int, int], str, tuple[int, int]], ...
+        ] = (),
+    ) -> RootedFileIO:
         """Construct a no-open projection before the preparation's final claim."""
-        from loushang.harness.journal._rooted_io import RootedFileIO
+        from ._directory_lease_backends import default_directory_lease_backend
 
         self._enter()
         try:
-            if self._closing or not self._held or self._claim_owner is not None:
-                raise self._error_type("closed")
-            if (self._canonical != root or self._owner_id != owner_id
-                    or self._authority_id != authority_id):
-                raise self._error_type("conflict")
-            return RootedFileIO(root, self._fds["root"], directory_bindings=directory_bindings)
+            return default_directory_lease_backend().borrow_root_io(
+                self,
+                root=root,
+                owner_id=owner_id,
+                authority_id=authority_id,
+                directory_bindings=directory_bindings,
+                error_type=self._error_type,
+            )
         finally:
             self._mutex.release()
 
@@ -153,12 +190,17 @@ class DirectoryWriterLease:
                 self._prepare_root(flags)
             else:
                 self._canonical = self._resolve_root()
-                if self._expected_root_identity is not None and self._canonical != self._root:
+                if (
+                    self._expected_root_identity is not None
+                    and self._canonical != self._root
+                ):
                     raise self._error_type("conflict")
                 if self._expected_parent_identity is not None:
                     self._fds["parent"] = os.open(self._canonical.parent, flags)
                     self._check_expected_parent()
-                    self._fds["root"] = os.open(self._canonical.name, flags, dir_fd=self._fds["parent"])
+                    self._fds["root"] = os.open(
+                        self._canonical.name, flags, dir_fd=self._fds["parent"]
+                    )
                 else:
                     self._fds["root"] = os.open(self._canonical, flags)
             self._check_expected_root()
@@ -166,16 +208,23 @@ class DirectoryWriterLease:
             if self._create_lock and self._expected_directory_identity is None:
                 with suppress(FileExistsError):
                     os.mkdir(self._lock_directory, mode=0o700, dir_fd=self._fds["root"])
-            self._fds["directory"] = os.open(self._lock_directory, flags, dir_fd=self._fds["root"])
+            self._fds["directory"] = os.open(
+                self._lock_directory, flags, dir_fd=self._fds["root"]
+            )
             if self._expected_directory_identity is not None:
                 status = os.fstat(self._fds["directory"])
                 if (status.st_dev, status.st_ino) != self._expected_directory_identity:
                     raise self._error_type("conflict")
             self._validate_directory(self._fds["directory"], private=True)
             self._fds["lock"] = os.open(
-                self._name, os.O_RDWR | (os.O_CREAT if self._create_lock else 0)
-                | os.O_CLOEXEC | os.O_NOFOLLOW | os.O_NONBLOCK,
-                0o600, dir_fd=self._fds["directory"],
+                self._name,
+                os.O_RDWR
+                | (os.O_CREAT if self._create_lock else 0)
+                | os.O_CLOEXEC
+                | os.O_NOFOLLOW
+                | os.O_NONBLOCK,
+                0o600,
+                dir_fd=self._fds["directory"],
             )
             self._validate_binding()
             import fcntl
@@ -197,8 +246,12 @@ class DirectoryWriterLease:
         try:
             if self._closing or not self._held or self._unknown:
                 raise self._error_type("closed")
-            if (type(owner_id) is not str or type(authority_id) is not str
-                    or owner_id != self._owner_id or authority_id != self._authority_id):
+            if (
+                type(owner_id) is not str
+                or type(authority_id) is not str
+                or owner_id != self._owner_id
+                or authority_id != self._authority_id
+            ):
                 raise self._error_type("conflict")
             self._validate_binding()
         except OSError:
@@ -237,15 +290,20 @@ class DirectoryWriterLease:
         self._close_fds()
 
     def _enter(self) -> None:
-        if sys.platform != "linux" or os.getpid() != self._pid:
+        from ._directory_lease_backends import default_directory_lease_backend
+
+        if os.getpid() != self._pid:
             raise self._error_type("unsupported")
+        default_directory_lease_backend().check_supported(self._error_type)
         if not self._mutex.acquire(blocking=False):
             raise self._error_type("busy")
 
     def _close_fds(self) -> None:
         self._closing = True
         self._sync_root_parents()
-        self._release_fds(tuple(dict.fromkeys(("lock", "directory", "root", *self._fds))))
+        self._release_fds(
+            tuple(dict.fromkeys(("lock", "directory", "root", *self._fds)))
+        )
 
     def _release_fds(self, keys: tuple[str, ...]) -> None:
         for key in keys:
@@ -302,7 +360,8 @@ class DirectoryWriterLease:
         self._release_fds(tuple(key for key in self._fds if key != "root"))
         self._root_edges.clear()
         if self._resolve_root() != self._canonical or not os.path.samestat(
-            os.stat(self._canonical, follow_symlinks=False), os.fstat(self._fds["root"]),
+            os.stat(self._canonical, follow_symlinks=False),
+            os.fstat(self._fds["root"]),
         ):
             raise self._error_type("conflict")
 
@@ -311,8 +370,11 @@ class DirectoryWriterLease:
             self._validate_root_parent(self._fds[parent])
             current = os.stat(name, dir_fd=self._fds[parent], follow_symlinks=False)
             opened = os.fstat(self._fds[key])
-            if (not stat.S_ISDIR(current.st_mode) or (current.st_dev, current.st_ino) != identity
-                    or not os.path.samestat(current, opened)):
+            if (
+                not stat.S_ISDIR(current.st_mode)
+                or (current.st_dev, current.st_ino) != identity
+                or not os.path.samestat(current, opened)
+            ):
                 raise self._error_type("conflict")
             if key == "root":
                 self._validate_directory(self._fds[key], private=False)
@@ -321,16 +383,25 @@ class DirectoryWriterLease:
 
     def _validate_root_parent(self, fd: int) -> None:
         info = os.fstat(fd)
-        if (not stat.S_ISDIR(info.st_mode) or info.st_uid not in {0, os.geteuid()}
-                or (info.st_mode & 0o022 and not (info.st_uid == 0 and info.st_mode & stat.S_ISVTX))):
+        if (
+            not stat.S_ISDIR(info.st_mode)
+            or info.st_uid not in {0, os.geteuid()}
+            or (
+                info.st_mode & 0o022
+                and not (info.st_uid == 0 and info.st_mode & stat.S_ISVTX)
+            )
+        ):
             raise self._error_type("unsafe")
 
     @classmethod
     def _validate_directory(cls, fd: int, *, private: bool) -> None:
         opened = os.fstat(fd)
         mode = stat.S_IMODE(opened.st_mode)
-        if (not stat.S_ISDIR(opened.st_mode) or opened.st_uid != os.geteuid()
-                or (mode != 0o700 if private else bool(mode & 0o022))):
+        if (
+            not stat.S_ISDIR(opened.st_mode)
+            or opened.st_uid != os.geteuid()
+            or (mode != 0o700 if private else bool(mode & 0o022))
+        ):
             raise cls._error_type("unsafe")
 
     def _validate_binding(self) -> None:
@@ -343,15 +414,31 @@ class DirectoryWriterLease:
         self._validate_directory(self._fds["directory"], private=True)
         paths = (
             ("root", os.stat(self._canonical, follow_symlinks=False)),
-            ("directory", os.stat(self._lock_directory, dir_fd=self._fds["root"], follow_symlinks=False)),
-            ("lock", os.stat(self._name, dir_fd=self._fds["directory"], follow_symlinks=False)),
+            (
+                "directory",
+                os.stat(
+                    self._lock_directory,
+                    dir_fd=self._fds["root"],
+                    follow_symlinks=False,
+                ),
+            ),
+            (
+                "lock",
+                os.stat(
+                    self._name, dir_fd=self._fds["directory"], follow_symlinks=False
+                ),
+            ),
         )
         for key, path_stat in paths:
             if not os.path.samestat(path_stat, os.fstat(self._fds[key])):
                 raise self._error_type("conflict")
         opened = os.fstat(self._fds["lock"])
-        if (not stat.S_ISREG(opened.st_mode) or opened.st_uid != os.geteuid()
-                or stat.S_IMODE(opened.st_mode) != 0o600 or opened.st_nlink != 1):
+        if (
+            not stat.S_ISREG(opened.st_mode)
+            or opened.st_uid != os.geteuid()
+            or stat.S_IMODE(opened.st_mode) != 0o600
+            or opened.st_nlink != 1
+        ):
             raise self._error_type("unsafe")
 
     def _check_expected_root(self) -> None:
@@ -369,8 +456,10 @@ class DirectoryWriterLease:
         self._validate_root_parent(self._fds["parent"])
         opened = os.fstat(self._fds["parent"])
         named = os.stat(self._canonical.parent, follow_symlinks=False)
-        if ((opened.st_dev, opened.st_ino) != self._expected_parent_identity
-                or not os.path.samestat(opened, named)):
+        if (
+            opened.st_dev,
+            opened.st_ino,
+        ) != self._expected_parent_identity or not os.path.samestat(opened, named):
             raise self._error_type("conflict")
 
     def _resolve_root(self) -> Path:

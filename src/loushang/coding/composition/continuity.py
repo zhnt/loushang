@@ -1,0 +1,95 @@
+"""Product-owned production composition for configured Continuity Plugins.
+
+The module is deliberately a Coding composition root.  Harness owns the
+selection, approval, Instance, generation, recovery, and Hub mechanisms; this
+adapter supplies Product policy, durable paths, and configuration preflight.
+"""
+
+from __future__ import annotations
+
+from loushang.coding.composition.dependency_grants import (
+    coding_plugin_distribution_evidence_resolver as coding_plugin_distribution_evidence_resolver,
+)
+from loushang.coding.resources.runtime import CodingPackageMaterializer
+from loushang.harness.approval.plugin_execution import (
+    PluginApprovalAuthorizationV1,
+)
+from loushang.harness.session.continuity_lifetime import (
+    CODING_EXPERIENCE_ID,
+    CodingContinuityBootstrapError,
+    CodingContinuityBootstrapStatus,
+    CodingContinuityStateLayout,
+    _continuity_lifecycle_error,
+    get_coding_continuity_bootstrap_status,
+    resolve_coding_continuity_state_layout,
+)
+from loushang.harness.session.continuity_lifetime import (
+    bind_coding_continuity as bind_coding_continuity,
+)
+from loushang.harness.session.continuity_lifetime import (
+    get_coding_configured_continuity_composition as get_coding_configured_continuity_composition,
+)
+from loushang.harness.session.plugin_lifecycle.coding import (
+    ConfiguredContinuityStartup,
+    InstalledContinuityApprovalPolicy,
+)
+
+_PRODUCT_POLICY_REVISION = "coding-continuity-production-1"
+_REQUEST_DIGEST_DOMAIN = b"loushang.coding-continuity-bootstrap-request/v2\0"
+_OWNER_POLICY_REVISION = "coding-continuity-owner-1"
+_SOURCE_TRUST_POLICY_REVISION = "coding-continuity-source-trust-1"
+_AUTHORITY_CEILING = ("continuity.delete", "network.read")
+_CONTINUITY_REVOCATION_EPOCH = 0
+_APPROVAL_TTL_MS = 300_000
+
+
+def _read_fenced_selection_type() -> type[object]:
+    from loushang.coding.package.product_runtime import (
+        CodingFencedProductApplicationSelection,
+    )
+
+    return CodingFencedProductApplicationSelection
+
+
+def _approval_authorization() -> PluginApprovalAuthorizationV1:
+    return PluginApprovalAuthorizationV1.direct(
+        actor_id="product:coding",
+        source="coding-configured-continuity-policy",
+    )
+
+
+_INSTALLED_CONTINUITY_APPROVAL = InstalledContinuityApprovalPolicy(
+    product_id=CODING_EXPERIENCE_ID,
+    product_label="Coding",
+    policy_revision=_PRODUCT_POLICY_REVISION,
+    owner_policy_revision=_OWNER_POLICY_REVISION,
+    source_trust_policy_revision=_SOURCE_TRUST_POLICY_REVISION,
+    allowed_authority_ceiling=_AUTHORITY_CEILING,
+    revocation_epoch=_CONTINUITY_REVOCATION_EPOCH,
+    ttl_ms=_APPROVAL_TTL_MS,
+    authorization=_approval_authorization,
+    error=_continuity_lifecycle_error,
+)
+
+
+_CONFIGURED_CONTINUITY = ConfiguredContinuityStartup(
+    approval=_INSTALLED_CONTINUITY_APPROVAL,
+    request_digest_domain=_REQUEST_DIGEST_DOMAIN,
+    read_fenced_selection_type=_read_fenced_selection_type,
+    materializer_type=CodingPackageMaterializer,
+    distribution_evidence_resolver=coding_plugin_distribution_evidence_resolver,
+)
+bind_coding_configured_continuity = _CONFIGURED_CONTINUITY.bind
+retry_coding_continuity_bootstrap = _CONFIGURED_CONTINUITY.retry
+
+
+__all__ = [
+    "CodingContinuityBootstrapError",
+    "CodingContinuityBootstrapStatus",
+    "CodingContinuityStateLayout",
+    "bind_coding_configured_continuity",
+    "get_coding_configured_continuity_composition",
+    "get_coding_continuity_bootstrap_status",
+    "resolve_coding_continuity_state_layout",
+    "retry_coding_continuity_bootstrap",
+]

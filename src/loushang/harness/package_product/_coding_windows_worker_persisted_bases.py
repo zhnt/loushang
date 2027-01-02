@@ -1,0 +1,18 @@
+"""Compatibility exports for worker.windows.persisted_bases."""
+
+from .worker.windows import persisted_bases as _impl
+from .worker.windows.persisted_bases import (
+    CodingWindowsWorkerNativeProvisioningSemanticBaseV1 as CodingWindowsWorkerNativeProvisioningSemanticBaseV1,
+)
+
+CodingWindowsWorkerC5SemanticBaseV1 = _impl.CodingWindowsWorkerC5SemanticBaseV1
+CodingWindowsWorkerHistoryCheckpointV1 = _impl.CodingWindowsWorkerHistoryCheckpointV1
+CodingWindowsWorkerHistorySemanticJoinV1 = _impl.CodingWindowsWorkerHistorySemanticJoinV1
+CodingWindowsWorkerLaunchIntentSemanticBaseV1 = _impl.CodingWindowsWorkerLaunchIntentSemanticBaseV1
+CodingWindowsWorkerOptInSemanticBaseV1 = _impl.CodingWindowsWorkerOptInSemanticBaseV1
+CodingWindowsWorkerPersistedBasesV1 = _impl.CodingWindowsWorkerPersistedBasesV1
+CodingWindowsWorkerReceiptSemanticBaseV1 = _impl.CodingWindowsWorkerReceiptSemanticBaseV1
+CodingWindowsWorkerSupervisorSemanticBaseV1 = _impl.CodingWindowsWorkerSupervisorSemanticBaseV1
+_PERSISTED_HISTORY = _impl._PERSISTED_HISTORY
+_persisted_cutover_codec = _impl._persisted_cutover_codec
+bind_windows_worker_persisted_history = _impl.bind_windows_worker_persisted_history

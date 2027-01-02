@@ -4,7 +4,7 @@ import asyncio
 
 import pytest
 
-from loushang.ai.model import Capabilities, Model
+from loushang.ai.model import AnthropicMessagesConfig, Capabilities, Model
 from loushang.ai.types import AssistantMessage, TextPart, Usage, UserMessage
 from loushang.harness.session import operations_runtime as operations_runtime_module
 
@@ -26,8 +26,11 @@ def _model(model_id: str = "faux-model") -> Model:
         name=model_id,
         provider="faux",
         endpoint="anthropic-messages",
+        api="anthropic-messages",
+        adapter=AnthropicMessagesConfig(thinking_mode="adaptive"),
         capabilities=Capabilities(
             reasoning=True,
+            reasoning_efforts=("low", "high"),
             input=("text",),
             context_window=128000,
             max_tokens=4096,
@@ -41,7 +44,7 @@ def _assistant_text_message(
     model_id: str = "faux-model",
 ) -> AssistantMessage:
     return AssistantMessage(
-        endpoint="test-endpoint",
+        endpoint="anthropic-messages",
         role="assistant",
         content=[TextPart(type="text", text=text)],
         api="anthropic-messages",
@@ -58,7 +61,7 @@ def _assistant_text_message(
 def test_navigate_tree_is_noop_when_target_is_current_leaf(tmp_path) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession, TreeNavigationResult
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     manager = asyncio.run(
         SessionManager.new(session_dir=tmp_path, cwd="/tmp/project", persist=False)
@@ -91,7 +94,7 @@ def test_navigate_tree_is_noop_when_target_is_current_leaf(tmp_path) -> None:
 def test_navigate_tree_to_message_switches_leaf_and_rebuilds_context(tmp_path) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     manager = asyncio.run(
         SessionManager.new(session_dir=tmp_path, cwd="/tmp/project", persist=False)
@@ -142,7 +145,7 @@ def test_navigate_tree_emits_one_aggregate_performance_event(
 ) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     events: list[tuple[str, str, dict[str, object]]] = []
 
@@ -186,7 +189,7 @@ def test_navigate_tree_emits_one_aggregate_performance_event(
 def test_navigate_tree_restores_target_branch_model_and_thinking(tmp_path) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession, ModelSelection
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     default_model = _model("default-model")
     first_model = _model("first-model")
@@ -272,7 +275,7 @@ def test_navigate_tree_restores_target_branch_model_and_thinking(tmp_path) -> No
 def test_navigate_tree_to_user_message_returns_editor_text(tmp_path) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     manager = asyncio.run(
         SessionManager.new(session_dir=tmp_path, cwd="/tmp/project", persist=False)
@@ -321,7 +324,7 @@ def test_navigate_tree_to_user_message_returns_editor_text(tmp_path) -> None:
 def test_navigate_tree_raises_for_unknown_target(tmp_path) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     manager = asyncio.run(
         SessionManager.new(session_dir=tmp_path, cwd="/tmp/project", persist=False)
@@ -344,7 +347,7 @@ def test_navigate_tree_raises_for_unknown_target(tmp_path) -> None:
 def test_navigate_tree_respects_extension_before_tree_cancellation(tmp_path) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.extensions.agent import (
         ExtensionRunner,
         LoadedExtension,
@@ -421,7 +424,7 @@ def test_navigate_tree_with_summary_appends_branch_summary_and_emits_events(
 ) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.transcript import BranchSummaryOutput
 
     manager = asyncio.run(
@@ -471,8 +474,8 @@ def test_navigate_tree_with_summary_appends_branch_summary_and_emits_events(
         )
 
     monkeypatch.setattr(
-        "loushang.coding.session.agent_session.execute_coding_branch_summary",
-        _fake_generate,
+        "loushang.harness.transcript.summarization.TranscriptSummaryRuntime.summarize_branch",
+        lambda _runtime, *args, **options: _fake_generate(*args, **options),
     )
     session.subscribe(events.append)
 
@@ -519,7 +522,7 @@ def test_navigate_tree_uses_extension_before_tree_summary_override(
 ) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.extensions.agent import (
         ExtensionRunner,
         LoadedExtension,
@@ -597,8 +600,8 @@ def test_navigate_tree_uses_extension_before_tree_summary_override(
         )
 
     monkeypatch.setattr(
-        "loushang.coding.session.agent_session.execute_coding_branch_summary",
-        _fake_generate,
+        "loushang.harness.transcript.summarization.TranscriptSummaryRuntime.summarize_branch",
+        lambda _runtime, *args, **options: _fake_generate(*args, **options),
     )
 
     result = asyncio.run(
@@ -634,7 +637,7 @@ def test_abort_branch_summary_cancels_inflight_navigation(
 ) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.transcript import BranchSummaryOutput
 
     manager = asyncio.run(
@@ -685,8 +688,8 @@ def test_abort_branch_summary_cancels_inflight_navigation(
         return BranchSummaryOutput(aborted=True)
 
     monkeypatch.setattr(
-        "loushang.coding.session.agent_session.execute_coding_branch_summary",
-        _fake_generate,
+        "loushang.harness.transcript.summarization.TranscriptSummaryRuntime.summarize_branch",
+        lambda _runtime, *args, **options: _fake_generate(*args, **options),
     )
     session.subscribe(events.append)
 
@@ -718,7 +721,7 @@ def test_navigate_tree_records_branch_summary_failure_in_diagnostics(
 ) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.diagnostics import DiagnosticsService
 
     manager = asyncio.run(
@@ -761,8 +764,8 @@ def test_navigate_tree_records_branch_summary_failure_in_diagnostics(
         raise RuntimeError("branch summary boom")
 
     monkeypatch.setattr(
-        "loushang.coding.session.agent_session.execute_coding_branch_summary",
-        _failing_generate,
+        "loushang.harness.transcript.summarization.TranscriptSummaryRuntime.summarize_branch",
+        lambda _runtime, *args, **options: _failing_generate(*args, **options),
     )
 
     with pytest.raises(RuntimeError, match="branch summary boom"):

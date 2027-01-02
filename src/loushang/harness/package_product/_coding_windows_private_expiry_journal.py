@@ -1,0 +1,15 @@
+"""Compatibility exports for private_data.windows.expiry_journal."""
+
+from .private_data.windows import expiry_journal as _impl
+from .private_data.windows.expiry_journal import __all__ as __all__
+
+CodingArchPrivateDataBackupExpiryReceiptV1 = _impl.CodingArchPrivateDataBackupExpiryReceiptV1
+CodingWindowsArchBackupExpiryEventV1 = _impl.CodingWindowsArchBackupExpiryEventV1
+CodingWindowsArchBackupExpiryJournal = _impl.CodingWindowsArchBackupExpiryJournal
+CodingWindowsArchBackupExpiryTransaction = _impl.CodingWindowsArchBackupExpiryTransaction
+CodingWindowsArchPrivateDataRestoreJournal = _impl.CodingWindowsArchPrivateDataRestoreJournal
+CodingWindowsArchPrivateDataRestoreTransaction = _impl.CodingWindowsArchPrivateDataRestoreTransaction
+_CodingWindowsExpiryEvidence = _impl._CodingWindowsExpiryEvidence
+_EVENT_PREFIX = _impl._EVENT_PREFIX
+_LABEL = _impl._LABEL
+_bind_arch_private_data_product = _impl._bind_arch_private_data_product

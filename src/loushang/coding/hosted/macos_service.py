@@ -1,0 +1,21 @@
+"""Cut over existing macOS installations to the managed local AppHost."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from loushang.apphost.local_application import LegacyForegroundApplicationCutover
+from loushang.coding.hosted.managed.service import ServiceControlError
+from loushang.hosting.service_launchd import LaunchdUserJob
+
+_CUTOVER = LegacyForegroundApplicationCutover(
+    state_directory="state/macos-host", marker_name="host.plist",
+    job_label_prefix="ai.loushang.host.", application_id="coding.default",
+)
+
+
+def require_legacy_job_stopped(home: Path) -> None:
+    _CUTOVER.require_stopped(home, job_factory=LaunchdUserJob, failure=ServiceControlError)
+
+
+legacy_application_root = _CUTOVER.application_root

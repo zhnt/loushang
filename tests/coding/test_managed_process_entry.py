@@ -36,17 +36,27 @@ from loushang.appserver.protocol import (
     SessionListV1,
     SessionOpenSpecV1,
 )
-from loushang.coding.managed_process import (
+from loushang.coding.hosted.managed.process import (
     APPLICATION_ID,
     ENDPOINT,
     coding_managed_process_request,
 )
+from loushang.foundation.host_environment import (
+    LocalHostEnvironmentProbe,
+)
+from loushang.harness.sandbox import LinuxBubblewrapBackend
 from loushang.harnesstui.mux import open_hosted_mux_profile
 from loushang.hosting.service import LinuxServiceObserverV1
 from tests.apphost.test_managed_starter import owners as owners
 from tests.hosting._pidfd_signal import send_signal
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Linux managed process entry")
+
+
+@pytest.fixture
+def tmp_path(standalone_workspace: Path) -> Path:
+    """Keep the imported AppHost storage fixtures under private ancestors."""
+    return standalone_workspace
 
 
 async def _same_control_operation(operation, *, deadline):
@@ -148,7 +158,10 @@ def test_production_module_starts_real_service_reconnects_and_stops(
             ) == created
             before = await client.client.list_muxes()
             assert before.mux_spaces and before.mux_spaces[0].mux_space_id == created.mux_space_id
-            assert journal.read().handoff.phase.value == "committed"
+            observed_state = await _same_control_operation(
+                lambda: journal.read(deadline=deadline), deadline=deadline,
+            )
+            assert observed_state is not None and observed_state.handoff.phase.value == "committed"
             # Close only parent launch/client handles. Real child remains alive
             # and a fresh protocol connection recovers the same Mux metadata.
             starter.close()
@@ -343,7 +356,7 @@ def test_creation_operation_cold_start_and_warm_second_name_use_one_real_child(p
             assert scratch.is_dir()
             if temporary is not None:
                 assert scratch.is_relative_to(temporary)
-                assert not (Path(namespace.platform_home) / "lmux/machines" / namespace.machine_id /
+                assert not (Path(namespace.platform_home) / "hosts/machines" / namespace.machine_id /
                             "servers" / service.service_id / "tmp").exists()
             assert operations[0].connection.application_id == APPLICATION_ID
             await operations[0].close()
@@ -353,8 +366,13 @@ def test_creation_operation_cold_start_and_warm_second_name_use_one_real_child(p
             assert first.mux_space_id != second.mux_space_id
             assert len(launches) == 1 and operations[1]._coordinator._starter._process is None
             assert {item.name for item in (await operations[1].connection.client.list_muxes()).mux_spaces} == {"main", "second"}
-            assert registry.resolve("main").operation_id == first.operation_id
-            assert registry.resolve("second").operation_id == second.operation_id
+            registry_deadline = monotonic() + 5
+            for name, expected in (("main", first), ("second", second)):
+                reservation = await asyncio.to_thread(
+                    registry.resolve, name, deadline=registry_deadline, wait_for_lock=True,
+                )
+                assert reservation is not None
+                assert reservation.operation_id == expected.operation_id
             stop = LocalAppClientConnectionV1(
                 directory, ENDPOINT, mode=LocalConnectionModeV1.STOP, expected_instance=second.instance_id,
             )
@@ -386,6 +404,10 @@ def test_concurrent_start_and_warm_reuse_use_one_production_child(production_own
     session_root = Path(namespace.platform_home) / "data/sessions"
     lazy_store = journal._database.service_admission_required
     if lazy_store:
+        # Opening the first Session with an attached Workspace requires native isolation.
+        sandbox = LinuxBubblewrapBackend().probe(LocalHostEnvironmentProbe().detect())
+        if sandbox.state != "available":
+            pytest.skip(sandbox.reason or "attached Workspace sandbox is unavailable")
         assert not session_root.exists()
     else:
         session_root.mkdir(parents=True, mode=0o700)
@@ -494,8 +516,12 @@ def test_concurrent_start_and_warm_reuse_use_one_production_child(production_own
             if lazy_store:
                 assert not session_root.exists(), "empty Mux startup/reconnect created a Session store"
                 assert not (Path(namespace.platform_home) / "state/session-stores").exists()
-                scope = directory.read(ENDPOINT).scopes[0]
-                query = SessionListV1("coding", scope.scope, scope.fingerprint)
+                from loushang.appserver.protocol import WorkspaceRequestV1
+
+                assert directory.read(ENDPOINT).scopes == ()
+                scope, = (await warm.client.workspace(WorkspaceRequestV1("register", service.host_root))).workspaces
+                assert not session_root.exists()
+                query = SessionListV1("coding", scope.scope, scope.scope_fingerprint)
                 assert warm.discovery_client is not None
                 empty = await warm.discovery_client.list_sessions(query)
                 assert empty.complete and not empty.candidates
@@ -504,7 +530,7 @@ def test_concurrent_start_and_warm_reuse_use_one_production_child(production_own
                 controller = await open_hosted_mux_profile(warm.client, selector=MuxSelectorV1(name="main"))
                 try:
                     view = await controller.open_member(SessionOpenSpecV1(
-                        "coding", "first-manual-session", scope.scope, scope.fingerprint,
+                        "coding", "first-manual-session", scope.scope, scope.scope_fingerprint,
                         title="lazy first Session",
                     ))
                     assert len(view.windows) == 1 and session_root.is_dir()

@@ -1,0 +1,147 @@
+"""Coding Session selection over compatible and fenced Plugin storage owners."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from importlib.metadata import version as version
+from typing import TYPE_CHECKING
+
+from loushang.coding.session.manager import SessionManager
+from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product.composition import (
+    FencedOrdinaryProductApplication,
+    FencedProductApplicationSelection,
+    OrdinaryProductSessionOwner,
+    ProductWorkspaceWitness,
+)
+from loushang.harness.package_product.layout import (
+    CODING_PACKAGE_PRODUCT_POLICY_REVISION as CODING_PACKAGE_PRODUCT_POLICY_REVISION,
+)
+from loushang.harness.package_product.layout import (
+    CodingPackageProductStateOwners as CodingPackageProductStateOwners,
+)
+from loushang.harness.package_product.layout import (
+    bind_coding_package_entrypoints,
+)
+from loushang.harness.package_product.layout import (
+    open_coding_package_product_state as open_coding_package_product_state,
+)
+from loushang.harness.package_product.product_local_wheel_runtime import (
+    CodingApplicationWorkerProductRuntimeFactory as CodingApplicationWorkerProductRuntimeFactory,
+)
+from loushang.harness.package_product.product_local_wheel_runtime import (
+    CodingSessionOwnedProductRuntimeFactory,
+    PosixLocalWheelProductRuntimeFactory,  # noqa: F401 (constructor annotations)
+    PosixLocalWheelProductSessionOwner,
+    WindowsLocalWheelProductRuntimeFactory,  # noqa: F401 (constructor annotations)
+    WindowsLocalWheelProductSessionOwner,
+)
+from loushang.harness.resources.packages.product_epoch_guard import (
+    PackageProductPosixFencedRuntimeOwner,
+)
+from loushang.harness.resources.packages.product_windows_epoch_guard import (
+    PackageProductWindowsFencedRuntimeOwner,
+)
+from loushang.harness.transcript.resume_contracts import (
+    CodingResumeEffectOwnerV1,
+)
+
+from ..control.settings_store import (
+    coding_workspace_settings_paths,
+    open_coding_workspace_settings,
+)
+from .builtin_wheel import _SOURCE_CATALOGS as _SOURCE_CATALOGS
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    open_coding_fenced_product_application_owner: Callable[..., CodingFencedProductApplicationOwner]
+
+CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH = 2
+
+_RESUME_EPOCH_DOMAIN = b"loushang.coding.resume-epoch/v1\0"
+
+
+_CODING_SESSION_RUNTIME_ID_PREFIX = "coding-session:"
+
+
+@dataclass(frozen=True, slots=True)
+class CodingPosixLocalWheelProductRuntimeOwner(OrdinaryProductSessionOwner[SessionManager]):
+    """Select the exact Coding Session for a fenced Product owner."""
+
+    product_owner: (
+        PosixLocalWheelProductSessionOwner | WindowsLocalWheelProductSessionOwner
+    )
+
+    _product_id = "coding"
+    _label = "Coding"
+    _runtime_id_prefix = _CODING_SESSION_RUNTIME_ID_PREFIX
+    _session_manager_type = SessionManager
+
+
+@dataclass(frozen=True, slots=True)
+class CodingFencedProductApplicationOwner(FencedOrdinaryProductApplication[SessionManager]):
+    """Retain one B epoch owner for the lifetime of a Coding application."""
+
+    epoch_runtime: (
+        PackageProductPosixFencedRuntimeOwner | PackageProductWindowsFencedRuntimeOwner
+    )
+    runtime_owner: CodingPosixLocalWheelProductRuntimeOwner
+
+    _label = "Coding"
+    _runtime_id_prefix = _CODING_SESSION_RUNTIME_ID_PREFIX
+
+
+@dataclass(frozen=True, slots=True)
+class CodingProductWorkspaceWitnessV1(ProductWorkspaceWitness):
+    """Pin the selected Coding Session workspace through its original factory."""
+
+    _product_label = "Coding"
+
+
+(
+    _APPLICATION_OPENING,
+    _FRESH_BOOTSTRAP,
+    open_coding_package_repair_client,
+    _open_installed_package_repair_client,
+    open_coding_arch_private_data_backup_client,
+    open_coding_windows_arch_backup_candidate_client,
+    bind_disposable_coding_product_bootstrap,
+) = bind_coding_package_entrypoints(
+    source_catalogs=_SOURCE_CATALOGS,
+    bind_owner=CodingPosixLocalWheelProductRuntimeOwner,
+    bind_application=CodingFencedProductApplicationOwner,
+    settings_paths=coding_workspace_settings_paths,
+    open_settings=open_coding_workspace_settings,
+    runtime_protocol_epoch=CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
+    read_installed_version=lambda: version("loushang"),
+)
+open_coding_fenced_product_application_owner = _APPLICATION_OPENING.open_application
+
+
+class CodingFencedProductApplicationSelection(
+    FencedProductApplicationSelection[SessionManager, SettingsManager, CodingResumeEffectOwnerV1]
+):
+    """Bind the shared Package selection to Coding's Workspace and Resume records."""
+
+    _application_label = "Coding"
+    _resume_epoch_domain = _RESUME_EPOCH_DOMAIN
+    _session_manager_type = SessionManager
+    _worker_factory = staticmethod(CodingApplicationWorkerProductRuntimeFactory)
+    _session_owned_factory = staticmethod(CodingSessionOwnedProductRuntimeFactory)
+    _open_product_workspace = staticmethod(_FRESH_BOOTSTRAP.select_session_workspace)
+    _worker_resume_owner_type = CodingResumeEffectOwnerV1
+
+
+__all__ = [
+    "CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH",
+    "CODING_PACKAGE_PRODUCT_POLICY_REVISION",
+    "CodingFencedProductApplicationSelection",
+    "CodingFencedProductApplicationOwner",
+    "CodingSessionOwnedProductRuntimeFactory",
+    "CodingProductWorkspaceWitnessV1",
+    "CodingPackageProductStateOwners",
+    "CodingPosixLocalWheelProductRuntimeOwner",
+    "open_coding_fenced_product_application_owner",
+    "open_coding_package_product_state",
+]

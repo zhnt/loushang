@@ -1,0 +1,83 @@
+"""Compatibility exports for migration.runtime."""
+
+from .migration import layout as _layout
+from .migration import runtime as _runtime
+from .migration.layout import _MaterializerT as _MaterializerT
+from .migration.runtime import _BackupRecordT as _BackupRecordT
+from .migration.runtime import _CutoverResultT as _CutoverResultT
+from .migration.runtime import _CutoverRootsT as _CutoverRootsT
+from .migration.runtime import _LegacyAssemblyT as _LegacyAssemblyT
+from .migration.runtime import _LegacyStartupLayoutT as _LegacyStartupLayoutT
+from .migration.runtime import _ScopedDisableT as _ScopedDisableT
+from .migration.runtime import _SnapshotEpochT as _SnapshotEpochT
+from .migration.runtime import _SnapshotEvidenceT as _SnapshotEvidenceT
+from .migration.runtime import _SnapshotLifecycleT as _SnapshotLifecycleT
+from .migration.runtime import _SnapshotPreparationT as _SnapshotPreparationT
+from .migration.runtime import _SourceConfigurationT as _SourceConfigurationT
+from .migration.runtime import _WorkspaceClassificationT as _WorkspaceClassificationT
+
+FencedRuntimeOpenKwargs = _layout.FencedRuntimeOpenKwargs
+LegacyLifecyclePreBMembers = _layout.LegacyLifecyclePreBMembers
+LegacyPackagePreBStoreMembers = _layout.LegacyPackagePreBStoreMembers
+LegacyPluginLifecycleLayout = _layout.LegacyPluginLifecycleLayout
+LegacyProductEpochLayout = _layout.LegacyProductEpochLayout
+_LIFECYCLE_DIRECTORY_MEMBERS = _layout._LIFECYCLE_DIRECTORY_MEMBERS
+_LIFECYCLE_JOURNAL_DOMAINS = _layout._LIFECYCLE_JOURNAL_DOMAINS
+_LIFECYCLE_MEMBER_DOMAINS = _layout._LIFECYCLE_MEMBER_DOMAINS
+_PACKAGE_DIRECTORY_MEMBERS = _layout._PACKAGE_DIRECTORY_MEMBERS
+_PACKAGE_MEMBER_DOMAINS = _layout._PACKAGE_MEMBER_DOMAINS
+_absolute_root = _layout._absolute_root
+
+LEGACY_PRODUCT_STATE_DOMAINS = _runtime.LEGACY_PRODUCT_STATE_DOMAINS
+LegacyCutoverBackupReason = _runtime.LegacyCutoverBackupReason
+LegacyCutoverBackupStatus = _runtime.LegacyCutoverBackupStatus
+LegacyPluginManagementStartup = _runtime.LegacyPluginManagementStartup
+LegacyPrivateTreePolicy = _runtime.LegacyPrivateTreePolicy
+LegacyProductSnapshotCutover = _runtime.LegacyProductSnapshotCutover
+LegacyReviewFenceIdentity = _runtime.LegacyReviewFenceIdentity
+LegacySourceClassifier = _runtime.LegacySourceClassifier
+LegacySourceScope = _runtime.LegacySourceScope
+LegacySourceSelection = _runtime.LegacySourceSelection
+LegacyWorkspaceFacts = _runtime.LegacyWorkspaceFacts
+LegacyWorkspaceKind = _runtime.LegacyWorkspaceKind
+_Closeable = _runtime._Closeable
+_CutoverAttempt = _runtime._CutoverAttempt
+_FencedRuntime = _runtime._FencedRuntime
+_LegacyCutoverBackupFacts = _runtime._LegacyCutoverBackupFacts
+_LegacyCutoverRoots = _runtime._LegacyCutoverRoots
+_LegacyEpoch = _runtime._LegacyEpoch
+_LegacyFirstSnapshot = _runtime._LegacyFirstSnapshot
+_LegacyPreBMembers = _runtime._LegacyPreBMembers
+_LegacySnapshotLayout = _runtime._LegacySnapshotLayout
+_LegacyStartupPolicy = _runtime._LegacyStartupPolicy
+_LegacyStateRoots = _runtime._LegacyStateRoots
+_PROCESS_STARTUP_LEASES = _runtime._PROCESS_STARTUP_LEASES
+_PROCESS_STARTUP_LEASES_LOCK = _runtime._PROCESS_STARTUP_LEASES_LOCK
+_PreBSnapshotOwner = _runtime._PreBSnapshotOwner
+_SnapshotPreparation = _runtime._SnapshotPreparation
+_SnapshotStore = _runtime._SnapshotStore
+_hold_process_startup_lease = _runtime._hold_process_startup_lease
+_legacy_process_startup_scope = _runtime._legacy_process_startup_scope
+_release_process_startup_lease = _runtime._release_process_startup_lease
+_startup_lease_is_inactive = _runtime._startup_lease_is_inactive
+claim_legacy_process_startup = _runtime.claim_legacy_process_startup
+classify_legacy_workspace_members = _runtime.classify_legacy_workspace_members
+guard_legacy_snapshot_admission = _runtime.guard_legacy_snapshot_admission
+handoff_product_open = _runtime.handoff_product_open
+inspect_fresh_product_epoch = _runtime.inspect_fresh_product_epoch
+inspect_legacy_cutover_backup = _runtime.inspect_legacy_cutover_backup
+legacy_plugin_management_startup = _runtime.legacy_plugin_management_startup
+legacy_product_fence_exists = _runtime.legacy_product_fence_exists
+legacy_product_projection_parent = _runtime.legacy_product_projection_parent
+legacy_product_state_has_inputs = _runtime.legacy_product_state_has_inputs
+legacy_review_fence_identity = _runtime.legacy_review_fence_identity
+matches_epoch_layout = _runtime.matches_epoch_layout
+native_product_session_blocked = _runtime.native_product_session_blocked
+open_native_fenced_product_epoch = _runtime.open_native_fenced_product_epoch
+open_read_only_fenced_product = _runtime.open_read_only_fenced_product
+prepare_legacy_product_cutover_roots = _runtime.prepare_legacy_product_cutover_roots
+prepare_private_state_layout = _runtime.prepare_private_state_layout
+read_fresh_product_source_snapshot = _runtime.read_fresh_product_source_snapshot
+reopen_legacy_product_cutover = _runtime.reopen_legacy_product_cutover
+require_legacy_snapshot_members = _runtime.require_legacy_snapshot_members
+windows_fenced_runtime_quiescence = _runtime.windows_fenced_runtime_quiescence

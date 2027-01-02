@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
+from loushang.harness.capabilities.providers import CapabilityBundleProvider
 from loushang.harness.plugin_authoring.capability_provider import (
+    PLUGIN_PROVIDER_SELECTION_RULE,
     CapabilityProviderDeclarationPayload,
     _validate_capability_provider_reservation,
 )
@@ -26,9 +28,23 @@ from loushang.harness.resources.plugins.declarations import PluginDeclaration
 from loushang.harness.resources.plugins.selection import (
     PluginDeclarationSourceGroup,
 )
+from loushang.harness.resources.plugins.symbol_reference import PluginSymbolReference
+from loushang.plugin.protocol.locators import parse_plugin_entrypoint
+from loushang.plugin.sdk.declaration import DeclarationPort
+from loushang.plugin.sdk.providers import CapabilityProviderSpec
+from loushang.plugin.sdk.resources import ResourceItemSpec
 
 
-class PluginDeclarationBuilder:
+def _symbol_reference(value: str) -> PluginSymbolReference:
+    path, symbol = parse_plugin_entrypoint(value)
+    return PluginSymbolReference(
+        path=path.as_posix(),
+        symbol=symbol,
+        execution_model="in_process",
+    )
+
+
+class PluginDeclarationBuilder(DeclarationPort[PluginDeclaration]):
     """Consume selected reservations exactly once without live host authority."""
 
     def __init__(
@@ -101,6 +117,50 @@ class PluginDeclarationBuilder:
                 f"{contribution_id}"
             )
         return reservation_view.effective_configuration
+
+    def submit(self, contribution: CapabilityProviderSpec | ResourceItemSpec) -> None:
+        """Translate an author intent under this builder's existing reservation."""
+        if isinstance(contribution, CapabilityProviderSpec):
+            self.add_capability_provider(
+                contribution_id=contribution.contribution_id,
+                payload=CapabilityProviderDeclarationPayload(
+                    provider=CapabilityBundleProvider(
+                        capability_id=contribution.capability,
+                        provider_id=contribution.provider_id,
+                        implementation_version=contribution.implementation_version,
+                        compatible_contract=contribution.compatible_contract,
+                        facets=contribution.facets,
+                        requirements=contribution.requirements,
+                        required_authorities=contribution.authorities,
+                        source_id=f"plugin:{self.plugin_id}",
+                        selection_rule=PLUGIN_PROVIDER_SELECTION_RULE,
+                    ),
+                    factory=_symbol_reference(contribution.factory),
+                    disposer=(
+                        None
+                        if contribution.disposer is None
+                        else _symbol_reference(contribution.disposer)
+                    ),
+                    binding_inputs=self.effective_configuration(
+                        contribution_id=contribution.contribution_id
+                    ),
+                ),
+            )
+        elif isinstance(contribution, ResourceItemSpec):
+            self.add_resource_item(
+                contribution_id=contribution.contribution_id,
+                payload=ResourceItemDeclarationPayload(
+                    locator=contribution.locator,
+                    locator_kind=contribution.locator_kind,
+                    media_type=contribution.media_type,
+                    owner_namespace=contribution.owner_namespace,
+                    resource_kind=contribution.resource_kind,
+                    schema_id=contribution.schema_id,
+                    schema_version=contribution.schema_version,
+                ),
+            )
+        else:
+            raise TypeError("Plugin Definition accepts a documented contribution spec")
 
     def add_capability_provider(
         self,

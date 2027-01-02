@@ -311,7 +311,7 @@ reachable Blob objects, and delete removes the complete per-Session authority.
 
 ## Unified machine-resource control plane
 
-`loushang.harness.machine_resources` exposes one operational view over these
+`loushang.harness.maintenance` exposes one operational view over these
 different lifetimes without
 pretending they share one deletion policy. `loushang storage paths` is pure
 path projection; `storage status` performs a bounded, read-only, no-follow

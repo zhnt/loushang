@@ -5,7 +5,7 @@
   "version": "0.1.0",
   "identifier": "ai.loushang.harnessgui",
   "build": {
-    "beforeDevCommand": "npm run dev:web -- --mode desktop",
+    "beforeDevCommand": "npm run dev:desktop",
     "devUrl": "http://localhost:1420",
     "beforeBuildCommand": "npm run build:web",
     "frontendDist": "../dist"

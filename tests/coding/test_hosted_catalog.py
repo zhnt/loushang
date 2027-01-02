@@ -11,21 +11,21 @@ import pytest
 from loushang.ai.types import UserMessage
 from loushang.apphost import SessionCreateIntentV1, SessionCreateRequestV1
 from loushang.appserver.protocol import SessionScopeV1
-from loushang.coding.bootstrap import create_agent_session
-from loushang.coding.composition_provenance import CODING_COMPOSITION_HEADER_KEY
-from loushang.coding.composition_sets import resolve_coding_composition_set
-from loushang.coding.hosted_catalog import (
+from loushang.coding.composition.bootstrap import create_agent_session
+from loushang.coding.composition.plan import CODING_CAPABILITY_PROFILE_METADATA_KEY
+from loushang.coding.composition.provenance import CODING_COMPOSITION_HEADER_KEY
+from loushang.coding.composition.sets import resolve_coding_composition_set
+from loushang.coding.hosted.catalog import (
     CODING_HOSTED_COMPATIBILITY_ID,
     CodingHostedCandidateBindingV1,
     CodingHostedCandidateValidatorV1,
     CodingHostedCatalogError,
     CodingHostedHistoryCandidateBindingV1,
-    CodingHostedResumeCatalogV1,
     CodingHostedScopeV1,
     CodingHostedSessionCatalogV1,
+    _NativeResumeCatalog,
 )
-from loushang.coding.product_plan import CODING_CAPABILITY_PROFILE_METADATA_KEY
-from loushang.coding.session_manager import SessionManager
+from loushang.coding.session.manager import SessionManager
 from loushang.harness.transcript.jsonl_file import (
     load_agent_transcript_file,
     write_agent_transcript_export,
@@ -41,7 +41,7 @@ from loushang.harness.transcript.jsonl_file import (
 def test_hosted_readonly_binding_preserves_selected_branch_and_delivery_fence(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, delivery_fault: str,
 ) -> None:
-    from loushang.coding.appservice_adapter import CodingHostedSessionV1
+    from loushang.apphost.integrations.session_control import CodingHostedSessionV1
     from loushang.harness.conversation import ConversationRecord
     from loushang.harness.transcript import AGENT_MESSAGE_KIND
 
@@ -130,9 +130,8 @@ def test_hosted_resume_catalog_transfers_history_and_original_writer_owner(
     async def scenario() -> None:
         scope = _scope(tmp_path)
         scope.session_dir.mkdir(mode=0o700)
-        catalog = CodingHostedSessionCatalogV1((scope,), owned_transcripts=True)
-        routed = CodingHostedResumeCatalogV1(catalog)
-        created = await routed.create_candidate(_intent(scope))
+        catalog = _NativeResumeCatalog((scope,), owned_transcripts=True)
+        created = await catalog.create_candidate(_intent(scope))
         created_claim = await created.claim()
         assert type(created_claim.opaque_binding) is CodingHostedCandidateBindingV1
         manager = created_claim.opaque_binding.take_manager()
@@ -145,13 +144,13 @@ def test_hosted_resume_catalog_transfers_history_and_original_writer_owner(
         await created_claim.close()
         await created.close()
 
-        rows = await routed.list_identities((scope.discovery_scope,), limit=256)
+        rows = await catalog.list_identities((scope.discovery_scope,), limit=256)
 
         async def reject_writable_open(*args, **kwargs):
             raise AssertionError("Hosted Resume opened a Writer during history display")
 
         monkeypatch.setattr(catalog, "_open", reject_writable_open)
-        candidate = await routed.open_candidate(rows[0].reference)
+        candidate = await catalog.open_candidate(rows[0].reference)
         claimed = await candidate.claim()
         opaque = claimed.opaque_binding
         assert type(opaque) is CodingHostedHistoryCandidateBindingV1
@@ -164,14 +163,29 @@ def test_hosted_resume_catalog_transfers_history_and_original_writer_owner(
         ] == [
             "history first"
         ]
+        assert source.writer_factory is catalog._owned_factory
         assert source.writer_factory.owns_persistent_sessions
-        assert issubclass(source.manager_type, SessionManager)
+        assert source.manager_type is catalog._owned_transcript_type
         source.require_current_source()
+
+        previous_display = source.history_binding
+        context = source.writer_factory._discover_owned_context(source.record.path)
+        async with source.writer_factory._owned_source(context) as writer:
+            manager = source.manager_type(lifecycle_session=writer)
+            await manager.append_thinking_level_change("low")
+            with pytest.raises(CodingHostedCatalogError):
+                source.require_current_source()
+            await source.refresh_after_model_change(manager)
+            assert source.history.records == tuple(manager.get_entries())
+            source.require_current_source()
+        with pytest.raises(RuntimeError, match="coding_hosted_session_closed"):
+            _ = previous_display.resume_history
         await claimed.close()
         await candidate.close()
         await source.close()
         with pytest.raises(CodingHostedCatalogError):
             source.require_current_source()
+        await catalog.close()
 
     asyncio.run(scenario())
 
@@ -257,7 +271,7 @@ def test_canonical_hosted_history_previews_changed_environment_without_activatio
 ) -> None:
     # Installed-evidence fixtures also import this module. Keep this optional
     # Resume dependency local to the regression that actually exercises it.
-    from loushang.coding.resume_composition_comparison import (
+    from loushang.coding.resume.composition_comparison import (
         compare_coding_resume_composition,
     )
 
@@ -296,7 +310,9 @@ def test_canonical_hosted_history_previews_changed_environment_without_activatio
         )
         assert comparison.status == "changed"
         assert comparison.difference_codes == ("composition.set_changed",)
-        from loushang.coding.resume_input_lookup import CodingResumeInputLookupQueryV1
+        from loushang.harness.transcript._coding_resume_input_lookup import (
+            CodingResumeInputLookupQueryV1,
+        )
 
         model_observation = await fresh.preview_resume_model_outcome(
             rows[0].reference, CodingResumeInputLookupQueryV1("unknown-input", "a" * 64),
@@ -304,8 +320,8 @@ def test_canonical_hosted_history_previews_changed_environment_without_activatio
         )
         assert model_observation.status == "unknown"
         assert model_observation.invocation_id is None
+        from loushang.apphost.integrations.session_control import CodingHostedSessionV1
         from loushang.appserver.protocol import AppErrorCodeV1, AppServiceError
-        from loushang.coding.appservice_adapter import CodingHostedSessionV1
 
         async def reject_writable_open(*args, **kwargs):
             raise AssertionError("historical display acquired writable candidate")
@@ -454,7 +470,7 @@ def test_G14_PRODUCT_candidate_revision_is_fenced_before_claim(tmp_path: Path) -
                 await catalog.preview_history_snapshot(
                     projections[0].reference, max_bytes=1024 * 1024,
                 )
-            from loushang.coding.resume_input_lookup import (
+            from loushang.harness.transcript._coding_resume_input_lookup import (
                 CodingResumeInputLookupQueryV1,
             )
 
@@ -517,5 +533,38 @@ def test_G14_PRODUCT_bound_restore_does_not_resolve_selected_leaf(
         monkeypatch.setattr(Path, "resolve", guarded_resolve)
         resumed = await catalog.open_candidate(projections[0].reference)
         await resumed.close()
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux owned transcript Writer")
+def test_hosted_siblings_have_fresh_catalog_identities(tmp_path: Path) -> None:
+    """Managed writers must issue distinct, discoverable fork and restore identities."""
+    async def scenario() -> None:
+        scope = _scope(tmp_path)
+        scope.session_dir.mkdir(mode=0o700)
+        catalog = _NativeResumeCatalog((scope,), owned_transcripts=True)
+        candidate = await catalog.create_candidate(_intent(scope))
+        claim = await candidate.claim()
+        manager = claim.opaque_binding.take_manager()
+        session = create_agent_session(session_manager=manager, no_tools=True)
+        try:
+            await session.prepare_model_call_runtime()
+            # A real transcript also includes read-only mapping payloads.
+            await manager.append_conversation_name("Original")
+            await manager.append_message(UserMessage(role="user", content="history", timestamp=1.0))
+            for source in (manager.get_leaf_id(), manager.get_session_file()):
+                child = await manager.create_sibling(source)
+                try:
+                    assert child.header.conversation_id != manager.header.conversation_id
+                    assert child.get_branch()[-1].payload.content == "history"
+                finally:
+                    await child.dispose_runtime_profile()
+            assert len(await catalog.list_identities((scope.discovery_scope,), limit=10)) == 3
+        finally:
+            await session.dispose()
+            await claim.close()
+            await candidate.close()
+            await catalog.close()
 
     asyncio.run(scenario())

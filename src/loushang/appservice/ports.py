@@ -4,14 +4,17 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from enum import Enum
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 from loushang.appserver.protocol import (
     InteractionOutcomeV1,
     SessionEventV1,
     SessionIdentityV1,
+    SessionModelsV1,
     SessionOpenSpecV1,
     SessionSnapshotV1,
+    WorkspaceRequestV1,
+    WorkspaceResultV1,
 )
 
 HostedSessionEventListenerV1 = Callable[
@@ -64,6 +67,13 @@ class HostedSessionPortV1(Protocol):
     async def close(self) -> None: ...
 
 
+@runtime_checkable
+class HostedCompositionSelectionPort(Protocol):
+    """Optional create-only admission by the configured Product owner."""
+
+    def admits_composition(self, set_id: str) -> bool: ...
+
+
 class HostedSessionResolverV1(Protocol):
     """Product-owned create/resume resolver returning one owned Session."""
 
@@ -77,3 +87,22 @@ __all__ = [
     "HostedSessionResolutionFailureV1",
     "HostedSessionResolutionErrorV1",
 ]
+
+
+class HostedWorkspacePort(Protocol):
+    async def workspace(self, request: WorkspaceRequestV1) -> WorkspaceResultV1: ...
+
+
+@runtime_checkable
+class HostedWorkspaceModelsPort(Protocol):
+    async def workspace_models(self, path: str | None, model_id: str | None = None, *, workspace_id: str | None = None) -> SessionModelsV1: ...
+
+
+@runtime_checkable
+class HostedSessionHistoryDeletionPort(Protocol):
+    async def delete_session_history(self, identity: SessionIdentityV1) -> None: ...
+
+
+@runtime_checkable
+class HostedWorkspaceHistoryDeletionPort(Protocol):
+    async def workspace_deletion_scopes(self, workspace_id: str) -> frozenset[str]: ...

@@ -14,6 +14,7 @@ from loushang.appserver.framing import require_timeout
 from loushang.appserver.local import LocalAppServerV1
 from loushang.appserver.local_record import (
     LocalConnectionDirectoryV1,
+    LocalConnectionRecordV1,
     LocalRecordScopeV1,
 )
 
@@ -21,7 +22,170 @@ from .application import HostedApplicationError
 from .continuity import HostedApplicationContinuityRuntimeV1
 
 
-class HostedLocalRuntimeV1:
+class _LocalStartup:
+    """Reuse the two existing startup phases; each adopter owns its own state."""
+
+    _startup_error_prefix: str
+    def __init__(self, startup_timeout: float, settlement_timeout: float) -> None:
+        self._startup_timeout = startup_timeout
+        self._timeout = settlement_timeout
+        self._start_task: asyncio.Task[None] | None = None
+        self._activate_task: asyncio.Task[None] | None = None
+        self._startup_deadline: float | None = None
+        self._close_task: asyncio.Task[None] | None = None
+        self._deadline: float | None = None
+        self._phases: dict[str, asyncio.Task[None]] = {}
+        self._prepared = False
+        self._one_step = False
+        self._closing = False
+        self._settled = False
+
+    def _prepare_unavailable(self) -> bool:
+        return self._closing or self._start_task is not None
+
+    def _startup_accepting(self) -> bool:
+        raise NotImplementedError
+
+    async def _start_once(self) -> None:
+        raise NotImplementedError
+
+    async def _activate_once(self) -> None:
+        raise NotImplementedError
+
+    async def close(self, *, retry_timeout: float | None = None) -> None:
+        raise NotImplementedError
+
+    async def start(self) -> None:
+        """Original one-step entrypoint over the same two owned phases."""
+        if self._one_step or self._closing or self._start_task is not None:
+            raise HostedApplicationError(f"{self._startup_error_prefix}_closed")
+        self._one_step = True
+        await self._prepare()
+        await self._activate()
+
+    async def prepare(self, *, deadline: float | None = None) -> None:
+        """Prepare transport without enabling application client scopes."""
+        if self._one_step:
+            raise HostedApplicationError(f"{self._startup_error_prefix}_closed")
+        await self._prepare(deadline=deadline)
+
+    async def _prepare(self, *, deadline: float | None = None) -> None:
+        if self._prepare_unavailable():
+            raise HostedApplicationError(f"{self._startup_error_prefix}_closed")
+        if deadline is not None and (
+            type(deadline) not in (int, float) or not 0 < deadline <= 1e12
+        ):
+            raise ValueError("invalid local startup deadline")
+        self._startup_deadline = (
+            asyncio.get_running_loop().time() + self._startup_timeout
+        )
+        if deadline is not None:
+            self._startup_deadline = min(self._startup_deadline, deadline)
+        try:
+            self._remaining_startup()
+            self._start_task = _spawn(self._start_once())
+            done, _ = await asyncio.wait(
+                {self._start_task}, timeout=self._remaining_startup()
+            )
+            if not done:
+                raise HostedApplicationError(
+                    f"{self._startup_error_prefix}_startup_timeout"
+                )
+            await asyncio.shield(self._start_task)
+            self._remaining_startup()
+            if not self._prepared:
+                raise HostedApplicationError(f"{self._startup_error_prefix}_closed")
+        except BaseException:
+            await self.close()
+            raise
+
+    async def activate(self) -> None:
+        """Enable scopes and publish transport only after explicit admission."""
+        if self._one_step:
+            raise HostedApplicationError(f"{self._startup_error_prefix}_closed")
+        await self._activate()
+
+    async def _activate(self) -> None:
+        if (
+            self._closing
+            or not self._prepared
+            or self._activate_task is not None
+            or self._start_task is None
+            or not self._start_task.done()
+            or _failed(self._start_task)
+        ):
+            raise HostedApplicationError(f"{self._startup_error_prefix}_closed")
+        try:
+            self._remaining_startup()
+            self._activate_task = _spawn(self._activate_once())
+            done, _ = await asyncio.wait(
+                {self._activate_task}, timeout=self._remaining_startup()
+            )
+            if not done:
+                raise HostedApplicationError(
+                    f"{self._startup_error_prefix}_startup_timeout"
+                )
+            await asyncio.shield(self._activate_task)
+            self._remaining_startup()
+            if not self._startup_accepting():
+                raise HostedApplicationError(f"{self._startup_error_prefix}_closed")
+        except BaseException:
+            await self.close()
+            raise
+
+    def _remaining_startup(self) -> float:
+        if self._closing or self._startup_deadline is None:
+            raise HostedApplicationError(f"{self._startup_error_prefix}_closed")
+        remaining = self._startup_deadline - asyncio.get_running_loop().time()
+        if remaining <= 0:
+            raise HostedApplicationError(
+                f"{self._startup_error_prefix}_startup_timeout"
+            )
+        return remaining
+
+    async def _wait_for_startup_settlement(self, deadline: float) -> None:
+        # Both startup phases are fenced before their owners join them.
+        for task in (self._start_task, self._activate_task):
+            if task is not None:
+                await _wait(
+                    task,
+                    deadline,
+                    ignore_failure=True,
+                    error_prefix=self._startup_error_prefix,
+                )
+
+    def _schedule_close(
+        self,
+        close: Callable[[], Coroutine[object, object, None]],
+        retry_timeout: float | None,
+    ) -> asyncio.Task[None]:
+        task = self._close_task
+        if task is None or _failed(task):
+            if retry_timeout is not None:
+                self._deadline = asyncio.get_running_loop().time() + retry_timeout
+            self._close_task = task = _spawn(close())
+        return task
+
+    async def _run_local_phase(
+        self,
+        name: str,
+        action: Callable[[], Coroutine[object, object, None]],
+        deadline: float,
+    ) -> None:
+        task = self._phases.get(name)
+        if task is None or _failed(task):
+            if asyncio.get_running_loop().time() >= deadline:
+                raise HostedApplicationError(
+                    f"{self._startup_error_prefix}_cleanup_incomplete"
+                )
+            self._phases[name] = task = _spawn(action())
+        await self._wait_for_phase(task, deadline)
+
+    async def _wait_for_phase(self, task: asyncio.Task[None], deadline: float) -> None:
+        await _wait(task, deadline)
+
+
+class HostedLocalRuntimeV1(_LocalStartup):
     """Fence scopes, settle connections, then close G13 with its lease last.
 
     One monotonic budget covers the entire stop, including the reply attempt.
@@ -44,16 +208,25 @@ class HostedLocalRuntimeV1:
         session_execution: bool = False,
         mux_management: bool = False,
         connection_instance: str | None = None,
+        app_tunnel: LocalConnectionRecordV1 | None = None,
     ) -> None:
         if type(session_discovery) is not bool:
             raise TypeError("invalid discovery activation")
-        if type(session_execution) is not bool or (session_execution and not application.execution_enabled):
-            raise ValueError("execution deployment requires an admitted application capability")
+        if type(session_execution) is not bool or (
+            session_execution and not application.execution_enabled
+        ):
+            raise ValueError(
+                "execution deployment requires an admitted application capability"
+            )
         if type(mux_management) is not bool:
             raise TypeError("invalid managed Mux activation")
-        if mux_management and (application.managed_mux_instance is None
-                               or application.managed_mux_instance != connection_instance):
-            raise ValueError("managed deployment requires its admitted application instance")
+        if mux_management and (
+            application.managed_mux_instance is None
+            or application.managed_mux_instance != connection_instance
+        ):
+            raise ValueError(
+                "managed deployment requires its admitted application instance"
+            )
         for timeout in (startup_timeout, settlement_timeout):
             _require_budget(timeout)
         self._application, self._directory = application, directory
@@ -66,26 +239,28 @@ class HostedLocalRuntimeV1:
             scope_factory=application.open_client_scope,
             request_stop=self._request_stop,
             close_timeout=connection_timeout,
-            discovery_scope_factory=application.open_client_scope if session_discovery else None,
-            execution_scope_factory=application.open_client_scope if session_execution else None,
-            managed_mux_scope_factory=application.open_client_scope if mux_management else None,
+            discovery_scope_factory=application.open_client_scope
+            if session_discovery
+            else None,
+            execution_scope_factory=application.open_client_scope
+            if session_execution
+            else None,
+            managed_mux_scope_factory=application.open_client_scope
+            if mux_management
+            else None,
             mux_closure=mux_management and application.managed_mux_close_enabled,
             instance=connection_instance,
+            app_tunnel=app_tunnel,
         )
-        self._startup_timeout, self._timeout = startup_timeout, settlement_timeout
-        self._start_task: asyncio.Task[None] | None = None
-        self._activate_task: asyncio.Task[None] | None = None
-        self._startup_deadline: float | None = None
-        self._close_task: asyncio.Task[None] | None = None
-        self._phases: dict[str, asyncio.Task[None]] = {}
+        super().__init__(startup_timeout, settlement_timeout)
         self._reply: Awaitable[None] | None = None
-        self._deadline: float | None = None
         self._stop_started = asyncio.Event()
         self._scopes_enabled = False
-        self._prepared = False
-        self._one_step = False
-        self._closing = False
-        self._settled = False
+
+    _startup_error_prefix = "hosted_local"
+
+    def _startup_accepting(self) -> bool:
+        return self.accepting
 
     @property
     def cleanup_pending(self) -> bool:
@@ -103,85 +278,11 @@ class HostedLocalRuntimeV1:
             and not _failed(task)
         )
 
-    async def start(self) -> None:
-        """Original one-step entrypoint over the same two owned phases."""
-        if self._one_step or self._closing or self._start_task is not None:
-            raise HostedApplicationError("hosted_local_closed")
-        self._one_step = True
-        await self._prepare()
-        await self._activate()
-
-    async def prepare(self, *, deadline: float | None = None) -> None:
-        """Prepare transport without enabling application client scopes."""
-        if self._one_step:
-            raise HostedApplicationError("hosted_local_closed")
-        await self._prepare(deadline=deadline)
-
-    async def _prepare(self, *, deadline: float | None = None) -> None:
-        if self._start_task is not None or self._closing:
-            raise HostedApplicationError("hosted_local_closed")
-        if deadline is not None and (
-            type(deadline) not in (int, float) or not 0 < deadline <= 1e12
-        ):
-            raise ValueError("invalid local startup deadline")
-        self._startup_deadline = asyncio.get_running_loop().time() + self._startup_timeout
-        if deadline is not None:
-            self._startup_deadline = min(self._startup_deadline, deadline)
-        try:
-            self._remaining_startup()
-            self._start_task = _spawn(self._start_once())
-            done, _ = await asyncio.wait(
-                {self._start_task}, timeout=self._remaining_startup()
-            )
-            if not done:
-                raise HostedApplicationError("hosted_local_startup_timeout")
-            await asyncio.shield(self._start_task)
-            self._remaining_startup()
-            if not self._prepared:
-                raise HostedApplicationError("hosted_local_closed")
-        except BaseException:
-            await self.close()
-            raise
-
     async def _start_once(self) -> None:
         self._remaining_startup()
         await self._server.prepare(deadline=self._startup_deadline)
         self._remaining_startup()
         self._prepared = True
-
-    async def activate(self) -> None:
-        """Enable scopes and publish transport only after explicit admission."""
-        if self._one_step:
-            raise HostedApplicationError("hosted_local_closed")
-        await self._activate()
-
-    async def _activate(self) -> None:
-        if (self._closing or not self._prepared or self._activate_task is not None
-                or self._start_task is None or not self._start_task.done() or _failed(self._start_task)):
-            raise HostedApplicationError("hosted_local_closed")
-        try:
-            self._remaining_startup()
-            self._activate_task = _spawn(self._activate_once())
-            done, _ = await asyncio.wait(
-                {self._activate_task}, timeout=self._remaining_startup()
-            )
-            if not done:
-                raise HostedApplicationError("hosted_local_startup_timeout")
-            await asyncio.shield(self._activate_task)
-            self._remaining_startup()
-            if not self.accepting:
-                raise HostedApplicationError("hosted_local_closed")
-        except BaseException:
-            await self.close()
-            raise
-
-    def _remaining_startup(self) -> float:
-        if self._closing or self._startup_deadline is None:
-            raise HostedApplicationError("hosted_local_closed")
-        remaining = self._startup_deadline - asyncio.get_running_loop().time()
-        if remaining <= 0:
-            raise HostedApplicationError("hosted_local_startup_timeout")
-        return remaining
 
     async def _activate_once(self) -> None:
         self._remaining_startup()
@@ -216,12 +317,7 @@ class HostedLocalRuntimeV1:
         retry_timeout: float | None = None,
     ) -> asyncio.Task[None]:
         self._fence(reply)
-        task = self._close_task
-        if task is None or _failed(task):
-            if retry_timeout is not None:
-                self._deadline = asyncio.get_running_loop().time() + retry_timeout
-            self._close_task = task = _spawn(self._close_once())
-        return task
+        return self._schedule_close(self._close_once, retry_timeout)
 
     def fence(self) -> None:
         """Synchronously revoke activation before an outer owner schedules close.
@@ -251,11 +347,8 @@ class HostedLocalRuntimeV1:
     async def _close_once(self) -> None:
         assert self._deadline is not None
         deadline = self._deadline
-        if self._start_task is not None:
-            # A failed startup may still own a late listener/record handoff.
-            await _wait(self._start_task, deadline, ignore_failure=True)
-        if self._activate_task is not None:
-            await _wait(self._activate_task, deadline, ignore_failure=True)
+        # Failed startup may still own a late listener or record handoff.
+        await self._wait_for_startup_settlement(deadline)
         await self._phase("reply", self._finish_reply, deadline)
         await self._phase("connection", self._server.close, deadline)
         await self._phase("directory", self._close_directory, deadline)
@@ -277,18 +370,15 @@ class HostedLocalRuntimeV1:
         action: Callable[[], Coroutine[object, object, None]],
         deadline: float,
     ) -> None:
-        task = self._phases.get(name)
-        if task is None or _failed(task):
-            if asyncio.get_running_loop().time() >= deadline:
-                raise HostedApplicationError("hosted_local_cleanup_incomplete")
-            self._phases[name] = task = _spawn(action())
-        await _wait(task, deadline)
+        await self._run_local_phase(name, action, deadline)
 
 
-def _require_budget(timeout: float) -> None:
+def _require_budget(
+    timeout: float, *, exceeds_bound: str = "local application budget exceeds profile bound"
+) -> None:
     require_timeout(timeout)
     if timeout > 30:
-        raise ValueError("local application budget exceeds profile bound")
+        raise ValueError(exceeds_bound)
 
 
 async def _wait(
@@ -296,13 +386,14 @@ async def _wait(
     deadline: float,
     *,
     ignore_failure: bool = False,
+    error_prefix: str = "hosted_local",
 ) -> None:
     if not task.done():
         await asyncio.wait(
             {task}, timeout=max(0.0, deadline - asyncio.get_running_loop().time())
         )
     if not task.done() or (not ignore_failure and _failed(task)):
-        raise HostedApplicationError("hosted_local_cleanup_incomplete")
+        raise HostedApplicationError(f"{error_prefix}_cleanup_incomplete")
 
 
 def _failed(task: asyncio.Task[None]) -> bool:

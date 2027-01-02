@@ -17,17 +17,20 @@ import traceback
 from pathlib import Path
 from time import monotonic, sleep
 from typing import TextIO
+from unittest.mock import patch
 
 from _hosted_product_child import scripted_stream
 
 from loushang.agent import synthetic_model_transport
 from loushang.ai.model import Capabilities, Model
+from loushang.apphost.local_application import _prepare_explicit_managed_local_launch
 from loushang.apphost.managed._files import ManagedStorageError
 from loushang.apphost.managed.bootstrap import ManagedChildBootstrapV1
 from loushang.apphost.managed.invocation import ManagedChildInvocationV1
-from loushang.coding.hosted_local import CodingLocalCommandV1
-from loushang.coding.managed_bootstrap import create_coding_managed_launch
-from loushang.coding.managed_local import (
+from loushang.coding.hosted.application import CodingAppHostHostedSessionResolverV1
+from loushang.coding.hosted.bootstrap import CodingHostedLaunchV1
+from loushang.coding.hosted.local import CodingLocalCommandV1, CodingLocalLaunchV1
+from loushang.coding.hosted.managed.local import (
     CodingManagedLocalCommandV1,
     create_coding_managed_local_launch,
 )
@@ -67,15 +70,35 @@ def run(root: Path, endpoint: socket.socket, bootstrap: ManagedChildBootstrapV1,
         canonical = create_coding_managed_local_launch(
             invocation, application_id="coding.default", endpoint="workspace",
             session_root=root / "sessions", session_discovery=True,
+            managed_mux=bootstrap.managed_mux_binding(application_id="coding.default"),
         )
         application = CodingManagedLocalCommandV1(canonical, model=model, stream_fn=held_stream, tools=[])
     else:
-        launch = create_coding_managed_launch(
-            invocation, application_id="coding.default", endpoint="workspace",
+        launch = _prepare_explicit_managed_local_launch(
+            invocation, product_id="coding", application_id="coding.default", endpoint="workspace",
             cwd_sessions=root / "cwd-sessions", home_sessions=root / "home-sessions",
+            session_discovery=False,
+            make_application=CodingHostedLaunchV1, make_local_launch=CodingLocalLaunchV1,
         )
         application = CodingLocalCommandV1(launch, model=model, stream_fn=held_stream, tools=[])
     owner = bootstrap.bind(application)
+
+    open_session = CodingAppHostHostedSessionResolverV1.open_session
+
+    async def observe_open_session(resolver, request):
+        try:
+            return await open_session(resolver, request)
+        except Exception as error:
+            # AppHost redaction suppresses the exception context before the RPC
+            # applies its own error code. Keep each cause in the private test log.
+            cause: BaseException | None = error
+            seen: set[int] = set()
+            while cause is not None and id(cause) not in seen:
+                seen.add(id(cause))
+                traceback.print_exception(cause, file=diagnostic, chain=False)
+                cause = cause.__cause__ or cause.__context__
+            diagnostic.flush()
+            raise
 
     def test_control():
         try:
@@ -107,7 +130,8 @@ def run(root: Path, endpoint: socket.socket, bootstrap: ManagedChildBootstrapV1,
     controller = threading.Thread(target=test_control, name="managed-test-control")
     controller.start()
     try:
-        status = bootstrap.run_process()  # Owns the actual main-thread loop and signal policy.
+        with patch.object(CodingAppHostHostedSessionResolverV1, "open_session", observe_open_session):
+            status = bootstrap.run_process()  # Owns the actual main-thread loop and signal policy.
         finished.set()
         controller.join(2)
         assert not controller.is_alive()
@@ -134,7 +158,7 @@ if __name__ == "__main__":
             os.environ["LOUSHANG_HOME"] = str(root / "platform")
             os.environ["LOUSHANG_RUNTIME_DIR"] = str(root / "runtime")
             invocation = ManagedChildInvocationV1.from_json(sys.argv[4])
-            assert invocation.service.product_id == "coding" and invocation.service.workspace == str(root)
+            assert invocation.service.product_id == "coding" and invocation.service.host_root == str(root)
             bootstrap = ManagedChildBootstrapV1(
                 invocation.namespace, invocation.service, invocation.instance, invocation.attempt_id,
                 socket.socket(fileno=int(sys.argv[5])), runtime_root=invocation.runtime_root,

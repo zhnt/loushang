@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ast
 from collections import Counter
+from functools import lru_cache
 from pathlib import Path
 
 CONTRACT = Path(
@@ -112,7 +113,7 @@ ADVERSARIAL_TEST = Path("tests/harness/resources/packages/test_plc9b_adversarial
 HARNESS_WORKFLOW = Path(".github/workflows/harness-quality.yml")
 PLUGIN_REVISIONS = Path("src/loushang/harness/resources/plugins/revisions.py")
 PLUGIN_DEPENDENCIES = Path("src/loushang/harness/resources/plugins/dependencies.py")
-PACKAGE_LIFECYCLE = Path("src/loushang/harness/plugin_management/package_lifecycle.py")
+PACKAGE_LIFECYCLE = Path("src/loushang/harness/plugin_management/packages/lifecycle.py")
 AUTHOR_SDK = Path("src/loushang/plugin/__init__.py")
 
 SOURCE_ROOT = Path("src/loushang")
@@ -518,28 +519,31 @@ def _assert_current_publication_statuses(
     )
 
 
-def _literal_string_tuple(name: str) -> tuple[str, ...]:
-    tree = ast.parse(_source(ADVERSARIAL_TEST), filename=str(ADVERSARIAL_TEST))
+@lru_cache(maxsize=1)
+def _adversarial_assignments(source: str) -> dict[str, ast.expr]:
+    tree = ast.parse(source, filename=str(ADVERSARIAL_TEST))
+    assignments: dict[str, ast.expr] = {}
     for node in tree.body:
-        value_node: ast.expr | None = None
-        if isinstance(node, ast.Assign) and any(
-            isinstance(target, ast.Name) and target.id == name
-            for target in node.targets
-        ):
-            value_node = node.value
-        elif (
-            isinstance(node, ast.AnnAssign)
-            and isinstance(node.target, ast.Name)
-            and node.target.id == name
-        ):
-            value_node = node.value
-        if value_node is None:
+        if isinstance(node, ast.Assign):
+            targets, value = node.targets, node.value
+        elif isinstance(node, ast.AnnAssign) and node.value is not None:
+            targets, value = [node.target], node.value
+        else:
             continue
-        value = ast.literal_eval(value_node)
-        assert isinstance(value, tuple)
-        assert all(isinstance(item, str) for item in value)
-        return value
-    raise AssertionError(f"PLC9B literal string tuple is missing: {name}")
+        for target in targets:
+            if isinstance(target, ast.Name):
+                assignments.setdefault(target.id, value)
+    return assignments
+
+
+def _literal_string_tuple(name: str) -> tuple[str, ...]:
+    value_node = _adversarial_assignments(_source(ADVERSARIAL_TEST)).get(name)
+    if value_node is None:
+        raise AssertionError(f"PLC9B literal string tuple is missing: {name}")
+    value = ast.literal_eval(value_node)
+    assert isinstance(value, tuple)
+    assert all(isinstance(item, str) for item in value)
+    return value
 
 
 def _literal_manifest_cases(name: str) -> set[str]:
@@ -820,7 +824,7 @@ def test_plc9b_canonical_entrypoint_inventory_exactly_matches_source_ast() -> No
     actual = _package_entrypoint_scope_counts()
 
     assert len(documented) == 119
-    assert sum(documented.values()) == 174
+    assert sum(documented.values()) == 172
     assert actual == documented
     assert "test_plc9_freezes_named_package_lifecycle_sites_and_occurrences" in (
         _source(BASELINE_TEST)
@@ -832,10 +836,10 @@ def test_plc9b_effect_inventory_freezes_owner_and_bypass_capabilities() -> None:
     documented = _documented_effect_counts()
     actual = _package_effect_scope_counts()
 
-    assert len(documented) == 143
-    assert sum(documented.values()) == 159
+    assert len(documented) == 138
+    assert sum(documented.values()) == 157
     assert actual == documented
-    assert "143 effect/capability rows\nwith 159 occurrences" in inventory
+    assert "138 effect/capability rows\nwith 157 occurrences" in inventory
     for required in (
         (
             PACKAGE_OPERATIONS,
@@ -931,7 +935,7 @@ def test_plc9b_freezes_one_high_cohesion_owner_and_narrow_dependencies() -> None
         "operations.py::PackageOperationsRuntime",
         "revisions.py::PluginRevisionStore",
         "dependencies.py::PluginDependencyClosureLock",
-        "package_lifecycle.py::PluginPackageLifecycleLedger",
+        "packages/lifecycle.py::PluginPackageLifecycleLedger",
     ):
         assert exact_existing_owner in inventory
 
@@ -2053,7 +2057,9 @@ def test_plc9b_transport_surfaces_do_not_import_concrete_effect_owners() -> None
     )
 
     for path in transport_paths:
-        source = _source(path)
+        source = _source(path).replace(
+            "plugin_management.packages.lifecycle", "plugin_management.package_lifecycle"
+        )
         assert not any(module in source for module in forbidden_modules), path
 
 
@@ -2096,6 +2102,58 @@ def test_plc9b1_dark_kernel_preserves_visible_unsafe_debt() -> None:
         assert forbidden not in author_sdk
 
 
+def _require_foundation_imports(
+    path: Path, allowed: set[tuple[str, str]],
+) -> None:
+    """Bound a shared primitive by exact module and symbol."""
+    actual = set()
+    for node in ast.walk(ast.parse(_source(path), filename=str(path))):
+        if isinstance(node, ast.ImportFrom) and (node.module or "").startswith("loushang.foundation"):
+            actual.update((node.module, item.name) for item in node.names)
+        elif isinstance(node, ast.Import):
+            actual.update((item.name, "") for item in node.names if item.name.startswith("loushang.foundation"))
+    assert actual == allowed, path
+
+
+def _require_package_kernel_imports(path: Path, permitted: dict[str, set[str]]) -> None:
+    prefix = "loushang.harness.resources.packages.plugin_lifecycle"
+    for node in ast.walk(ast.parse(_source(path), filename=str(path))):
+        if isinstance(node, ast.ImportFrom) and (node.module or "").startswith(prefix):
+            assert {name.name for name in node.names} <= permitted.get(node.module, set()), path
+        elif isinstance(node, ast.Import):
+            assert not any(name.name.startswith(prefix) for name in node.names), path
+
+
+def _require_worker_package_primitives(path: Path) -> None:
+    prefix = "loushang.harness.resources.packages.plugin_lifecycle"
+    # C07 moved retained lease facts and their read-only join into Worker
+    # history. Keep these imports bounded by exact consumer and symbol.
+    history = SOURCE_ROOT / "harness/worker/history"
+    lease_facts = {
+        history / "_start_gate.py": {
+            f"{prefix}.epoch_fence": {"PackageEpochRuntimeLeaseV1"},
+        },
+        history / "_retention.py": {
+            f"{prefix}.epoch_fence": {"PackageEpochRuntimeLeaseV1"},
+        },
+        history / "_windows_recovery.py": {
+            f"{prefix}.epoch_fence": {"PackageEpochRuntimeLeaseV1"},
+            f"{prefix}.lease_registry": {"PackageEpochRuntimeLeaseRecordV1"},
+            f"{prefix}.windows_lease_registry": {"PackageWindowsRuntimeQuiescenceV1"},
+        },
+    }
+    _require_package_kernel_imports(path, {
+        f"{prefix}.records": {"canonical_json_bytes"},
+        f"{prefix}._record_schema": {"RecordField", "RecordSchema"},
+        f"{prefix}.windows_quarantine": {
+            "open_windows_deletion_entry_at", "open_windows_directory", "open_windows_regular_file_at",
+            "windows_delete_open_entry", "windows_directory_stream_names", "windows_flush_directory",
+            "windows_flush_file", "windows_listdir_at", "windows_regular_file_stream_names", "windows_stat_at",
+        },
+        **lease_facts.get(path, {}),
+    })
+
+
 def test_plc9b1_owner_kernel_stays_internal_dark_and_capability_free() -> None:
     package_facade = _source(PACKAGE_ROOT / "__init__.py")
     kernel_sources = {path: _source(path) for path in OWNER_KERNEL_ROOT.glob("*.py")}
@@ -2133,6 +2191,31 @@ def test_plc9b1_owner_kernel_stays_internal_dark_and_capability_free() -> None:
             for forbidden in forbidden_modules
         ), path
 
+    apphost_file_primitives = {
+        Path("src/loushang/apphost/managed/workspaces.py"): {
+            "loushang.harness.resources.packages.plugin_lifecycle.windows_quarantine": {
+                "open_windows_directory",
+            },
+        },
+        Path("src/loushang/apphost/managed/_files.py"): {
+            "loushang.harness.resources.packages.plugin_lifecycle.windows_quarantine": {
+                "open_windows_directory", "windows_final_directory_path",
+                "windows_flush_directory", "windows_rename_at", "windows_stat_at",
+                "windows_unlink_at",
+            },
+        },
+        Path("src/loushang/apphost/managed/_windows_files.py"): {
+            "loushang.harness.resources.packages.plugin_lifecycle.windows_quarantine": {
+                "open_windows_directory", "open_windows_regular_file_at",
+                "windows_directory_stream_names", "windows_regular_file_stream_names",
+            },
+        },
+        Path("src/loushang/apphost/managed/_database.py"): {
+            "loushang.harness.resources.packages.plugin_lifecycle.windows_quarantine": {
+                "windows_final_directory_path",
+            },
+        },
+    }
     production_importers: list[Path] = []
     for path in SOURCE_ROOT.rglob("*.py"):
         if path.is_relative_to(OWNER_KERNEL_ROOT):
@@ -2154,20 +2237,61 @@ def test_plc9b1_owner_kernel_stays_internal_dark_and_capability_free() -> None:
     # transport, author SDK, and other runtime layers may not import it.
     assert production_importers
     for path in set(production_importers):
-        if path.is_relative_to(Path("src/loushang/coding")):
-            assert path.name.startswith("package_") or path.name in {
-                "_plugin_lifecycle.py",
-                "_external_data_product_composition.py",
-                # First-party Product composition owns Windows root preparation.
-                "_product_capability_plugin_composition.py",
-            }, path
+        if path == Path('src/loushang/coding/composition/dependency_grants.py'):
+            _require_package_kernel_imports(path, {
+                "loushang.harness.resources.packages.plugin_lifecycle._exact_product_source": {
+                    "resolve_installed_product_root",
+                },
+            })
+        elif path == Path("src/loushang/harness/config/store.py"):
+            # Windows configuration reads reuse the rooted file primitives.
+            _require_package_kernel_imports(path, {
+                "loushang.harness.resources.packages.plugin_lifecycle.windows_epoch_cutover": {
+                    "_PinnedWindowsAuthority",
+                },
+                "loushang.harness.resources.packages.plugin_lifecycle.windows_quarantine": {
+                    "open_windows_regular_file_at", "windows_stat_at",
+                },
+            })
+        elif path in apphost_file_primitives:
+            _require_package_kernel_imports(path, apphost_file_primitives[path])
+        elif path == Path("src/loushang/harness/session/plugin_lifecycle/_coding_lifecycle.py"):
+            _require_package_kernel_imports(path, {
+                "loushang.harness.resources.packages.plugin_lifecycle._record_schema": {
+                    "compatibility_record",
+                },
+            })
+        elif path == Path("src/loushang/harness/capabilities/import_graph_provider.py"):
+            _require_package_kernel_imports(path, {
+                "loushang.harness.resources.packages.plugin_lifecycle.windows_snapshot_io": {
+                    "write_coding_arch_private_windows_snapshot",
+                },
+            })
+        elif path.is_relative_to(Path("src/loushang/coding")):
+            assert (
+                path.parent == Path("src/loushang/coding/package")
+                or path.name.startswith("package_")
+                or path == Path("src/loushang/coding/composition/external_data.py")
+                or path == Path("src/loushang/coding/composition/product_capability_plugins.py")
+                or path.name in {
+                    "_plugin_lifecycle.py",
+                    "_external_data_product_composition.py",
+                    # First-party Product composition owns Windows root preparation.
+                    "_product_capability_plugin_composition.py",
+                }
+            ), path
+        elif path.is_relative_to(Path("src/loushang/harness/worker")):
+            _require_worker_package_primitives(path)
         elif path.is_relative_to(Path("src/loushang/harness/package_product")):
             pass
         elif path.is_relative_to(Path("src/loushang/harness/plugin_management")):
             pass
         elif path.is_relative_to(Path("src/loushang/harness/resources/packages")):
             assert path.name.startswith("product_"), path
-        elif path == Path("src/loushang/plugin/_coding_data_wheel_validation.py"):
+        elif path in {
+            Path("src/loushang/harness/plugin_authoring/data_wheel_validation.py"),
+            Path("src/loushang/plugin/_coding_data_wheel_validation.py"),
+        }:
             # P0's inert author verifier may inspect Wheel bytes, never own
             # the package lifecycle or desired-state transition authority.
             tree = ast.parse(_source(path), filename=str(path))
@@ -2392,11 +2516,14 @@ def test_plc9b3b_durable_closure_inputs_are_ordered_dark_and_unpromoted() -> Non
     assert runtime.index("evidence=source_evidence") < runtime.index(
         "acquire_authorized("
     )
-    assert "metadata_claims = _verify_wheel_metadata(" in wheel
+    inspection = _source(Path("src/loushang/plugin/artifacts/wheels/inspection.py"))
+    assert "metadata_claims = inspect_archive_stream(" in wheel and (
+        "claims = _verify_wheel_metadata(" in inspection
+    )
     assert "self.requires_dist = requires_dist" in wheel
     assert "self.requires_python = requires_python" in wheel
     assert "self.provides_extra = provides_extra" in wheel
-    assert 'package.get_all("Requires-Dist", [])' in wheel
+    assert 'package.get_all("Requires-Dist", [])' in inspection
     for forbidden_export in (
         "PackageAuthenticatedSourceEvidenceV1",
         "_AuthorizedPackageSource",
@@ -2480,6 +2607,8 @@ def test_plc9b3c_recursive_builder_is_selection_only_dark_and_unpromoted() -> No
 
 
 def test_plc9b3d_candidate_binds_recovery_before_io_and_remains_dark() -> None:
+    _require_foundation_imports(CLOSURE_JOURNAL, {("loushang.foundation.json", "_unique_json_object_hook")})
+    _require_foundation_imports(CLOSURE_RUNTIME, set())
     contract = _source(CONTRACT)
     inventory = _source(INVENTORY)
     package_facade = _source(PACKAGE_ROOT / "__init__.py")
@@ -2520,7 +2649,6 @@ def test_plc9b3d_candidate_binds_recovery_before_io_and_remains_dark() -> None:
         "CommittedPackageSet",
         "TransactionPin",
         "loushang.coding",
-        "loushang.foundation",
         "subprocess",
         "urllib.request",
     ):
@@ -2667,6 +2795,7 @@ def test_plc9b3e1_typed_commit_records_are_strict_dark_and_unpromoted() -> None:
 
 
 def test_plc9b3e2a_transaction_pin_contract_is_narrow_dark_and_unpromoted() -> None:
+    _require_foundation_imports(TRANSACTION_PINS, {("loushang.foundation.json", "_unique_json_object_hook")})
     contract = _source(CONTRACT)
     inventory = _source(INVENTORY)
     source = _source(TRANSACTION_PINS)
@@ -2714,7 +2843,6 @@ def test_plc9b3e2a_transaction_pin_contract_is_narrow_dark_and_unpromoted() -> N
         "loushang.harness.plugin_management",
         "loushang.harness.resources.plugins.revisions",
         "loushang.coding",
-        "loushang.foundation",
         "subprocess",
     )
     assert not any(
@@ -2852,6 +2980,8 @@ def test_plc9b3e2b_transaction_pin_runtime_orders_effects_and_recovers_dark() ->
 
 
 def test_plc9b3e3a_staging_and_atomic_set_contracts_are_dark_and_role_safe() -> None:
+    _require_foundation_imports(STAGING, {("loushang.foundation.json", "_unique_json_object_hook")})
+    _require_foundation_imports(COMMITTED_SETS, {("loushang.foundation.json", "_unique_json_object_hook")})
     contract = _source(CONTRACT)
     inventory = _source(INVENTORY)
     index = _source(INDEX)
@@ -2921,8 +3051,7 @@ def test_plc9b3e3a_staging_and_atomic_set_contracts_are_dark_and_role_safe() -> 
             "loushang.harness.plugin_management",
             "loushang.harness.resources.plugins.revisions",
             "loushang.coding",
-            "loushang.foundation",
-            "subprocess",
+                "subprocess",
         )
         assert not any(
             module == forbidden or module.startswith(f"{forbidden}.")
@@ -3686,6 +3815,7 @@ def test_plc9b4a_commit_admission_is_dark_read_only_and_exact() -> None:
 
 
 def test_plc9b4b_retention_handoff_is_dark_exact_and_no_zero_pin() -> None:
+    _require_foundation_imports(RETENTION_HANDOFF, {("loushang.foundation.json", "_unique_json_object_hook")})
     contract = _source(CONTRACT)
     inventory = _source(INVENTORY)
     index = _source(INDEX)
@@ -3723,7 +3853,6 @@ def test_plc9b4b_retention_handoff_is_dark_exact_and_no_zero_pin() -> None:
         "loushang.harness.plugin_management",
         "loushang.harness.resources.plugins.revisions",
         "loushang.coding",
-        "loushang.foundation",
         "os",
         "subprocess",
     )
@@ -4096,6 +4225,7 @@ def test_plc9b4c1_posix_cutover_has_one_native_owner_and_one_visibility_edge() -
 
 
 def test_plc9b4c2_windows_cutover_is_rooted_native_and_non_skippable() -> None:
+    _require_foundation_imports(WINDOWS_EPOCH_CUTOVER, {("loushang.foundation.windows_private_acl", "WindowsPrivateDirectoryAcl")})
     contract = _source(CONTRACT)
     inventory = _source(INVENTORY)
     index = _source(INDEX)
@@ -4149,7 +4279,6 @@ def test_plc9b4c2_windows_cutover_is_rooted_native_and_non_skippable() -> None:
         "loushang.harness.plugin_management",
         "loushang.harness.resources.plugins",
         "loushang.coding",
-        "loushang.foundation",
     )
     assert not any(
         module == forbidden or module.startswith(f"{forbidden}.")

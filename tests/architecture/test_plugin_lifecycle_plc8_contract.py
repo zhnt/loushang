@@ -13,8 +13,8 @@ CONTRACT = Path(
 )
 GUIDE = Path("docs/internals/architecture/harness/plugin/plugin-authoring-guide.md")
 README = Path("docs/internals/architecture/harness/plugin/README.md")
-VALIDATION = Path("src/loushang/plugin/_validation.py")
-CONFORMANCE = Path("src/loushang/plugin/_conformance.py")
+VALIDATION = Path("src/loushang/plugin/artifacts/packages/validation.py")
+CONFORMANCE = Path("src/loushang/plugin/authoring/conformance.py")
 ACTION_RUNTIME = Path("src/loushang/harness/tools/skill_actions.py")
 PROCESS_RUNTIME = Path("src/loushang/harness/tools/process_hosting.py")
 SKILL_CONSUMER = Path("src/loushang/harness/resources/_skill_catalog_consumer.py")
@@ -108,6 +108,9 @@ def test_managed_action_consumes_catalog_facts_and_existing_host_authorities() -
     composition_source = RESOURCE_COMPOSITION.read_text(encoding="utf-8")
     provider_source = RESOURCE_PROVIDER.read_text(encoding="utf-8")
     product_source = AGENT_PRODUCT.read_text(encoding="utf-8")
+    lifecycle_source = AGENT_PRODUCT.with_name("session_graph_lifecycle.py").read_text(
+        encoding="utf-8"
+    )
 
     assert "CatalogManagedSkillAction" in action_source
     assert "SkillCatalogConsumer" not in action_source
@@ -204,10 +207,10 @@ def test_managed_action_consumes_catalog_facts_and_existing_host_authorities() -
         for name in _imports(OWNER_GENERATION_AUTHORITY)
     )
     assert "skill_consumer=skill_consumer" in provider_source
+    # The second binding now lives in the extracted graph lifecycle.
     assert (
-        product_source.count(
-            "self._skill_catalog_consumer = skill_catalog.skill_consumer"
-        )
+        product_source.count("self._skill_catalog_consumer = skill_catalog.skill_consumer")
+        + lifecycle_source.count("session._skill_catalog_consumer = skill_catalog.skill_consumer")
         == 2
     )
     assert "SkillCatalogConsumer(skill_catalog)" not in product_source

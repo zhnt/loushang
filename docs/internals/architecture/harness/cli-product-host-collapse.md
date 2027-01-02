@@ -79,6 +79,8 @@ a second CLI parser, transport, session runtime, or product host.
 - `work.project_prepared_session_work_turns()` maps generic prepared turns into
   the existing Work turn shape; `method.MethodDomainRuntime` composes existing
   Method discovery, selection, compilation, and projection.
+  `harnesswork.cli.prepare_work_cli_session_input` applies the CLI and settings
+  selection to that runtime and supplies the prepared turns to both hosts.
 - `harness.host.AgentRuntimeChannelProjection` is the optional standard Agent
   event-to-Channel projection. Channel remains unaware of Harness and Work.
 
@@ -97,7 +99,8 @@ factory and model-persistence warning, and binds Product callbacks to
 - additive Method/Work argument grammar;
 - Coding bootstrap and tool/resource policy selection;
 - package source security and diagnostics callbacks;
-- Method discovery/compilation and Work event-log bindings;
+- Method catalog display and Work event-log bindings, plus the Method domain
+  profile and preparation error text supplied to HarnessWork;
 - Coding Work vocabulary (`domain="coding"` and `SubmitCodingTurn`);
 - the plain renderer, model preference preparation, and final Product runner
   callbacks.

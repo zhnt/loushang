@@ -199,6 +199,9 @@ class ScreenSurfaceWorkflow:
     ports: ScreenSurfaceWorkflowPorts
     copy: ScreenSurfaceWorkflowCopy
     request_render_reason: RenderRequestKind = "product"
+    local_surface_route: (
+        tuple[Callable[[str], bool], Callable[[str], ScreenSurfaceView]] | None
+    ) = None
     coordinator: ScreenSurfaceCoordinator = field(init=False)
     _surface_task: asyncio.Task[None] | None = field(
         default=None,
@@ -251,9 +254,16 @@ class ScreenSurfaceWorkflow:
         return await self.handle_intent(intent)
 
     def is_local_command(self, text: str) -> bool:
+        if self.local_surface_route is not None and self.local_surface_route[0](text):
+            return True
         return self._resolve_command(text) is not None
 
     async def handle_text(self, text: str) -> int | None:
+        if self.local_surface_route is not None:
+            matches, build_surface = self.local_surface_route
+            if matches(text):
+                self.open(build_surface(text))
+                return None
         command = self._resolve_command(text)
         if command is None:
             return None

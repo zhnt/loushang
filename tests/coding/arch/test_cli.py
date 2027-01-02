@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from loushang.coding.arch.cli import main
+from loushang.harness.cli.import_graph import main
 
 
 def _package(tmp_path: Path) -> Path:

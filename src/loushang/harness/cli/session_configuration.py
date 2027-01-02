@@ -6,7 +6,9 @@ import inspect
 from collections.abc import Awaitable, Callable, Mapping
 from typing import TextIO, TypeAlias
 
+from loushang.ai.model import model_selection_ref
 from loushang.harness.cli.extension_flags import apply_extension_flag_values
+from loushang.harness.session.model_preferences import persistence_warning_message
 
 ModelSelectionApplier: TypeAlias = Callable[
     [object, object], object | Awaitable[object]
@@ -59,6 +61,15 @@ async def configure_agent_cli_session(
         stderr.write(f"Error: {format_error(error)}\n")
         return 1
     return None
+
+
+def model_preference_warning(result: object) -> str | None:
+    """Describe an applied model whose default could not be saved."""
+    warning = persistence_warning_message(result)
+    if warning is None:
+        return None
+    selection = getattr(result, "selection")
+    return f"Model changed to {model_selection_ref(selection)}, but {warning}"
 
 
 async def _resolve(value: object | Awaitable[object]) -> object:

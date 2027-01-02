@@ -163,7 +163,7 @@ def test_print_mode_work_event_log_records_coding_turn_and_preserves_prompt_beha
     None
 ):
     from loushang.ai.types import AssistantMessage, TextPart, Usage
-    from loushang.coding.domain.work import create_coding_work_runtime
+    from loushang.coding.adapters.harnesswork import create_coding_work_runtime
     from loushang.harnesstui.conversation.agent_binding import (
         AgentPlainHost as PrintMode,
     )
@@ -904,7 +904,7 @@ def test_run_mode_routes_through_mode_adapter() -> None:
 
 
 def test_run_mode_passes_work_event_log_to_print_adapter() -> None:
-    from loushang.coding.domain.work import create_coding_work_runtime
+    from loushang.coding.adapters.harnesswork import create_coding_work_runtime
     from loushang.harness.host.mode import ModeConfig
     from loushang.harnesstui.conversation.agent_binding import (
         run_agent_mode as run_mode,

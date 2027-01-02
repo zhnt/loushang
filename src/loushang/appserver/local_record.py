@@ -19,6 +19,12 @@ from ._local_record_values import (
     require_endpoint,
 )
 
+APP_TUNNEL_ENDPOINT = "app-tunnel"
+
+
+def _record_stem(endpoint: str) -> str:
+    return sha256(endpoint.encode()).hexdigest()
+
 
 class LocalConnectionDirectoryV1:
     """Own exact-root files and reservations, including failed-attempt cleanup."""
@@ -73,7 +79,7 @@ class LocalConnectionDirectoryV1:
         require_endpoint(endpoint)
         try:
             files = self._prepare(create=False)
-            snapshot = files.read(sha256(endpoint.encode()).hexdigest() + ".json")
+            snapshot = files.read(_record_stem(endpoint) + ".json")
             if snapshot is None:
                 raise LocalRecordError(LocalRecordErrorCodeV1.NOT_FOUND)
             record = decode_connection_record(snapshot.payload)
@@ -110,7 +116,7 @@ class LocalEndpointReservationV1:
     def __init__(self, directory: LocalConnectionDirectoryV1, endpoint: str, files: _RecordFiles) -> None:
         self._directory = directory
         self._endpoint = endpoint
-        self._files = _RecordLeaseFiles(files, sha256(endpoint.encode()).hexdigest())
+        self._files = _RecordLeaseFiles(files, _record_stem(endpoint))
         self._instance = token_hex(16)
         self._key = token_bytes(32)
         self._record: LocalConnectionRecordV1 | None = None
@@ -164,7 +170,22 @@ class LocalEndpointReservationV1:
         self._directory._leases.pop(self._endpoint, None)
 
 
+def read_app_tunnel_record(home: Path) -> LocalConnectionRecordV1 | None:
+    from .app_tunnel_record import read_app_tunnel_record as read
+
+    return read(home)
+
+
+def provision_app_tunnel_record(
+    home: Path, port: int, *, application_id: str, product_id: str,
+) -> Path:
+    from .app_tunnel_record import provision_app_tunnel_record as provision
+
+    return provision(home, port, application_id=application_id, product_id=product_id)
+
+
 __all__ = [
+    "APP_TUNNEL_ENDPOINT", "provision_app_tunnel_record", "read_app_tunnel_record",
     "LocalConnectionDirectoryV1", "LocalConnectionRecordV1", "LocalEndpointReservationV1",
     "LocalRecordError", "LocalRecordErrorCodeV1", "LocalRecordScopeV1",
     "MAX_LOCAL_RECORD_BYTES", "decode_connection_record", "encode_connection_record",

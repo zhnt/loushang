@@ -2,19 +2,42 @@
 from __future__ import annotations
 
 import ast
+from collections import deque
 from functools import lru_cache
 from pathlib import Path
 
 
+def coding_package_sources(root: Path) -> tuple[Path, ...]:
+    return tuple(sorted(root.rglob("*.py")))
+
+
+def read_python_source(path: Path) -> str:
+    return path.read_text(encoding="utf-8")
+
+
 @lru_cache(maxsize=4096)
 def _import_facts(filename: str, source: str) -> tuple[tuple[int | None, str, tuple[str, ...]], ...]:
-    facts = []
-    for node in ast.walk(ast.parse(source, filename=filename)):
+    facts: list[tuple[int | None, str, tuple[str, ...]]] = []
+    pending: deque[ast.AST] = deque([ast.parse(source, filename=filename)])
+    while pending:
+        node = pending.popleft()
         if isinstance(node, ast.Import):
             facts.append((None, "", tuple(alias.name for alias in node.names)))
         elif isinstance(node, ast.ImportFrom):
             facts.append((node.level, node.module or "", tuple(alias.name for alias in node.names)))
+        # Parsed imports are statements. Expressions and patterns cannot contain one.
+        pending.extend(
+            child for child in ast.iter_child_nodes(node)
+            if isinstance(child, (ast.stmt, ast.ExceptHandler, ast.match_case))
+        )
     return tuple(facts)
+
+
+def raw_import_facts(path: Path, source: str | None = None) -> tuple[tuple[int | None, str, tuple[str, ...]], ...]:
+    """Return import kinds, relative levels and names from the current source."""
+    if source is None:
+        source = read_python_source(path)
+    return _import_facts(str(path), source)
 
 
 def resolved_imports(path: Path, source: str | None = None, *,
@@ -23,13 +46,13 @@ def resolved_imports(path: Path, source: str | None = None, *,
     # Read content each time: edits remain visible even if timestamps/size repeat.
     # Cache only immutable facts, never a mutable AST or Product/runtime state.
     if source is None:
-        source = path.read_text(encoding="utf-8")
+        source = read_python_source(path)
     try:
         package = path.parent.relative_to("src").parts
     except ValueError:
         package = path.parent.resolve().relative_to(Path("src").resolve()).parts
     result = set()
-    for level, module, names in _import_facts(str(path), source):
+    for level, module, names in raw_import_facts(path, source):
         if level is None:
             result.update(names)
             continue
@@ -55,10 +78,8 @@ def imported_modules(path: Path, source: str | None = None) -> set[str]:
     members are not expanded.  The shared immutable parse facts still avoid
     reparsing the same source in every architecture contract.
     """
-    if source is None:
-        source = path.read_text(encoding="utf-8")
     modules: set[str] = set()
-    for level, module, names in _import_facts(str(path), source):
+    for level, module, names in raw_import_facts(path, source):
         if level is None:
             modules.update(names)
         elif module:

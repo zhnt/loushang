@@ -20,6 +20,7 @@ from loushang.harness.workspace.operations import (
     ReadOperations,
     WriteOperations,
     resolve_operation,
+    resolve_operation_off_loop,
 )
 from loushang.harness.workspace.process import (
     AuthorizedProcessLauncher,
@@ -174,8 +175,9 @@ class _SearchOperations:
         return await resolve_operation((await self._find_operations()).is_dir(path))
 
     async def read_text(self, path: Path, *, newline: str | None = None) -> str:
-        return await resolve_operation(
-            (await self._grep_operations()).read_text(path, newline=newline)
+        operations = await self._grep_operations()
+        return await resolve_operation_off_loop(
+            operations.read_text, path, newline=newline
         )
 
     async def walk_files(self, path: Path) -> Iterable[Path]:

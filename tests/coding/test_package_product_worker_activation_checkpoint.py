@@ -8,32 +8,32 @@ from pathlib import Path
 
 import pytest
 
-from loushang.coding.package_product_worker_activation_state_journal import (
-    CodingProductWorkerActivationStateJournal,
-)
-from loushang.coding.package_product_worker_history_checkpoint import (
+from loushang.harness.journal._rooted_io import RootedFileIO
+from loushang.harness.package_product._linux_worker_history import (
     CodingWorkerHistoryCheckpointV1,
 )
-from loushang.coding.package_product_worker_history_checkpoint_anchor import (
-    CodingWorkerCheckpointAnchorV1,
-    write_coding_worker_checkpoint_anchor,
+from loushang.harness.package_product._posix_worker_snapshots import (
+    CODING_WORKER_HISTORY_STREAM_STEMS,
+    CodingWorkerHistoryStreamSnapshotV1,
 )
-from loushang.coding.package_product_worker_history_segments import (
+from loushang.harness.resources.packages.plugin_lifecycle.records import (
+    canonical_json_bytes,
+)
+from loushang.harness.worker._segmented_history import (
     CodingWorkerSegmentedHistoryV1,
     commit_coding_worker_active_segment,
     initialize_coding_worker_active_head,
 )
-from loushang.coding.package_product_worker_history_stream_snapshot import (
-    CODING_WORKER_HISTORY_STREAM_STEMS,
-    CodingWorkerHistoryStreamSnapshotV1,
-)
-from loushang.harness.journal._rooted_io import RootedFileIO
-from loushang.harness.resources.packages.plugin_lifecycle.records import (
-    canonical_json_bytes,
-)
 from loushang.harness.worker.activation_state_journal import (
     WorkerActivationStateJournalError,
     _StateRecord,
+)
+from loushang.harness.worker.history._activation_store import (
+    CodingProductWorkerActivationStateJournal,
+)
+from loushang.harness.worker.history._anchor import (
+    CodingWorkerCheckpointAnchorV1,
+    write_coding_worker_checkpoint_anchor,
 )
 from loushang.harness.worker.product_activation import _AttemptKey, _initial_state
 from tests.coding.test_package_product_worker_activation_segments import (
@@ -42,7 +42,10 @@ from tests.coding.test_package_product_worker_activation_segments import (
 )
 
 
-def test_activation_checkpoint_preserves_source_and_retired_attempt_id() -> None:
+def test_activation_checkpoint_preserves_source_and_retired_attempt_id(
+    tmp_path: Path,
+) -> None:
+    journal = CodingProductWorkerActivationStateJournal(tmp_path / "worker-activation-state.jsonl")
     attempt_id = "a" * 32
     receipt = "b" * 64
     original = b'{"journalRevision":1}\n'
@@ -75,20 +78,13 @@ def test_activation_checkpoint_preserves_source_and_retired_attempt_id() -> None
     history = CodingWorkerSegmentedHistoryV1(
         manifest=None, segments=(original + appended,)
     )
-    assert (
-        CodingProductWorkerActivationStateJournal._assert_checkpoint_source(
-            (checkpoint,), history
-        )
-        == 1
-    )
+    assert journal._source_revision((checkpoint,), history) == 1
 
     rewritten = CodingWorkerSegmentedHistoryV1(
         manifest=None, segments=(b'{"journalRevision":9}\n' + appended,)
     )
     with pytest.raises(WorkerActivationStateJournalError) as changed:
-        CodingProductWorkerActivationStateJournal._assert_checkpoint_source(
-            (checkpoint,), rewritten
-        )
+        journal._source_revision((checkpoint,), rewritten)
     assert changed.value.code == "worker_activation_state_checkpoint_source_changed"
 
     initial = _initial_state(restart_budget=3)

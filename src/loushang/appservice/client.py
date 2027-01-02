@@ -12,6 +12,7 @@ from loushang.appserver.protocol import (
     MuxCreateV1,
     MuxDetachV1,
     MuxListResultV1,
+    MuxListV1,
     MuxMemberCloseV1,
     MuxMemberOpenV1,
     MuxReadV1,
@@ -22,6 +23,9 @@ from loushang.appserver.protocol import (
     SessionSnapshotV1,
     TurnInterruptV1,
     TurnTextV1,
+    WorkspaceModelsRequestV1,
+    WorkspaceRequestV1,
+    WorkspaceResultV1,
 )
 
 from .runtime import AppServiceV1
@@ -42,11 +46,17 @@ class InProcessAppClientV1:
     def discovery_client(self) -> SessionDiscoveryViewV1 | None:
         return self._service.discovery_client
 
+    async def workspace(self, request: WorkspaceRequestV1) -> WorkspaceResultV1:
+        return await self._service.workspace(request)
+
+    async def workspace_models(self, request: WorkspaceModelsRequestV1) -> SessionModelsV1:
+        return await self._service.workspace_models(request)
+
     async def create_mux(self, request: MuxCreateV1) -> MuxSpaceV1:
         return await self._service.create_mux(request)
 
-    async def list_muxes(self) -> MuxListResultV1:
-        return await self._service.list_muxes()
+    async def list_muxes(self, request: MuxListV1 = MuxListV1()) -> MuxListResultV1:
+        return await self._service.list_muxes(request)
 
     async def read_mux(self, request: MuxReadV1) -> MuxSpaceV1:
         return await self._service.read_mux(request)

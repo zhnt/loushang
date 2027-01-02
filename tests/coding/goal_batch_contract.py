@@ -98,9 +98,9 @@ async def _capture(base, scenario):
     basis = GoalBasis(header, goal, sequence)
 
     class Domain:
-        def _current_inputs(self, current):
+        def planning_context(self, current):
             self.samples += 1
-            return dict(inventory), source, tests, code
+            return dict(inventory), (source, tests, code)
 
         def _observations(self, current, facts):
             routes = [{"proposal_id": "proposal-op", "route": [{"id": "r1", "text": "do the work"}]}] if has_proposal else []
@@ -108,7 +108,8 @@ async def _capture(base, scenario):
                     self.limits["planning_intents"] if scenario == "intent_limit" else int(has_proposal),
                     0, self.limits["no_progress"] if scenario == "no_progress" else 0)
 
-        def _implementation(self, current, proposal, snapshot, actual_source, actual_tests, actual_code, evidence):
+        def bind_planned_action(self, current, proposal, snapshot, context, evidence):
+            actual_source, actual_tests, actual_code = context
             assert actual_source is source and actual_tests is tests and actual_code is code
             if scenario == "semantic_rejection":
                 raise ProposalRejected("domain action rejected")

@@ -2,12 +2,21 @@
 
 from __future__ import annotations
 
+import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
-from typing import TypeAlias
+from typing import ClassVar, TypeAlias
+
+from loushang.foundation.reasoning import THINKING_LEVELS
 
 from .errors import AppFailureV1
+from .workspace_preview import (
+    WorkspaceDirectoryPreviewV1,
+    WorkspaceFilePreviewV1,
+    WorkspacePreviewRequestV1,
+    WorkspacePreviewV1,
+)
 
 APP_PROTOCOL_VERSION = "loushang.app/v1"
 MAX_TEXT_CHARS = 262_144
@@ -22,6 +31,7 @@ _STABLE_ID = re.compile(r"[a-z0-9](?:[a-z0-9._-]{0,127})\Z")
 _OPAQUE_ID = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._~-]{0,511})\Z")
 _MUX_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}\Z")
 _FINGERPRINT = re.compile(r"[0-9a-f]{64}\Z")
+_WINDOWS_DRIVE_PATH = re.compile(r"[A-Za-z]:[\\/]")
 
 
 def _require_stable_id(value: str, *, field: str) -> None:
@@ -82,6 +92,9 @@ class SessionSubmissionModeV1(str, Enum):
 
 class InteractionOutcomeV1(str, Enum):
     APPROVE = "approve"
+    ALLOW_SESSION = "allow_session"
+    ALLOW_PROJECT = "allow_project"
+    ALLOW_USER = "allow_user"
     DENY = "deny"
     CANCEL = "cancel"
 
@@ -105,6 +118,8 @@ class AppOperationV1(str, Enum):
     INTERACTION_RESPOND = "interaction/respond"
     ATTACHMENT_READ_EVENTS = "attachment/read_events"
     SESSIONS_LIST = "sessions/list"
+    WORKSPACE = "workspace/request"
+    WORKSPACE_MODELS = "workspace/models"
 
 
 @dataclass(frozen=True, slots=True)
@@ -253,9 +268,14 @@ class SessionOpenSpecV1:
     scope_fingerprint: str
     title: str
     session_id: str | None = None
+    composition_set: str | None = field(default=None, kw_only=True)
 
     def __post_init__(self) -> None:
         _require_stable_id(self.product_id, field="product_id")
+        if self.composition_set is not None:
+            _require_stable_id(self.composition_set, field="composition_set")
+            if self.session_id is not None:
+                raise ValueError("composition selection requires a new session")
         _require_opaque_id(self.continuity_id, field="continuity_id")
         if self.session_id is not None:
             _require_opaque_id(self.session_id, field="session_id")
@@ -278,6 +298,9 @@ class SessionOpenSpecV1:
 class TranscriptRecordV1:
     kind: TranscriptRecordKindV1
     text: str
+    record_id: str | None = None
+    resource_ids: tuple[str, ...] = ()
+    submission_id: str | None = None
 
     def __post_init__(self) -> None:
         if type(self.kind) is not TranscriptRecordKindV1:
@@ -285,6 +308,63 @@ class TranscriptRecordV1:
         _require_text(
             self.text, field="transcript text", maximum=MAX_TEXT_CHARS, empty=True
         )
+        if self.record_id is not None:
+            _require_text(self.record_id, field="record ID", maximum=512, empty=False)
+            if any(ord(ch) < 32 or 127 <= ord(ch) <= 159 for ch in self.record_id):
+                raise ValueError("invalid record ID")
+        if self.submission_id is not None:
+            _require_opaque_id(self.submission_id, field="submission ID")
+            if self.record_id is None or self.kind is not TranscriptRecordKindV1.USER:
+                raise ValueError("invalid transcript submission")
+        if (type(self.resource_ids) is not tuple or len(self.resource_ids) > 16
+                or (self.resource_ids and (self.record_id is None or self.kind is not TranscriptRecordKindV1.USER))
+                or any(type(id) is not str or _FINGERPRINT.fullmatch(id) is None for id in self.resource_ids)):
+            raise ValueError("invalid transcript resources")
+
+
+USER_CHOICE_MAX_OPTIONS = 5
+USER_CHOICE_QUESTION_CHARS = 1024
+USER_CHOICE_ID_CHARS = 64
+USER_CHOICE_LABEL_CHARS = 160
+USER_CHOICE_DESCRIPTION_CHARS = 512
+
+
+@dataclass(frozen=True, slots=True)
+class UserChoiceOptionV1:
+    id: str
+    label: str
+    description: str | None = None
+
+    def __post_init__(self) -> None:
+        _require_opaque_id(self.id, field="option ID")
+        if len(self.id) > USER_CHOICE_ID_CHARS:
+            raise ValueError("invalid option ID")
+        _require_text(self.label, field="option label", maximum=USER_CHOICE_LABEL_CHARS, empty=False)
+        if self.description is not None:
+            _require_text(
+                self.description, field="option description",
+                maximum=USER_CHOICE_DESCRIPTION_CHARS, empty=False,
+            )
+
+
+@dataclass(frozen=True, slots=True)
+class UserChoicePromptV1:
+    """A business question bound to the Session identity of its snapshot."""
+
+    question_id: str
+    question: str
+    options: tuple[UserChoiceOptionV1, ...]
+
+    def __post_init__(self) -> None:
+        _require_opaque_id(self.question_id, field="question ID")
+        _require_text(self.question, field="question", maximum=USER_CHOICE_QUESTION_CHARS, empty=False)
+        if (
+            type(self.options) is not tuple
+            or not 2 <= len(self.options) <= USER_CHOICE_MAX_OPTIONS
+            or any(type(option) is not UserChoiceOptionV1 for option in self.options)
+            or len({option.id for option in self.options}) != len(self.options)
+        ):
+            raise ValueError("invalid choice options")
 
 
 @dataclass(frozen=True, slots=True)
@@ -296,6 +376,7 @@ class SessionSnapshotV1:
     running: bool
     records: tuple[TranscriptRecordV1, ...] = ()
     submission_mode: SessionSubmissionModeV1 = SessionSubmissionModeV1.LEGACY
+    user_choice: UserChoicePromptV1 | None = None
 
     def __post_init__(self) -> None:
         if type(self.identity) is not SessionIdentityV1:
@@ -311,6 +392,8 @@ class SessionSnapshotV1:
             raise TypeError("invalid session running state")
         if type(self.submission_mode) is not SessionSubmissionModeV1:
             raise TypeError("invalid session submission mode")
+        if self.user_choice is not None and type(self.user_choice) is not UserChoicePromptV1:
+            raise TypeError("invalid session user choice")
         if (
             not isinstance(self.records, tuple)
             or len(self.records) > MAX_SNAPSHOT_RECORDS
@@ -462,7 +545,22 @@ class MuxCreateV1:
 
 @dataclass(frozen=True, slots=True)
 class MuxListV1:
-    pass
+    """Optionally match a bounded page of existing directory members by visible text."""
+
+    query: str | None = None
+    session_ids: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if self.query is None and self.session_ids == ():
+            return
+        if self.query is None:
+            raise ValueError("missing search query")
+        _require_text(self.query, field="query", maximum=128, empty=False)
+        if type(self.session_ids) is not tuple or not 1 <= len(self.session_ids) <= 8:
+            raise ValueError("invalid search page")
+        for session_id in self.session_ids:
+            _require_opaque_id(session_id, field="session_id")
+
 
 
 @dataclass(frozen=True, slots=True)
@@ -525,6 +623,7 @@ class MuxMemberCloseV1:
     selector: MuxSelectorV1
     member_id: str
     close_session: bool = True
+    delete_history: bool = False
 
     def __post_init__(self) -> None:
         if type(self.selector) is not MuxSelectorV1:
@@ -532,6 +631,8 @@ class MuxMemberCloseV1:
         _require_opaque_id(self.member_id, field="member_id")
         if type(self.close_session) is not bool:
             raise TypeError("invalid close_session")
+        if type(self.delete_history) is not bool or (self.delete_history and not self.close_session):
+            raise ValueError("history deletion requires closing the session")
 
 
 @dataclass(frozen=True, slots=True)
@@ -567,21 +668,21 @@ class SessionModelChoiceV1:
 
 @dataclass(frozen=True, slots=True)
 class SessionThinkingV1:
-    current_level: str
+    current_level: str | None
     available_levels: tuple[str, ...]
 
     def __post_init__(self) -> None:
         levels = self.available_levels
         if (
-            type(levels) is not tuple or not 1 <= len(levels) <= len(_THINKING_LEVELS)
-            or any(type(level) is not str or level not in _THINKING_LEVELS for level in levels)
+            type(levels) is not tuple or not 1 <= len(levels) <= MAX_THINKING_LEVELS
+            or any(type(level) is not str or level not in THINKING_LEVELS for level in levels)
             or len(set(levels)) != len(levels)
-            or type(self.current_level) is not str or self.current_level not in levels
+            or (self.current_level is not None and self.current_level not in levels)
         ):
             raise ValueError("invalid session thinking settings")
 
 
-_THINKING_LEVELS = frozenset(("off", "minimal", "low", "medium", "high", "xhigh"))
+MAX_THINKING_LEVELS = len(THINKING_LEVELS)
 
 
 @dataclass(frozen=True, slots=True)
@@ -620,7 +721,7 @@ class SessionModelSelectV1:
         )
         _require_text(self.model_id, field="model id", maximum=512, empty=False)
         if self.thinking_level is not None and (
-            type(self.thinking_level) is not str or self.thinking_level not in _THINKING_LEVELS
+            type(self.thinking_level) is not str or self.thinking_level not in (*THINKING_LEVELS, "default")
         ):
             raise ValueError("invalid session thinking level")
 
@@ -631,12 +732,16 @@ class TurnTextV1:
     controller_generation: int
     member_id: str
     text: str
+    # The Session event seen when the user chose to steer, never a new snapshot.
+    observed_cursor: int | None = None
 
     def __post_init__(self) -> None:
         _require_opaque_id(self.attachment_id, field="attachment_id")
         _require_positive(self.controller_generation, field="controller generation")
         _require_opaque_id(self.member_id, field="member_id")
         _require_text(self.text, field="turn text", maximum=MAX_TEXT_CHARS, empty=False)
+        if self.observed_cursor is not None:
+            _require_positive(self.observed_cursor, field="observed cursor")
 
 
 @dataclass(frozen=True, slots=True)
@@ -694,8 +799,155 @@ class AttachmentEventsV1:
             raise ValueError("invalid event batch")
 
 
+_WORKSPACE_FIELDS = {
+    "workspaces": (set(), set()),
+    "create-workspace": ({"name"}, {"path", "alias"}),
+    "open-workspace": ({"workspace_id"}, set()),
+    "inspect-workspace": ({"workspace_id"}, set()),
+    "preview-workspace": ({"workspace_id"}, set()),
+    "rename-workspace": ({"workspace_id", "name"}, set()),
+    "delete-workspace": ({"workspace_id"}, set()),
+    "delete-workspace-with-history": ({"workspace_id"}, set()),
+    "add-path": ({"workspace_id", "path", "alias"}, set()),
+    "update-path": ({"workspace_id", "path_id", "path", "alias"}, set()),
+    "remove-path": ({"workspace_id", "path_id"}, set()),
+    "set-default-path": ({"workspace_id"}, {"path_id"}),
+}
+
+
+@dataclass(frozen=True, slots=True)
+class WorkspaceRequestV1:
+    action: str
+    path: str | None = None
+    session_id: str | None = None
+    preview: WorkspacePreviewRequestV1 | None = None
+
+    workspace_id: str | None = None
+    name: str | None = None
+    path_id: str | None = None
+    alias: str | None = None
+
+    scope_fingerprint: str | None = None
+
+    logical_actions: ClassVar[frozenset[str]] = frozenset(_WORKSPACE_FIELDS)
+
+    def __post_init__(self) -> None:
+        if self.scope_fingerprint is not None and (
+            self.action != "inspect-workspace" or type(self.scope_fingerprint) is not str
+            or not _FINGERPRINT.fullmatch(self.scope_fingerprint)
+        ):
+            raise ValueError("invalid workspace inspection fingerprint")
+        logical = {"workspace_id": self.workspace_id, "name": self.name,
+                   "path_id": self.path_id, "alias": self.alias}
+        if self.action in self.logical_actions:
+            fields = {key for key, value in logical.items() if value is not None}
+            if self.path is not None:
+                fields.add("path")
+            required, optional = _WORKSPACE_FIELDS[self.action]
+            if not required <= fields <= required | optional:
+                raise ValueError("invalid logical workspace request")
+            if self.action == "create-workspace" and (self.path is None) != (self.alias is None):
+                raise ValueError("linked workspace requires a path and alias")
+            if self.session_id is not None:
+                if self.action != "inspect-workspace":
+                    raise ValueError("unexpected workspace inspection session")
+                _require_opaque_id(self.session_id, field="session_id")
+            self._require_preview("preview-workspace")
+            for key, value in logical.items():
+                if value is not None:
+                    if key.endswith("_id"):
+                        _require_opaque_id(value, field=key)
+                    else:
+                        _require_text(value, field=key, maximum=128, empty=False)
+            if self.path is not None:
+                WorkspaceRequestV1("open", self.path)
+            return
+        if any(value is not None for value in logical.values()):
+            raise ValueError("unexpected logical workspace fields")
+        if self.action not in {"list", "projects", "create", "register", "open", "unregister", "allocate-temporary", "inspect", "preview"}:
+            raise ValueError("invalid workspace action")
+        self._require_preview("preview")
+        if self.session_id is not None:
+            if self.action != "inspect":
+                raise ValueError("invalid workspace inspection session")
+            _require_opaque_id(self.session_id, field="session_id")
+        if self.action in {"list", "projects", "allocate-temporary"}:
+            if self.path is not None:
+                raise ValueError("workspace action takes no path")
+        elif (type(self.path) is not str or len(self.path) > 4096 or "\0" in self.path
+              or not (self.path.startswith("/") or _WINDOWS_DRIVE_PATH.match(self.path))):
+            raise ValueError("invalid workspace path")
+
+    def _require_preview(self, action: str) -> None:
+        if self.action == action and type(self.preview) is not WorkspacePreviewRequestV1:
+            raise ValueError("missing workspace preview request")
+        if self.action != action and self.preview is not None:
+            raise ValueError("unexpected workspace preview request")
+
+
+@dataclass(frozen=True, slots=True)
+class WorkspaceModelsRequestV1:
+    path: str | None = None
+    model_id: str | None = None
+    workspace_id: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.workspace_id is not None:
+            _require_opaque_id(self.workspace_id, field="workspace_id")
+            if self.path is not None:
+                raise ValueError("mixed workspace selectors")
+        if self.path is not None:
+            WorkspaceRequestV1("open", self.path)
+        if self.model_id is not None:
+            _require_text(self.model_id, field="model id", maximum=512, empty=False)
+
+
+@dataclass(frozen=True, slots=True)
+class WorkspaceInfoV1:
+    path: str
+    scope: SessionScopeV1
+    scope_fingerprint: str
+    inspection: dict[str, object] | None = None
+    preview: WorkspacePreviewV1 | None = None
+
+    workspace: dict[str, object] | None = None
+
+    def __post_init__(self) -> None:
+        WorkspaceRequestV1("open", self.path)
+        if type(self.scope) is not SessionScopeV1 or type(self.scope_fingerprint) is not str or not _FINGERPRINT.fullmatch(self.scope_fingerprint):
+            raise ValueError("invalid workspace scope")
+        if self.inspection is not None and (
+            type(self.inspection) is not dict
+            or len(json.dumps(self.inspection, ensure_ascii=False, allow_nan=False).encode()) > 48_000
+        ):
+            raise ValueError("invalid workspace inspection")
+        if self.preview is not None and (
+            type(self.preview) not in (WorkspaceFilePreviewV1, WorkspaceDirectoryPreviewV1)
+            or self.inspection is not None
+        ):
+            raise ValueError("invalid workspace preview")
+
+        if self.workspace is not None and (
+            type(self.workspace) is not dict or len(json.dumps(self.workspace, ensure_ascii=False).encode()) > 64_000
+        ):
+            raise ValueError("invalid logical workspace projection")
+
+
+@dataclass(frozen=True, slots=True)
+class WorkspaceResultV1:
+    workspaces: tuple[WorkspaceInfoV1, ...]
+
+    def __post_init__(self) -> None:
+        if (type(self.workspaces) is not tuple or len(self.workspaces) > 129
+                or any(type(item) is not WorkspaceInfoV1 for item in self.workspaces)
+                or len({item.path for item in self.workspaces}) != len(self.workspaces)):
+            raise ValueError("invalid workspace result")
+
+
 AppRequestPayloadV1: TypeAlias = (
-    MuxCreateV1
+    WorkspaceRequestV1
+    | WorkspaceModelsRequestV1
+    | MuxCreateV1
     | MuxListV1
     | MuxReadV1
     | MuxAttachV1
@@ -714,6 +966,8 @@ AppRequestPayloadV1: TypeAlias = (
 
 
 _PAYLOAD_TYPES: dict[AppOperationV1, type[object]] = {
+    AppOperationV1.WORKSPACE: WorkspaceRequestV1,
+    AppOperationV1.WORKSPACE_MODELS: WorkspaceModelsRequestV1,
     AppOperationV1.MUX_CREATE: MuxCreateV1,
     AppOperationV1.MUX_LIST: MuxListV1,
     AppOperationV1.MUX_READ: MuxReadV1,
@@ -760,8 +1014,17 @@ class AckV1:
 @dataclass(frozen=True, slots=True)
 class MuxListResultV1:
     mux_spaces: tuple[MuxSpaceV1, ...]
+    matches: tuple[str, ...] = ()
+    complete: bool | None = None
 
     def __post_init__(self) -> None:
+        if self.complete is not None:
+            if type(self.complete) is not bool or self.mux_spaces or len(self.matches) > 8:
+                raise ValueError("invalid search result")
+            for session_id in self.matches:
+                _require_opaque_id(session_id, field="session_id")
+        elif self.matches:
+            raise ValueError("missing search status")
         if (
             not isinstance(self.mux_spaces, tuple)
             or len(self.mux_spaces) > MAX_MUX_SPACES
@@ -771,7 +1034,8 @@ class MuxListResultV1:
 
 
 AppResultPayloadV1: TypeAlias = (
-    AckV1
+    WorkspaceResultV1
+    | AckV1
     | AppFailureV1
     | MuxSpaceV1
     | MuxListResultV1
@@ -794,6 +1058,7 @@ class AppResponseV1:
         if self.protocol_version != APP_PROTOCOL_VERSION:
             raise ValueError("unsupported app protocol version")
         if type(self.result) not in {
+            WorkspaceResultV1,
             AckV1,
             AppFailureV1,
             MuxSpaceV1,
@@ -808,6 +1073,7 @@ class AppResponseV1:
 
 
 __all__ = [
+    "WorkspaceRequestV1", "WorkspaceModelsRequestV1", "WorkspaceInfoV1", "WorkspaceResultV1",
     "APP_PROTOCOL_VERSION",
     "MAX_MEMBERS",
     "MAX_MUX_SPACES",
@@ -850,6 +1116,8 @@ __all__ = [
     "SessionScopeV1",
     "SessionSnapshotRequestV1",
     "SessionSnapshotV1",
+    "UserChoiceOptionV1",
+    "UserChoicePromptV1",
     "SessionModelChoiceV1",
     "SessionModelSelectV1",
     "SessionModelsV1",

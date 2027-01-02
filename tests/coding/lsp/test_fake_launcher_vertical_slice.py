@@ -483,7 +483,7 @@ def test_fake_launcher_drives_tool_to_definition_and_ordered_sync(
             {"path": "project/main.py", "line": 2, "character": 7},
         )
 
-        assert first.details["items"] == (
+        assert first.details["items"] == [
             {
                 "path": "project/main.py",
                 "uri": source.resolve().as_uri(),
@@ -494,7 +494,8 @@ def test_fake_launcher_drives_tool_to_definition_and_ordered_sync(
                 "external": False,
                 "readable": True,
             },
-        )
+        ]
+        assert first.details["warnings"] == []
         assert first.details["document_version"] == 1
         assert second.details["document_version"] == 1
         assert len(launcher.requests) == 1

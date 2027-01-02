@@ -8,33 +8,34 @@ from types import SimpleNamespace
 
 import pytest
 
-import loushang.coding.package_product_worker_receipt as receipt_module
-from loushang.coding.package_product_worker_history_deletion_v2 import (
-    CodingWorkerV2DeletionLedger,
-)
-from loushang.coding.package_product_worker_history_read_v2 import (
-    read_coding_worker_v2_retained_history,
-)
-from loushang.coding.package_product_worker_history_segments import (
-    _head_name,
-    _segment_name,
-)
-from loushang.coding.package_product_worker_history_v2_names import (
-    DELETION_LEDGER_NAME,
-    PRODUCT_OWNER_INDEX_NAME,
-)
-from loushang.coding.package_product_worker_receipt import (
+from loushang.coding.package.product_worker_session_composition import (
     CodingWorkerProductReceiptOwner,
-    CodingWorkerReceiptError,
-    read_coding_product_worker_receipt_record,
-    read_coding_product_worker_receipt_records,
 )
-from loushang.harness.journal import DURABLE_LOCKED_JOURNAL, JournalLoadPolicy
+from loushang.harness.package_product._worker_history_access import (
+    _CodingReceiptHistory,
+)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationJournal,
+)
+from loushang.harness.worker._segmented_history import (
+    _head_name,
+    _segment_name,
+)
+from loushang.harness.worker.history._deletion import (
+    CodingWorkerV2DeletionLedger,
+)
+from loushang.harness.worker.history._read_v2 import (
+    read_coding_worker_v2_retained_history,
+)
+from loushang.harness.worker.history._receipts import (
+    CodingWorkerReceiptError,
+)
+from loushang.harness.worker.history._v2_names import (
+    DELETION_LEDGER_NAME,
+    PRODUCT_OWNER_INDEX_NAME,
 )
 from tests.coding.test_package_product_worker_history_read_v2 import _write_sources
 from tests.coding.test_package_product_worker_history_stage_v2 import _rooted
@@ -80,8 +81,8 @@ def test_receipt_v2_issue_and_retained_read_after_retired_deletion(
     )
     product = _product(tmp_path)
     with pytest.raises(CodingWorkerReceiptError, match="v2_full_history_unavailable"):
-        read_coding_product_worker_receipt_records(product)
-    assert read_coding_product_worker_receipt_records(product, retained_only=True) == ()
+        CodingWorkerProductReceiptOwner._read_receipt_records(product)
+    assert CodingWorkerProductReceiptOwner._read_receipt_records(product, retained_only=True) == ()
     policy = replace(_policy(), product_scope_id="scope")
     decision = SimpleNamespace(
         action="allow", opt_in=object(), decision_digest="a" * 64
@@ -98,26 +99,30 @@ def test_receipt_v2_issue_and_retained_read_after_retired_deletion(
         session_id=policy.session_id,
         product_runtime_id=policy.product_runtime_id,
     )
-    owner._path = tmp_path / (stem + ".jsonl")
-    owner._durability = replace(DURABLE_LOCKED_JOURNAL, locking=False)
-    owner._load_policy = JournalLoadPolicy(partial_tail="raise", create_lock=False)
+    from loushang.harness.package_product._worker_history_access import (
+        PosixProductWorkerHistoryAccess,
+    )
+
+    _CodingReceiptHistory.__init__(
+        owner, tmp_path / (stem + ".jsonl"), access=PosixProductWorkerHistoryAccess(product)
+    )
     owner._derive = lambda _opt_in: policy  # type: ignore[method-assign]
 
     first = owner.issue()
     assert first is not None and first.issue_sequence == 2
     assert owner.issue() == first
     decision.decision_digest = "b" * 64
-    monkeypatch.setattr(receipt_module, "_MAX_RECEIPTS", 1)
+    monkeypatch.setattr(_CodingReceiptHistory, "_max_history_records", lambda self: 1)
     second = owner.issue()
     assert second is not None and second.issue_sequence == 3
     assert second.fingerprint != first.fingerprint
     assert not owner.path.exists()
-    records = read_coding_product_worker_receipt_records(product, retained_only=True)
+    records = CodingWorkerProductReceiptOwner._read_receipt_records(product, retained_only=True)
     assert tuple(record.receipt for record in records) == (first, second)
     assert owner.current_witness(second) == second.authority_witness
     assert owner.current_witness(first) != first.authority_witness
     assert (
-        read_coding_product_worker_receipt_record(
+        CodingWorkerProductReceiptOwner._read_retained_receipt(
             product, receipt_fingerprint=first.fingerprint
         )
         == records[0]
@@ -129,7 +134,7 @@ def test_receipt_v2_issue_and_retained_read_after_retired_deletion(
 
     product.policy.project_scope_id = "other"
     with pytest.raises(CodingWorkerReceiptError, match="v2_owner_changed"):
-        read_coding_product_worker_receipt_records(product, retained_only=True)
+        CodingWorkerProductReceiptOwner._read_receipt_records(product, retained_only=True)
     product.policy.project_scope_id = "scope"
     (tmp_path / (stem + ".jsonl.lock")).unlink()
     with pytest.raises(CodingWorkerReceiptError, match="lock_missing"):

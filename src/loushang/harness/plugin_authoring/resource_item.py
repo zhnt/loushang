@@ -3,22 +3,21 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
-from pathlib import PurePosixPath
-from typing import Literal, NoReturn, cast
+import zipfile
+from hashlib import sha256
+from io import BytesIO
+from pathlib import Path
+from typing import Literal, NoReturn
 
 from loushang.harness.plugin_authoring.reservations import (
     _authoring_reservation_view,
     _PluginAuthoringReservationView,
 )
+from loushang.harness.resources.packages.product_legacy_source_wheel import (
+    _LegacyLocalWheelFields,
+)
 from loushang.harness.resources.plugins.declarations import (
     PluginDeclaration,
-    PluginDeclarationCodecError,
-    _document_digest,
-    _require_identifier,
-)
-from loushang.harness.resources.plugins.locators import (
-    canonical_plugin_relative_path,
 )
 from loushang.harness.resources.plugins.revisions import (
     PluginRevisionError,
@@ -28,190 +27,56 @@ from loushang.harness.resources.plugins.selection import (
     PluginContributionCandidate,
     PluginDeclarationSourceGroup,
 )
-
-RESOURCE_ITEM_DECLARATION_PAYLOAD_VERSION = 1
-
-ResourceItemKind = Literal[
-    "asset",
-    "method",
-    "prompt",
-    "skill",
-    "source",
-    "theme",
-]
-ResourceItemLocatorKind = Literal["directory", "file"]
-
-_RESOURCE_ITEM_KINDS = frozenset(
-    {"asset", "method", "prompt", "skill", "source", "theme"}
+from loushang.plugin.artifacts.wheels.resources import (
+    AuthoredResourceWheelProfile as AuthoredResourceWheelProfile,
 )
-_RESOURCE_ITEM_LOCATOR_KINDS = frozenset({"directory", "file"})
-_MEDIA_TYPE = re.compile(
-    r"[a-z0-9][a-z0-9!#$&^_.+-]*/[a-z0-9][a-z0-9!#$&^_.+-]*"
+from loushang.plugin.artifacts.wheels.resources import (
+    data_wheel_required_files as data_wheel_required_files,
+)
+from loushang.plugin.artifacts.wheels.resources import (
+    is_data_wheel_resource_reservation as is_data_wheel_resource_reservation,
+)
+from loushang.plugin.artifacts.wheels.resources import (
+    pack_authored_resource_wheel as pack_authored_resource_wheel,
+)
+from loushang.plugin.artifacts.wheels.resources import (
+    read_data_wheel_resource_declaration as read_data_wheel_resource_declaration,
+)
+from loushang.plugin.artifacts.wheels.resources import (
+    read_document_group as read_document_group,
+)
+from loushang.plugin.artifacts.wheels.resources import (
+    require_author_markdown_document as require_author_markdown_document,
+)
+from loushang.plugin.artifacts.wheels.resources import (
+    require_authored_resource_wheel as require_authored_resource_wheel,
+)
+from loushang.plugin.artifacts.wheels.resources import (
+    require_data_wheel_body as require_data_wheel_body,
+)
+from loushang.plugin.authoring.scaffold import (
+    AuthoredResourceScaffold as AuthoredResourceScaffold,
+)
+from loushang.plugin.authoring.scaffold import (
+    author_resource_build_entry as author_resource_build_entry,
+)
+from loushang.plugin.authoring.scaffold import (
+    create_author_resource_source as create_author_resource_source,
+)
+from loushang.plugin.protocol.declarations import matches_reservation
+from loushang.plugin.protocol.resource_item import (
+    RESOURCE_ITEM_DECLARATION_PAYLOAD_VERSION,
+    ResourceItemKind,
+    ResourceItemLocatorKind,
+    ResourceItemPayload,
+    raise_resource_codec_error,
 )
 
 
-@dataclass(frozen=True, slots=True)
-class ResourceItemDeclarationPayload:
-    """Owner-versioned Resource subtype over one immutable package locator."""
+class ResourceItemDeclarationPayload(ResourceItemPayload):
+    """Host-only resolution of an inert value against a verified candidate."""
 
-    locator: str
-    locator_kind: ResourceItemLocatorKind
-    media_type: str
-    owner_namespace: str
-    resource_kind: ResourceItemKind
-    schema_id: str
-    schema_version: int
-    payload_version: int = RESOURCE_ITEM_DECLARATION_PAYLOAD_VERSION
-
-    def __post_init__(self) -> None:
-        if self.payload_version != RESOURCE_ITEM_DECLARATION_PAYLOAD_VERSION:
-            raise ValueError("Unsupported Resource Item declaration payload version")
-        if self.resource_kind not in _RESOURCE_ITEM_KINDS:
-            raise ValueError("Unsupported Resource Item kind")
-        if self.locator_kind not in _RESOURCE_ITEM_LOCATOR_KINDS:
-            raise ValueError("Unsupported Resource Item locator kind")
-        locator = canonical_plugin_relative_path(self.locator)
-        _require_identifier(self.owner_namespace, name="Resource owner namespace")
-        if not isinstance(self.media_type, str) or not _MEDIA_TYPE.fullmatch(
-            self.media_type
-        ):
-            raise ValueError("Resource Item media type must be canonical")
-        _require_identifier(self.schema_id, name="Resource Item schema id")
-        if (
-            not isinstance(self.schema_version, int)
-            or isinstance(self.schema_version, bool)
-            or self.schema_version <= 0
-        ):
-            raise ValueError("Resource Item schema version must be positive")
-        _validate_locator_shape(
-            self.resource_kind,
-            locator=locator,
-            locator_kind=self.locator_kind,
-        )
-        object.__setattr__(self, "locator", locator.as_posix())
-
-    @property
-    def relative_path(self) -> PurePosixPath:
-        return PurePosixPath(self.locator)
-
-    @property
-    def fingerprint(self) -> str:
-        return _document_digest(self.to_dict())
-
-    def to_dict(self) -> dict[str, object]:
-        return {
-            "locator": self.locator,
-            "locatorKind": self.locator_kind,
-            "mediaType": self.media_type,
-            "ownerNamespace": self.owner_namespace,
-            "payloadVersion": self.payload_version,
-            "resourceKind": self.resource_kind,
-            "schemaId": self.schema_id,
-            "schemaVersion": self.schema_version,
-        }
-
-    @classmethod
-    def from_dict(cls, value: object) -> ResourceItemDeclarationPayload:
-        if not isinstance(value, dict):
-            _raise_codec(
-                "plugin_declaration_field_type_mismatch",
-                "Resource Item declaration payload must be an object",
-            )
-        version = value.get("payloadVersion")
-        if version is None:
-            _raise_codec(
-                "unsupported_resource_item_declaration_payload_version",
-                "Resource Item declaration payload version is missing",
-            )
-        if not isinstance(version, int) or isinstance(version, bool):
-            _raise_codec(
-                "plugin_declaration_field_type_mismatch",
-                "Resource Item declaration payload version must be an integer",
-            )
-        if version != RESOURCE_ITEM_DECLARATION_PAYLOAD_VERSION:
-            _raise_codec(
-                "unsupported_resource_item_declaration_payload_version",
-                "Unsupported Resource Item declaration payload version",
-            )
-        resource_kind = value.get("resourceKind")
-        if resource_kind is not None and not isinstance(resource_kind, str):
-            _raise_codec(
-                "plugin_declaration_field_type_mismatch",
-                "Resource Item kind must be a string",
-            )
-        if isinstance(resource_kind, str) and resource_kind not in _RESOURCE_ITEM_KINDS:
-            _raise_codec(
-                "unsupported_resource_item_kind",
-                "Unsupported Resource Item kind",
-            )
-        locator_kind = value.get("locatorKind")
-        if locator_kind is not None and not isinstance(locator_kind, str):
-            _raise_codec(
-                "plugin_declaration_field_type_mismatch",
-                "Resource Item locator kind must be a string",
-            )
-        if isinstance(locator_kind, str) and (
-            locator_kind not in _RESOURCE_ITEM_LOCATOR_KINDS
-        ):
-            _raise_codec(
-                "unsupported_resource_item_locator_kind",
-                "Unsupported Resource Item locator kind",
-            )
-        expected_fields = {
-            "locator",
-            "locatorKind",
-            "mediaType",
-            "ownerNamespace",
-            "payloadVersion",
-            "resourceKind",
-            "schemaId",
-            "schemaVersion",
-        }
-        if set(value) != expected_fields:
-            _raise_codec(
-                "plugin_declaration_exact_field_mismatch",
-                "Resource Item declaration payload fields do not match",
-            )
-        locator = value["locator"]
-        media_type = value["mediaType"]
-        owner_namespace = value["ownerNamespace"]
-        schema_id = value["schemaId"]
-        schema_version = value["schemaVersion"]
-        if not all(
-            isinstance(item, str)
-            for item in (locator, media_type, owner_namespace, schema_id)
-        ):
-            _raise_codec(
-                "plugin_declaration_field_type_mismatch",
-                "Resource Item string fields have an invalid type",
-            )
-        if not isinstance(resource_kind, str) or not isinstance(locator_kind, str):
-            _raise_codec(
-                "plugin_declaration_exact_field_mismatch",
-                "Resource Item union tags are required",
-            )
-        if not isinstance(schema_version, int) or isinstance(schema_version, bool):
-            _raise_codec(
-                "plugin_declaration_field_type_mismatch",
-                "Resource Item schema version must be an integer",
-            )
-        try:
-            return cls(
-                locator=cast(str, locator),
-                locator_kind=cast(ResourceItemLocatorKind, locator_kind),
-                media_type=cast(str, media_type),
-                owner_namespace=cast(str, owner_namespace),
-                resource_kind=cast(ResourceItemKind, resource_kind),
-                schema_id=cast(str, schema_id),
-                schema_version=schema_version,
-                payload_version=version,
-            )
-        except (TypeError, ValueError) as exc:
-            _raise_codec(
-                "plugin_declaration_field_value_mismatch",
-                f"Invalid Resource Item declaration payload: {exc}",
-                cause=exc,
-            )
+    __slots__ = ()
 
     @classmethod
     def from_candidate(
@@ -230,14 +95,8 @@ class ResourceItemDeclarationPayload:
         contribution = contributions.get(declaration.contribution_id)
         if contribution is None:
             _raise_cross_field("Resource Item Candidate has no package reservation")
-        if (
-            declaration.plugin_id != candidate.package.manifest.name
-            or declaration.kind != contribution.kind
-            or declaration.owner != contribution.owner
-            or declaration.reservation_fingerprint != contribution.fingerprint
-            or declaration.source_descriptor_fingerprint
-            != contribution.source_descriptor_fingerprint
-            or declaration.source_kind != contribution.declaration_source.kind
+        if not matches_reservation(
+            declaration, candidate.package.manifest.name, contribution
         ):
             _raise_cross_field(
                 "Resource Item Candidate does not match its package reservation"
@@ -278,17 +137,13 @@ class ResourceItemDeclarationPayload:
         }
         reservation = reservations.get(declaration.contribution_id)
         if reservation is None:
-            _raise_cross_field("Resource Item declaration has no SourceGroup reservation")
+            _raise_cross_field(
+                "Resource Item declaration has no SourceGroup reservation"
+            )
         reservation_view = _authoring_reservation_view(source_group, reservation)
         contribution = reservation_view.contribution
-        if (
-            declaration.plugin_id != reservation_view.plugin_id
-            or declaration.kind != contribution.kind
-            or declaration.owner != contribution.owner
-            or declaration.reservation_fingerprint != contribution.fingerprint
-            or declaration.source_descriptor_fingerprint
-            != contribution.source_descriptor_fingerprint
-            or declaration.source_kind != contribution.declaration_source.kind
+        if not matches_reservation(
+            declaration, reservation_view.plugin_id, contribution
         ):
             _raise_cross_field(
                 "Resource Item declaration does not match its SourceGroup reservation"
@@ -327,9 +182,7 @@ def _payload_from_declaration(
 ) -> ResourceItemDeclarationPayload:
     if declaration.kind != "resource_item":
         _raise_cross_field("Resource Item declaration kind does not match")
-    payload = ResourceItemDeclarationPayload.from_dict(
-        declaration.to_dict()["payload"]
-    )
+    payload = ResourceItemDeclarationPayload.from_dict(declaration.to_dict()["payload"])
     if payload.owner_namespace != declaration.owner:
         _raise_cross_field(
             "Resource Item owner namespace does not match its Declaration owner"
@@ -377,47 +230,15 @@ def _verified_entry_kind(
     except PluginRevisionError as exc:
         if exc.code != "invalid_plugin_revision_path":
             raise
-        _raise_codec(
+        raise_resource_codec_error(
             "plugin_declaration_cross_field_mismatch",
             "Resource Item locator does not exist in the verified package",
             cause=exc,
         )
 
 
-def _validate_locator_shape(
-    resource_kind: ResourceItemKind,
-    *,
-    locator: PurePosixPath,
-    locator_kind: ResourceItemLocatorKind,
-) -> None:
-    if resource_kind == "skill":
-        if locator_kind == "file" and locator.name != "SKILL.md":
-            raise ValueError("Skill file locator must identify SKILL.md")
-        return
-    if resource_kind in {"prompt", "method"}:
-        if locator_kind != "file" or locator.suffix != ".md":
-            raise ValueError(f"{resource_kind.title()} locator must be a Markdown file")
-        return
-    if resource_kind == "theme" and (
-        locator_kind != "file" or locator.suffix != ".json"
-    ):
-        raise ValueError("Theme locator must be a JSON file")
-
-
 def _raise_cross_field(message: str) -> NoReturn:
-    _raise_codec("plugin_declaration_cross_field_mismatch", message)
-
-
-def _raise_codec(
-    code: str,
-    message: str,
-    *,
-    cause: BaseException | None = None,
-) -> NoReturn:
-    error = PluginDeclarationCodecError(message, code=code)
-    if cause is None:
-        raise error
-    raise error from cause
+    raise_resource_codec_error("plugin_declaration_cross_field_mismatch", message)
 
 
 __all__ = [
@@ -426,3 +247,124 @@ __all__ = [
     "ResourceItemKind",
     "ResourceItemLocatorKind",
 ]
+
+
+_SKILL_PATH = re.compile("[A-Za-z0-9._-]+/skills/[A-Za-z0-9._-]+/SKILL\\.md\\Z")
+_PROMPT_PATH = re.compile("[A-Za-z0-9._-]+/prompts/[A-Za-z0-9._-]+\\.md\\Z")
+_THEME_PATH = re.compile("[A-Za-z0-9._-]+/themes/[A-Za-z0-9._-]+\\.json\\Z")
+
+
+def _inspect_legacy_local_data_wheel(
+    wheel: _LegacyLocalWheelFields,
+) -> tuple[Literal["skill", "prompt", "theme"], str]:
+    """Inspect inert legacy bytes using the existing Resource Item authoring codec."""
+    from loushang.harness.resources._descriptor_parsing import (
+        _prompt_descriptor_from_text,
+        _skill_descriptor_from_text,
+    )
+    from loushang.harness.resources.plugins.declarations import (
+        PluginDeclarationDocumentCodec,
+    )
+    from loushang.harness.resources.plugins.manifest import PluginManifestParser
+    from loushang.harness.resources.theme_document import parse_theme_document_v1
+
+    if (
+        not isinstance(wheel.wheel_bytes, bytes)
+        or sha256(wheel.wheel_bytes).hexdigest() != wheel.artifact_digest
+    ):
+        raise ValueError("Legacy data Wheel digest is invalid")
+    root = wheel.plugin_manifest_path.removesuffix("/plugin.json")
+    if (
+        re.fullmatch("loushang_legacy_[0-9a-f]{24}", root) is None
+        or wheel.filename != f"{root}-1-py3-none-any.whl"
+        or wheel.requested_package != f"{root.replace('_', '-')}==1"
+    ):
+        raise ValueError("Legacy Skill Wheel identity is unsupported")
+    fixed = data_wheel_required_files(root, "1")
+    with zipfile.ZipFile(BytesIO(wheel.wheel_bytes)) as archive:
+        names = archive.namelist()
+        if len(names) != len(set(names)) or len(names) != len(fixed) + 1:
+            raise ValueError("Legacy Skill Wheel members are unsupported")
+        [body_path] = tuple((name for name in names if name not in fixed))
+        if _SKILL_PATH.fullmatch(body_path) is not None:
+            resource_kind: Literal["skill", "prompt", "theme"] = "skill"
+        elif _PROMPT_PATH.fullmatch(body_path) is not None:
+            resource_kind = "prompt"
+        elif _THEME_PATH.fullmatch(body_path) is not None:
+            resource_kind = "theme"
+        else:
+            raise ValueError("Legacy data Wheel contains unsupported Resource members")
+        if (
+            not body_path.startswith(f"{root}/")
+            or set(names) != fixed | {body_path}
+            or any((archive.getinfo(name).external_attr >> 16 & 73 for name in names))
+        ):
+            raise ValueError("Legacy data Wheel contains unsupported members")
+        files = {name: archive.read(name) for name in names}
+    manifest = PluginManifestParser().parse_file_set(
+        files, manifest_logical_path=wheel.plugin_manifest_path
+    )
+    if (
+        manifest.name != wheel.plugin_id
+        or manifest.version != "1"
+        or len(manifest.contribution_index.items) != 1
+    ):
+        raise ValueError("Legacy Skill manifest is unsupported")
+    reservation = manifest.contribution_index.items[0]
+    if (
+        reservation.owner != f"resources.{resource_kind}"
+        or not is_data_wheel_resource_reservation(reservation)
+    ):
+        raise ValueError("Legacy Skill contribution is unsupported")
+    document = PluginDeclarationDocumentCodec.decode_bytes(
+        files[f"{root}/declarations/resources.json"]
+    )
+    if len(document.declarations) != 1:
+        raise ValueError("Legacy data declaration is unsupported")
+    declaration = document.declarations[0]
+    payload = ResourceItemDeclarationPayload.from_dict(dict(declaration.payload))
+
+    def reject_payload() -> NoReturn:
+        raise ValueError("Legacy data Resource payload is unsupported")
+
+    if (
+        not document.matches_reservations(wheel.plugin_id, (reservation,))
+        or payload.resource_kind != resource_kind
+        or payload.schema_version != 1
+    ):
+        reject_payload()
+    require_data_wheel_body(payload, root, {body_path}, reject=reject_payload)
+    logical_path = Path(body_path.removeprefix(f"{root}/"))
+    content = files[body_path].decode("utf-8").strip()
+    if not content:
+        raise ValueError("Legacy data Resource content is empty")
+    if resource_kind == "skill":
+        descriptor, diagnostics = _skill_descriptor_from_text(
+            parent_name=logical_path.parent.name,
+            source_path=logical_path,
+            content=content,
+            canonical_name=logical_path.parent.name,
+            source_kind="external_package",
+            source_scope="package",
+            source="legacy-local-reacquired",
+            source_root=Path(root),
+        )
+        if descriptor is None or diagnostics:
+            raise ValueError("Legacy Skill content is not Product admissible")
+        return ("skill", descriptor.name)
+    if resource_kind == "theme":
+        parse_theme_document_v1(files[body_path])
+        return ("theme", logical_path.name)
+    prompt, diagnostics = _prompt_descriptor_from_text(
+        name=logical_path.stem,
+        source_path=logical_path,
+        text=content,
+        canonical_name=logical_path.name,
+        source_kind="external_package",
+        source_scope="package",
+        source="legacy-local-reacquired",
+        source_root=Path(root),
+    )
+    if prompt is None or diagnostics or prompt.diagnostics:
+        raise ValueError("Legacy Prompt content is not Product admissible")
+    return ("prompt", prompt.canonical_name or prompt.name)

@@ -3,12 +3,10 @@
 from __future__ import annotations
 
 import asyncio
-import inspect
-import re
-from collections.abc import Callable
+from collections.abc import Callable, Coroutine
 from dataclasses import dataclass
 from enum import Enum
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Any, Literal, Protocol, TypeVar
 
 from loushang.appserver.client import AppServicePortV1, SessionDiscoveryPortV1
 from loushang.appservice import (
@@ -22,17 +20,44 @@ from loushang.appservice.discovery_ports import (
 )
 from loushang.appservice.execution_service import HostedExecutionServiceBindingV1
 from loushang.appservice.managed_mux import ManagedMuxServiceBindingV1
+from loushang.appservice.ports import HostedWorkspacePort
+from loushang.foundation._owned_tasks import (
+    _join_failure_first,
+)
+from loushang.foundation._owned_tasks import (
+    _observe_task_result as _observe_background_result,
+)
+from loushang.foundation._owned_tasks import (
+    _task_failed_or_cancelled as _phase_task_failed,
+)
 
-from .contracts import AppHostShutdownBudgetV1, AppHostShutdownReportV1
+from ._ownership import (
+    _report_task_needs_retry,
+    _require_async_method,
+    _settlement_completed,
+)
+from .contracts import (
+    _OPAQUE_TOKEN,
+    _STABLE_ID,
+    AppHostShutdownBudgetV1,
+    AppHostShutdownReportV1,
+)
+from .integrations._foreground_launch import (
+    _validate_application_launch_roots as _validate_application_launch_roots,
+)
 
 if TYPE_CHECKING:
     from loushang.appservice import client_scope
 
 HOSTED_APPLICATION_CONTRACT_VERSION = "loushang.apphost.application/v1"
 
-_STABLE_ID = re.compile(r"[a-z0-9](?:[a-z0-9._-]{0,127})\Z")
-_OPAQUE_TOKEN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._~-]{0,511})\Z")
 _CONSTRUCTION_TOKEN = object()
+
+
+def _require_hosted_timeouts(*timeouts: float, label: str) -> None:
+    for value in timeouts:
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 < value <= 60:
+            raise ValueError(f"invalid {label} timeout")
 
 
 class HostedApplicationShutdownPhase(str, Enum):
@@ -95,6 +120,7 @@ class HostedApplicationRequestV1:
     service_id_factory: Callable[[], str] | None = None
     discovery: HostedSessionDiscoveryBindingV1 | None = None
     execution: HostedExecutionServiceBindingV1 | None = None
+    workspaces: HostedWorkspacePort | None = None
     managed_mux: ManagedMuxServiceBindingV1 | None = None
 
     def __post_init__(self) -> None:
@@ -109,21 +135,14 @@ class HostedApplicationRequestV1:
             raise ValueError("invalid hosted application Product identity")
         if _OPAQUE_TOKEN.fullmatch(self.generation_id) is None:
             raise ValueError("invalid hosted application generation identity")
-        _require_async_method(self.apphost, "shutdown")
-        _require_async_method(self.resolver, "open_session")
-        _require_async_method(self.product_owner, "close")
+        _require_async_method(self.apphost, "shutdown", label="hosted application")
+        _require_async_method(self.resolver, "open_session", label="hosted application")
+        _require_async_method(self.product_owner, "close", label="hosted application")
         if type(self.shutdown_budget) is not AppHostShutdownBudgetV1:
             raise TypeError("invalid hosted application shutdown budget")
-        for value in (
-            self.phase_timeout_seconds,
-            self.service_close_timeout_seconds,
-        ):
-            if (
-                isinstance(value, bool)
-                or not isinstance(value, (int, float))
-                or not 0 < value <= 60
-            ):
-                raise ValueError("invalid hosted application timeout")
+        _require_hosted_timeouts(
+            self.phase_timeout_seconds, self.service_close_timeout_seconds, label="hosted application"
+        )
         if self.service_id_factory is not None and not callable(
             self.service_id_factory
         ):
@@ -164,12 +183,9 @@ class HostedApplicationShutdownReportV1:
             AppHostShutdownReportV1
         ):
             raise TypeError("invalid nested AppHost shutdown report")
-        expected = (
-            not self.timed_out_phases
-            and not self.failed_phases
-            and self.apphost_shutdown is not None
-            and self.apphost_shutdown.completed
-            and self.product_cleanup_complete
+        expected = _settlement_completed(
+            self.apphost_shutdown, ready=self.product_cleanup_complete,
+            blocked=bool(self.timed_out_phases or self.failed_phases),
         )
         if self.completed != expected:
             raise ValueError("inconsistent hosted application shutdown report")
@@ -282,6 +298,15 @@ class HostedApplicationRuntimeV1:
             )
             self._client = None
 
+    async def _publish_client_scopes(self, prepare: Callable[[], None]) -> None:
+        """Settle an unpublished application if preparation or activation fails."""
+        try:
+            prepare()
+            self.enable_client_scopes()
+        except BaseException:
+            await self.close()
+            raise
+
     def open_client_scope(self) -> client_scope.ScopedAppServicePortV1:
         """Create one owned client through the explicitly selected mode."""
         if not self._accepting or self._shutdown_task is not None:
@@ -324,14 +349,7 @@ class HostedApplicationRuntimeV1:
 
         async with self._control_lock:
             task = self._shutdown_task
-            if task is None or (
-                task.done()
-                and (
-                    task.cancelled()
-                    or task.exception() is not None
-                    or not task.result().completed
-                )
-            ):
+            if task is None or _report_task_needs_retry(task):
                 task = asyncio.create_task(self._shutdown_once())
                 task.add_done_callback(_observe_background_result)
                 self._shutdown_task = task
@@ -348,14 +366,14 @@ class HostedApplicationRuntimeV1:
         failed: list[HostedApplicationShutdownPhase] = []
 
         service = self._service
-        service_result = (
-            "completed"
-            if service is None
-            else await self._run_phase(
+        service_result = "completed"
+        if service is not None:
+            service_result, _ = await _run_owned_shutdown_phase(
+                self._phase_tasks,
                 HostedApplicationShutdownPhase.SERVICE,
                 service.close,
+                timeout_seconds=self._phase_timeout_seconds,
             )
-        )
         if service_result == "timed_out":
             timed_out.append(HostedApplicationShutdownPhase.SERVICE)
         elif service_result == "failed":
@@ -376,9 +394,11 @@ class HostedApplicationRuntimeV1:
         if timed_out or failed:
             return _shutdown_report(timed_out, failed, apphost_report, False)
 
-        product_result = await self._run_phase(
+        product_result, _ = await _run_owned_shutdown_phase(
+            self._phase_tasks,
             HostedApplicationShutdownPhase.PRODUCT,
             self._product_owner.close,
+            timeout_seconds=self._phase_timeout_seconds,
         )
         if product_result == "timed_out":
             timed_out.append(HostedApplicationShutdownPhase.PRODUCT)
@@ -391,45 +411,18 @@ class HostedApplicationRuntimeV1:
             product_result == "completed",
         )
 
-    async def _run_phase(
-        self,
-        phase: HostedApplicationShutdownPhase,
-        callback: object,
-    ) -> str:
-        task = self._phase_tasks.get(phase)
-        if task is None or _phase_task_failed(task):
-            task = asyncio.create_task(callback())  # type: ignore[operator]
-            task.add_done_callback(_observe_background_result)
-            self._phase_tasks[phase] = task
-        try:
-            async with asyncio.timeout(self._phase_timeout_seconds):
-                await asyncio.shield(task)
-        except TimeoutError:
-            return "timed_out"
-        except asyncio.CancelledError:
-            raise
-        except BaseException:
-            return "failed"
-        return "completed"
-
     async def _run_apphost_phase(
         self,
     ) -> tuple[str, AppHostShutdownReportV1 | None]:
-        phase = HostedApplicationShutdownPhase.APPHOST
-        task = self._phase_tasks.get(phase)
-        if task is None or _apphost_phase_needs_retry(task):
-            task = asyncio.create_task(self._apphost.shutdown(self._shutdown_budget))
-            task.add_done_callback(_observe_background_result)
-            self._phase_tasks[phase] = task
-        try:
-            async with asyncio.timeout(self._phase_timeout_seconds):
-                raw = await asyncio.shield(task)
-        except TimeoutError:
-            return "timed_out", None
-        except asyncio.CancelledError:
-            raise
-        except BaseException:
-            return "failed", None
+        outcome, raw = await _run_owned_shutdown_phase(
+            self._phase_tasks,
+            HostedApplicationShutdownPhase.APPHOST,
+            lambda: self._apphost.shutdown(self._shutdown_budget),
+            timeout_seconds=self._phase_timeout_seconds,
+            needs_retry=_apphost_phase_needs_retry,
+        )
+        if outcome != "completed":
+            return outcome, None
         if type(raw) is not AppHostShutdownReportV1:
             return "failed", None
         return "completed", raw
@@ -447,6 +440,7 @@ def create_hosted_application_runtime(
     service = AppServiceV1(
         product_id=request.product_id,
         resolver=request.resolver,
+        workspaces=request.workspaces,
         id_factory=request.service_id_factory,
         close_timeout_seconds=request.service_close_timeout_seconds,
         discovery=request.discovery,
@@ -489,12 +483,8 @@ def _shutdown_report(
     timed_out_tuple = tuple(timed_out)
     failed_tuple = tuple(failed)
     return HostedApplicationShutdownReportV1(
-        completed=(
-            not timed_out_tuple
-            and not failed_tuple
-            and apphost is not None
-            and apphost.completed
-            and product_complete
+        completed=_settlement_completed(
+            apphost, ready=product_complete, blocked=bool(timed_out_tuple or failed_tuple),
         ),
         timed_out_phases=timed_out_tuple,
         failed_phases=failed_tuple,
@@ -503,33 +493,35 @@ def _shutdown_report(
     )
 
 
-async def _join_owned(
-    task: asyncio.Task[HostedApplicationShutdownReportV1],
-) -> HostedApplicationShutdownReportV1:
-    cancellation: asyncio.CancelledError | None = None
-    caller = asyncio.current_task()
-    while not task.done():
-        try:
-            await asyncio.shield(task)
-        except asyncio.CancelledError as error:
-            if caller is None or caller.cancelling() == 0:
-                return task.result()
-            cancellation = error
-    result = task.result()
-    if cancellation is not None:
-        raise cancellation
-    return result
+_join_owned = _join_failure_first
 
 
-def _method_descriptor(value: object, name: str) -> object:
-    descriptor = inspect.getattr_static(type(value), name, None)
-    if isinstance(descriptor, (classmethod, staticmethod)):
-        return descriptor.__func__
-    return descriptor
+_PhaseT = TypeVar("_PhaseT")
 
 
-def _phase_task_failed(task: asyncio.Task[object]) -> bool:
-    return task.done() and (task.cancelled() or task.exception() is not None)
+async def _run_owned_shutdown_phase(
+    tasks: dict[_PhaseT, asyncio.Task[object]],
+    phase: _PhaseT,
+    callback: Callable[[], Coroutine[Any, Any, object]],
+    *,
+    timeout_seconds: float,
+    needs_retry: Callable[[asyncio.Task[object]], bool] = _phase_task_failed,
+) -> tuple[Literal["completed", "failed", "timed_out"], object | None]:
+    """Keep a timed-out phase owned, and retry only a terminal failure."""
+    task = tasks.get(phase)
+    if task is None or needs_retry(task):
+        task = asyncio.create_task(callback())
+        task.add_done_callback(_observe_background_result)
+        tasks[phase] = task
+    try:
+        async with asyncio.timeout(timeout_seconds):
+            return "completed", await asyncio.shield(task)
+    except TimeoutError:
+        return "timed_out", None
+    except asyncio.CancelledError:
+        raise
+    except BaseException:
+        return "failed", None
 
 
 def _apphost_phase_needs_retry(task: asyncio.Task[object]) -> bool:
@@ -539,16 +531,6 @@ def _apphost_phase_needs_retry(task: asyncio.Task[object]) -> bool:
         return True
     result = task.result()
     return type(result) is not AppHostShutdownReportV1 or not result.completed
-
-
-def _require_async_method(value: object, name: str) -> None:
-    if not inspect.iscoroutinefunction(_method_descriptor(value, name)):
-        raise TypeError(f"hosted application {name} port is invalid")
-
-
-def _observe_background_result(task: asyncio.Task[object]) -> None:
-    if not task.cancelled():
-        task.exception()
 
 
 __all__ = [

@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import traceback
+from collections.abc import Callable, Coroutine, Mapping
 from dataclasses import dataclass
-from typing import Protocol, TextIO
+from functools import partial
+from typing import Protocol, Self, TextIO
 
 
 class TuiLaunchRunner(Protocol):
@@ -21,6 +23,20 @@ class TuiLaunchProfile:
     run_plain: TuiLaunchRunner
     error_prefix: str
     failure_exit_code: int = 1
+
+    @classmethod
+    def bind(
+        cls,
+        *,
+        run_screen: Callable[..., Coroutine[object, object, int]],
+        run_plain: Callable[..., Coroutine[object, object, int]],
+        options: Mapping[str, object],
+        error_prefix: str,
+    ) -> Self:
+        """Bind both terminal presentations to the same invocation inputs."""
+        return cls(
+            partial(run_screen, **options), partial(run_plain, **options), error_prefix,
+        )
 
 
 def is_interactive_terminal(*, stdin: TextIO, stdout: TextIO) -> bool:

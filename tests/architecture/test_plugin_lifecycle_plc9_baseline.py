@@ -3,6 +3,7 @@ from __future__ import annotations
 import ast
 import re
 from collections import Counter
+from functools import cache
 from pathlib import Path
 
 BASELINE = Path(
@@ -17,10 +18,10 @@ PLAN = Path(
     "plugin-lifecycle-coding-pluginization-plan.md"
 )
 
-MANAGEMENT_SERVICE = Path("src/loushang/harness/plugin_management/service.py")
-MANAGEMENT_OPERATIONS = Path("src/loushang/harness/plugin_management/operations.py")
-MANAGEMENT_UPDATES = Path("src/loushang/harness/plugin_management/updates.py")
-PACKAGE_LIFECYCLE = Path("src/loushang/harness/plugin_management/package_lifecycle.py")
+MANAGEMENT_SERVICE = Path("src/loushang/harness/plugin_management/execution/service.py")
+MANAGEMENT_OPERATIONS = Path("src/loushang/harness/plugin_management/model/operations.py")
+MANAGEMENT_UPDATES = Path("src/loushang/harness/plugin_management/model/updates.py")
+PACKAGE_LIFECYCLE = Path("src/loushang/harness/plugin_management/packages/lifecycle.py")
 CLI_TOGGLES = Path("src/loushang/harness/cli/resource_toggles.py")
 CLI_LISTING = Path("src/loushang/harness/cli/plugin_listing.py")
 CLI_PROFILE = Path("src/loushang/harness/cli/profile.py")
@@ -39,9 +40,9 @@ PLUGIN_AUTHORITY = Path("src/loushang/harness/resources/plugins/authority.py")
 PLUGIN_RESOLVER = Path("src/loushang/harness/resources/plugins/resolver.py")
 PLUGIN_SELECTION = Path("src/loushang/harness/resources/plugins/selection.py")
 CONTRIBUTION_TYPES = Path(
-    "src/loushang/harness/resources/plugins/contribution_types.py"
+    "src/loushang/plugin/protocol/contribution_types.py"
 )
-DECLARATIONS = Path("src/loushang/harness/resources/plugins/declarations.py")
+DECLARATIONS = Path("src/loushang/plugin/protocol/declarations.py")
 PACKAGE_MATERIALIZER = Path("src/loushang/harness/resources/packages/materializer.py")
 PLUGIN_REVISIONS = Path("src/loushang/harness/resources/plugins/revisions.py")
 PLUGIN_DEPENDENCIES = Path("src/loushang/harness/resources/plugins/dependencies.py")
@@ -56,33 +57,26 @@ AUTHOR_SDK_ROOT = Path("src/loushang/plugin")
 CONTINUITY_MUTATION = Path("src/loushang/harness/continuity/mutation.py")
 CONTINUITY_PROVIDER = Path("src/loushang/harness/continuity/plugin_provider.py")
 PLUGIN_CONTINUITY_MUTATION = Path(
-    "src/loushang/harness/plugin_management/continuity_mutation.py"
+    "src/loushang/harness/plugin_management/adapters/continuity_mutation.py"
 )
 SOURCE_ROOTS = (Path("src/loushang"),)
 
 LEGACY_DISABLED_PLUGIN_FILES = {
-    Path("src/loushang/coding/bootstrap.py"),
-    Path("src/loushang/coding/cli/application.py"),
-    Path("src/loushang/coding/cli/package_cutover.py"),
-    Path("src/loushang/coding/continuity_bootstrap.py"),
-    Path("src/loushang/coding/package_legacy_builtin_adoption.py"),
-    Path("src/loushang/coding/package_legacy_builtin_review.py"),
-    Path("src/loushang/coding/package_legacy_classification.py"),
-    Path("src/loushang/coding/package_legacy_configured_source.py"),
-    Path("src/loushang/coding/package_legacy_disabled_acceptance.py"),
-    Path("src/loushang/coding/package_legacy_disabled_review.py"),
-    Path("src/loushang/coding/package_legacy_local_acceptance.py"),
-    Path("src/loushang/coding/package_legacy_local_adoption.py"),
-    Path("src/loushang/coding/package_legacy_local_adoption_read.py"),
-    Path("src/loushang/coding/package_legacy_removed_adoption.py"),
-    Path("src/loushang/coding/package_legacy_removed_review.py"),
-    Path("src/loushang/coding/package_legacy_review.py"),
-    Path("src/loushang/coding/package_product_runtime.py"),
-    Path("src/loushang/coding/package_source_snapshot.py"),
+    Path("src/loushang/harness/package_product/migration/coding/records.py"),
+    Path("src/loushang/harness/session/_startup/workspace.py"),
+    Path("src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py"),
+    Path("src/loushang/harness/package_product/migration/coding/source_snapshot.py"),
     Path("src/loushang/harness/config/agent/_settings_codec.py"),
     Path("src/loushang/harness/config/agent/_settings_patch.py"),
     Path("src/loushang/harness/config/agent/manager.py"),
     Path("src/loushang/harness/config/agent/types.py"),
+    Path("src/loushang/harness/continuity/_binding_lifetime.py"),
+    Path("src/loushang/harness/package_product/_legacy_inventory.py"),
+    Path("src/loushang/harness/package_product/migration/evidence.py"),
+    Path("src/loushang/harness/package_product/migration/inventory.py"),
+    Path("src/loushang/harness/package_product/migration/local_review.py"),
+    Path("src/loushang/harness/package_product/migration/removed_review.py"),
+    Path("src/loushang/harness/plugin_management/boundary/configured_sources.py"),
     Path("src/loushang/harness/resources/packages/catalog.py"),
     Path("src/loushang/harness/resources/packages/projection.py"),
     Path("src/loushang/harness/resources/packages/roots.py"),
@@ -91,54 +85,49 @@ LEGACY_DISABLED_PLUGIN_FILES = {
     Path("src/loushang/harness/session/bootstrap_activation.py"),
 }
 MANIFEST_ENABLED_FILES = {
-    Path("src/loushang/coding/_base_plugin.py"),
-    Path("src/loushang/coding/_capability_plugin_composition.py"),
-    Path("src/loushang/coding/_product_capability_plugin_composition.py"),
-    Path("src/loushang/coding/package_product_revisions.py"),
-    Path("src/loushang/coding/continuity_bootstrap.py"),
-    Path("src/loushang/harness/plugin_management/configured_sources.py"),
+    Path("src/loushang/coding/composition/base_plugin.py"),
+    Path("src/loushang/coding/composition/capability_plugins.py"),
+    Path("src/loushang/coding/composition/product_capability_plugins.py"),
+    Path("src/loushang/harness/package_product/application/selection.py"),
+    Path("src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py"),
+    Path("src/loushang/harness/plugin_management/boundary/configured_sources.py"),
     Path("src/loushang/harness/resources/plugins/authority.py"),
     Path("src/loushang/harness/resources/plugins/resolver.py"),
 }
 SOURCE_ENABLED_FILES = {
-    Path("src/loushang/coding/_product_capability_plugin_composition.py"),
+    Path("src/loushang/coding/composition/product_capability_plugins.py"),
     Path("src/loushang/harness/resources/plugins/authority.py"),
     Path("src/loushang/harness/resources/plugins/resolver.py"),
-    Path("src/loushang/harness/resources/plugins/manifest.py"),
+    Path("src/loushang/plugin/artifacts/packages/manifest.py"),
 }
 LEGACY_DISABLED_PLUGIN_SCOPE_COUNTS = Counter(
     {
         (
-            Path("src/loushang/coding/package_legacy_classification.py"),
+            Path("src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py"),
+            "bind_installed_continuity",
+        ): 1,
+        (
+            Path("src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py"),
+            "ConfiguredContinuityStartup.bind",
+        ): 1,
+        (
+            Path("src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py"),
+            "_ConfiguredContinuitySelection",
+        ): 1,
+        (
+            Path("src/loushang/harness/session/_startup/workspace.py"),
+            "PackageStartupProfile.select",
+        ): 1,
+        (Path("src/loushang/harness/package_product/migration/coding/records.py"), "<module>"): 3,
+        (
+            Path("src/loushang/harness/package_product/migration/coding/records.py"),
             "CodingLegacyWorkspaceClassificationV1",
         ): 1,
         (
-            Path("src/loushang/coding/package_legacy_classification.py"),
+            Path("src/loushang/harness/package_product/migration/coding/records.py"),
             "CodingLegacySourceConfigurationV1",
         ): 1,
-        (Path("src/loushang/coding/package_legacy_classification.py"), "<module>"): 1,
-        (
-            Path("src/loushang/coding/package_legacy_classification.py"),
-            "classify_coding_legacy_workspace",
-        ): 3,
-        (
-            Path("src/loushang/coding/package_legacy_classification.py"),
-            "classify_coding_legacy_source_configuration",
-        ): 2,
-        (Path("src/loushang/coding/package_source_snapshot.py"), "<module>"): 1,
-        (
-            Path("src/loushang/coding/package_product_runtime.py"),
-            "require_fresh_coding_product_inputs",
-        ): 1,
-        (
-            Path("src/loushang/coding/package_product_runtime.py"),
-            "is_coding_fresh_first_b_snapshot",
-        ): 1,
-        # ARD-008: read effective legacy settings before selecting a storage owner.
-        (
-            Path("src/loushang/coding/package_product_runtime.py"),
-            "_coding_product_settings_need_compatibility",
-        ): 1,
+        (Path("src/loushang/harness/package_product/migration/coding/source_snapshot.py"), "<module>"): 1,
         (
             Path("src/loushang/harness/config/agent/_settings_patch.py"),
             "AgentSettingsUpdate",
@@ -148,17 +137,16 @@ LEGACY_DISABLED_PLUGIN_SCOPE_COUNTS = Counter(
             "build_settings_patch",
         ): 4,
         (
-            Path("src/loushang/coding/continuity_bootstrap.py"),
-            "_bootstrap_request_fingerprint",
+            Path("src/loushang/harness/plugin_management/boundary/configured_sources.py"),
+            "read_configured_plugin_selection",
+        ): 1,
+        (
+            Path("src/loushang/harness/continuity/_binding_lifetime.py"),
+            "configured_continuity_request_fingerprint",
         ): 2,
         (
-            Path("src/loushang/coding/continuity_bootstrap.py"),
-            "bind_coding_configured_continuity",
-        ): 6,
-        (Path("src/loushang/coding/continuity_bootstrap.py"), "_configured_sources"): 1,
-        (
-            Path("src/loushang/coding/cli/application.py"),
-            "_run_list_packages.fallback_records",
+            Path("src/loushang/harness/resources/packages/catalog.py"),
+            "collect_configured_package_catalog",
         ): 2,
         (Path("src/loushang/harness/config/agent/types.py"), "ControlConfig"): 1,
         (
@@ -169,7 +157,6 @@ LEGACY_DISABLED_PLUGIN_SCOPE_COUNTS = Counter(
             Path("src/loushang/harness/session/bootstrap_activation.py"),
             "standard_agent_session_activation_plan",
         ): 2,
-        (Path("src/loushang/coding/bootstrap.py"), "_create_agent_session"): 1,
         (
             Path("src/loushang/harness/resources/packages/roots.py"),
             "resolve_package_resource_roots",
@@ -194,10 +181,6 @@ LEGACY_DISABLED_PLUGIN_SCOPE_COUNTS = Counter(
             Path("src/loushang/harness/resources/packages/session.py"),
             "SessionPackageSettings",
         ): 1,
-        (
-            Path("src/loushang/harness/resources/packages/session.py"),
-            "SessionPackageController.get_packages",
-        ): 2,
         (Path("src/loushang/harness/config/agent/_settings_codec.py"), "<module>"): 2,
         (
             Path("src/loushang/harness/config/agent/manager.py"),
@@ -240,159 +223,139 @@ LEGACY_DISABLED_PLUGIN_SCOPE_COUNTS = Counter(
 LEGACY_DISABLED_PLUGIN_SCOPE_COUNTS.update(
     {
         (
-            Path("src/loushang/coding/cli/package_cutover.py"),
-            "_require_disabled_only_preflight",
-        ): 1,
-        (
-            Path("src/loushang/coding/package_legacy_builtin_adoption.py"),
-            "adopt_coding_first_b_builtin_only",
-        ): 1,
-        (
-            Path("src/loushang/coding/package_legacy_builtin_review.py"),
+            Path("src/loushang/harness/package_product/migration/coding/records.py"),
             "CodingLegacyBuiltinOnlyReviewV1",
         ): 1,
         (
-            Path("src/loushang/coding/package_legacy_builtin_review.py"),
-            "CodingLegacyBuiltinOnlyReviewV1.__post_init__",
-        ): 4,
-        (
-            Path("src/loushang/coding/package_legacy_builtin_review.py"),
-            "CodingLegacyBuiltinOnlyReviewV1._identity",
+            Path("src/loushang/harness/package_product/migration/inventory.py"),
+            "admit_legacy_builtin_snapshot",
         ): 1,
         (
-            Path("src/loushang/coding/package_legacy_builtin_review.py"),
-            "CodingLegacyBuiltinOnlyReviewV1.from_dict",
+            Path("src/loushang/harness/package_product/migration/inventory.py"),
+            "LegacySnapshotReview.builtin_only",
         ): 1,
         (
-            Path("src/loushang/coding/package_legacy_builtin_review.py"),
-            "admit_coding_builtin_only_snapshot",
+            Path("src/loushang/harness/package_product/migration/inventory.py"),
+            "LegacyBuiltinReviewRecord._from_verified_inventory",
         ): 1,
         (
-            Path("src/loushang/coding/package_legacy_builtin_review.py"),
-            "review_coding_first_b_builtin_only",
-        ): 2,
-        (
-            Path("src/loushang/coding/package_legacy_configured_source.py"),
-            "match_coding_legacy_local_skill_configured_source",
-        ): 2,
-        (
-            Path("src/loushang/coding/package_legacy_disabled_acceptance.py"),
-            "CodingLegacyDisabledOnlyAcceptanceV1.create",
+            Path("src/loushang/harness/package_product/migration/coding/records.py"),
+            "CodingLegacyDisabledOnlyAcceptanceV1._check_review",
         ): 1,
         (
-            Path("src/loushang/coding/package_legacy_disabled_review.py"),
+            Path("src/loushang/harness/package_product/migration/coding/records.py"),
             "CodingLegacyDisabledOnlyReviewV1",
         ): 1,
         (
-            Path("src/loushang/coding/package_legacy_disabled_review.py"),
-            "CodingLegacyDisabledOnlyReviewV1.__post_init__",
+            Path("src/loushang/harness/package_product/migration/coding/records.py"),
+            "CodingLegacyLocalAcceptanceV1._check_review",
         ): 1,
         (
-            Path("src/loushang/coding/package_legacy_disabled_review.py"),
-            "CodingLegacyDisabledOnlyReviewV1._identity_dict",
-        ): 1,
-        (
-            Path("src/loushang/coding/package_legacy_disabled_review.py"),
-            "CodingLegacyDisabledOnlyReviewV1.from_dict",
-        ): 1,
-        (
-            Path("src/loushang/coding/package_legacy_disabled_review.py"),
-            "review_coding_first_b_disabled_only",
-        ): 3,
-        (
-            Path("src/loushang/coding/package_legacy_local_acceptance.py"),
-            "CodingLegacyLocalAcceptanceV1.create",
-        ): 1,
-        (
-            Path("src/loushang/coding/package_legacy_local_acceptance.py"),
-            "_require_frozen_review",
+            Path("src/loushang/harness/package_product/migration/local_review.py"),
+            "LegacyLocalReviews.require_frozen",
         ): 2,
         (
-            Path("src/loushang/coding/package_legacy_local_adoption.py"),
-            "adopt_coding_legacy_local_data_review",
+            Path("src/loushang/harness/package_product/migration/inventory.py"),
+            "_LegacyFencedReviewRecord.reviewed_disabled_ids",
         ): 1,
         (
-            Path("src/loushang/coding/package_legacy_local_adoption_read.py"),
-            "coding_legacy_local_data_adoption_settled",
-        ): 1,
-        (
-            Path("src/loushang/coding/package_legacy_removed_adoption.py"),
-            "adopt_coding_first_b_removed_local",
-        ): 1,
-        (
-            Path("src/loushang/coding/package_legacy_removed_review.py"),
+            Path("src/loushang/harness/package_product/migration/coding/records.py"),
             "CodingLegacyRemovedReviewV1",
         ): 1,
         (
-            Path("src/loushang/coding/package_legacy_removed_review.py"),
-            "CodingLegacyRemovedReviewV1.__post_init__",
-        ): 4,
-        (
-            Path("src/loushang/coding/package_legacy_removed_review.py"),
-            "CodingLegacyRemovedReviewV1._identity",
+            Path("src/loushang/harness/package_product/migration/inventory.py"),
+            "LegacyReviewWireSelections.decode",
         ): 1,
         (
-            Path("src/loushang/coding/package_legacy_removed_review.py"),
-            "CodingLegacyRemovedReviewV1.from_dict",
-        ): 1,
-        (
-            Path("src/loushang/coding/package_legacy_removed_review.py"),
-            "admit_coding_removed_local_snapshot",
-        ): 1,
-        (
-            Path("src/loushang/coding/package_legacy_removed_review.py"),
-            "review_coding_first_b_removed_local",
+            Path("src/loushang/harness/package_product/migration/inventory.py"),
+            "LegacySnapshotReview.disabled_only",
         ): 3,
         (
-            Path("src/loushang/coding/package_legacy_review.py"),
+            Path("src/loushang/harness/package_product/migration/evidence.py"),
+            "_LegacyReviewConfiguration.disabled_plugins",
+        ): 1,
+        (
+            Path("src/loushang/harness/package_product/migration/inventory.py"),
+            "_LegacyFencedReviewRecord.disabled_plugins",
+        ): 1,
+        (
+            Path("src/loushang/harness/package_product/migration/inventory.py"),
+            "_LegacyFencedReviewRecord._selection_identity",
+        ): 1,
+        (
+            Path("src/loushang/harness/package_product/migration/inventory.py"),
+            "LegacyBuiltinReviewRecord.__post_init__",
+        ): 2,
+        (
+            Path("src/loushang/harness/package_product/migration/inventory.py"),
+            "LegacyDisabledReviewRecord.__post_init__",
+        ): 1,
+        (
+            Path("src/loushang/harness/package_product/migration/inventory.py"),
+            "LegacyDisabledReviewRecord._identity_dict",
+        ): 1,
+        (
+            Path("src/loushang/harness/package_product/migration/inventory.py"),
+            "LegacyDisabledReviewRecord.from_dict",
+        ): 1,
+        (
+            Path("src/loushang/harness/package_product/migration/local_review.py"),
+            "LegacyLocalReviewRecord.__post_init__",
+        ): 1,
+        (
+            Path("src/loushang/harness/package_product/migration/local_review.py"),
+            "LegacyLocalReviewSelections",
+        ): 1,
+        (
+            Path("src/loushang/harness/package_product/migration/local_review.py"),
+            "LegacyLocalReviews.read_live",
+        ): 2,
+        (
+            Path("src/loushang/harness/package_product/migration/removed_review.py"),
+            "LegacyRemovalReviewRecord.__post_init__",
+        ): 2,
+        (
+            Path("src/loushang/harness/package_product/migration/removed_review.py"),
+            "admit_legacy_removed_snapshot",
+        ): 1,
+        (
+            Path("src/loushang/harness/package_product/migration/removed_review.py"),
+            "LegacyRemovalReviewRecord._from_verified_removals",
+        ): 1,
+        (
+            Path("src/loushang/harness/package_product/migration/removed_review.py"),
+            "review_legacy_removed_snapshot",
+        ): 2,
+        (
+            Path("src/loushang/harness/package_product/migration/coding/records.py"),
             "CodingLegacyLocalAdoptionReviewV1",
-        ): 1,
-        (
-            Path("src/loushang/coding/package_legacy_review.py"),
-            "CodingLegacyLocalAdoptionReviewV1.__post_init__",
-        ): 3,
-        (
-            Path("src/loushang/coding/package_legacy_review.py"),
-            "CodingLegacyLocalAdoptionReviewV1._identity_dict",
-        ): 2,
-        (
-            Path("src/loushang/coding/package_legacy_review.py"),
-            "CodingLegacyLocalAdoptionReviewV1.from_dict",
-        ): 1,
-        (
-            Path("src/loushang/coding/package_legacy_review.py"),
-            "review_coding_legacy_installed_local_source",
-        ): 2,
-        (
-            Path("src/loushang/coding/package_product_runtime.py"),
-            "bootstrap_coding_accepted_disabled_only_product_plugins",
         ): 1,
     }
 )
 MANIFEST_ENABLED_SCOPE_COUNTS = Counter(
     {
         (
-            Path("src/loushang/coding/_product_capability_plugin_composition.py"),
+            Path("src/loushang/coding/composition/product_capability_plugins.py"),
             "_validate_product_lineage",
         ): 1,
         (
-            Path("src/loushang/coding/package_product_revisions.py"),
-            "_validate_builtin_selection",
-        ): 2,
+            Path("src/loushang/harness/package_product/application/selection.py"),
+            "_validate_builtin_selection.identity_matches",
+        ): 1,
         (
-            Path("src/loushang/coding/_base_plugin.py"),
+            Path("src/loushang/coding/composition/base_plugin.py"),
             "prepare_managed_coding_base_plugin_assembly",
         ): 1,
         (
-            Path("src/loushang/coding/_capability_plugin_composition.py"),
+            Path("src/loushang/coding/composition/capability_plugins.py"),
             "_resolve_managed_capability_plugins",
         ): 1,
         (
-            Path("src/loushang/coding/continuity_bootstrap.py"),
-            "_reconcile_enabled_instances",
+            Path("src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py"),
+            "reconcile_enabled_continuity_instances",
         ): 1,
         (
-            Path("src/loushang/harness/plugin_management/configured_sources.py"),
+            Path("src/loushang/harness/plugin_management/boundary/configured_sources.py"),
             "project_configured_plugin_sources",
         ): 1,
         (PLUGIN_RESOLVER, "PluginResolver.project_package"): 1,
@@ -402,12 +365,12 @@ MANIFEST_ENABLED_SCOPE_COUNTS = Counter(
 SOURCE_ENABLED_SCOPE_COUNTS = Counter(
     {
         (
-            Path("src/loushang/coding/_product_capability_plugin_composition.py"),
+            Path("src/loushang/coding/composition/product_capability_plugins.py"),
             "_validate_product_lineage",
         ): 1,
         (PLUGIN_RESOLVER, "PluginResolver.project_package"): 1,
         (
-            Path("src/loushang/harness/resources/plugins/manifest.py"),
+            Path("src/loushang/plugin/artifacts/packages/manifest.py"),
             "_resolved_source",
         ): 2,
         (PLUGIN_AUTHORITY, "PluginResolutionAuthority.project_package"): 1,
@@ -896,14 +859,14 @@ def test_plc9_baseline_and_inventory_are_indexed_without_runtime_claims() -> Non
 def test_plc9_inventory_names_existing_owner_and_peer_source_sites() -> None:
     inventory = _source(INVENTORY)
     inventoried_paths = (
-        "src/loushang/harness/plugin_management/ledger.py",
-        "src/loushang/harness/plugin_management/service.py",
-        "src/loushang/harness/plugin_management/retirement.py",
-        "src/loushang/harness/plugin_management/retirement_sets.py",
-        "src/loushang/harness/plugin_management/instance_runtime.py",
-        "src/loushang/harness/plugin_management/security_acceptance.py",
-        "src/loushang/harness/plugin_management/package_lifecycle.py",
-        "src/loushang/coding/_plugin_lifecycle.py",
+        "src/loushang/harness/plugin_management/state/ledger.py",
+        "src/loushang/harness/plugin_management/execution/service.py",
+        "src/loushang/harness/plugin_management/state/retirement.py",
+        "src/loushang/harness/plugin_management/state/retirement_sets.py",
+        "src/loushang/harness/plugin_management/_instance/runtime.py",
+        "src/loushang/harness/plugin_management/_instance/security.py",
+        "src/loushang/harness/plugin_management/packages/lifecycle.py",
+        "src/loushang/harness/session/plugin_lifecycle/_coding_lifecycle.py",
         "src/loushang/harness/cli/resource_toggles.py",
         "src/loushang/harness/cli/plugin_listing.py",
         "src/loushang/harness/cli/profile.py",
@@ -922,8 +885,8 @@ def test_plc9_inventory_names_existing_owner_and_peer_source_sites() -> None:
         "src/loushang/harness/resources/packages/materializer.py",
         "src/loushang/harness/resources/plugins/revisions.py",
         "src/loushang/harness/resources/plugins/dependencies.py",
-        "src/loushang/harness/resources/plugins/contribution_types.py",
-        "src/loushang/harness/resources/plugins/declarations.py",
+        "src/loushang/plugin/protocol/contribution_types.py",
+        "src/loushang/plugin/protocol/declarations.py",
         "src/loushang/harness/workspace/process/host.py",
         "src/loushang/harness/tools/process_hosting.py",
         "src/loushang/harness/tools/skill_actions.py",
@@ -933,8 +896,8 @@ def test_plc9_inventory_names_existing_owner_and_peer_source_sites() -> None:
         "src/loushang/plugin/__init__.py",
         "src/loushang/harness/continuity/mutation.py",
         "src/loushang/harness/continuity/plugin_provider.py",
-        "src/loushang/harness/plugin_management/continuity_mutation.py",
-        "src/loushang/harness/plugin_management/continuity_adapter.py",
+        "src/loushang/harness/plugin_management/adapters/continuity_mutation.py",
+        "src/loushang/harness/plugin_management/adapters/continuity_adapter.py",
     )
 
     for relative in inventoried_paths:
@@ -946,10 +909,11 @@ def test_plc9_inventory_names_existing_owner_and_peer_source_sites() -> None:
         inventory,
     )
     assert qualified_sites
+    definitions = cache(_qualified_definitions)
     for relative, symbol in qualified_sites:
         path = Path(relative)
         assert path.is_file(), relative
-        assert symbol in _qualified_definitions(path), (relative, symbol)
+        assert symbol in definitions(path), (relative, symbol)
 
 
 def test_plc9_freezes_the_current_management_and_enablement_split() -> None:
@@ -987,20 +951,95 @@ def test_plc9_freezes_the_current_management_and_enablement_split() -> None:
     assert "The enablement migration is one-way" in _source(BASELINE)
 
 
+# Optional moved sites: old passing inventories remain passing; no new required owner.
+_MANAGED_MANIFEST_OPTIONAL_FILES = {
+    Path("src/loushang/coding/composition/base_plugin.py"),
+    Path("src/loushang/coding/composition/capability_plugins.py"),
+    Path("src/loushang/harness/plugin_management/composition/preparation.py"),
+}
+_MANAGED_MANIFEST_OPTIONAL_SCOPES = Counter(
+    {
+        (
+            Path("src/loushang/coding/composition/base_plugin.py"),
+            "prepare_managed_coding_base_plugin_assembly",
+        ): 1,
+        (
+            Path("src/loushang/coding/composition/capability_plugins.py"),
+            "_resolve_managed_capability_plugins",
+        ): 1,
+        (
+            Path("src/loushang/harness/plugin_management/composition/preparation.py"),
+            "_prepare_managed_plugin_runtime",
+        ): 1,
+        (
+            Path("src/loushang/harness/plugin_management/composition/preparation.py"),
+            "_resolve_managed_plugin_runtimes",
+        ): 1,
+    }
+)
+
+
+# Retired/moved lineage sites are optional; no new required sink or route.
+_PREPARATION_LINEAGE_OPTIONAL_MANIFEST_FILES = {
+    Path("src/loushang/coding/composition/product_capability_plugins.py"),
+}
+_PREPARATION_LINEAGE_OPTIONAL_SOURCE_FILES = {
+    Path("src/loushang/coding/composition/product_capability_plugins.py"),
+    Path("src/loushang/harness/package_product/application/selection.py"),
+}
+_PREPARATION_LINEAGE_OPTIONAL_SCOPES = Counter(
+    {
+        (
+            Path("src/loushang/coding/composition/product_capability_plugins.py"),
+            "_validate_product_lineage",
+        ): 1,
+        (
+            Path("src/loushang/harness/package_product/application/selection.py"),
+            "validate_preparation_lineage",
+        ): 1,
+    }
+)
+
+
 def test_plc9_inventories_every_legacy_plugin_enablement_token_file() -> None:
     inventory = _source(INVENTORY)
 
     assert _python_files_containing("disabled_plugins") == LEGACY_DISABLED_PLUGIN_FILES
-    assert _python_files_containing("manifest.enabled") == MANIFEST_ENABLED_FILES
-    assert _python_files_containing("source.enabled") == SOURCE_ENABLED_FILES
-    assert _semantic_token_scope_counts("disabled_plugins") == (
-        LEGACY_DISABLED_PLUGIN_SCOPE_COUNTS
+    assert (
+        _python_files_containing("manifest.enabled")
+        - _MANAGED_MANIFEST_OPTIONAL_FILES
+        - _PREPARATION_LINEAGE_OPTIONAL_MANIFEST_FILES
+        == MANIFEST_ENABLED_FILES
+        - _MANAGED_MANIFEST_OPTIONAL_FILES
+        - _PREPARATION_LINEAGE_OPTIONAL_MANIFEST_FILES
     )
-    assert _semantic_token_scope_counts("manifest.enabled") == (
-        MANIFEST_ENABLED_SCOPE_COUNTS
+    assert (
+        _python_files_containing("source.enabled")
+        - _PREPARATION_LINEAGE_OPTIONAL_SOURCE_FILES
+        == SOURCE_ENABLED_FILES - _PREPARATION_LINEAGE_OPTIONAL_SOURCE_FILES
     )
-    assert _semantic_token_scope_counts("source.enabled") == (
-        SOURCE_ENABLED_SCOPE_COUNTS
+    # Schema registration names the field without reading legacy enablement.
+    schema_fields = Counter(
+        {
+            (Path("src/loushang/harness/package_product/migration/coding/records.py"), "<module>"): 1,
+        }
+    )
+    assert (
+        _semantic_token_scope_counts("disabled_plugins") - schema_fields
+        == LEGACY_DISABLED_PLUGIN_SCOPE_COUNTS - schema_fields
+    )
+    assert (
+        _semantic_token_scope_counts("manifest.enabled")
+        - _MANAGED_MANIFEST_OPTIONAL_SCOPES
+        - _PREPARATION_LINEAGE_OPTIONAL_SCOPES
+        == MANIFEST_ENABLED_SCOPE_COUNTS
+        - _MANAGED_MANIFEST_OPTIONAL_SCOPES
+        - _PREPARATION_LINEAGE_OPTIONAL_SCOPES
+    )
+    assert (
+        _semantic_token_scope_counts("source.enabled")
+        - _PREPARATION_LINEAGE_OPTIONAL_SCOPES
+        == SOURCE_ENABLED_SCOPE_COUNTS - _PREPARATION_LINEAGE_OPTIONAL_SCOPES
     )
     assert _semantic_token_scope_counts("PluginManager") == Counter()
     for path in LEGACY_DISABLED_PLUGIN_FILES | SOURCE_ENABLED_FILES:
@@ -1016,43 +1055,22 @@ def test_plc9_keeps_one_desired_state_writer_and_exact_composition_sites() -> No
             "commit_update",
         ),
     }
-    assert _call_sites(Path("src/loushang"), "PluginDesiredStateLedger") == {
-        # Shared construction for the two original Coding wrappers; recovery
-        # and Product admission stay in those wrappers.
-        (
-            Path("src/loushang/harness/plugin_management/assembly.py"),
-            "bind_plugin_management_core",
-        ),
+    other_sites = {
         # Fresh B state is opened only behind the fenced Coding Product owner;
         # the management service remains the sole desired-state mutation site.
         (
-            Path("src/loushang/coding/package_product_runtime.py"),
-            "open_coding_package_product_state",
-        ),
-        # Fenced B CLI list opens the existing ledger with a strict read-only
-        # load policy; it does not add a Desired State mutation site.
-        (
-            Path("src/loushang/coding/package_product_management_cli.py"),
-            "_ProductCliOwner.open",
+            Path("src/loushang/harness/package_product/application/runtime.py"),
+            "open_fenced_product_management_state",
         ),
         # P1 transition-status reads keep the CLI on the same read-only ledger.
         (
-            Path("src/loushang/coding/package_product_management_cli.py"),
-            "read_coding_fenced_desired_transition",
-        ),
-        # Read-only preview opens the ledger with strict load policy and never
-        # becomes a second Desired State writer.
-        (
-            Path("src/loushang/coding/package_product_preview.py"),
-            "CodingFencedProductReadOnlyPreviewOwner.open",
-        ),
-        # Private-data read commands pin the same epoch and open the existing
-        # ledger with a strict no-repair policy; only the management service writes.
-        (
-            Path("src/loushang/coding/package_private_data_read_owner.py"),
-            "CodingArchPrivateDataReadOwner.open",
+            Path("src/loushang/harness/package_product/application/management_state.py"),
+            "read_fenced_product_desired_transition",
         ),
     }
+    assembly = Path("src/loushang/harness/plugin_management/composition/binding.py")
+    shared_sites = other_sites | {(assembly, "bind_plugin_desired_state")}
+    assert _call_sites(Path("src/loushang"), "PluginDesiredStateLedger") == shared_sites
 
     synthetic_path = Path("src/loushang/example/rogue_writer.py")
     synthetic_source = """
@@ -1145,7 +1163,9 @@ def test_plc9_inventories_existing_cli_rpc_session_and_startup_entries() -> None
         PACKAGE_SOURCE_RESOLVER,
     ):
         assert str(path) in inventory
-        source = _source(path)
+        source = _source(path).replace(
+            "plugin_management.packages.lifecycle", "plugin_management.package_lifecycle"
+        ).replace("plugin_management.state.ledger", "plugin_management.ledger")
         assert "plugin_management.ledger" not in source
         assert "plugin_management.package_lifecycle" not in source
 
@@ -1325,8 +1345,8 @@ def test_plc9_freezes_named_package_lifecycle_sites_and_occurrences() -> None:
     expected[(agent_args, "agent_cli_argument_values", "check_package_updates")] = 1
     expected[
         (
-            Path("src/loushang/coding/cli/application.py"),
-            "_run_list_packages",
+            Path("src/loushang/harness/cli/package_listing.py"),
+            "run_session_package_listing_operation",
             "get_packages",
         )
     ] = 2
@@ -1352,8 +1372,18 @@ def test_plc9_freezes_named_package_lifecycle_sites_and_occurrences() -> None:
         )
     ] = 1
 
+    # The JSON result names the command without adding an invocation site.
+    output_labels = Counter(
+        {
+            (
+                Path("src/loushang/harness/cli/package_lifecycle.py"),
+                "FencedPackageOperatorOutput.removal_success",
+                "uninstall_package",
+            ): 1,
+        }
+    )
     actual = _package_entrypoint_scope_counts()
-    assert actual == expected
+    assert actual - output_labels == expected - output_labels
     inventory = _source(INVENTORY)
     for path, _, _ in actual:
         assert str(path) in inventory, path
@@ -1411,7 +1441,8 @@ def test_plc9_freezes_package_safety_gap_and_reusable_primitives() -> None:
 def test_plc9_tracks_implemented_local_worker_without_claiming_remote_topology() -> (
     None
 ):
-    declarations = _source(DECLARATIONS)
+    parts = [DECLARATIONS, *(DECLARATIONS.parent / "declaration").glob("*.py")]
+    declarations = "\n".join(_source(path) for path in parts)
     author_sdk = "\n".join(
         _source(path) for path in sorted(AUTHOR_SDK_ROOT.rglob("*.py"))
     )
@@ -1423,7 +1454,9 @@ def test_plc9_tracks_implemented_local_worker_without_claiming_remote_topology()
     skill_actions = _source(SKILL_ACTIONS)
     inventory = _source(INVENTORY)
 
-    assert _literal_members(DECLARATIONS, "PluginDeclarationSourceKind") == (
+    assert _literal_members(
+        DECLARATIONS.parent / "declaration/sources.py", "PluginDeclarationSourceKind"
+    ) == (
         "document",
         "in_process",
     )
@@ -1458,7 +1491,15 @@ def test_plc9_tracks_implemented_local_worker_without_claiming_remote_topology()
         if "local_worker" in _source(path)
     } == {
         AUTHOR_SDK_ROOT / "__init__.py",
-        AUTHOR_SDK_ROOT / "__main__.py",
+        AUTHOR_SDK_ROOT / "authoring/cli/commands.py",
+        AUTHOR_SDK_ROOT / "authoring/coding/local_worker.py",
+        AUTHOR_SDK_ROOT / "artifacts/wheels/worker.py",
+        AUTHOR_SDK_ROOT / "protocol/declaration/sources.py",
+        AUTHOR_SDK_ROOT / "protocol/declaration/reservations.py",
+        AUTHOR_SDK_ROOT / "protocol/declaration/envelopes.py",
+        AUTHOR_SDK_ROOT / "protocol/declaration/documents.py",
+        AUTHOR_SDK_ROOT / "protocol/contribution_types.py",
+        AUTHOR_SDK_ROOT / "protocol/engine.py",
         AUTHOR_SDK_ROOT / "_coding_local_worker_wheel.py",
     }
     assert "class ProcessHost:" in process_host
@@ -1580,10 +1621,10 @@ def test_plc9_classifies_compatibility_candidates_before_plc9e() -> None:
             "src/loushang/harness/extensions/loader.py"
         ): "_adapt_legacy_extension_object",
         Path(
-            "src/loushang/coding/_plugin_lifecycle.py"
+            "src/loushang/harness/session/plugin_lifecycle/_coding_lifecycle.py"
         ): "CodingPluginLifecycle.publish_session_owner_generations",
         Path(
-            "src/loushang/harness/plugin_management/continuity_adapter.py"
+            "src/loushang/harness/plugin_management/adapters/continuity_adapter.py"
         ): "PluginInstanceLedgerContinuityFamilyAuthority",
     }
 

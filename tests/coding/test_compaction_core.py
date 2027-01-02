@@ -12,16 +12,12 @@ from loushang.ai.types import (
     Usage,
     UserMessage,
 )
-from loushang.coding.compaction import evaluate_coding_summary_fixture
-from loushang.coding.compaction.adapter import (
-    execute_coding_branch_summary,
-    execute_coding_compaction,
-)
 from loushang.coding.compaction.profiles import (
+    _CODING_SUMMARY_RUNTIME,
     CODING_BRANCH_SUMMARY_PROFILE,
     CODING_COMPACTION_SUMMARY_PROFILE,
 )
-from loushang.coding.session_manager import SessionManager
+from loushang.coding.session.manager import SessionManager
 from loushang.harness.context import SummaryValidationReport, validate_summary
 from loushang.harness.context.budget import calculate_compaction_budget
 from loushang.harness.transcript import (
@@ -161,7 +157,6 @@ async def test_complete_text_uses_complete_for_non_stream_model(monkeypatch) -> 
 
 def test_compaction_package_exports_product_symbols() -> None:
     assert CompactionResult is not None
-    assert callable(evaluate_coding_summary_fixture)
 
 
 def test_calculate_context_tokens_prefers_total_tokens() -> None:
@@ -210,6 +205,43 @@ def test_estimate_context_tokens_adds_trailing_message_estimate() -> None:
     assert estimate.usage_tokens == 55
     assert estimate.trailing_tokens > 0
     assert estimate.tokens == estimate.usage_tokens + estimate.trailing_tokens
+
+
+def test_estimate_context_tokens_falls_back_when_latest_assistant_usage_is_zero() -> None:
+    messages = [
+        UserMessage(
+            role="user",
+            content=[TextPart(type="text", text="a" * 400)],
+            timestamp=1.0,
+        ),
+        AssistantMessage(
+            endpoint="test-endpoint",
+            role="assistant",
+            content=[TextPart(type="text", text="b" * 80)],
+            api="responses",
+            provider="faux",
+            model="alpha",
+            response_id="r1",
+            usage=Usage(
+                input=0,
+                output=0,
+                cache_read=0,
+                cache_write=0,
+                total_tokens=0,
+                cost={},
+            ),
+            stop_reason="stop",
+            error_message=None,
+            timestamp=2.0,
+        ),
+    ]
+
+    estimate = estimate_context_tokens(messages)
+
+    assert estimate.usage_tokens == 0
+    assert estimate.last_usage_index is None
+    assert estimate.tokens > 0
+    assert estimate.tokens == estimate.trailing_tokens
 
 
 def test_compaction_budget_keeps_reserve_threshold_behavior() -> None:
@@ -994,7 +1026,7 @@ async def test_generate_branch_summary_returns_summary_text() -> None:
         captured["options"] = options
         return "branch summary"
 
-    result = await execute_coding_branch_summary(
+    result = await _CODING_SUMMARY_RUNTIME.summarize_branch(
         [UserMessage(role="user", content="old summary", timestamp=0.0)],
         model=object(),
         signal=None,
@@ -1025,7 +1057,7 @@ async def test_generate_branch_summary_uses_serialized_prompt_and_file_details()
         return "branch summary"
 
     signal = object()
-    result = await execute_coding_branch_summary(
+    result = await _CODING_SUMMARY_RUNTIME.summarize_branch(
         [
             UserMessage(
                 role="user",
@@ -1121,7 +1153,7 @@ async def test_compact_returns_summary_result() -> None:
         tokens_before=42,
     )
 
-    result = await execute_coding_compaction(
+    result = await _CODING_SUMMARY_RUNTIME.compact(
         preparation=preparation,
         model=object(),
         api_key="test-key",
@@ -1159,7 +1191,7 @@ async def test_compact_passes_custom_instructions_to_summarizer() -> None:
         tokens_before=42,
     )
 
-    result = await execute_coding_compaction(
+    result = await _CODING_SUMMARY_RUNTIME.compact(
         preparation=preparation,
         model=object(),
         api_key="test-key",
@@ -1205,7 +1237,7 @@ async def test_compact_serializes_conversation_and_previous_summary_for_llm() ->
     )
 
     signal = object()
-    result = await execute_coding_compaction(
+    result = await _CODING_SUMMARY_RUNTIME.compact(
         preparation=preparation,
         model="model",
         headers={"x-test": "1"},
@@ -1269,7 +1301,7 @@ async def test_compact_split_turn_uses_one_bounded_model_call() -> None:
     )
 
     signal = object()
-    result = await execute_coding_compaction(
+    result = await _CODING_SUMMARY_RUNTIME.compact(
         preparation=preparation,
         model="model",
         api_key="test-key",
@@ -1341,7 +1373,7 @@ async def test_compact_appends_file_operation_summary_details() -> None:
         tokens_before=42,
     )
 
-    result = await execute_coding_compaction(
+    result = await _CODING_SUMMARY_RUNTIME.compact(
         preparation=preparation,
         model=object(),
         api_key="test-key",

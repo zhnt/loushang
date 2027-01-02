@@ -4,11 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import inspect
-import re
 from contextlib import suppress
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 
 from loushang.appserver.client import AppServicePortV1, SessionDiscoveryPortV1
 from loushang.appservice import (
@@ -21,7 +20,21 @@ from loushang.appservice import (
     AppServiceV1,
     create_appservice_recovery_attempt,
 )
+from loushang.appservice.managed_mux import ManagedMuxServiceBindingV1
+from loushang.foundation._owned_tasks import (
+    _join_preserving_cancellation,
+)
+from loushang.foundation._owned_tasks import (
+    _observe_task_result as _observe_background_result,
+)
+from loushang.foundation._owned_tasks import (
+    _task_failed_or_cancelled as _runtime_task_needs_retry,
+)
+from loushang.foundation._owned_tasks import (
+    _task_failed_or_cancelled as _void_task_needs_retry,
+)
 
+from ._ownership import _report_task_needs_retry, _settlement_completed
 from .application import (
     HostedApplicationError,
     HostedApplicationRequestV1,
@@ -29,7 +42,10 @@ from .application import (
     HostedApplicationShutdownReportV1,
     _adopt_recovered_appservice,
     _create_unpublished_hosted_application_runtime,
+    _require_hosted_timeouts,
+    _run_owned_shutdown_phase,
 )
+from .contracts import _OPAQUE_TOKEN, _STABLE_ID
 
 if TYPE_CHECKING:
     from loushang.appservice.client_scope import ScopedAppServicePortV1
@@ -38,9 +54,28 @@ HOSTED_APPLICATION_CONTINUITY_CONTRACT_VERSION = (
     "loushang.apphost.application-continuity/v1"
 )
 
-_STABLE_ID = re.compile(r"[a-z0-9](?:[a-z0-9._-]{0,127})\Z")
-_OPAQUE_TOKEN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._~-]{0,511})\Z")
 _RUNTIME_TOKEN = object()
+
+
+def _require_continuity_identities(
+    application_id: str,
+    owner_epoch: str,
+    managed_mux: ManagedMuxServiceBindingV1 | None,
+    *,
+    label: str,
+) -> None:
+    if _STABLE_ID.fullmatch(application_id) is None:
+        raise ValueError(f"invalid {label} application identity")
+    if managed_mux is not None and managed_mux.application_id != application_id:
+        raise ValueError("managed Mux application identity mismatch")
+    if _OPAQUE_TOKEN.fullmatch(owner_epoch) is None:
+        raise ValueError(f"invalid {label} owner epoch")
+
+
+def _require_continuity_store(store: object, *, label: str) -> None:
+    for name in ("acquire", "list_applications"):
+        if not inspect.iscoroutinefunction(inspect.getattr_static(type(store), name, None)):
+            raise TypeError(f"invalid {label} store")
 
 
 class HostedApplicationContinuityPhase(str, Enum):
@@ -87,20 +122,13 @@ class HostedApplicationContinuityRequestV1:
             raise TypeError("hosted continuity requires explicit activation")
         if type(self.application) is not HostedApplicationRequestV1:
             raise TypeError("invalid hosted continuity application request")
-        if _STABLE_ID.fullmatch(self.application_id) is None:
-            raise ValueError("invalid hosted continuity application identity")
-        if self.application.managed_mux is not None and self.application.managed_mux.application_id != self.application_id:
-            raise ValueError("managed Mux application identity mismatch")
-        if _OPAQUE_TOKEN.fullmatch(self.owner_epoch) is None:
-            raise ValueError("invalid hosted continuity owner epoch")
+        _require_continuity_identities(
+            self.application_id, self.owner_epoch, self.application.managed_mux, label="hosted continuity"
+        )
         if (self.store is None) == (self.continuity_lease is None):
             raise TypeError("hosted continuity requires exactly one acquisition owner")
         if self.store is not None:
-            for name in ("acquire", "list_applications"):
-                if not inspect.iscoroutinefunction(
-                    inspect.getattr_static(type(self.store), name, None)
-                ):
-                    raise TypeError("invalid hosted continuity store")
+            _require_continuity_store(self.store, label="hosted continuity")
         if self.continuity_lease is not None:
             for name in ("load", "commit", "delete", "close"):
                 if not inspect.iscoroutinefunction(
@@ -112,12 +140,7 @@ class HostedApplicationContinuityRequestV1:
                 or self.continuity_lease.owner_epoch != self.owner_epoch
             ):
                 raise ValueError("hosted continuity lease identity mismatch")
-        if (
-            isinstance(self.phase_timeout_seconds, bool)
-            or not isinstance(self.phase_timeout_seconds, (int, float))
-            or not 0 < self.phase_timeout_seconds <= 60
-        ):
-            raise ValueError("invalid hosted continuity timeout")
+        _require_hosted_timeouts(self.phase_timeout_seconds, label="hosted continuity")
 
 
 @dataclass(frozen=True, slots=True)
@@ -163,13 +186,9 @@ class HostedApplicationContinuityShutdownReportV1:
             raise TypeError("invalid hosted continuity application report")
         if self.record_retired and not self.retired:
             raise ValueError("retained continuity report deleted its record")
-        expected = (
-            not self.timed_out_phases
-            and not self.failed_phases
-            and self.application_shutdown is not None
-            and self.application_shutdown.completed
-            and self.lease_released
-            and (not self.retired or self.record_retired)
+        expected = _settlement_completed(
+            self.application_shutdown, blocked=bool(self.timed_out_phases or self.failed_phases),
+            ready=self.lease_released and (not self.retired or self.record_retired),
         )
         if self.completed != expected:
             raise ValueError("inconsistent hosted continuity shutdown report")
@@ -324,9 +343,11 @@ class HostedApplicationContinuityRuntimeV1:
             if revision is None:
                 self._record_retired = True
             else:
-                result = await self._run_phase(
+                result, _ = await _run_owned_shutdown_phase(
+                    self._phase_tasks,
                     HostedApplicationContinuityPhase.RECORD,
                     lambda: self._lease.delete(expected_revision=revision),
+                    timeout_seconds=self._phase_timeout_seconds,
                 )
                 if result == "timed_out":
                     timed_out.append(HostedApplicationContinuityPhase.RECORD)
@@ -338,9 +359,11 @@ class HostedApplicationContinuityRuntimeV1:
                 return _report(intent, timed_out, failed, application, False, False)
 
         if not self._lease_released:
-            result = await self._run_phase(
+            result, _ = await _run_owned_shutdown_phase(
+                self._phase_tasks,
                 HostedApplicationContinuityPhase.LEASE,
                 self._lease.close,
+                timeout_seconds=self._phase_timeout_seconds,
             )
             if result == "timed_out":
                 timed_out.append(HostedApplicationContinuityPhase.LEASE)
@@ -357,30 +380,79 @@ class HostedApplicationContinuityRuntimeV1:
             self._lease_released,
         )
 
-    async def _run_phase(
-        self,
-        phase: HostedApplicationContinuityPhase,
-        callback: object,
-    ) -> str:
-        task = self._phase_tasks.get(phase)
-        if task is None or _void_task_needs_retry(task):
-            task = asyncio.create_task(callback())  # type: ignore[operator]
-            task.add_done_callback(_observe_background_result)
-            self._phase_tasks[phase] = task
-        try:
-            async with asyncio.timeout(self._phase_timeout_seconds):
-                await asyncio.shield(task)
-        except TimeoutError:
-            return "timed_out"
-        except asyncio.CancelledError:
-            raise
-        except BaseException:
-            return "failed"
-        return "completed"
+
+# Concrete attempt subclasses retain their original slot storage.
+_CONTINUITY_ATTEMPT_SLOTS: tuple[str, ...] = ()
 
 
-class HostedApplicationContinuityAttemptV1:
+class _ContinuityAttemptLifecycle:
+    __slots__ = _CONTINUITY_ATTEMPT_SLOTS
+    _attempt_closed_error: ClassVar[str]
+    _open_lock: asyncio.Lock
+    _close_lock: asyncio.Lock
+    _open_task: asyncio.Task[HostedApplicationContinuityRuntimeV1] | None
+    _close_task: asyncio.Task[None] | None
+    _closed: bool
+    _settled: bool
+    _transferred: bool
+
+    @property
+    def _published_runtime(self) -> HostedApplicationContinuityRuntimeV1 | None:
+        return None
+
+    def _publish_runtime(self, runtime: HostedApplicationContinuityRuntimeV1) -> None:
+        pass
+
+    @property
+    def cleanup_pending(self) -> bool:
+        return not self._transferred and (not self._settled)
+
+    async def open(self) -> HostedApplicationContinuityRuntimeV1:
+        async with self._open_lock:
+            if self._closed:
+                raise HostedApplicationError(self._attempt_closed_error)
+            if self._published_runtime is not None:
+                self._transferred = True
+                return self._published_runtime
+            task = self._open_task
+            if task is None or _runtime_task_needs_retry(task):
+                task = asyncio.create_task(self._open_once())
+                task.add_done_callback(_observe_background_result)
+                self._open_task = task
+        runtime = await _join_runtime(task)
+        async with self._open_lock:
+            rejected = self._closed
+            if not rejected:
+                self._publish_runtime(runtime)
+                self._transferred = True
+        if rejected:
+            await self.close()
+            raise HostedApplicationError(self._attempt_closed_error)
+        return runtime
+
+    async def close(self) -> None:
+        async with self._close_lock:
+            if self._settled or self._transferred:
+                return
+            self._closed = True
+            task = self._close_task
+            if task is None or _void_task_needs_retry(task):
+                task = asyncio.create_task(self._close_once())
+                task.add_done_callback(_observe_background_result)
+                self._close_task = task
+        await _join_preserving_cancellation(task)
+
+    async def _open_once(self) -> HostedApplicationContinuityRuntimeV1:
+        raise NotImplementedError
+
+    async def _close_once(self) -> None:
+        raise NotImplementedError
+
+
+class HostedApplicationContinuityAttemptV1(_ContinuityAttemptLifecycle):
     """Published owner for G12 dependencies, recovery debt, and the G13 lease."""
+
+    _attempt_closed_error = "hosted_continuity_attempt_closed"
 
     __slots__ = (
         "_application",
@@ -422,43 +494,11 @@ class HostedApplicationContinuityAttemptV1:
         self._settled = False
 
     @property
-    def cleanup_pending(self) -> bool:
-        return not self._transferred and not self._settled
+    def _published_runtime(self) -> HostedApplicationContinuityRuntimeV1 | None:
+        return self._runtime
 
-    async def open(self) -> HostedApplicationContinuityRuntimeV1:
-        async with self._open_lock:
-            if self._closed:
-                raise HostedApplicationError("hosted_continuity_attempt_closed")
-            if self._runtime is not None:
-                self._transferred = True
-                return self._runtime
-            task = self._open_task
-            if task is None or _runtime_task_needs_retry(task):
-                task = asyncio.create_task(self._open_once())
-                task.add_done_callback(_observe_background_result)
-                self._open_task = task
-        runtime = await _join_runtime(task)
-        async with self._open_lock:
-            rejected = self._closed
-            if not rejected:
-                self._runtime = runtime
-                self._transferred = True
-        if rejected:
-            await self.close()
-            raise HostedApplicationError("hosted_continuity_attempt_closed")
-        return runtime
-
-    async def close(self) -> None:
-        async with self._close_lock:
-            if self._settled or self._transferred:
-                return
-            self._closed = True
-            task = self._close_task
-            if task is None or _void_task_needs_retry(task):
-                task = asyncio.create_task(self._close_once())
-                task.add_done_callback(_observe_background_result)
-                self._close_task = task
-        await _join_void(task)
+    def _publish_runtime(self, runtime: HostedApplicationContinuityRuntimeV1) -> None:
+        self._runtime = runtime
 
     async def _open_once(self) -> HostedApplicationContinuityRuntimeV1:
         if self._lease is None:
@@ -486,6 +526,7 @@ class HostedApplicationContinuityAttemptV1:
                     resolver=self._request.application.resolver,
                     discovery=self._request.application.discovery,
                     execution=self._request.application.execution,
+                    workspaces=self._request.application.workspaces,
                     managed_mux=self._request.application.managed_mux,
                     continuity_lease=self._lease,
                     id_factory=self._request.application.service_id_factory,
@@ -568,13 +609,9 @@ def _report(
 ) -> HostedApplicationContinuityShutdownReportV1:
     retired = intent is _SettlementIntent.RETIRE
     return HostedApplicationContinuityShutdownReportV1(
-        completed=(
-            not timed_out
-            and not failed
-            and application is not None
-            and application.completed
-            and lease_released
-            and (not retired or record_retired)
+        completed=_settlement_completed(
+            application, blocked=bool(timed_out or failed),
+            ready=lease_released and (not retired or record_retired),
         ),
         retired=retired,
         timed_out_phases=tuple(timed_out),
@@ -585,78 +622,10 @@ def _report(
     )
 
 
-async def _join_report(
-    task: asyncio.Task[HostedApplicationContinuityShutdownReportV1],
-) -> HostedApplicationContinuityShutdownReportV1:
-    cancellation: asyncio.CancelledError | None = None
-    caller = asyncio.current_task()
-    while not task.done():
-        try:
-            await asyncio.shield(task)
-        except asyncio.CancelledError as error:
-            if caller is None or caller.cancelling() == 0:
-                break
-            cancellation = error
-    result = task.result()
-    if cancellation is not None:
-        raise cancellation
-    return result
+_join_report = _join_preserving_cancellation
 
 
-async def _join_runtime(
-    task: asyncio.Task[HostedApplicationContinuityRuntimeV1],
-) -> HostedApplicationContinuityRuntimeV1:
-    cancellation: asyncio.CancelledError | None = None
-    caller = asyncio.current_task()
-    while not task.done():
-        try:
-            await asyncio.shield(task)
-        except asyncio.CancelledError as error:
-            if caller is None or caller.cancelling() == 0:
-                break
-            cancellation = error
-    result = task.result()
-    if cancellation is not None:
-        raise cancellation
-    return result
-
-
-async def _join_void(task: asyncio.Task[None]) -> None:
-    cancellation: asyncio.CancelledError | None = None
-    caller = asyncio.current_task()
-    while not task.done():
-        try:
-            await asyncio.shield(task)
-        except asyncio.CancelledError as error:
-            if caller is None or caller.cancelling() == 0:
-                break
-            cancellation = error
-    task.result()
-    if cancellation is not None:
-        raise cancellation
-
-
-def _report_task_needs_retry(
-    task: asyncio.Task[HostedApplicationContinuityShutdownReportV1],
-) -> bool:
-    return task.done() and (
-        task.cancelled() or task.exception() is not None or not task.result().completed
-    )
-
-
-def _runtime_task_needs_retry(
-    task: asyncio.Task[HostedApplicationContinuityRuntimeV1],
-) -> bool:
-    return task.done() and (task.cancelled() or task.exception() is not None)
-
-
-def _void_task_needs_retry(task: asyncio.Task[object]) -> bool:
-    return task.done() and (task.cancelled() or task.exception() is not None)
-
-
-def _observe_background_result(task: asyncio.Task[object]) -> None:
-    if not task.cancelled():
-        task.exception()
+_join_runtime = _join_preserving_cancellation
 
 
 __all__ = [

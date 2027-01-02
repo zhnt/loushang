@@ -1,0 +1,17 @@
+"""Compatibility exports for migration.coding.source_consumption."""
+
+from .migration.coding import source_consumption as _impl
+from .migration.coding.source_consumption import __all__ as __all__
+
+CodingLegacyLocalDataAdoptionV1 = _impl.CodingLegacyLocalDataAdoptionV1
+CodingLegacyLocalEnablementReceiptV1 = _impl.CodingLegacyLocalEnablementReceiptV1
+CodingLegacyLocalInstallReceiptV1 = _impl.CodingLegacyLocalInstallReceiptV1
+CodingLegacyLocalInstallationError = _impl.CodingLegacyLocalInstallationError
+CodingLegacyLocalSkillAdoptionV1 = _impl.CodingLegacyLocalSkillAdoptionV1
+CodingLegacySourceConsumptionError = _impl.CodingLegacySourceConsumptionError
+_INSTALL_POLICY = _impl._INSTALL_POLICY
+_MAX_RECEIPT_BYTES = _impl._MAX_RECEIPT_BYTES
+_consumption_protocol = _impl._consumption_protocol
+_project_local_adoption_receipt = _impl._project_local_adoption_receipt
+bind_coding_legacy_product_replay = _impl.bind_coding_legacy_product_replay
+read_coding_legacy_source_evidence = _impl.read_coding_legacy_source_evidence

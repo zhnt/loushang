@@ -1,0 +1,109 @@
+"""Inert Coding Product evidence for an already fenced Package namespace."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+from loushang.coding.composition.base_plugin import (
+    CodingBasePluginAssemblyError as CodingBasePluginAssemblyError,
+)
+from loushang.coding.composition.external_data import (
+    _FENCED_RESOURCE_COMPILERS,
+)
+from loushang.coding.composition.sets import DEFAULT_CODING_COMPOSITION_SET
+from loushang.coding.composition.sets import (
+    resolve_coding_composition_set as resolve_coding_composition_set,
+)
+from loushang.coding.resources.catalog import (
+    CODING_PRODUCT_BASE_DISABLED_RESOURCE_CATALOG_SOURCE_POLICY as CODING_PRODUCT_BASE_DISABLED_RESOURCE_CATALOG_SOURCE_POLICY,
+)
+from loushang.coding.resources.catalog import (
+    CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY as CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY,
+)
+from loushang.coding.resources.catalog import prepare_coding_catalog_projection
+from loushang.coding.resources.runtime import (
+    CodingResourceLoader as CodingResourceLoader,
+)
+from loushang.harness.capabilities.consumer_requirements import (
+    ProductCompositionError as ProductCompositionError,
+)
+from loushang.harness.package_product._coding_package_layout import (
+    _workspace_scope_id as _workspace_scope_id,
+)
+from loushang.harness.package_product.composition import (
+    CodingWorkerCandidateReadEvidenceV1 as CodingWorkerCandidateReadEvidenceV1,
+)
+from loushang.harness.package_product.composition import (
+    FencedProductManifestPreview,
+)
+from loushang.harness.plugin_management.current_preview import (
+    PluginCurrentCompositionPreviewV1,
+    PluginCurrentResourceAdmissionV1,
+)
+from loushang.harness.resource_catalog.bootstrap_projection import (
+    preview_fenced_product_resources,
+)
+from loushang.harness.worker.history.opt_in_contracts import (
+    CodingWorkerOptInDecisionV1,
+    CodingWorkerOptInJournal,
+)
+
+from .builtin_wheel import _SOURCE_CATALOGS
+
+CodingDataResourceAdmissionPreviewV1 = PluginCurrentResourceAdmissionV1
+CodingCurrentDataResourcePreviewV1 = PluginCurrentCompositionPreviewV1
+
+
+@dataclass(slots=True)
+class CodingFencedProductReadOnlyPreviewOwner(
+    FencedProductManifestPreview[CodingWorkerOptInDecisionV1]
+):
+    """Hold the existing Product epoch while inspecting exact selected bytes."""
+
+    _preview_label = "Coding"
+    _opt_in_journal = CodingWorkerOptInJournal
+    _preview_source_catalogs = staticmethod(lambda: _SOURCE_CATALOGS)
+
+    def preview_current_data_resources(
+        self,
+        *,
+        workspace: Path,
+        composition_set_id: str = DEFAULT_CODING_COMPOSITION_SET,
+        disabled_skills: tuple[str, ...] | None = None,
+    ) -> CodingCurrentDataResourcePreviewV1:
+        """Compile installed data under Product policy without live activation."""
+
+        return preview_fenced_product_resources(
+            self,
+            workspace=workspace,
+            workspace_scope=_workspace_scope_id,
+            product_label="Coding",
+            base_plugin_id="coding.base",
+            composition_set_id=composition_set_id,
+            resolve_composition=resolve_coding_composition_set,
+            disabled_skills=disabled_skills,
+            executable_trust_classes=frozenset(
+                {"host-equivalent-local", "legacy-local-reacquired"}
+            ),
+            resource_compilers=_FENCED_RESOURCE_COMPILERS,
+            create_catalog_loader=CodingResourceLoader,
+            prepare_catalog=prepare_coding_catalog_projection,
+            base_disabled_source_policy=(
+                CODING_PRODUCT_BASE_DISABLED_RESOURCE_CATALOG_SOURCE_POLICY
+            ),
+            standard_source_policy=CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY,
+            base_missing=lambda: CodingBasePluginAssemblyError(
+                "Coding Product base Plugin is not installed",
+                code="product_requested_base_not_installed",
+            ),
+            composition_errors=(CodingBasePluginAssemblyError, ProductCompositionError),
+        )
+
+
+__all__ = [
+    "CodingCurrentDataResourcePreviewV1",
+    "CodingDataResourceAdmissionPreviewV1",
+    "CodingFencedProductReadOnlyPreviewOwner",
+    "CodingWorkerCandidateReadEvidenceV1",
+]

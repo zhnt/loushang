@@ -14,6 +14,7 @@ from collections.abc import Mapping
 from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Protocol
 from uuid import uuid4
 
@@ -26,6 +27,7 @@ from loushang.harness.approval.requests import (
     _request_amendment,
     _required_string,
 )
+from loushang.harness.journal import journal_file_lock
 
 
 @dataclass(frozen=True, slots=True)
@@ -112,17 +114,36 @@ class JsonApprovalPolicyRuleStore(InMemoryApprovalPolicyRuleStore):
         request: ApprovalRequest,
         amendment: PolicyAmendmentProposal,
     ) -> ApprovalPolicyRule:
-        rule = super().issue(request, amendment)
-        self._persist()
-        return rule
+        # Other sessions can change this store between presenting and settling approval.
+        with journal_file_lock(self.path, "exclusive"):
+            self._load()
+            rule = super().issue(request, amendment)
+            self._persist()
+            return rule
 
     def revoke(self, rule_id: str) -> bool:
-        revoked = super().revoke(rule_id)
-        if revoked:
-            self._persist()
-        return revoked
+        if not self.path.exists():
+            return False
+        with journal_file_lock(self.path, "exclusive"):
+            self._load()
+            revoked = super().revoke(rule_id)
+            if revoked:
+                self._persist()
+            return revoked
+
+    def find(self, request: ApprovalRequest) -> ApprovalPolicyRule | None:
+        """Recheck a matching policy file so another Session's revocation takes effect."""
+        if _request_amendment(request, self.scope) is None:
+            return None
+        self._load()
+        return super().find(request)
+
+    def rules(self) -> tuple[ApprovalPolicyRule, ...]:
+        self._load()
+        return super().rules()
 
     def _load(self) -> None:
+        self._rules.clear()
         if not self.path.exists():
             return
         payload = json.loads(self.path.read_text(encoding="utf-8"))
@@ -178,16 +199,15 @@ class JsonApprovalPolicyRuleStore(InMemoryApprovalPolicyRuleStore):
                         "summary": rule.proposal.summary,
                         "source_action_id": rule.source_action_id,
                     }
-                    for rule in self.rules()
+                    for rule in super().rules()
                 ],
             }
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        temp_path = self.path.with_suffix(self.path.suffix + ".tmp")
+        temp = NamedTemporaryFile("w", dir=self.path.parent, encoding="utf-8", delete=False)
+        temp_path = Path(temp.name)
         try:
-            temp_path.write_text(
-                json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True),
-                encoding="utf-8",
-            )
+            with temp:
+                json.dump(payload, temp, ensure_ascii=False, indent=2, sort_keys=True)
             temp_path.replace(self.path)
         except BaseException:
             with suppress(FileNotFoundError):

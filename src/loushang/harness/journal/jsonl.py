@@ -8,9 +8,9 @@ import re
 import stat
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager, nullcontext, suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, BinaryIO, Generic, Literal, TypeVar, cast
+from typing import TYPE_CHECKING, Any, BinaryIO, Generic, Literal, TextIO, TypeVar, cast
 
 from loushang.foundation.json import (
     JsonValueError,
@@ -25,6 +25,7 @@ from loushang.harness.journal.codec import (
 from loushang.harness.journal.types import (
     DEFAULT_JSONL_FORMAT,
     DURABLE_LOCKED_JOURNAL,
+    SORTED_UNICODE_JSONL_FORMAT,
     JournalDiagnostic,
     JournalDurabilityProfile,
     JournalFormatProfile,
@@ -81,6 +82,12 @@ class JournalLockUnavailable(BlockingIOError):
         self.path = path
 
 
+def _journal_io_path(path: Path) -> Path:
+    if os.name == "nt" and path.is_absolute() and len(path.drive) == 2:
+        return Path("\\\\?\\" + os.path.normpath(path))
+    return path
+
+
 @contextmanager
 def journal_file_lock(
     path: Path,
@@ -97,7 +104,7 @@ def journal_file_lock(
         raise TypeError("Journal lock blocking mode must be a built-in bool")
     if type(create) is not bool:
         raise TypeError("Journal lock creation mode must be a built-in bool")
-    lock_path = path.with_name(f"{path.name}{lock_suffix}")
+    lock_path = _journal_io_path(path.with_name(f"{path.name}{lock_suffix}"))
     if create:
         create_private_directory_chain(lock_path.parent)
     with _open_lock_file(lock_path, create=create) as handle:
@@ -168,18 +175,16 @@ def journal_file_read_lock(
     if type(create_lock) is not bool:
         raise TypeError("Journal read lock creation must be a built-in bool")
     if not create_lock:
-        lock_path = path.with_name(f"{path.name}{lock_suffix}")
+        lock_path = _journal_io_path(path.with_name(f"{path.name}{lock_suffix}"))
         try:
-            path.lstat()
+            _journal_io_path(path).lstat()
         except FileNotFoundError:
             try:
                 lock_path.lstat()
             except FileNotFoundError:
                 yield
                 return
-    with journal_file_lock(
-        path, mode, lock_suffix=lock_suffix, create=create_lock
-    ):
+    with journal_file_lock(path, mode, lock_suffix=lock_suffix, create=create_lock):
         yield
 
 
@@ -282,6 +287,44 @@ def read_journal_file_at(
             return ""
     if os.name != "posix" or os.open not in os.supports_dir_fd:
         raise OSError("Descriptor-relative journal reads are unavailable")
+    return _read_private_regular_text_at(
+        directory_fd,
+        name,
+        encoding=encoding,
+        private_file_error=lambda: OSError(
+            "Journal file is not a private regular file"
+        ),
+    )
+
+
+def _read_private_regular_text_at(
+    directory_fd: int,
+    name: str,
+    *,
+    encoding: str,
+    private_file_error: Callable[[], BaseException],
+) -> str:
+    """Read an already caller-validated child, retaining original FD custody.
+
+    Public Journal and compatibility capture retain their distinct name and
+    platform admission. The only projection hook constructs the metadata error;
+    open/read/Unicode/native failures propagate without a catch-all conversion.
+    """
+    with _open_private_regular_text_at(
+        directory_fd, name, encoding=encoding, private_file_error=private_file_error
+    ) as handle:
+        return "" if handle is None else handle.read()
+
+
+@contextmanager
+def _open_private_regular_text_at(
+    directory_fd: int,
+    name: str,
+    *,
+    encoding: str,
+    private_file_error: Callable[[], BaseException],
+) -> Iterator[TextIO | None]:
+    """Keep a validated child pinned while comparing or reading its contents."""
     flags = (
         os.O_RDONLY
         | getattr(os, "O_CLOEXEC", 0)
@@ -291,7 +334,8 @@ def read_journal_file_at(
     try:
         descriptor = os.open(name, flags, dir_fd=directory_fd)
     except FileNotFoundError:
-        return ""
+        yield None
+        return
     with os.fdopen(descriptor, "r", encoding=encoding) as handle:
         opened = os.fstat(handle.fileno())
         getuid = getattr(os, "getuid", None)
@@ -300,8 +344,8 @@ def read_journal_file_at(
             or opened.st_mode & 0o077
             or (callable(getuid) and opened.st_uid != getuid())
         ):
-            raise OSError("Journal file is not a private regular file")
-        return handle.read()
+            raise private_file_error()
+        yield handle
 
 
 def append_jsonl_record(
@@ -331,6 +375,7 @@ def append_jsonl_record(
                 fsync=durability.fsync,
             )
             return
+        target = _journal_io_path(target)
         create_private_directory_chain(target.parent)
         existed = target.exists()
         with target.open("a", encoding=format_profile.encoding, newline="") as handle:
@@ -373,8 +418,11 @@ def append_jsonl_records(
         bound_file=bound_file,
     ) as rooted:
         if rooted is not None:
-            rooted.append_bytes(payload.encode(format_profile.encoding), fsync=durability.fsync)
+            rooted.append_bytes(
+                payload.encode(format_profile.encoding), fsync=durability.fsync
+            )
             return
+        target = _journal_io_path(target)
         create_private_directory_chain(target.parent)
         existed = target.exists()
         with target.open("a", encoding=format_profile.encoding, newline="") as handle:
@@ -473,8 +521,9 @@ def load_jsonl(
         bound_file=bound_file,
     ) as rooted:
         raw = (
-            rooted.read_bytes().decode(format_profile.encoding) if rooted is not None
-            else target.read_text(encoding=format_profile.encoding)
+            rooted.read_bytes().decode(format_profile.encoding)
+            if rooted is not None
+            else _journal_io_path(target).read_text(encoding=format_profile.encoding)
         )
         snapshot = _decode_jsonl(
             raw,
@@ -553,13 +602,20 @@ def _decode_jsonl(
         raise ValueError("header_codec is required by the load policy")
 
     diagnostics: list[JournalDiagnostic] = []
+    duplicate_lines: list[int] | None = (
+        [] if load_policy.collect_duplicate_keys else None
+    )
     header: H | None = None
     record_lines = numbered_lines
     if load_policy.header == "required":
         line_number, line = numbered_lines[0]
         try:
             value = _load_mapping(
-                line, path=target, line_number=line_number, kind="header"
+                line,
+                path=target,
+                line_number=line_number,
+                kind="header",
+                duplicate_lines=duplicate_lines,
             )
             header = cast(JournalHeaderCodec[H], header_codec).decode_header(value)
         except JournalFileError:
@@ -610,7 +666,11 @@ def _decode_jsonl(
             continue
         try:
             value = _load_mapping(
-                line, path=target, line_number=line_number, kind="record"
+                line,
+                path=target,
+                line_number=line_number,
+                kind="record",
+                duplicate_lines=duplicate_lines,
             )
             record = record_codec.decode_record(value)
             if is_partial_tail:
@@ -668,6 +728,7 @@ def _decode_jsonl(
         header=header,
         records=tuple(records),
         diagnostics=tuple(diagnostics),
+        duplicate_key_line=duplicate_lines[0] if duplicate_lines else None,
     )
 
 
@@ -712,7 +773,9 @@ class JsonlJournal(Generic[H, R]):
         if file_io is not None and lock_factory is not None:
             raise ValueError("rooted Journal cannot use a pathname lock factory")
         self.file_io = file_io
-        if bound_file is not None and (file_io is not None or lock_factory is not None or durability.locking):
+        if bound_file is not None and (
+            file_io is not None or lock_factory is not None or durability.locking
+        ):
             raise ValueError("bound Journal requires its existing unlocked transaction")
         self.bound_file = bound_file
 
@@ -754,18 +817,40 @@ class JsonlJournal(Generic[H, R]):
             bound_file=self.bound_file,
         )
 
-    def load(self) -> JsonlSnapshot[H, R]:
+    def load(
+        self, *, load_policy: JournalLoadPolicy | None = None
+    ) -> JsonlSnapshot[H, R]:
         return load_jsonl(
             self.path,
             record_codec=self.record_codec,
             header_codec=self.header_codec,
             format_profile=self.format_profile,
             durability=self.durability,
-            load_policy=self.load_policy,
+            load_policy=self.load_policy if load_policy is None else load_policy,
             lock_factory=self.lock_factory,
             file_io=self.file_io,
             bound_file=self.bound_file,
         )
+
+
+def _externally_locked_private_records(
+    path: Path, *, record_codec: JournalRecordCodec[R]
+) -> JsonlJournal[None, R]:
+    """Use the private record format while the caller owns locking."""
+    return JsonlJournal(
+        path,
+        record_codec=record_codec,
+        format_profile=SORTED_UNICODE_JSONL_FORMAT,
+        durability=replace(DURABLE_LOCKED_JOURNAL, locking=False),
+    )
+
+
+def _load_unique_records(
+    journal: JsonlJournal[H, R], policy: JournalLoadPolicy, *, duplicate_message: str
+) -> tuple[R, ...]:
+    snapshot = journal.load(load_policy=replace(policy, collect_duplicate_keys=True))
+    snapshot.require_unique_keys(duplicate_message)
+    return snapshot.records
 
 
 def _lock_context(
@@ -795,11 +880,20 @@ def _lock_context(
 
 @contextmanager
 def _rooted_context(
-    file_io: RootedFileIO, path: Path, mode: LockMode, durability: JournalDurabilityProfile,
+    file_io: RootedFileIO,
+    path: Path,
+    mode: LockMode,
+    durability: JournalDurabilityProfile,
 ) -> Iterator[RootedFile]:
-    with file_io.bind(path, create_parent=durability.locking or mode == "exclusive", durable=durability.fsync) as rooted:
+    with file_io.bind(
+        path,
+        create_parent=durability.locking or mode == "exclusive",
+        durable=durability.fsync,
+    ) as rooted:
         if durability.locking:
-            rooted.acquire_lock(exclusive=mode == "exclusive", suffix=durability.lock_suffix)
+            rooted.acquire_lock(
+                exclusive=mode == "exclusive", suffix=durability.lock_suffix
+            )
         yield rooted
 
 
@@ -810,8 +904,29 @@ def _dump_mapping(
     if not isinstance(value, Mapping):
         raise TypeError("journal codecs must encode mappings")
     payload = require_json_mapping(dict(value), name="journal_record")
+    return _format_mapping(payload, profile)
+
+
+def encode_jsonl_record(
+    record: R,
+    *,
+    record_codec: JournalRecordCodec[R],
+    format_profile: JournalFormatProfile = DEFAULT_JSONL_FORMAT,
+) -> bytes:
+    """Format one codec-owned record for an existing immutable publication.
+
+    This is only encoding: codec admission, locking and publication stay with
+    the caller. Journal's stronger Mapping validation remains in _dump_mapping.
+    """
+    return (
+        _format_mapping(record_codec.encode_record(record), format_profile)
+        + format_profile.newline
+    ).encode(format_profile.encoding)
+
+
+def _format_mapping(value: Mapping[str, object], profile: JournalFormatProfile) -> str:
     return json.dumps(
-        payload,
+        value,
         ensure_ascii=profile.ensure_ascii,
         sort_keys=profile.sort_keys,
         separators=profile.separators,
@@ -825,9 +940,24 @@ def _load_mapping(
     path: Path,
     line_number: int,
     kind: Literal["header", "record"],
+    duplicate_lines: list[int] | None = None,
 ) -> Mapping[str, object]:
     try:
-        value = json.loads(line, parse_constant=_reject_json_constant)
+        if duplicate_lines is None:
+            value = json.loads(line, parse_constant=_reject_json_constant)
+        else:
+
+            def observe(pairs: list[tuple[str, object]]) -> dict[str, object]:
+                result: dict[str, object] = {}
+                for key, member in pairs:
+                    if key in result and not duplicate_lines:
+                        duplicate_lines.append(line_number)
+                    result[key] = member
+                return result
+
+            value = json.loads(
+                line, parse_constant=_reject_json_constant, object_pairs_hook=observe
+            )
     except ValueError as exc:
         raise JournalFileError(
             f"Journal {kind} is not valid JSON",
@@ -919,6 +1049,7 @@ def _replace_text_unlocked(
     if rooted is not None:
         rooted.atomic_write(data.encode(encoding), fsync=durability.fsync)
         return
+    target = _journal_io_path(target)
     create_private_directory_chain(target.parent)
     temp_path = target.with_name(f".{target.name}.{os.getpid()}.tmp")
     try:
@@ -995,7 +1126,7 @@ def _open_lock_file(path: Path, *, create: bool) -> Iterator[Any]:
         return
 
     if os.name == "nt":
-        with _open_windows_lock_file(path, create=create) as handle:
+        with _open_windows_regular_file(path, create=create) as handle:
             yield handle
         return
 
@@ -1152,10 +1283,10 @@ def _open_windows_file_at(
 
 
 @contextmanager
-def _open_windows_lock_file(path: Path, *, create: bool) -> Iterator[Any]:
-    """Open a regular Windows lock without following a reparse point.
+def _open_windows_regular_file(path: Path, *, create: bool) -> Iterator[Any]:
+    """Open a regular Windows file without following a reparse point.
 
-    The handle intentionally omits ``FILE_SHARE_DELETE`` so the opened lock
+    The handle intentionally omits ``FILE_SHARE_DELETE`` so the opened file
     entry cannot be replaced while held.  Parent/root anchoring requires the
     descriptor-relative APIs above; this path-based helper does not provide it.
     """
@@ -1222,7 +1353,7 @@ def _open_windows_lock_file(path: Path, *, create: bool) -> Iterator[Any]:
             or _is_link_or_reparse(opened)
             or not os.path.samestat(path_metadata, opened)
         ):
-            raise OSError("Journal lock is not a direct regular file")
+            raise OSError("Journal file is not a direct regular file")
         yield opened_handle
 
 
@@ -1276,6 +1407,7 @@ __all__ = [
     "append_jsonl_record",
     "append_jsonl_records",
     "decode_jsonl",
+    "encode_jsonl_record",
     "journal_file_lock",
     "journal_file_read_lock",
     "journal_file_lock_at",

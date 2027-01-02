@@ -1,19 +1,23 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-import loushang.coding.package_product_worker_windows_crash_supervisor_settlement as supervisor_settlement
-from loushang.coding.package_product_worker_windows_crash_cleanup_review import (
+import loushang.harness.package_product._coding_windows_worker_retirement as retirement
+import loushang.harness.package_product.worker.windows.recovery as recovery
+from loushang.harness.package_product._coding_windows_worker_retirement import (
     CodingWindowsWorkerCrashCleanupReviewV1,
+    _recovery_program,
 )
-from loushang.coding.package_product_worker_windows_crash_supervisor_settlement import (
-    _settle_crashed_supervisor_record,
-)
+from loushang.harness.package_product.worker.history import windows_proof
 from loushang.harness.worker import WorkerLaunchIdentityV1
+from loushang.harness.worker.history._windows_product_journals import (
+    settle_windows_crashed_supervisor_record,
+)
 from loushang.harness.worker.journal import WorkerSupervisorJournal
 
 
@@ -45,12 +49,12 @@ def test_windows_crash_supervisor_settles_active_process_once(tmp_path: Path) ->
         expected_record_revision=claimed.record_revision,
         expected_supervisor_epoch=identity.supervisor_epoch,
     )
-    settled = _settle_crashed_supervisor_record(journal, launching)
+    settled = settle_windows_crashed_supervisor_record(journal, launching)
     assert settled.phase == "process_settled"
     assert settled.failure_code == "windows_host_crash"
     assert settled.process_settled
     assert journal.status(identity.attempt_id) == settled
-    assert _settle_crashed_supervisor_record(journal, settled) == settled
+    assert settle_windows_crashed_supervisor_record(journal, settled) == settled
     assert journal.status(identity.attempt_id) == settled
 
 
@@ -66,7 +70,7 @@ def test_windows_crash_supervisor_preserves_prior_failure(tmp_path: Path) -> Non
         expected_supervisor_epoch=identity.supervisor_epoch,
         failure_code="prior_failure",
     )
-    settled = _settle_crashed_supervisor_record(journal, fenced)
+    settled = settle_windows_crashed_supervisor_record(journal, fenced)
     assert settled.phase == "process_settled"
     assert settled.failure_code == "prior_failure"
     assert journal.status(identity.attempt_id) == settled
@@ -167,35 +171,40 @@ def test_windows_crash_supervisor_product_keeps_transitions_inside_locks(
             ),
         )
 
-    monkeypatch.setattr(supervisor_settlement, "WindowsLocalWheelProductSessionOwner", Product)
-    monkeypatch.setattr(supervisor_settlement, "os", SimpleNamespace(name="nt"))
+    monkeypatch.setattr(windows_proof, "WindowsLocalWheelProductSessionOwner", Product)
+    monkeypatch.setattr(recovery, "os", SimpleNamespace(name="nt"))
+    monkeypatch.setattr(windows_proof, "os", recovery.os)
     monkeypatch.setattr(
-        supervisor_settlement, "_review_under_gc_guard", lambda *_a, **_k: orphan
+        recovery.WindowsProductWorkerHistoryJournals,
+        "capture_orphan_runtime",
+        lambda *_a, **_k: orphan
     )
     monkeypatch.setattr(
-        supervisor_settlement, "_crash_cleanup_history_matches", lambda _r: True
+        recovery, "_crash_cleanup_history_matches", lambda _r: True
+    )
+    operations = retirement._CRASH_STAGE
+    monkeypatch.setattr(
+        type(operations.reviews.histories.intent_records), "read_under_guard", lambda *_: intent
+    )
+    histories = replace(operations.reviews.histories, supervisor=lambda _p: Journal())
+    reviews = replace(
+        operations.reviews,
+        histories=histories,
+    )
+    program = _recovery_program()
+    assert program.stage_retirement is operations
+    program = replace(program, stage_retirement=replace(operations, reviews=reviews))
+    monkeypatch.setattr(
+        type(histories),
+        "inspect_inventory_under_guard",
+        lambda _histories, product: refreshed(product),
     )
     monkeypatch.setattr(
-        supervisor_settlement, "_read_intent_under_gc_guard", lambda *_a: intent
-    )
-    monkeypatch.setattr(
-        supervisor_settlement,
-        "open_coding_windows_product_worker_supervisor_journal",
-        lambda _p: Journal(),
-    )
-    monkeypatch.setattr(
-        supervisor_settlement,
-        "_inspect_windows_worker_recovery_inventory_under_gc_guard",
-        refreshed,
-    )
-    monkeypatch.setattr(
-        supervisor_settlement,
+        recovery,
         "observe_windows_worker_job_absent",
         lambda _job: events.append("job.absent") or True,
     )
-    settled = supervisor_settlement.settle_coding_windows_product_worker_crash_supervisor(
-        Product(), expected_review=review
-    )
+    settled = program.settle_supervisor(Product(), expected_review=review)
     assert settled is not None and settled.phase == "process_settled"
     assert events.count("supervisor.effect") == 2
     assert events.index("package.enter") < events.index("gc.enter")

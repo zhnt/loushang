@@ -4,7 +4,9 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Literal
 
-from loushang.harness.environment import resolve_platform_home
+from loushang.foundation.platform_paths import (
+    resolve_platform_home,
+)
 
 ResourceScope = Literal["temporary", "project", "user", "package", "built_in"]
 

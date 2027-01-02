@@ -6,8 +6,8 @@ import sys
 
 import pytest
 
-from loushang.coding import hosted_catalog as module
-from loushang.coding.hosted_catalog import (
+from loushang.coding.composition.plan import CODING_TRANSCRIPT_RUNTIME
+from loushang.coding.hosted.catalog import (
     CodingHostedCatalogError,
     CodingHostedSessionCatalogV1,
 )
@@ -51,7 +51,7 @@ def test_owned_catalog_real_create_busy_resume_and_close_preserves_delivered_can
 def test_owned_catalog_retains_raw_session_when_wrapper_and_cleanup_fail(tmp_path, monkeypatch, stage):
     async def scenario():
         owner, scope = catalog(tmp_path)
-        runtime = module.CODING_TRANSCRIPT_RUNTIME
+        runtime = CODING_TRANSCRIPT_RUNTIME
 
         def fail(*args, **kwargs):
             raise ValueError("test wrapper failed")
@@ -60,7 +60,10 @@ def test_owned_catalog_retains_raw_session_when_wrapper_and_cleanup_fail(tmp_pat
             raise OSError("test cleanup unavailable")
 
         with monkeypatch.context() as patch:
-            patch.setattr(module, "_OwnedHostedTranscript" if stage == "manager" else "_Candidate", fail)
+            if stage == "manager":
+                patch.setattr(owner._owned_transcript_type, "__init__", fail)
+            else:
+                patch.setattr(owner, "_candidate_type", fail)
             patch.setattr(runtime._binder, "dispose", failed_cleanup)
             with pytest.raises(ValueError, match="wrapper failed") as failure:
                 await owner.create_candidate(_intent(scope))
@@ -153,7 +156,7 @@ import asyncio, sys
 from pathlib import Path
 from loushang.apphost import SessionCreateRequestV1
 from loushang.appserver.protocol import SessionScopeV1
-from loushang.coding.hosted_catalog import CodingHostedScopeV1, CodingHostedSessionCatalogV1
+from loushang.coding.hosted.catalog import CodingHostedScopeV1, CodingHostedSessionCatalogV1
 from loushang.harness.transcript.writer_lease import TranscriptWriterError
 async def main():
     root = Path(sys.argv[1])

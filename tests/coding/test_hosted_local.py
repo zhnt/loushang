@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import time
 from dataclasses import replace
 
@@ -22,7 +23,8 @@ from loushang.appserver.protocol import (
     SessionSnapshotRequestV1,
     TurnTextV1,
 )
-from loushang.coding.hosted_local import CodingLocalCommandV1, CodingLocalLaunchV1
+from loushang.coding.hosted.local import CodingLocalCommandV1, CodingLocalLaunchV1
+from loushang.coding.hosted.managed.local import CodingManagedLocalCommandV1
 
 from ._hosted_product_child import scripted_stream
 from .test_hosted_bootstrap import _launch
@@ -44,6 +46,22 @@ def _model():
             input=("text",), context_window=128000, max_tokens=4096
         ),
     )
+
+
+def test_local_command_constructors_expose_their_original_parameters():
+    ordinary = inspect.signature(CodingLocalCommandV1).parameters
+    managed = inspect.signature(CodingManagedLocalCommandV1).parameters
+    common = (
+        "launch", "model", "stream_fn", "tools", "startup_timeout", "settlement_timeout",
+    )
+    runtime_factory = "package_product_runtime_factory_for_session"
+    assert tuple(ordinary) == (*common, runtime_factory)
+    assert tuple(managed) == (*common, "output_capture_factory", runtime_factory)
+    assert managed["launch"].annotation == "CodingManagedLocalLaunchV1"
+    assert ordinary[runtime_factory].annotation == (
+        "CodingHostedProductRuntimeFactoryForSession | None"
+    )
+    assert managed[runtime_factory].annotation == ordinary[runtime_factory].annotation
 
 
 def test_G16_PRODUCT_launch_rejects_shared_storage_and_does_not_create_files(tmp_path):
@@ -73,7 +91,7 @@ def test_local_command_keeps_product_runtime_selection_lazy_and_trusted(tmp_path
             package_product_runtime_factory_for_session=select,
         )
         factory = command._attempt._request.foreground.session_factory
-        assert factory._package_product_runtime_factory_for_session is select
+        assert factory._runtime_factory is select
         assert called == []
         await command.close()
         assert not tuple(tmp_path.iterdir())
@@ -84,7 +102,6 @@ def test_local_command_keeps_product_runtime_selection_lazy_and_trusted(tmp_path
 def test_local_command_product_selection_failure_never_uses_legacy_materializer(
     tmp_path, monkeypatch
 ):
-    import loushang.coding.bootstrap as coding_bootstrap
 
     legacy_calls = []
     selected = []
@@ -97,7 +114,7 @@ def test_local_command_product_selection_failure_never_uses_legacy_materializer(
         selected.append(manager.get_header().conversation_id)
         return None
 
-    monkeypatch.setattr(coding_bootstrap, "_default_package_materializer", reject_legacy)
+    monkeypatch.setattr("loushang.harness.session._startup.workspace.resolve_session_package_install_root", reject_legacy)
 
     async def scenario():
         root = tmp_path.resolve()

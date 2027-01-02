@@ -136,7 +136,9 @@ def test_G16_BOUNDARIES_native_io_is_confined_to_explicit_local_adapter() -> Non
     source = (root / "local.py").read_text()
     # LMUX-M0 §17 reviewed two-stage owner delta from 0351f8b0: 392 -> 463.
     # Preserve the previous allowance; no other file or native boundary is exempt.
-    assert len(source.splitlines()) <= 450 + 71
+    # Host First checks empty scopes against the actual managed Mux factory.
+    # The reviewed app-only forward adds 39 lines to the same listener owner.
+    assert len(source.splitlines()) <= 450 + 71 + 1 + 39
     # LMUX §78 routes the close-control family through the original peer owner.
     assert len((root / "_local_peer.py").read_text().splitlines()) <= 244
     assert '_LOOPBACK = "127.0.0.1"' in source
@@ -165,7 +167,10 @@ def test_G16_BOUNDARIES_native_io_is_confined_to_explicit_local_adapter() -> Non
 def test_G16_BOUNDARIES_local_apphost_edge_uses_public_application_capabilities() -> None:
     source = Path("src/loushang/apphost/local.py")
     # LMUX-M0 §17 reviewed staged startup/synchronous fence: 247 -> 327.
-    assert len(source.read_text().splitlines()) <= 300 + 80
+    # A48 adds the reviewed outer application lifetime to this same owner.
+    # Exact receiver cost: 380 -> 581; retain every dependency/native guard below.
+    # Seven lines wire the optional app credential through this existing owner.
+    assert len(source.read_text().splitlines()) <= 300 + 80 + 201 + 7
     tree = ast.parse(source.read_text())
     external = {
         node.module for node in ast.walk(tree)
@@ -195,17 +200,25 @@ def test_G16_BOUNDARIES_local_apphost_edge_uses_public_application_capabilities(
 
 def test_G16_BOUNDARIES_product_bootstrap_is_shared_without_transport_or_default_activation() -> None:
     from loushang.coding.cli.hosted import CodingHostedLaunchV1 as LegacyLaunch
-    from loushang.coding.hosted_bootstrap import CodingHostedLaunchV1
+    from loushang.coding.hosted.bootstrap import CodingHostedLaunchV1
 
     assert LegacyLaunch is CodingHostedLaunchV1
-    bootstrap = Path("src/loushang/coding/hosted_bootstrap.py").read_text()
+    bootstrap = Path('src/loushang/coding/hosted/bootstrap.py').read_text()
     for forbidden in ("LocalAppServerV1", "InheritedStdioTransportV1", "HostedLocalRuntimeV1", "sys.argv", "import subprocess"):
         assert forbidden not in bootstrap
     command = Path("src/loushang/coding/cli/mux.py").read_text()
-    assert 'expected_product_id="coding"' in command
-    assert '"stop_requested"' in command and '"--yes"' in command
+    client_control = Path(
+        "src/loushang/apphost/integrations/_foreground_client_control.py"
+    ).read_text()
+    launch = Path("src/loushang/apphost/integrations/_foreground_launch.py").read_text()
+    assert "build_local_mux_parser," in command and 'product_id="coding"' in command
+    assert "return run_local_mux_entry(" in command
+    assert "args = parser.parse_args(argv)" in client_control
+    assert "_LocalMuxClientCommand[ShellT](" in client_control
+    assert "expected_product_id=product_id" in client_control
+    assert '"stop_requested"' in client_control and '"--yes"' in launch
     for source in ("src/loushang/coding/cli/__main__.py", "src/loushang/coding/cli/application.py", "src/loushang/coding/ui/cli.py",
-                   "src/loushang/coding/bootstrap.py", "src/loushang/coding/__init__.py"):
+                   'src/loushang/coding/composition/bootstrap.py', "src/loushang/coding/__init__.py"):
         text = Path(source).read_text()
         assert "hosted_bootstrap" not in text and "hosted_local" not in text
         assert "coding.cli.mux" not in text
@@ -216,7 +229,7 @@ def test_G16_BOUNDARIES_product_bootstrap_is_shared_without_transport_or_default
 def test_managed_staging_keeps_exact_optional_signatures_and_sync_fence():
     from loushang.apphost.local import HostedLocalRuntimeV1
     from loushang.appserver.local import LocalAppServerV1
-    from loushang.coding.hosted_local import CodingLocalCommandV1
+    from loushang.coding.hosted.local import CodingLocalCommandV1
 
     for owner in (HostedLocalRuntimeV1, LocalAppServerV1, CodingLocalCommandV1):
         parameters = inspect.signature(owner.prepare).parameters
@@ -238,7 +251,12 @@ def test_G16_BOUNDARIES_shell_borrows_only_semantics_and_owns_no_native_connecti
     # LMUX reviewed capability help/completion and stale-result fencing:
     # shell +72, screen +22 versus da820585; same four owners and import guards.
     # R2.1 stable execution recovery and approval projection add 79 net lines.
-    assert sum(len(path.read_text().splitlines()) for path in paths) <= 950 + 72 + 22 + 79
+    # Hosted Session commands (bb5ba7903/b74a99709) add 48 lines of
+    # input routing, completion, read-only details and model picker presentation.
+    # ARD-022 adds one refresh call, one help line and two footer lines.
+    assert sum(len(path.read_text().splitlines()) for path in paths) <= 950 + 72 + 22 + 79 + 48 + 4
+    assert len((root / "shell.py").read_text().splitlines()) <= 666 + 1
+    assert len((root / "_shell_screen.py").read_text().splitlines()) <= 305 + 3
     picker = root / "session_picker.py"
     assert len(picker.read_text().splitlines()) <= 450
     paths.append(picker)
@@ -249,7 +267,7 @@ def test_G16_BOUNDARIES_shell_borrows_only_semantics_and_owns_no_native_connecti
     # consuming the retained 32-line margin and increasing the cap by 63.
     assert len(binding.read_text().splitlines()) <= 150 + 63
     paths.append(binding)
-    for name in ("request_presentation.py", "theme.py"):
+    for name in ("request_presentation.py", "theme.py", "jobs.py"):
         neutral = root.parent / "conversation" / name
         assert len(neutral.read_text().splitlines()) <= 60
         paths.append(neutral)

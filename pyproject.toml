@@ -13,6 +13,7 @@ dependencies = [
   "authlib>=1.6,<2",
   "cryptography<49; sys_platform == 'darwin' and platform_machine == 'x86_64'",
   "httpx>=0.28,<1",
+  "joserfc>=1.7.4,<2",
   "markdown-it-py>=4.2,<5",
   "openai>=2.30.0",
   "packaging>=24,<27",
@@ -28,10 +29,10 @@ loushang-hosted = "loushang.coding.cli.hosted:main"
 loushang-hosted-tui = "loushang.coding.cli.hosted_client:main"
 loushang-mux = "loushang.coding.cli.mux:main"
 lmux = "loushang.coding.cli.lmux:main"
-loushang-plugin = "loushang.plugin.__main__:main"
-loushang-coding-plugin-smoke = "loushang.coding.plugin_author_smoke:main"
-loushang-coding-extension = "loushang.coding.extension_author:main"
-loushang-coding-plugin-status = "loushang.coding.plugin_support_status:main"
+loushang-plugin = "loushang.coding.authoring.plugin_cli:main"
+loushang-coding-plugin-smoke = "loushang.coding.authoring.plugin_smoke:main"
+loushang-coding-extension = "loushang.coding.authoring.extension:main"
+loushang-coding-plugin-status = "loushang.coding.plugin_manager.support_status:main"
 loushang-package-cutover = "loushang.coding.cli.package_cutover:main"
 loushang-package-gc = "loushang.coding.cli.package_gc:main"
 loushang-package-repair = "loushang.coding.cli.package_repair:main"
@@ -40,6 +41,7 @@ loushang-worker-native = "loushang.coding.cli.package_worker_native:main"
 loushang-worker-windows-candidate = "loushang.coding.cli.package_worker_windows_candidate:main"
 
 [project.optional-dependencies]
+ppt = ["python-pptx>=1.0.2,<2"]
 dev = [
   "pytest>=8,<9",
   "pytest-cov>=7,<8",
@@ -104,7 +106,11 @@ package-dir = {"" = "src"}
 where = ["src"]
 
 [tool.setuptools.package-data]
+"loushang.coding.workflow" = ["packages/*/plugin.json", "packages/*/*.py"]
 "loushang" = ["py.typed"]
+"loushang.coding" = ["*.pyi"]
+"loushang.coding.package" = ["*.pyi"]
+"loushang.coding.plugin_manager" = ["*.pyi"]
 "loushang.ai.model" = ["models.json"]
 "loushang.hosting" = ["native/*.c"]
 "loushang.coding._plugins.coding_lsp_default" = [

@@ -9,6 +9,7 @@ __pycache__/
 # Distribution / packaging
 .Python
 build/
+!/scripts/build/
 develop-eggs/
 dist/
 downloads/
@@ -20,6 +21,7 @@ parts/
 sdist/
 var/
 wheels/
+!/src/loushang/plugin/artifacts/wheels/
 share/python-wheels/
 *.egg-info/
 .installed.cfg
@@ -243,3 +245,6 @@ __marimo__/
 
 # loushang config
 .loushang-sessions
+
+# macOS Finder metadata
+.DS_Store

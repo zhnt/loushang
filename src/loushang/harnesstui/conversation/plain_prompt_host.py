@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-import inspect
 import time
 import traceback
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, Generic, TextIO, TypeVar
+
+from loushang.harness.host.product_host import dispose_runtime_or_session
 
 FailureStateT = TypeVar("FailureStateT")
 TurnT = TypeVar("TurnT")
@@ -103,11 +104,7 @@ async def run_plain_prompt_host(
     propagate and prevent disposal rather than being silently swallowed.
     """
 
-    unsubscribe = _no_cleanup
-    exit_code = 0
-    try:
-        await run.ports.prepare()
-        unsubscribe = run.ports.subscribe()
+    async def submit() -> int:
         turn_count = len(run.prompts)
         for turn_index, prompt in enumerate(run.prompts):
             exit_code = await _run_plain_prompt_turn(
@@ -117,19 +114,10 @@ async def run_plain_prompt_host(
                 turn_count=turn_count,
             )
             if exit_code != 0:
-                break
-    except Exception as error:
-        _present_exception(run, error)
-        exit_code = 1
-    finally:
-        unsubscribe()
-        if run.dispose:
-            try:
-                await run.ports.dispose()
-            except Exception as error:
-                _present_exception(run, error)
-                exit_code = 1
-    return exit_code
+                return exit_code
+        return 0
+
+    return await _run_prompt_lifecycle(run, submit)
 
 
 async def run_plain_prompt_plan_host(
@@ -155,16 +143,28 @@ async def run_plain_prompt_plan_host(
             raise PlainPromptTurnFailure
         run.ports.render_worked(run.now() - started_at)
 
+    async def submit() -> int:
+        await run.ports.submit_plan(run.turns, before_turn, after_turn)
+        return 0
+
+    return await _run_prompt_lifecycle(run, submit, rendered_failure=PlainPromptTurnFailure)
+
+
+async def _run_prompt_lifecycle(
+    run: PreparedPlainPromptRun[FailureStateT] | PreparedPlainPromptPlanRun[TurnT, FailureStateT],
+    submit: Callable[[], Awaitable[int]],
+    *,
+    rendered_failure: type[Exception] | None = None,
+) -> int:
     unsubscribe = _no_cleanup
     exit_code = 0
     try:
         await run.ports.prepare()
         unsubscribe = run.ports.subscribe()
-        await run.ports.submit_plan(run.turns, before_turn, after_turn)
-    except PlainPromptTurnFailure:
-        exit_code = 1
+        exit_code = await submit()
     except Exception as error:
-        _present_plan_exception(run, error)
+        if rendered_failure is None or not isinstance(error, rendered_failure):
+            _present_exception(run, error)
         exit_code = 1
     finally:
         unsubscribe()
@@ -172,7 +172,7 @@ async def run_plain_prompt_plan_host(
             try:
                 await run.ports.dispose()
             except Exception as error:
-                _present_plan_exception(run, error)
+                _present_exception(run, error)
                 exit_code = 1
     return exit_code
 
@@ -227,34 +227,9 @@ def session_messages(session: object) -> list[object]:
 
 def session_identity(session: object) -> str:
     """Resolve a stable session id from standard Product session shapes."""
+    from loushang.harness.session.bindings import prompt_session_id
 
-    session_id = _safe_getattr(session, "session_id", None)
-    if isinstance(session_id, str) and session_id:
-        return session_id
-    session_manager = getattr(session, "session_manager", None)
-    get_header = getattr(session_manager, "get_header", None)
-    if callable(get_header):
-        try:
-            header = get_header()
-        except Exception:
-            header = None
-        conversation_id = _safe_getattr(header, "conversation_id", None)
-        if isinstance(conversation_id, str) and conversation_id:
-            return conversation_id
-    return "session"
-
-
-async def dispose_runtime_or_session(runtime: object, session: object) -> None:
-    """Dispose a Product runtime, falling back to its session."""
-
-    disposer = getattr(runtime, "dispose", None)
-    if not callable(disposer):
-        disposer = getattr(session, "dispose", None)
-    if not callable(disposer):
-        return
-    result = disposer()
-    if inspect.isawaitable(result):
-        await result
+    return prompt_session_id(session)
 
 
 async def _run_plain_prompt_turn(
@@ -275,21 +250,7 @@ async def _run_plain_prompt_turn(
 
 
 def _present_exception(
-    run: PreparedPlainPromptRun[FailureStateT],
-    error: Exception,
-) -> None:
-    run.ports.render_error(str(error) or error.__class__.__name__)
-    if run.verbose:
-        traceback.print_exception(
-            type(error),
-            error,
-            error.__traceback__,
-            file=run.stderr,
-        )
-
-
-def _present_plan_exception(
-    run: PreparedPlainPromptPlanRun[TurnT, FailureStateT],
+    run: PreparedPlainPromptRun[FailureStateT] | PreparedPlainPromptPlanRun[TurnT, FailureStateT],
     error: Exception,
 ) -> None:
     run.ports.render_error(str(error) or error.__class__.__name__)

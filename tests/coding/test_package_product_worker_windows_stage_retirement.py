@@ -7,20 +7,19 @@ from pathlib import Path
 
 import pytest
 
-from loushang.coding import (
-    package_product_worker_windows_stage_retirement as retirement,
+import loushang.harness.package_product.worker.windows.retirement as retirement_owner
+from loushang.harness.package_product import (
+    _coding_windows_worker_retirement as retirement,
 )
-from loushang.coding.package_product_worker_windows_launch_intent import (
+from loushang.harness.package_product._coding_windows_worker_launch_intent import (
     CodingWindowsWorkerLaunchIntentV1,
 )
-from loushang.coding.package_product_worker_windows_recovery_inventory import (
+from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
     CodingWindowsWorkerRecoveryAttemptV1,
 )
-from loushang.coding.package_product_worker_windows_stage_retirement import (
+from loushang.harness.package_product._coding_windows_worker_retirement import (
     CodingWindowsWorkerStageRetirementError,
     CodingWindowsWorkerStageRetirementReceiptV1,
-)
-from loushang.coding.package_product_worker_windows_stage_review import (
     CodingWindowsWorkerStageReviewV1,
 )
 
@@ -55,12 +54,19 @@ def test_stage_retirement_bridges_exact_identity_to_native_delete(
         calls: list[tuple[int, tuple[int, int, int, int, int], bool]] = []
 
         def capture(
-            value: int, *, expected_identity: tuple[int, int, int, int, int], directory: bool
+            value: int,
+            *,
+            expected_identity: tuple[int, int, int, int, int],
+            directory: bool,
         ) -> None:
             calls.append((value, expected_identity, directory))
 
-        monkeypatch.setattr(retirement, "windows_delete_open_entry", capture)
-        retirement._delete_open_stage_entry(
+        from loushang.harness.worker.payload import (
+            _windows_stage_retirement as stage_io,
+        )
+
+        monkeypatch.setattr(stage_io, "windows_delete_open_entry", capture)
+        retirement._NORMAL_STAGE_RETIREMENT.physical().delete_open_stage_entry(
             descriptor, expected=expected, directory=directory
         )
         assert calls == [
@@ -79,7 +85,7 @@ def test_stage_retirement_bridges_exact_identity_to_native_delete(
         with pytest.raises(
             CodingWindowsWorkerStageRetirementError, match="file_changed"
         ):
-            retirement._delete_open_stage_entry(
+            retirement._NORMAL_STAGE_RETIREMENT.physical().delete_open_stage_entry(
                 descriptor,
                 expected=(expected[0], expected[1] + 1, *expected[2:]),
                 directory=directory,
@@ -129,7 +135,7 @@ def test_windows_worker_stage_retirement_refuses_noncanonical_receipt() -> None:
 
 def test_windows_worker_retirement_inventory_counts_orphaned_receipts() -> None:
     attempt = "7" * 32
-    assert retirement._retirement_attempt_ids_from_names(
+    assert retirement._NORMAL_STAGE_RETIREMENT.attempt_ids_from_names(
         (
             "unrelated-product.json",
             f"worker-stage-retire-{attempt}.json",
@@ -158,7 +164,7 @@ def test_windows_worker_retirement_inventory_rejects_foreign_names(name: str) ->
         CodingWindowsWorkerStageRetirementError,
         match="coding_worker_stage_retirement_artifact_invalid",
     ):
-        retirement._retirement_attempt_ids_from_names((name,))
+        retirement._NORMAL_STAGE_RETIREMENT.attempt_ids_from_names((name,))
 
 
 def test_windows_worker_retired_history_requires_all_owner_fingerprints(
@@ -209,19 +215,28 @@ def test_windows_worker_retired_history_requires_all_owner_fingerprints(
         launch_identity_fingerprint=intent.identity_fingerprint,
         launch_stage_identity=intent.stage_identity,
     )
-    monkeypatch.setattr(retirement, "_read_review", lambda *_: review)
-    monkeypatch.setattr(retirement, "_read_receipt", lambda *_: receipt)
-    monkeypatch.setattr(retirement, "_read_root_delete_intent", lambda *_: receipt)
-    monkeypatch.setattr(retirement, "_read_intent_under_gc_guard", lambda *_: intent)
-    monkeypatch.setattr(retirement, "_partial_retirement_artifact_present", lambda *_: False)
-    retirement._require_completed_retirement_under_gc_guard(None, attempt)  # type: ignore[arg-type]
+    monkeypatch.setattr(type(retirement._NORMAL_STAGE_RETIREMENT.records), "read_start", lambda *_: review)
+    monkeypatch.setattr(type(retirement._NORMAL_STAGE_RETIREMENT.records), "read_receipt", lambda *_: receipt)
+    monkeypatch.setattr(
+        type(retirement._NORMAL_STAGE_RETIREMENT.records), "read_root_intent", lambda *_: receipt
+    )
+    operations = retirement._NORMAL_STAGE_RETIREMENT
+    monkeypatch.setattr(
+        type(operations.reviews.histories.intent_records), "read_under_guard", lambda *_: intent
+    )
+    monkeypatch.setattr(
+        retirement_owner,
+        "has_other_windows_worker_retirement_artifact",
+        lambda *_: False,
+    )
+    operations.require_completed(None, attempt)  # type: ignore[arg-type]
     with pytest.raises(
         CodingWindowsWorkerStageRetirementError,
         match="coding_worker_stage_retirement_history_unverified",
     ):
-        retirement._require_completed_retirement_under_gc_guard(  # type: ignore[arg-type]
+        operations.require_completed(  # type: ignore[arg-type]
             None, replace(attempt, native_receipt_fingerprint="0" * 64)
         )
-    monkeypatch.setattr(retirement, "_read_root_delete_intent", lambda *_: None)
+    monkeypatch.setattr(type(retirement._NORMAL_STAGE_RETIREMENT.records), "read_root_intent", lambda *_: None)
     with pytest.raises(CodingWindowsWorkerStageRetirementError):
-        retirement._require_completed_retirement_under_gc_guard(None, attempt)  # type: ignore[arg-type]
+        operations.require_completed(None, attempt)  # type: ignore[arg-type]

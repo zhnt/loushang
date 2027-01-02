@@ -1,0 +1,51 @@
+"""Compatibility exports for migration.inventory."""
+
+from .migration import evidence as _evidence
+from .migration import inventory as _inventory
+from .migration.evidence import _BindingT as _BindingT
+from .migration.evidence import _BuiltinIntentT as _BuiltinIntentT
+from .migration.inventory import _BuiltinReviewT as _BuiltinReviewT
+from .migration.inventory import _DisabledReviewT as _DisabledReviewT
+from .migration.inventory import _LegacySourceT as _LegacySourceT
+
+LEGACY_REVIEW_DIGEST = _evidence.LEGACY_REVIEW_DIGEST
+LEGACY_REVIEW_ID = _evidence.LEGACY_REVIEW_ID
+LegacyInventoryEvidence = _evidence.LegacyInventoryEvidence
+LegacyInventoryFacts = _evidence.LegacyInventoryFacts
+LegacyRemovedBinding = _evidence.LegacyRemovedBinding
+LegacyReviewPreparation = _evidence.LegacyReviewPreparation
+_InstalledState = _evidence._InstalledState
+_LegacyReviewConfiguration = _evidence._LegacyReviewConfiguration
+_LegacyReviewSource = _evidence._LegacyReviewSource
+_LegacyReviewWorkspaceConfiguration = _evidence._LegacyReviewWorkspaceConfiguration
+_LegacyScopedDisable = _evidence._LegacyScopedDisable
+
+LegacyBuiltinReviewRecord = _inventory.LegacyBuiltinReviewRecord
+LegacyDisabledReviewRecord = _inventory.LegacyDisabledReviewRecord
+LegacyInventoryReader = _inventory.LegacyInventoryReader
+LegacyReviewWireSelections = _inventory.LegacyReviewWireSelections
+LegacySnapshotReview = _inventory.LegacySnapshotReview
+LegacySourceReviewRecord = _inventory.LegacySourceReviewRecord
+_BindingHead = _inventory._BindingHead
+_LegacyBuiltinIntent = _inventory._LegacyBuiltinIntent
+_LegacyFencedReviewRecord = _inventory._LegacyFencedReviewRecord
+_LegacyReviewSettings = _inventory._LegacyReviewSettings
+_builtin_snapshot_members = _inventory._builtin_snapshot_members
+_matches_binding = _inventory._matches_binding
+_review_wire_list = _inventory._review_wire_list
+admit_legacy_builtin_snapshot = _inventory.admit_legacy_builtin_snapshot
+classify_legacy_builtin_snapshot = _inventory.classify_legacy_builtin_snapshot
+classify_legacy_installations = _inventory.classify_legacy_installations
+legacy_disabled_plugins_wire = _inventory.legacy_disabled_plugins_wire
+legacy_fence_removal_operation_id = _inventory.legacy_fence_removal_operation_id
+legacy_operation_digest = _inventory.legacy_operation_digest
+legacy_record_digest = _inventory.legacy_record_digest
+legacy_review_scalar_schema = _inventory.legacy_review_scalar_schema
+legacy_review_selection_wire = _inventory.legacy_review_selection_wire
+prove_removed_legacy_bindings = _inventory.prove_removed_legacy_bindings
+reacquire_legacy_bound_wheel = _inventory.reacquire_legacy_bound_wheel
+reacquire_legacy_inventory_source = _inventory.reacquire_legacy_inventory_source
+read_legacy_disabled_plugins = _inventory.read_legacy_disabled_plugins
+read_legacy_lock_and_desired = _inventory.read_legacy_lock_and_desired
+valid_legacy_builtin_intent = _inventory.valid_legacy_builtin_intent
+valid_legacy_disable_selections = _inventory.valid_legacy_disable_selections

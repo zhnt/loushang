@@ -1,23 +1,30 @@
+"""Route prepared workspace actions through session admission, policy and audit."""
+
 from __future__ import annotations
 
 import hashlib
 import inspect
 import json
 import logging
+import re
+import shlex
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any, TypeVar, cast
+from typing import Any, Protocol, TypeVar, cast
 
+from loushang.agent.types import current_tool_run
 from loushang.harness.approval import ApprovalResolver, approval_actor_id
 from loushang.harness.authorization import (
     EffectiveExecutionProfile,
     ExecutionAuthorizationError,
     resolve_effective_execution_profile,
 )
+from loushang.harness.authorization.execution_profile import execution_path_is_covered
 from loushang.harness.effects import (
     FilesystemEffect,
+    ProcessEffect,
     ToolEffect,
     effect_snapshot,
 )
@@ -48,6 +55,18 @@ WorkspaceActionObservation = Callable[
     object | Awaitable[object],
 ]
 
+
+class CommandScope(Protocol):
+    async def wait_for_batch_command(
+        self, action: PreparedToolAction, context: AuthorizedToolContext,
+    ) -> None: ...
+
+    async def execute(
+        self, action: AuthorizedToolAction, context: AuthorizedToolContext,
+        invoke: Callable[[AuthorizedToolContext], Awaitable[T]],
+    ) -> T: ...
+
+
 @dataclass(frozen=True, slots=True)
 class WorkspaceToolAuthorizationGateway:
     """Session-owned Policy/Approval gateway for protected tool actions."""
@@ -55,6 +74,7 @@ class WorkspaceToolAuthorizationGateway:
     policy_evaluator: ToolPolicyEvaluator | None
     approval_resolver: ApprovalResolver | None = None
     execution_environment: object | None = None
+    commands: CommandScope | None = None
 
     async def execute(
         self,
@@ -65,13 +85,14 @@ class WorkspaceToolAuthorizationGateway:
         ],
         context: AuthorizedToolContext,
     ) -> T:
-        return await _execute_authorized_tool_action(
+        if self.commands is not None:
+            await self.commands.wait_for_batch_command(prepared, context)
+        action = await _authorize_workspace_tool_action(
             self.policy_evaluator,
             tool_name=prepared.tool_name,
             arguments=prepared.authorization_arguments,
             execution_arguments=prepared.execution_arguments,
             effects=prepared.effects,
-            executor=lambda action: handler(action, context),
             cwd=prepared.cwd,
             policy_subject=prepared.policy_subject,
             approval_resolver=self.approval_resolver,
@@ -89,17 +110,29 @@ class WorkspaceToolAuthorizationGateway:
             ),
         )
 
+        async def invoke(bound: AuthorizedToolContext) -> T:
+            return await _run_authorized_action(
+                action, executor=lambda admitted: handler(admitted, bound),
+                tool_call_id=context.tool_call_id, audit_sink=context.event_sink,
+            )
+
+        if self.commands is not None:
+            return await self.commands.execute(action, context, invoke)
+        return await invoke(context)
+
 
 def create_workspace_tool_execution_host(
     *,
     policy_evaluator: ToolPolicyEvaluator,
     approval_resolver: ApprovalResolver | None = None,
     execution_environment: object | None = None,
+    commands: CommandScope | None = None,
 ) -> ToolExecutionHost:
     """Compose the one live Workspace Gateway owned by an execution scope."""
 
     return ToolExecutionHost(
         WorkspaceToolAuthorizationGateway(
+            commands=commands,
             policy_evaluator=policy_evaluator,
             approval_resolver=approval_resolver,
             execution_environment=execution_environment,
@@ -170,6 +203,7 @@ async def _authorize_workspace_tool_action(
         tool_call_id=tool_call_id,
         audit_sink=audit_sink,
         audit_context=audit_context,
+        refusal_key=lambda: _refusal_key(action, policy_subject),
         execution_environment=execution_environment,
     )
     effective = (
@@ -234,6 +268,20 @@ async def _execute_authorized_tool_action(
         execution_environment=execution_environment,
         execution_profile_ceiling=execution_profile_ceiling,
     )
+    return await _run_authorized_action(
+        action, executor=executor, on_authorized=on_authorized,
+        tool_call_id=tool_call_id, audit_sink=audit_sink,
+    )
+
+
+async def _run_authorized_action(
+    action: AuthorizedToolAction,
+    *,
+    executor: WorkspaceActionExecutor[T],
+    tool_call_id: str | None,
+    audit_sink: Any,
+    on_authorized: WorkspaceActionObservation | None = None,
+) -> T:
     try:
         _revalidate_authorized_action(action)
         if on_authorized is not None:
@@ -241,6 +289,10 @@ async def _execute_authorized_tool_action(
             if inspect.isawaitable(hook_result):
                 await hook_result
         _revalidate_authorized_action(action)
+        # A review may have taken minutes. Its real decision remains in the audit log.
+        run = current_tool_run.get()
+        if run is not None and run.steering_pending():
+            raise RuntimeError("Not executed. Read the new user input before proceeding.")
     except BaseException as error:
         await _emit_audit_event(
             audit_sink,
@@ -320,6 +372,10 @@ async def _execute_authorized_workspace_tool_action(
     """Revalidate one immutable action immediately before invoking its executor."""
 
     _revalidate_authorized_action(action)
+    # The audit sink above may itself have suspended.
+    run = current_tool_run.get()
+    if run is not None and run.steering_pending():
+        raise RuntimeError("Not executed. Read the new user input before proceeding.")
     result = executor(action)
     if inspect.isawaitable(result):
         return await cast(Awaitable[T], result)
@@ -392,6 +448,55 @@ async def _emit_audit_event(
     result = audit_sink(snapshot_audit_event(event))
     if inspect.isawaitable(result):
         await result
+
+
+def _relative_name(path: str) -> str:
+    """Drop only redundant leading ./, never resolve links or collapse .. components."""
+    while path.startswith("./") and len(path) > 2 and path[2] != "/":
+        path = path[2:]
+    return path
+
+
+def _refusal_key(action: AuthorizedToolAction, subject: ToolPolicySubject | None) -> str:
+    """Match narrowly equivalent refusals. Never use this key for grants or execution."""
+    args = dict(action.authorization_arguments)
+    effects = action.effects
+    path = args.get("path")
+    if action.tool_name in {"read", "write", "edit"} and isinstance(path, str):
+        args["path"] = _relative_name(path)
+        effects = tuple(
+            FilesystemEffect(e.operation, tuple(map(_relative_name, e.paths)))
+            if isinstance(e, FilesystemEffect) else e for e in effects
+        )
+    elif action.tool_name == "bash" and isinstance(command := args.get("command"), str):
+        # Expansions, redirections, compound commands and ambiguous quoting stay exact.
+        if not re.fullmatch(r"""[a-zA-Z0-9_./ ,=+'":-]+""", command):
+            return action.fingerprint
+        try:
+            words = shlex.split(command)
+        except ValueError:
+            return action.fingerprint
+        if not words or not re.fullmatch(r"[a-zA-Z0-9_./+-]+", words[0]):
+            return action.fingerprint
+        if subject and subject.command and (
+            not subject.command.normalization_complete or subject.command.dialect != "posix"
+        ):
+            return action.fingerprint
+        for key in ("timeout", "timeout_seconds", "timeoutSeconds"):
+            args.pop(key, None)
+        if words[0] == "rm" and len(words) >= 2 and words[1:-1] in ([], ["--"]):
+            # Only one non-option operand. A second -- can itself be a filename.
+            target = _relative_name(words[-1])
+            if target and not target.startswith("-"):
+                words = ["rm", target]
+        args["command"] = shlex.join(words)
+        if effects:
+            if len(effects) != 1 or not isinstance(effects[0], ProcessEffect) or effects[0].command[-1] != command:
+                return action.fingerprint
+            effects = (ProcessEffect((*effects[0].command[:-1], args["command"])),)
+    else:
+        return action.fingerprint
+    return _fingerprint(action.tool_name, args, action.cwd, effects=effects)
 
 
 def _fingerprint(
@@ -470,7 +575,7 @@ def _validate_path_authority(
     if not isinstance(fallback_path_value, str):
         return
     path = Path(fallback_path_value).resolve(strict=False)
-    if any(path == root or path.is_relative_to(root) for root in profile.denied_roots):
+    if execution_path_is_covered(path, profile.denied_roots):
         raise ExecutionAuthorizationError(f"path is denied by execution profile: {path}")
     roots = (
         profile.readable_roots
@@ -479,7 +584,7 @@ def _validate_path_authority(
         if tool_name in {"write", "edit"}
         else ()
     )
-    if roots and any(path == root or path.is_relative_to(root) for root in roots):
+    if execution_path_is_covered(path, roots):
         return
     if tool_name in {"read", "grep", "find", "ls", "write", "edit"}:
         raise ExecutionAuthorizationError(
@@ -494,14 +599,11 @@ def _validate_one_path(
     profile: EffectiveExecutionProfile,
 ) -> None:
     path = Path(path_value).resolve(strict=False)
-    if any(
-        path == root or path.is_relative_to(root)
-        for root in profile.denied_roots
-    ):
+    if execution_path_is_covered(path, profile.denied_roots):
         raise ExecutionAuthorizationError(
             f"path is denied by execution profile: {path}"
         )
-    if roots and any(path == root or path.is_relative_to(root) for root in roots):
+    if execution_path_is_covered(path, roots):
         return
     raise ExecutionAuthorizationError(
         f"path is outside the authorized roots: {path}"

@@ -83,7 +83,7 @@ def test_synthetic_product_emits_exact_recipe_without_tools():
 @pytest.mark.parametrize("last", [0, 6, 7, 127])
 def test_real_product_projection_matches_recipe_window(last):
     from loushang.ai.types import UserMessage
-    from loushang.coding.hosted_session import CodingRealHostedSessionV1
+    from loushang.coding.hosted.session import CodingRealHostedSessionV1
 
     async def check():
         messages = []
@@ -97,12 +97,13 @@ def test_real_product_projection_matches_recipe_window(last):
             finally:
                 await response.aclose()
         # Exercise the real pure projection without opening a Session/store.
-        owner = SimpleNamespace(
-            _session=SimpleNamespace(messages=messages, session_name="History", is_streaming=False),
-            _revision=last + 1,
-            identity=SimpleNamespace(continuity_id="history-recipe"),
+        owner = object.__new__(CodingRealHostedSessionV1)
+        owner._session = SimpleNamespace(
+            messages=messages, session_name="History", is_streaming=False, session_manager=None,
         )
-        snapshot = CodingRealHostedSessionV1.project_snapshot(owner)
+        owner._projection = SimpleNamespace(revision=last + 1)
+        owner._user_choice = SimpleNamespace(pending=None)
+        snapshot = owner.project_snapshot()
         assert snapshot.title == "History"
         records = [[record.kind.value, record.text] for record in snapshot.records]
         validate_history_window(records, last)

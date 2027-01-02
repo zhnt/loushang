@@ -49,7 +49,7 @@ class _FailingSettingsManager(_SettingsManager):
 
 
 def test_apply_model_selection_persists_global_default_after_runtime_switch() -> None:
-    from loushang.coding.model_selection import apply_model_selection
+    from loushang.coding.interaction.model_selection import apply_model_selection
 
     session = _Session()
     detail = SimpleNamespace(
@@ -73,7 +73,7 @@ def test_apply_model_selection_persists_global_default_after_runtime_switch() ->
 
 def test_apply_model_selection_writes_global_settings_not_project(tmp_path) -> None:
     from loushang.coding.control import SettingsManager
-    from loushang.coding.model_selection import apply_model_selection
+    from loushang.coding.interaction.model_selection import apply_model_selection
 
     session = _Session()
     global_settings_path = tmp_path / "global-settings.json"
@@ -102,7 +102,7 @@ def test_apply_model_selection_writes_global_settings_not_project(tmp_path) -> N
 
 
 def test_apply_model_selection_does_not_persist_when_runtime_switch_fails() -> None:
-    from loushang.coding.model_selection import apply_model_selection
+    from loushang.coding.interaction.model_selection import apply_model_selection
 
     session = _FailingSession()
 
@@ -122,7 +122,7 @@ def test_apply_model_selection_does_not_persist_when_runtime_switch_fails() -> N
 def test_apply_model_selection_reports_persistence_failure_after_runtime_switch() -> (
     None
 ):
-    from loushang.coding.model_selection import apply_model_selection
+    from loushang.coding.interaction.model_selection import apply_model_selection
 
     session = _Session()
     session.settings_manager = _FailingSettingsManager()
@@ -138,3 +138,21 @@ def test_apply_model_selection_reports_persistence_failure_after_runtime_switch(
     assert result.selection == selection
     assert isinstance(result.persistence_error, OSError)
     assert session.settings_manager.default_model_calls == [(selection, "global")]
+
+
+def test_selecting_model_without_level_preserves_that_routes_saved_level(tmp_path) -> None:
+    from loushang.coding.control import SettingsManager
+
+    path = tmp_path / "settings.json"
+    first = ModelSelection("openai", "responses", "gpt-5.4")
+    second = ModelSelection("openai", "another-endpoint", "gpt-5.4")
+    writer = SettingsManager(global_settings_path=path)
+    other_writer = SettingsManager(global_settings_path=path)
+
+    writer.set_default_model_preference(first, thinking_level="high")
+    other_writer.set_default_model_preference(first)
+    assert other_writer.get_settings().thinking_level == "high"
+
+    writer.set_default_model_preference(second)
+    saved = SettingsManager(global_settings_path=path).get_settings()
+    assert (saved.default_model, saved.thinking_level) == (second, None)

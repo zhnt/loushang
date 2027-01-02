@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Gate warm import-graph latency for a long-lived Coding process."""
+"""Gate warm import-graph latency in a long-lived process."""
 
 from __future__ import annotations
 
@@ -10,11 +10,11 @@ from pathlib import Path
 from statistics import median
 from time import perf_counter
 
-from loushang.coding.arch import (
-    ImportFactCache,
+from loushang.harness.tools.workspace.import_graph.analysis import (
     ImportGraphAnalyzer,
     query_import_graph,
 )
+from loushang.harness.tools.workspace.import_graph.cache import ImportFactCache
 
 BENCHMARK_SCHEMA_VERSION = 1
 

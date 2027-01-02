@@ -16,6 +16,8 @@ from loushang.harness.resources._catalog_records import (
     ResourceCatalogSnapshot,
     fingerprint_catalog_value,
 )
+from loushang.harness.resources._skill_discovery_evidence import SkillDiscoveryEvidence
+from loushang.harness.resources.diagnostics import resource_diagnostic
 from loushang.harness.resources.types import (
     ExtensionDescriptor,
     PromptFragmentDescriptor,
@@ -97,6 +99,7 @@ class ResourceCatalogProjection:
     cwd: Path
     selected_bindings: tuple[ResourceProjectionDescriptorBinding, ...]
     projection_fingerprint: str
+    discovery_evidence: SkillDiscoveryEvidence | None = None
 
     def __post_init__(self) -> None:
         if self.catalog_generation < 1:
@@ -147,6 +150,37 @@ class ResourceCatalogProjection:
                 extensions.append(cast(ExtensionDescriptor, descriptor))
             elif binding.resource_kind == "theme":
                 themes.append(cast(ThemeDescriptor, descriptor))
+        if self.discovery_evidence is not None:
+            incomplete = sum(
+                item.status != "complete_within_policy"
+                for item in self.discovery_evidence.coverage
+            )
+            pruned = sum(item.pruned for item in self.discovery_evidence.coverage)
+            if incomplete:
+                diagnostics.append(
+                    resource_diagnostic(
+                        code="skill_discovery_incomplete",
+                        message=f"Skill discovery is incomplete for {incomplete} roots; unavailable Skills were omitted.",
+                    )
+                )
+            if pruned:
+                diagnostics.append(
+                    resource_diagnostic(
+                        code="skill_discovery_depth_pruned",
+                        message=f"Skill discovery skipped {pruned} directories below the configured depth boundary.",
+                    )
+                )
+            if any(
+                item.reason == "legacy_project_skills_ignored"
+                for source in self.discovery_evidence.sources
+                for item in source.diagnostics
+            ):
+                diagnostics.append(
+                    resource_diagnostic(
+                        code="legacy_project_skills_ignored",
+                        message="Project skills/ is no longer discovered automatically; move selected Skills to .agents/skills/ or .loushang/skills/.",
+                    )
+                )
         return ResourceSnapshot(
             cwd=self.cwd,
             active_context_descriptors=tuple(contexts),
@@ -194,12 +228,17 @@ def project_resource_catalog(
     catalog_snapshot: ResourceCatalogSnapshot,
     cwd: Path,
     descriptor_bindings: tuple[ResourceProjectionDescriptorBinding, ...],
+    discovery_evidence: SkillDiscoveryEvidence | None = None,
 ) -> ResourceCatalogProjection:
     """Derive one immutable view exclusively from Catalog effective entries."""
 
     if not isinstance(catalog_snapshot, ResourceCatalogSnapshot):
         raise TypeError("Resource projection requires a Catalog snapshot")
-    if not catalog_snapshot.complete:
+    if discovery_evidence is not None:
+        discovery_evidence.validate_for(catalog_snapshot)
+    if discovery_evidence is None and (
+        not catalog_snapshot.complete or catalog_snapshot.catalog_contract_version != 2
+    ):
         _raise_projection("incomplete_catalog_snapshot")
     if not isinstance(cwd, Path):
         raise TypeError("Resource projection cwd must be a Path")
@@ -248,6 +287,7 @@ def project_resource_catalog(
         catalog_generation=catalog_snapshot.catalog_generation,
         catalog_snapshot_fingerprint=catalog_snapshot.snapshot_fingerprint,
         cwd=cwd,
+        discovery_evidence=discovery_evidence,
         selected_bindings=selected_tuple,
         projection_fingerprint=_projection_fingerprint(
             catalog_generation=catalog_snapshot.catalog_generation,

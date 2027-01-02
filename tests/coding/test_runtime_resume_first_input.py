@@ -12,33 +12,39 @@ from loushang.ai.json_codec import serialize_message
 from loushang.ai.model import Auth, Capabilities, Model
 from loushang.ai.prepared_request import PreparedModelRequest
 from loushang.ai.types import UserMessage
-from loushang.coding import bootstrap
-from loushang.coding.composition_sets import resolve_coding_composition_set
-from loushang.coding.package_product_runtime import (
+from loushang.coding.composition import bootstrap
+from loushang.coding.composition.sets import resolve_coding_composition_set
+from loushang.coding.control.sandbox import coding_workspace_execution_profile
+from loushang.coding.package.product_runtime import (
     CodingFencedProductApplicationSelection,
 )
-from loushang.coding.resume_activation_attempt import (
-    CodingActivationAttemptV1,
-    CodingResumeRecoveryRequired,
-)
-from loushang.coding.resume_activation_plan import build_session_activation_plan
-from loushang.coding.resume_binding import inspect_coding_runtime_binding
-from loushang.coding.resume_history import read_coding_resume_snapshot
-from loushang.coding.resume_input_lookup import coding_resume_input_record_digest
-from loushang.coding.resume_model_outcome import observe_coding_resume_model_outcome
-from loushang.coding.resume_permission_confirmation import (
-    CodingResumePermissionConfirmation,
-    coding_resume_permission_request,
-)
+from loushang.coding.resume.activation_plan import build_session_activation_plan
 from loushang.coding.runtime.agent_session_runtime import AgentSessionRuntime
-from loushang.coding.sandbox import coding_workspace_execution_profile
-from loushang.coding.session_manager import SessionManager
+from loushang.coding.session.manager import SessionManager
 from loushang.harness.approval import DenyApprovalResolver, InteractiveApprovalResolver
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.permissions import PermissionProfilePolicyEvaluator
+from loushang.harness.session._coding_resume_history import read_coding_resume_snapshot
+from loushang.harness.session._coding_resume_model_outcome import (
+    observe_coding_resume_model_outcome,
+)
 from loushang.harness.session.request_evidence import RESOURCE_EVIDENCE_METADATA_KEY
 from loushang.harness.tools.workspace.factory import workspace_tool_runtime_settings
+from loushang.harness.transcript._coding_resume_attempt import (
+    CodingActivationAttemptV1,
+    CodingResumeRecoveryRequired,
+)
+from loushang.harness.transcript._coding_resume_binding import (
+    inspect_coding_runtime_binding,
+)
+from loushang.harness.transcript._coding_resume_input_lookup import (
+    coding_resume_input_record_digest,
+)
 from loushang.harness.transcript.jsonl_file import load_agent_transcript_file
+from tests.coding.resume_permission_support import (
+    CodingResumePermissionConfirmation,
+    coding_resume_permission_request,
+)
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Linux owned Resume Writer")
 
@@ -67,7 +73,7 @@ def test_root_first_input_uses_native_model_transport_once(tmp_path, monkeypatch
         context_file = tmp_path / "AGENTS.md"
         if mode == "agents_changed":
             context_file.write_text("OLD workspace instruction.\n")
-        skill = tmp_path / "skills" / "review" / "SKILL.md"
+        skill = tmp_path / ".agents" / "skills" / "review" / "SKILL.md"
         if mode == "skill_changed":
             skill.parent.mkdir(parents=True)
             skill.write_text("---\nname: review\ndescription: Review\n---\nOLD review instruction.\n")
@@ -203,7 +209,7 @@ def test_root_first_input_uses_native_model_transport_once(tmp_path, monkeypatch
                 await prepared.run_first_input()
             assert path.read_bytes() == committed
             assert not requests
-            assert not candidate._coding_resume_dispatch_claimed
+            assert not candidate._resume_dispatch_claimed
             await prepared.consume()
             assert root.current_session is candidate
             component_checks = []
@@ -257,11 +263,11 @@ def test_root_first_input_uses_native_model_transport_once(tmp_path, monkeypatch
             elif mode == "epoch_selection_fenced":
                 with pytest.raises(RuntimeError, match="Resume epoch is unavailable"):
                     await prepared.run_first_input()
-                assert not candidate._coding_resume_dispatch_claimed
+                assert not candidate._resume_dispatch_claimed
             elif mode == "component_publication_missing":
                 with pytest.raises(RuntimeError, match="component publication is unavailable"):
                     await prepared.run_first_input()
-                assert not candidate._coding_resume_dispatch_claimed
+                assert not candidate._resume_dispatch_claimed
             elif mode in {"workspace_changed", "epoch_control_changed"}:
                 # Replace an original owner's real directory, then restore it
                 # before native cleanup. Paths do not preserve its authority.
@@ -273,7 +279,7 @@ def test_root_first_input_uses_native_model_transport_once(tmp_path, monkeypatch
                 try:
                     with pytest.raises(ValueError, match=expected):
                         await prepared.run_first_input()
-                    assert not candidate._coding_resume_dispatch_claimed
+                    assert not candidate._resume_dispatch_claimed
                 finally:
                     target.rmdir()
                     retained.rename(target)

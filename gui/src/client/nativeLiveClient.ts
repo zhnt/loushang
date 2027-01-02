@@ -1,4 +1,12 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { validateGoalProgress } from "../../contracts/goalProgress";
+import { validateUserChoice } from "../../contracts/userChoice";
+import { resourceResult } from "./sessionResources";
+import type { SessionOperationPort } from "./sessionOperations";
+import { ApprovalResponses } from "./approvalResponses";
+import { validateInteractiveGoalRecovery } from "../../contracts/interactiveGoalRecovery";
+import { validateInteractiveGoal, validateInteractiveGoalReview } from "../../contracts/interactiveGoal";
+import { goalStartReceipt, unknownGoalStart } from "./goalStartReceipt";
 import { thinkingLevels, type ThinkingLevel } from "./model";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
@@ -13,6 +21,8 @@ import type {
   ClientEvent,
   ClientSnapshot,
   ConversationMessage,
+  ControlReceipt,
+  PendingApproval,
   ExecutionProjection,
   HarnessClientUiPort,
   SessionSnapshot,
@@ -23,7 +33,11 @@ interface NativeInitialSnapshot {
   readonly connectionEpoch: string;
   readonly serviceInstanceId: string;
   readonly muxSpace: MuxSpaceV1;
-  readonly sessions: readonly ExecutionSessionSnapshotV1[];
+  readonly sessions: readonly NativeSessionSnapshot[];
+}
+
+interface NativeSessionSnapshot extends ExecutionSessionSnapshotV1 {
+  readonly pendingApprovals?: readonly PendingApproval[];
 }
 
 interface NativeMemberEvents {
@@ -50,11 +64,12 @@ const TERMINAL_EXECUTION_STATUSES = new Set<ExecutionStatusV1>([
 const APP_ERROR_CODES = new Set([
   "invalid_request", "not_found", "already_exists", "already_attached", "product_mismatch",
   "revision_conflict", "snapshot_required", "stale_attachment", "attachment_lagged",
-  "session_unavailable", "operation_unavailable", "cleanup_incomplete", "service_closed",
+  "resource_unavailable", "image_input_unsupported", "resource_input_committed",
+  "session_unavailable", "operation_unavailable", "permission_denied", "workspace_preview_binary", "workspace_preview_too_large", "workspace_registration_failed", "cleanup_incomplete", "service_closed",
 ]);
 
 export async function nativeLiveAvailable(): Promise<boolean> {
-  return isTauri() && await invoke<boolean>("live_readonly_available");
+  return isTauri() && await invoke<boolean>("live_connection_available");
 }
 
 export function createNativeLiveClient(): HarnessClientUiPort {
@@ -73,7 +88,16 @@ export function createNativeLiveClient(): HarnessClientUiPort {
   const snapshotListeners = new Set<(snapshot: ClientSnapshot) => void>();
   const connectionListeners = new Set<(state: "disconnected" | "resync-required") => void>();
 
+  const publish = (value: ClientSnapshot) => {
+    for (const listener of snapshotListeners) listener(value);
+  };
+  const sessionOperation: SessionOperationPort = (scope, operation) =>
+    invoke("live_session_operation", { input: { ...scope, operation } });
+  const approvals = new ApprovalResponses(publish, sessionOperation);
+
   const notifyConnection = (state: "disconnected" | "resync-required") => {
+    approvals.disconnected();
+    current = null;
     for (const listener of connectionListeners) listener(state);
   };
 
@@ -90,8 +114,7 @@ export function createNativeLiveClient(): HarnessClientUiPort {
       session.executions.revision,
     ]));
     if (deliveredInitial) {
-      const projected = projectSnapshot(next);
-      for (const listener of snapshotListeners) listener(projected);
+      publish(approvals.project(projectSnapshot(next)));
     } else {
       resolveInitial(next);
     }
@@ -114,8 +137,7 @@ export function createNativeLiveClient(): HarnessClientUiPort {
       sequence = next.sequence;
       contentCursors = next.contentCursors;
       executionRevisions = next.executionRevisions;
-      const projected = projectSnapshot(next.snapshot);
-      for (const listener of snapshotListeners) listener(projected);
+      if (deliveredInitial) publish(approvals.project(projectSnapshot(next.snapshot)));
     } catch {
       notifyConnection("resync-required");
     }
@@ -149,7 +171,7 @@ export function createNativeLiveClient(): HarnessClientUiPort {
         rejectInitial(new Error("The native live connection failed."));
         notifyConnection("resync-required");
       }));
-      await invoke("start_live_readonly");
+      await invoke("start_live_connection");
     } catch (error) {
       for (const unlisten of unlisteners) unlisten();
       rejectInitial(error instanceof Error ? error : new Error("Unable to start native live connection."));
@@ -167,7 +189,7 @@ export function createNativeLiveClient(): HarnessClientUiPort {
       await ensureStarted();
       if (current) {
         deliveredInitial = true;
-        return projectSnapshot(current);
+        return approvals.project(projectSnapshot(current));
       }
       let timer = 0;
       const timeout = new Promise<never>((_resolve, reject) => {
@@ -177,11 +199,12 @@ export function createNativeLiveClient(): HarnessClientUiPort {
         );
       });
       try {
-        const snapshot = await Promise.race([initial, timeout]);
+        await Promise.race([initial, timeout]);
         deliveredInitial = true;
         // A round or reconnect can arrive between resolving the first snapshot
         // and this continuation. Never overwrite that newer accepted state.
-        return projectSnapshot(current ?? snapshot);
+        if (!current) throw new Error("The native live connection changed.");
+        return approvals.project(projectSnapshot(current));
       } finally {
         window.clearTimeout(timer);
       }
@@ -199,7 +222,73 @@ export function createNativeLiveClient(): HarnessClientUiPort {
     },
     async requestResync() {
       await ensureStarted();
-      await invoke("resync_live_readonly");
+      approvals.disconnected();
+      current = null;
+      await invoke("resync_live_connection");
+    },
+    async createInteractiveGoal(input) {
+      const source = current;
+      if (source?.serviceInstanceId !== input.serviceInstanceId || source.connectionEpoch !== input.connectionEpoch) return null;
+      const result = await invoke<unknown>("live_interactive_goal_create", { input });
+      return result === null ? null : validateInteractiveGoal(result);
+    },
+    async controlInteractiveGoal(input) {
+      const source = current;
+      if (source?.serviceInstanceId !== input.serviceInstanceId || source.connectionEpoch !== input.connectionEpoch) return null;
+      const result = await invoke<unknown>("live_interactive_goal_command", { input });
+      return result === null ? null : validateInteractiveGoal(result);
+    },
+    async interactiveGoalRecovery(input) {
+      const source = current;
+      if (source?.serviceInstanceId !== input.serviceInstanceId || source.connectionEpoch !== input.connectionEpoch) return null;
+      const result = await invoke<unknown>("live_interactive_goal_recovery", { input });
+      return result === null ? null : validateInteractiveGoalRecovery(result);
+    },
+    async interactiveGoalReview(input) {
+      const source = current;
+      if (source?.serviceInstanceId !== input.serviceInstanceId || source.connectionEpoch !== input.connectionEpoch) return null;
+      const result = await invoke<unknown>("live_interactive_goal_review", { input });
+      return result === null ? null : validateInteractiveGoalReview(result);
+    },
+    async submitInteractiveGoalReview(input) {
+      const source = current;
+      if (source?.serviceInstanceId !== input.serviceInstanceId || source.connectionEpoch !== input.connectionEpoch) return null;
+      const result = await invoke<unknown>("live_interactive_goal_review_submit", { input });
+      return result === null ? null : validateInteractiveGoal(result);
+    },
+    async interactiveGoalStatus(input) {
+      const source = current;
+      if (source?.serviceInstanceId !== input.serviceInstanceId || source.connectionEpoch !== input.connectionEpoch) return null;
+      const result = await invoke<unknown>("live_interactive_goal_status", { input });
+      return result === null ? null : validateInteractiveGoal(result);
+    },
+    async goalProgress(sessionId, executionId) {
+      const serviceInstanceId = current?.serviceInstanceId;
+      if (!serviceInstanceId) return null;
+      const result = await invoke<unknown>("live_goal_progress", { input: { sessionId, executionId, serviceInstanceId } });
+      return result === null ? null : validateGoalProgress(result, executionId);
+    },
+    async startGoal(input, expectedInstanceId) {
+      const serviceInstanceId = current?.serviceInstanceId;
+      const unknown = unknownGoalStart(input.submissionId);
+      if (!serviceInstanceId || (expectedInstanceId && expectedInstanceId !== serviceInstanceId)) return unknown;
+      try {
+        const result = await invoke("live_goal_start", { input: { ...input, serviceInstanceId } });
+        return goalStartReceipt(result, input.submissionId);
+      } catch {
+        return unknown;
+      }
+    },
+    sessionOperation,
+    recheckApproval: approvals.recheck,
+    async sessionResource(sessionId, query) {
+      return resourceResult(await invoke("live_session_resource", { sessionId, query }));
+    },
+    async findSubmission(sessionId, submissionId, serviceInstanceId) {
+      const result = await invoke<{ accepted: boolean; reason?: string; executionId?: string }>(
+        "live_find_submission", { sessionId, submissionId, serviceInstanceId },
+      );
+      return { ...result, submissionId };
     },
     async submitText(input) {
       const receipt = await invoke<{ accepted: boolean; reason?: string | null; executionId?: string | null }>("live_submit_text", { input });
@@ -209,6 +298,13 @@ export function createNativeLiveClient(): HarnessClientUiPort {
         executionId: receipt.executionId ?? undefined,
         reason: receipt.reason ?? undefined,
       };
+    },
+    respondInteraction(sessionId, interactionId, outcome) {
+      return approvals.respond(sessionId, interactionId, (connectionEpoch) =>
+        invoke<ControlReceipt>("live_respond_interaction", {
+          input: { sessionId, interactionId, outcome, connectionEpoch },
+        }),
+      );
     },
     async interrupt(sessionId) {
       const executionId = current
@@ -221,7 +317,8 @@ export function createNativeLiveClient(): HarnessClientUiPort {
       return { accepted: receipt.accepted, reason: receipt.reason ?? undefined };
     },
     async createSession(input) {
-      const value = object(await invoke("live_create_session", { input }));
+      const value = object(await invoke(input.compositionSet === undefined ? "live_create_session" : "live_create_composed_session", { input }));
+      if (value.rejected === true) return { rejected: true };
       return { sessionId: identifier(value.sessionId) };
     },
     async sessionModels(sessionId) {
@@ -253,9 +350,11 @@ export function validateSessionModels(value: unknown): SessionModels {
   if (root.thinking === undefined) return { currentId: root.currentId, models };
   const { currentLevel, availableLevels } = object(root.thinking);
   const validLevel = (level: unknown): level is ThinkingLevel => thinkingLevels.some((known) => known === level);
-  if (root.currentId === null || !validLevel(currentLevel) || !Array.isArray(availableLevels)
+  if (root.currentId === null || (currentLevel !== null && !validLevel(currentLevel))
+    || !Array.isArray(availableLevels) || availableLevels.length === 0
     || availableLevels.length > thinkingLevels.length || !availableLevels.every(validLevel)
-    || new Set(availableLevels).size !== availableLevels.length || !availableLevels.includes(currentLevel)) {
+    || new Set(availableLevels).size !== availableLevels.length
+    || (currentLevel !== null && !availableLevels.includes(currentLevel))) {
     throw new Error("session thinking settings");
   }
   return { currentId: root.currentId, models, thinking: { currentLevel, availableLevels } };
@@ -285,11 +384,16 @@ function validateInitialSnapshot(value: unknown): NativeInitialSnapshot {
   const sessions = root.sessions.map((raw, index) => {
     const session = object(raw);
     if (identifier(session.serviceInstanceId) !== serviceInstanceId) throw new Error("instance");
+    for (const key of ["supportsGoalProgress", "supportsGoalStart", "supportsInteractiveGoal", "supportsInteractiveGoalCommands", "supportsInteractiveGoalRecovery"]) {
+      if (key in session && session[key] !== true) throw new Error("Goal capability");
+    }
+    if (session.supportsInteractiveGoalCommands && !session.supportsInteractiveGoal) throw new Error("interactive Goal capability");
     const source = object(session.source);
     const sourceSnapshot = object(source.source);
     if ("submissionMode" in sourceSnapshot && sourceSnapshot.submissionMode !== "execution") {
       throw new Error("submission mode");
     }
+    if ("userChoice" in sourceSnapshot) validateUserChoice(sourceSnapshot.userChoice);
     const sourceIdentity = identity(sourceSnapshot.identity);
     if (sourceIdentity.sessionId !== members[index].session.sessionId) throw new Error("identity");
     const cursor = decimal(sourceSnapshot.cursor);
@@ -301,6 +405,22 @@ function validateInitialSnapshot(value: unknown): NativeInitialSnapshot {
     for (const rawRecord of sourceSnapshot.records) {
       const record = object(rawRecord);
       if (!["user", "assistant", "status", "error"].includes(String(record.kind))) throw new Error("record kind");
+      if (record.recordId !== undefined) {
+        const id = boundedString(record.recordId, 512, false);
+        if (Array.from(id).some((char) => {
+          const code = char.charCodeAt(0);
+          return code < 32 || (code >= 127 && code <= 159);
+        })) throw new Error("record identifier");
+      }
+      if (record.submissionId !== undefined) {
+        if (!record.recordId || record.kind !== "user") throw new Error("record submission");
+        identifier(record.submissionId);
+      }
+      if (record.resourceIds !== undefined && (record.kind !== "user" || !record.recordId
+        || !Array.isArray(record.resourceIds) || record.resourceIds.length > 16
+        || record.resourceIds.some((id) => typeof id !== "string" || !/^[a-f0-9]{64}$/.test(id)))) {
+        throw new Error("record resources");
+      }
       transcriptLength += [...boundedString(record.text, 262_144, true)].length;
     }
     if (transcriptLength > 65_536) throw new Error("transcript budget");
@@ -317,7 +437,10 @@ function validateInitialSnapshot(value: unknown): NativeInitialSnapshot {
     const latestTerminal = executions.latestTerminal === null ? null : validateExecutionState(executions.latestTerminal);
     if (active && TERMINAL_EXECUTION_STATUSES.has(active.status)) throw new Error("active execution");
     if (latestTerminal && !TERMINAL_EXECUTION_STATUSES.has(latestTerminal.status)) throw new Error("terminal execution");
-    return raw as ExecutionSessionSnapshotV1;
+    return {
+      ...raw as ExecutionSessionSnapshotV1,
+      pendingApprovals: validatePendingApprovals(session.pendingApprovals, sourceIdentity.sessionId),
+    };
   });
   return {
     connectionEpoch,
@@ -402,6 +525,19 @@ function validateEventRound(
   return { snapshot, sequence, contentCursors, executionRevisions };
 }
 
+function validatePendingApprovals(value: unknown, sessionId: string): PendingApproval[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || value.length > 16) throw new Error("pending approvals");
+  const ids = new Set<string>();
+  return value.map((raw) => {
+    const item = object(raw);
+    const interactionId = identifier(item.interactionId);
+    if (ids.has(interactionId)) throw new Error("duplicate approval");
+    ids.add(interactionId);
+    return { sessionId, interactionId, text: text(item.text, 262_144), status: "pending" };
+  });
+}
+
 function validateConnectionState(value: unknown): NativeConnectionState {
   const root = object(value);
   const state = root.state;
@@ -454,17 +590,27 @@ export function projectNativeEventRound(initial: unknown, round: unknown): Clien
 
 function projectSession(
   initial: NativeInitialSnapshot,
-  snapshot: ExecutionSessionSnapshotV1,
+  snapshot: NativeSessionSnapshot,
   memberId: string,
   memberIndex: number,
 ): SessionSnapshot {
   const source = snapshot.source.source;
-  const messages: ConversationMessage[] = source.records.map((record, index) => ({
-    id: `live-${source.identity.sessionId}-${index}`,
-    role: record.kind === "user" || record.kind === "status" ? record.kind : "assistant",
-    content: record.text,
-    phase: record.kind === "error" ? "failed" as const : "complete" as const,
-  }));
+  const messages = source.records.map((record, index): ConversationMessage => {
+    // Interpret only Host notices. Identical text in a normal reply is still a reply.
+    const systemNotice = record.kind === "status" && record.text === "Sending a message resumes the session runtime."
+      ? "resumesRuntime"
+      : record.kind === "status" && record.text === "Turn interrupted." ? "interrupted"
+      : record.kind === "error" && record.text === "Assistant response failed." ? "responseFailed" : undefined;
+    return {
+      id: record.recordId ?? `live-${source.identity.sessionId}-${index}`,
+      resourceIds: record.resourceIds,
+      submissionId: record.submissionId,
+      role: record.kind === "error" ? "status" : record.kind,
+      content: record.text,
+      systemNotice,
+      phase: record.kind === "error" ? "failed" : systemNotice === "interrupted" ? "interrupted" : "complete",
+    };
+  });
   if (snapshot.source.draft) {
     messages.push({
       id: `live-${source.identity.sessionId}-draft`,
@@ -496,32 +642,45 @@ function projectSession(
       applicationId: initial.serviceInstanceId,
       muxId: initial.muxSpace.muxSpaceId,
       memberId,
+      continuityId: source.identity.continuityId,
       sessionId: source.identity.sessionId,
       source: "live",
     },
     messages,
     execution: projectExecution(snapshot),
+    latestTerminalExecution: snapshot.executions.latestTerminal
+      ? projectExecution(snapshot, snapshot.executions.latestTerminal) : null,
+    supportsGoalProgress: snapshot.supportsGoalProgress,
+    supportsGoalStart: snapshot.supportsGoalStart,
+    supportsInteractiveGoal: snapshot.supportsInteractiveGoal,
+    supportsInteractiveGoalCommands: snapshot.supportsInteractiveGoalCommands,
+    supportsInteractiveGoalRecovery: snapshot.supportsInteractiveGoalRecovery,
+    pendingApprovals: snapshot.pendingApprovals ?? [],
+    userChoice: source.userChoice,
     documents: [],
     run: null,
     changeSet: null,
   };
 }
 
-function projectExecution(snapshot: ExecutionSessionSnapshotV1): ExecutionProjection | null {
-  const state = snapshot.executions.active ?? snapshot.executions.latestTerminal;
+function projectExecution(
+  snapshot: ExecutionSessionSnapshotV1,
+  state = snapshot.executions.active ?? snapshot.executions.latestTerminal,
+): ExecutionProjection | null {
   const observation = snapshot.source.observation;
   const id = state?.executionId ?? observation.executionId;
-  if (!id) return null;
   const status = state?.status ?? observation.status;
-  if (!status) return null;
+  if (!id || !status) return null;
+  const matchingObservation = [observation, snapshot.executions.quiescent]
+    .find((entry) => entry.executionId === id);
   return {
     id,
-    errorCode: state?.outcome?.errorCode ?? undefined,
     status,
+    errorCode: state?.outcome?.errorCode ?? undefined,
     revision: state?.revision ?? 0,
     interruptRequested: state?.interruptRequested ?? false,
-    sourceStatus: observation.status === "accepted" ? null : observation.status,
-    finalCursor: observation.finalCursor,
+    sourceStatus: matchingObservation?.status === "accepted" ? null : matchingObservation?.status ?? null,
+    finalCursor: matchingObservation?.finalCursor ?? null,
     truncated: snapshot.source.truncated,
   };
 }

@@ -13,12 +13,12 @@ from dataclasses import dataclass, replace
 from typing import Any, Literal, NotRequired, Protocol, TypedDict
 
 from loushang.ai.types import ToolCall
-from loushang.harness.diagnostics.service import DiagnosticsService
-from loushang.harness.effects import ProcessEffect
-from loushang.harness.environment import (
+from loushang.foundation.host_environment import (
     HostEnvironment,
     LocalHostEnvironmentProbe,
 )
+from loushang.harness.diagnostics.service import DiagnosticsService
+from loushang.harness.effects import ProcessEffect
 from loushang.harness.policy import (
     build_tool_policy_subject,
     shell_command_policy_subject,
@@ -44,6 +44,7 @@ from .bash import (
     ExecServiceBashOperations,
     _BashAuthorizedHandler,
     _build_exec_request,
+    _command_arguments,
 )
 from .builtin_renderers import render_bash_call, render_bash_result
 from .types import ToolDefinition
@@ -105,7 +106,7 @@ class _ShellActionAdapter:
         call: ToolCall,
         context: ToolCallContext,
     ) -> PreparedToolAction:
-        arguments = dict(getattr(call, "arguments"))
+        arguments = _command_arguments(call, context)
         command = arguments.get("command")
         if not isinstance(command, str) or not command.strip():
             raise TypeError("command must be a non-empty string")
@@ -230,6 +231,7 @@ def _shell_provider_parameters() -> dict[str, Any]:
         "type": "object",
         "properties": {
             "command": {"type": "string"},
+            "cwd": {"type": "string"},
             "timeout": {"type": "number"},
         },
         "required": ["command"],
@@ -288,6 +290,9 @@ def create_shell_tool_definition(
     is_windows = resolved_environment.os_family == "windows"
     return ToolDefinition(
         name="shell",
+        # The Session admits one workspace command at a time. Schedule the
+        # batch in order so sibling calls cannot race for that slot.
+        execution_mode="sequential",
         label="PowerShell" if is_windows else "Shell",
         description=(
             "Execute a PowerShell script through the workspace exec service. "

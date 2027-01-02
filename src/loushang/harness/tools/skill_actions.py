@@ -340,7 +340,13 @@ async def execute_managed_skill_action(
             for task in tasks:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
-            await handle.terminate()
+            try:
+                # Cancellation before the writer's first step skips its finally
+                # block. Deliver EOF before waiting for a child reading stdin.
+                if writer_task.cancelled():
+                    await handle.close_stdin()
+            finally:
+                await handle.terminate()
             raise
         return ManagedSkillActionResult(
             return_code=exit_status.return_code,

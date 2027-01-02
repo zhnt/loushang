@@ -4,7 +4,6 @@
 
 from __future__ import annotations
 
-from importlib import import_module
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -652,15 +651,9 @@ _EXPORT_MODULES = {
 
 
 def __getattr__(name: str) -> Any:
-    """Resolve a public symbol without eagerly loading the whole profile."""
+    from loushang.harness.sdk_surface import resolve_sdk_export
 
-    try:
-        module_name = _EXPORT_MODULES[name]
-    except KeyError as exc:
-        raise AttributeError(f"module {__name__!r} has no attribute {name!r}") from exc
-    value = getattr(import_module(module_name), name)
-    globals()[name] = value
-    return value
+    return resolve_sdk_export(name, _EXPORT_MODULES, globals())
 
 
 def __dir__() -> list[str]:

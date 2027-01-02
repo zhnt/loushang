@@ -6,12 +6,13 @@ import time
 from collections.abc import Awaitable, Callable, Coroutine, Mapping, Sequence
 from contextlib import AbstractContextManager, suppress
 from dataclasses import dataclass, replace
-from typing import Any, TypeVar
+from typing import Any, Literal, TypeVar
 
 from loushang.agent.model_transport import (
     is_prepared_request_conformant,
     is_synthetic_model_transport,
 )
+from loushang.agent.pending_work import PendingWork
 from loushang.agent.tool_output import (
     STRICT_JSON_TOOL_OUTPUT_PROJECTOR,
     ToolOutputProjectionError,
@@ -28,6 +29,9 @@ from loushang.agent.types import (
     BeforeToolCallContext,
     ModelCallPreparation,
     StreamFn,
+    ToolExecutionEndEvent,
+    ToolRun,
+    current_tool_run,
 )
 from loushang.ai.api import stream
 from loushang.ai.event_stream import EventStream
@@ -66,22 +70,17 @@ def agent_loop(
     stream = _create_agent_stream()
 
     async def _runner() -> None:
-        try:
-            await run_agent_loop(
-                prompts,
-                context,
-                config,
-                stream.push,
-                signal=signal,
-                stream_fn=stream_fn,
-                model_call_purpose=model_call_purpose,
-            )
-        except Exception as error:
-            stream.fail(
-                error if isinstance(error, Exception) else RuntimeError(str(error))
-            )
+        await run_agent_loop(
+            prompts,
+            context,
+            config,
+            stream.push,
+            signal=signal,
+            stream_fn=stream_fn,
+            model_call_purpose=model_call_purpose,
+        )
 
-    asyncio.create_task(_runner())
+    stream.attach_task(asyncio.create_task(_runner()))
     return stream
 
 
@@ -101,21 +100,16 @@ def agent_loop_continue(
     stream = _create_agent_stream()
 
     async def _runner() -> None:
-        try:
-            await run_agent_loop_continue(
-                context,
-                config,
-                stream.push,
-                signal=signal,
-                stream_fn=stream_fn,
-                model_call_purpose=model_call_purpose,
-            )
-        except Exception as error:
-            stream.fail(
-                error if isinstance(error, Exception) else RuntimeError(str(error))
-            )
+        await run_agent_loop_continue(
+            context,
+            config,
+            stream.push,
+            signal=signal,
+            stream_fn=stream_fn,
+            model_call_purpose=model_call_purpose,
+        )
 
-    asyncio.create_task(_runner())
+    stream.attach_task(asyncio.create_task(_runner()))
     return stream
 
 
@@ -207,6 +201,7 @@ async def _run_loop(
     stream_fn: StreamFn | None,
     initial_model_call_purpose: str,
 ) -> None:
+    base_tools = current_context.tools
     first_turn = True
     model_call_purpose = initial_model_call_purpose
     model_call_sequence = 0
@@ -237,6 +232,9 @@ async def _run_loop(
                     await _emit(emit, {"type": "message_end", "message": message})
                     current_context.messages.append(message)
                     new_messages.append(message)
+                    pending_work = getattr(signal, "pending_work", None)
+                    if isinstance(pending_work, PendingWork):
+                        pending_work.acknowledge(message)
                 pending_messages = []
 
             if _is_aborted(signal):
@@ -250,6 +248,9 @@ async def _run_loop(
                 return
 
             try:
+                run_work = getattr(signal, "pending_work", None)
+                if isinstance(run_work, PendingWork):
+                    current_context = replace(current_context, tools=run_work.tools(base_tools))
                 model_call_sequence += 1
                 assistant_message = await _stream_assistant_response(
                     current_context,
@@ -423,13 +424,30 @@ async def _run_loop(
                     new_messages,
                     tool_results,
                 )
+                if isinstance(run_work, PendingWork):
+                    run_work.commit_waits(tool_results)
                 model_call_purpose = "tool_continuation"
 
             await _emit_tool_turn_end(emit, assistant_message, tool_results)
             if terminate_after_tool_batch:
                 await _emit(emit, {"type": "agent_end", "messages": new_messages})
                 return
-            pending_messages = await _poll_immediate_inputs(config)
+            work = getattr(signal, "pending_work", None)
+            if isinstance(work, PendingWork):
+                while True:
+                    ready = await work.collect(settle=not has_more_tool_calls)
+                    work.consumed()
+                    pending_messages = [*ready, *await _poll_immediate_inputs(config)]
+                    if has_more_tool_calls or pending_messages or not work.pending or _is_aborted(signal):
+                        break
+                if _is_aborted(signal):
+                    await _emit_aborted_turn(
+                        current_context, new_messages, config, emit,
+                        error_message="Request aborted by user",
+                    )
+                    return
+            else:
+                pending_messages = await _poll_immediate_inputs(config)
             if not has_more_tool_calls and pending_messages:
                 model_call_purpose = "continuation"
 
@@ -643,27 +661,21 @@ async def _execute_tool_calls(
     tool_calls = [
         item for item in assistant_message.content if isinstance(item, ToolCall)
     ]
-    if config.tool_execution == "sequential" or _has_sequential_tool_call(
-        current_context, tool_calls
-    ):
-        return await _execute_tool_calls_sequential(
-            current_context,
-            assistant_message,
-            tool_calls,
-            config,
-            emit,
-            signal=signal,
-            finalized_messages=finalized_messages,
+    work = getattr(signal, "pending_work", None)
+    if isinstance(work, PendingWork):
+        work.start_batch(len(tool_calls))
+    try:
+        sequential = config.tool_execution == "sequential" or _has_sequential_tool_call(
+            current_context, tool_calls
         )
-    return await _execute_tool_calls_parallel(
-        current_context,
-        assistant_message,
-        tool_calls,
-        config,
-        emit,
-        signal=signal,
-        finalized_messages=finalized_messages,
-    )
+        execute = _execute_tool_calls_sequential if sequential else _execute_tool_calls_parallel
+        return await execute(
+            current_context, assistant_message, tool_calls, config, emit,
+            signal=signal, finalized_messages=finalized_messages,
+        )
+    finally:
+        if isinstance(work, PendingWork):
+            work.end_batch()
 
 
 def _append_tool_results(
@@ -780,7 +792,7 @@ async def _execute_tool_calls_sequential(
             finalized_messages.append(finalized.message)
             continue
         execution = _create_execution_task(
-            _execute_prepared_tool_call(preparation, emit, signal=signal), signal,
+            _execute_prepared_tool_call(preparation, emit, config.tool_run, signal=signal), signal,
             execution_scope=config.execution_scope,
         )
         executed = await _await_execution_task(execution, signal)
@@ -849,7 +861,7 @@ async def _execute_tool_calls_parallel(
         (
             prepared,
             _create_execution_task(
-                _execute_prepared_tool_call(prepared, emit, signal=signal),
+                _execute_prepared_tool_call(prepared, emit, config.tool_run, signal=signal),
                 signal,
                 execution_scope=config.execution_scope,
             ),
@@ -1140,7 +1152,7 @@ def _is_user_abort_error(error: BaseException, signal: object | None) -> bool:
 
 @dataclass
 class _PreparedToolCall:
-    kind: str
+    kind: Literal["prepared"]
     tool_call: AgentToolCall
     tool: AgentTool[Any]
     args: Any
@@ -1148,7 +1160,7 @@ class _PreparedToolCall:
 
 @dataclass
 class _ImmediateToolCallOutcome:
-    kind: str
+    kind: Literal["immediate"]
     tool_call: AgentToolCall
     result: AgentToolResult[Any]
     is_error: bool
@@ -1162,6 +1174,14 @@ class _ExecutedToolCallOutcome:
     completed_before_abort: bool
 
 
+def _superseded_tool_result() -> AgentToolResult[Any]:
+    """Pair a skipped call with its own result before normal steering delivery."""
+    return AgentToolResult(
+        content=[TextPart(type="text", text="Not executed. Read the new user input before proceeding.")],
+        details={"code": "tool_call_superseded"},
+    )
+
+
 async def _prepare_tool_call(
     current_context: AgentContext,
     assistant_message: AssistantMessage,
@@ -1170,6 +1190,8 @@ async def _prepare_tool_call(
     *,
     signal: object | None,
 ) -> _PreparedToolCall | _ImmediateToolCallOutcome:
+    if config.tool_run is not None and config.tool_run.steering_pending():
+        return _ImmediateToolCallOutcome("immediate", tool_call, _superseded_tool_result(), True)
     tool = _find_tool(current_context, tool_call.name)
     if tool is None:
         _report_tool_problem(
@@ -1199,9 +1221,10 @@ async def _prepare_tool_call(
         problem_reported = True
 
     try:
+        prepare_arguments = tool.prepare_arguments
         prepared_arguments = (
-            tool.prepare_arguments(tool_call.arguments)
-            if getattr(tool, "prepare_arguments", None)
+            prepare_arguments(tool_call.arguments)
+            if prepare_arguments is not None
             else tool_call.arguments
         )
         validation_tool_call = (
@@ -1268,9 +1291,10 @@ async def _prepare_tool_call(
                             ),
                             is_error=True,
                         )
+                    rewritten_prepare_arguments = rewritten_tool.prepare_arguments
                     rewritten_prepared_arguments = (
-                        rewritten_tool.prepare_arguments(rewritten_arguments)
-                        if getattr(rewritten_tool, "prepare_arguments", None)
+                        rewritten_prepare_arguments(rewritten_arguments)
+                        if rewritten_prepare_arguments is not None
                         else rewritten_arguments
                     )
                     validation_tool_call = ToolCall(
@@ -1328,6 +1352,7 @@ async def _prepare_tool_call(
 async def _execute_prepared_tool_call(
     prepared: _PreparedToolCall,
     emit: AgentEventSink,
+    run: ToolRun | None,
     *,
     signal: object | None,
 ) -> _ExecutedToolCallOutcome:
@@ -1358,12 +1383,19 @@ async def _execute_prepared_tool_call(
             update_events.append(update_event)
             return update_event
 
-        result = await prepared.tool.execute(
-            prepared.tool_call.id,
-            prepared.args,
-            signal,
-            on_update,
-        )
+        # Preparation and parallel task scheduling may both suspend. Recheck at dispatch.
+        if run is not None and run.steering_pending():
+            return _ExecutedToolCallOutcome(_superseded_tool_result(), True, 0, True)
+        token = current_tool_run.set(run)
+        try:
+            result = await prepared.tool.execute(
+                prepared.tool_call.id,
+                prepared.args,
+                signal,
+                on_update,
+            )
+        finally:
+            current_tool_run.reset(token)
         for update in update_events:
             await update
         return _ExecutedToolCallOutcome(
@@ -1698,7 +1730,7 @@ async def _emit_tool_call_outcome(
             is_error,
         )
     )
-    event: dict[str, Any] = {
+    event: ToolExecutionEndEvent = {
         "type": "tool_execution_end",
         "tool_call_id": tool_call.id,
         "tool_name": tool_call.name,

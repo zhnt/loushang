@@ -8,11 +8,12 @@ Definition, or publish a live contribution.
 from __future__ import annotations
 
 import hashlib
-import json
+import os
 import secrets
 import string
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
+from functools import partial
 from pathlib import Path
 from time import time_ns
 from typing import Literal, Protocol, cast
@@ -30,6 +31,7 @@ from loushang.harness.journal import (
     journal_file_lock,
     load_jsonl,
 )
+from loushang.harness.journal.jsonl import _journal_io_path
 from loushang.harness.resources.plugins.declarations import (
     PluginDeclarationCodecError,
 )
@@ -44,7 +46,12 @@ from loushang.harness.resources.plugins.selection import (
     PluginExecutionDecisionRecord,
     PluginInstanceRevisionRef,
 )
-from loushang.harness.resume_effects import ResumeEffectParentContextV1
+from loushang.harness.resume_effects import (
+    PLUGIN_EXECUTION_RESUME_EFFECT_OWNER_ID,
+    ResumeEffectParentContextV1,
+    resume_effect_membership_digest,
+    resume_effect_scope_digest,
+)
 
 PLUGIN_APPROVAL_AUTHORIZATION_VERSION = 1
 PLUGIN_APPROVAL_DECISION_RECORD_VERSION = 1
@@ -1165,6 +1172,78 @@ class PluginExecutionDecisionJournal:
     def path(self) -> Path:
         return self._path
 
+    def archive_windows_duplicate_initial_approvals(
+        self,
+        *,
+        authorization: PluginApprovalAuthorizationV1,
+        plugin_ids: frozenset[str],
+    ) -> None:
+        """Preserve malformed issuance history without reusing its authority."""
+        io_path = _journal_io_path(self._path)
+        if os.name != "nt" or len(str(self._path)) < 260 or io_path == self._path:
+            return
+        with self._lock():
+            if not io_path.exists():
+                return
+            try:
+                records = load_jsonl(
+                    self._path,
+                    record_codec=_PLUGIN_EXECUTION_EVENT_CODEC,
+                    format_profile=SORTED_UNICODE_JSONL_FORMAT,
+                    durability=self._unlocked_durability,
+                ).records
+            except JournalFileError:
+                # The normal reader owns corruption and incomplete-tail handling.
+                return
+            if len(records) < 2:
+                return
+
+            decision_ids: set[str] = set()
+            for record in records:
+                if (
+                    record.journal_revision != 1
+                    or record.expected_journal_revision != 0
+                    or not isinstance(record.payload, _DecisionIssuedV1)
+                ):
+                    return
+                decision = record.payload.decision
+                if (
+                    decision.authorization != authorization
+                    or decision.plugin_id not in plugin_ids
+                    or decision.scope_kind != self._scope_kind
+                    or decision.scope_id != self._scope_id
+                    or decision.disposition != "approved"
+                    or decision.consumption_state != "AVAILABLE"
+                    or decision.decision_revision != 1
+                    or decision.decision_id in decision_ids
+                ):
+                    return
+                decision_ids.add(decision.decision_id)
+
+            # Windows rename is atomic within this directory and refuses to
+            # overwrite a previous archive. The normal issuer owns new decisions.
+            io_path.rename(io_path.with_suffix(".windows-duplicate-issuance.jsonl"))
+
+    def issue_current_execution_approval(
+        self,
+        subject: PluginExecutionApprovalSubject,
+        *,
+        authorization: PluginApprovalAuthorizationV1,
+        revocation_epoch: int,
+        issued_at_unix_ms: int,
+        expires_at_unix_ms: int,
+    ) -> PluginApprovalDecisionRecordV1:
+        """Record an explicitly authorized approval against the observed revision."""
+        return self.issue_execution_decision(
+            subject,
+            disposition="approved",
+            authorization=authorization,
+            revocation_epoch=revocation_epoch,
+            issued_at_unix_ms=issued_at_unix_ms,
+            expires_at_unix_ms=expires_at_unix_ms,
+            expected_journal_revision=self.snapshot().journal_revision,
+        )
+
     def issue_execution_decision(
         self,
         subject: PluginExecutionApprovalSubject,
@@ -1678,21 +1757,15 @@ class PluginExecutionDecisionJournal:
 
     def resume_parent_scope_digest(self, *, product_id: str) -> str:
         _require_nonempty(product_id, name="Resume Product id")
-        document = {
-            "ownerId": "harness.plugin-execution",
-            "productId": product_id,
-            "scopeKind": self._scope_kind,
-            "scopeId": self._scope_id,
-        }
-        return hashlib.sha256(
-            b"loushang.plugin-execution.resume-scope/v1\0"
-            + json.dumps(
-                document,
-                sort_keys=True,
-                separators=(",", ":"),
-                ensure_ascii=False,
-            ).encode()
-        ).hexdigest()
+        return resume_effect_scope_digest(
+            b"loushang.plugin-execution.resume-scope/v1\0",
+            {
+                "ownerId": PLUGIN_EXECUTION_RESUME_EFFECT_OWNER_ID,
+                "productId": product_id,
+                "scopeKind": self._scope_kind,
+                "scopeId": self._scope_id,
+            },
+        )
 
     @property
     def resume_parent_contract_digest(self) -> str:
@@ -1704,7 +1777,7 @@ class PluginExecutionDecisionJournal:
         if type(context) is not ResumeEffectParentContextV1:
             raise TypeError("Resume native owner requires a typed parent context")
         if (
-            context.owner_id != "harness.plugin-execution"
+            context.owner_id != PLUGIN_EXECUTION_RESUME_EFFECT_OWNER_ID
             or context.scope_digest
             != self.resume_parent_scope_digest(product_id=context.product_id)
             or context.contract_digest != self.resume_parent_contract_digest
@@ -1894,7 +1967,7 @@ class PluginExecutionDecisionJournal:
         require_open_resume: bool = False,
         require_quiescent_resume: bool = False,
     ) -> _ReplayedExecutionJournal:
-        if not self._path.exists():
+        if not _journal_io_path(self._path).exists():
             if required_resume_parent is not None:
                 raise self._error(
                     "Original parent enrollment is missing",
@@ -2189,15 +2262,9 @@ def _require_open_resume_parent(
         )
 
 
-def _resume_membership_digest(
-    context: ResumeEffectParentContextV1, ids: tuple[str, ...]
-) -> str:
-    return hashlib.sha256(
-        b"loushang.plugin-execution.resume-membership/v1\0"
-        + context.digest.encode()
-        + b"\0"
-        + json.dumps(list(ids), separators=(",", ":")).encode()
-    ).hexdigest()
+_resume_membership_digest = partial(
+    resume_effect_membership_digest, b"loushang.plugin-execution.resume-membership/v1\0"
+)
 
 
 def _polluted_import_realms(

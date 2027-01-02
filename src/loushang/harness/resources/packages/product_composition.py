@@ -7,6 +7,7 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from typing import Literal
 
+from loushang.harness.journal._terminal import terminal_check
 from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
     PackageEpochRuntimeAdmissionOwner,
     PackageEpochRuntimeAdmissionReceiptV1,
@@ -80,7 +81,15 @@ class PackageRetentionHandoffRecovery:
             raise ValueError("Package recovery operation ID is required")
         return self._recover(operation_id=operation_id)
 
-    def _recover(self, *, operation_id: str | None) -> tuple[str, ...]:
+    def session_ready(self) -> bool:
+        return terminal_check(
+            "retention-settled-v1", (self.journal.path,), (),
+            lambda: not self._recover(operation_id=None, inspect_only=True),
+        )
+
+    def _recover(
+        self, *, operation_id: str | None, inspect_only: bool = False
+    ) -> tuple[str, ...]:
         latest: dict[str, PackageRetentionHandoffReceiptV1] = {}
         for record in self.journal.records():
             if record.receipt is not None and (
@@ -93,6 +102,8 @@ class PackageRetentionHandoffRecovery:
             receipt = latest[handoff_id]
             if receipt.state in {"settled", "aborted"}:
                 continue
+            if inspect_only:
+                return (handoff_id,)
             result = self.owner.execute(receipt.request, expected_receipt=receipt)
             if result.disposition == "retryable_failure" or (
                 result.disposition == "rejected"
@@ -215,13 +226,22 @@ class PackageCommittedProductHandoffRecovery:
             raise self._incomplete("Aborted Package handoff changed owner")
         return "settled" if receipt.state == "settled" else "aborted"
 
+    def session_ready(self) -> bool:
+        """Validate terminal evidence without running any recovery side effect."""
+        return terminal_check(
+            "committed-handoffs-v1", (self.kernel.journal.path, self.journal.path),
+            (self.product_id,),
+            lambda: not self._recover(None, operation_id=None, inspect_only=True),
+        )
+
     def _recover(
         self,
-        admission: PackageEpochRuntimeAdmissionReceiptV1,
+        admission: PackageEpochRuntimeAdmissionReceiptV1 | None,
         *,
         operation_id: str | None,
+        inspect_only: bool = False,
     ) -> tuple[str, ...]:
-        if not isinstance(admission, PackageEpochRuntimeAdmissionReceiptV1):
+        if not inspect_only and not isinstance(admission, PackageEpochRuntimeAdmissionReceiptV1):
             raise TypeError("Admitted Package runtime receipt is required")
         latest = {
             record.status.operation_id: record
@@ -279,6 +299,9 @@ class PackageCommittedProductHandoffRecovery:
                 ):
                     raise self._incomplete("Aborted Package handoff changed owner")
                 continue
+            if inspect_only:
+                return (operation_id,)
+            assert admission is not None
             ingress = PackageLifecycleIngressRequestV2(
                 operation_id=request.operation_id,
                 action=request.action,

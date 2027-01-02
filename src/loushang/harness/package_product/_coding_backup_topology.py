@@ -1,0 +1,25 @@
+"""Compatibility exports for private_data.coding_topology."""
+
+from .private_data import coding_topology as _impl
+from .private_data.coding_topology import __all__ as __all__
+from .private_data.coding_topology import (
+    observe_coding_worker_backup_references_under_gc_guard as observe_coding_worker_backup_references_under_gc_guard,
+)
+
+CodingWorkerBackupReferenceObservationV1 = _impl.CodingWorkerBackupReferenceObservationV1
+Literal = _impl.Literal
+PackageProductPosixFencedRuntimeOwner = _impl.PackageProductPosixFencedRuntimeOwner
+PackageProductWindowsFencedRuntimeOwner = _impl.PackageProductWindowsFencedRuntimeOwner
+PluginPackageGcReservationJournal = _impl.PluginPackageGcReservationJournal
+PosixLocalWheelProductSessionOwner = _impl.PosixLocalWheelProductSessionOwner
+_ARCH_BACKUP_KIND = _impl._ARCH_BACKUP_KIND
+_ARCH_BACKUP_KIND_ERROR = _impl._ARCH_BACKUP_KIND_ERROR
+_FILE_NAME = _impl._FILE_NAME
+_SUPPORTED_BACKUP_KINDS = _impl._SUPPORTED_BACKUP_KINDS
+_TOPOLOGY = _impl._TOPOLOGY
+_WORKER_BACKUP_KIND = _impl._WORKER_BACKUP_KIND
+_read_topology = _impl._read_topology
+_require_arch_backup_kind = _impl._require_arch_backup_kind
+_topology_bytes = _impl._topology_bytes
+ensure_coding_product_backup_types = _impl.ensure_coding_product_backup_types
+require_coding_arch_backup_writer = _impl.require_coding_arch_backup_writer

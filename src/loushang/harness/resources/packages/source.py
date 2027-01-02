@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from urllib.parse import urldefrag, urlparse
 
@@ -119,6 +119,27 @@ def package_source_from_raw(raw_source: object) -> PackageSourceConfig | None:
         prompts=_string_tuple_or_none(raw_source.get("prompts")),
         themes=_string_tuple_or_none(raw_source.get("themes")),
     )
+
+
+def normalize_package_source_for_scope(
+    package_source: PackageSourceConfig,
+    scope: str,
+    settings_manager: object,
+) -> PackageSourceConfig:
+    """Resolve local declarations relative to their original settings layer."""
+    source = package_source.source
+    if is_remote_package_source(source):
+        return package_source
+    path = Path(source).expanduser()
+    if not path.is_absolute():
+        if scope not in {"user", "project"}:
+            return package_source
+        attr = "global_base_dir" if scope == "user" else "project_base_dir"
+        base = getattr(settings_manager, attr, None)
+        if base is None:
+            return package_source
+        path = Path(base).expanduser().resolve() / path
+    return replace(package_source, source=str(path.resolve()))
 
 
 def _string_tuple_or_none(value: object) -> tuple[str, ...] | None:

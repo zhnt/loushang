@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
 
 from loushang.harnesstui.conversation.input_policy import (
@@ -40,6 +40,7 @@ class ScreenConversationState:
     transcript_window_generation: int = 0
     evicted_prefix_record_count: int = 0
     active_started_at: float | None = None
+    command_summary: Callable[[], str] | None = field(default=None, kw_only=True, repr=False)
     stopping: bool = field(default=False, kw_only=True)
     pending_followups: list[str] = field(default_factory=list)
     pending_steers: list[str] = field(default_factory=list)

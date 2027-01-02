@@ -44,8 +44,8 @@
 
 **对应位置：**
 
-- [stream.ts](/home/dev/workspace/reference-repository/packages/ai/src/stream.ts)
-- [index.ts](/home/dev/workspace/reference-repository/packages/ai/src/index.ts)
+- stream.ts (`/home/dev/workspace/reference-repository/packages/ai/src/stream.ts`)
+- index.ts (`/home/dev/workspace/reference-repository/packages/ai/src/index.ts`)
 
 **作用：**
 
@@ -75,8 +75,8 @@
 
 **对应位置：**
 
-- [models.ts](/home/dev/workspace/reference-repository/packages/ai/src/models.ts)
-- [models.generated.ts](/home/dev/workspace/reference-repository/packages/ai/src/models.generated.ts)
+- models.ts (`/home/dev/workspace/reference-repository/packages/ai/src/models.ts`)
+- models.generated.ts (`/home/dev/workspace/reference-repository/packages/ai/src/models.generated.ts`)
 
 **作用：**
 
@@ -106,7 +106,7 @@
 
 **对应位置：**
 
-- [api-registry.ts](/home/dev/workspace/reference-repository/packages/ai/src/api-registry.ts)
+- api-registry.ts (`/home/dev/workspace/reference-repository/packages/ai/src/api-registry.ts`)
 
 **作用：**
 
@@ -138,8 +138,8 @@
 
 **对应位置：**
 
-- [providers/register-builtins.ts](/home/dev/workspace/reference-repository/packages/ai/src/providers/register-builtins.ts)
-- [stream.ts](/home/dev/workspace/reference-repository/packages/ai/src/stream.ts)
+- providers/register-builtins.ts (`/home/dev/workspace/reference-repository/packages/ai/src/providers/register-builtins.ts`)
+- stream.ts (`/home/dev/workspace/reference-repository/packages/ai/src/stream.ts`)
 
 **作用：**
 
@@ -169,7 +169,7 @@
 
 **对应位置：**
 
-- [providers/register-builtins.ts](/home/dev/workspace/reference-repository/packages/ai/src/providers/register-builtins.ts)
+- providers/register-builtins.ts (`/home/dev/workspace/reference-repository/packages/ai/src/providers/register-builtins.ts`)
 
 **作用：**
 
@@ -202,11 +202,11 @@
 
 重点包括：
 
-- [providers/anthropic.ts](/home/dev/workspace/reference-repository/packages/ai/src/providers/anthropic.ts)
-- [providers/openai-completions.ts](/home/dev/workspace/reference-repository/packages/ai/src/providers/openai-completions.ts)
-- [providers/openai-responses.ts](/home/dev/workspace/reference-repository/packages/ai/src/providers/openai-responses.ts)
-- [providers/mistral.ts](/home/dev/workspace/reference-repository/packages/ai/src/providers/mistral.ts)
-- [providers/amazon-bedrock.ts](/home/dev/workspace/reference-repository/packages/ai/src/providers/amazon-bedrock.ts)
+- providers/anthropic.ts (`/home/dev/workspace/reference-repository/packages/ai/src/providers/anthropic.ts`)
+- providers/openai-completions.ts (`/home/dev/workspace/reference-repository/packages/ai/src/providers/openai-completions.ts`)
+- providers/openai-responses.ts (`/home/dev/workspace/reference-repository/packages/ai/src/providers/openai-responses.ts`)
+- providers/mistral.ts (`/home/dev/workspace/reference-repository/packages/ai/src/providers/mistral.ts`)
+- providers/amazon-bedrock.ts (`/home/dev/workspace/reference-repository/packages/ai/src/providers/amazon-bedrock.ts`)
 
 **作用：**
 
@@ -238,7 +238,7 @@
 
 **对应位置：**
 
-- [providers/simple-options.ts](/home/dev/workspace/reference-repository/packages/ai/src/providers/simple-options.ts)
+- providers/simple-options.ts (`/home/dev/workspace/reference-repository/packages/ai/src/providers/simple-options.ts`)
 - 各 provider 中的 `streamSimple*`
 
 **作用：**
@@ -268,8 +268,8 @@
 
 **对应位置：**
 
-- [providers/transform-messages.ts](/home/dev/workspace/reference-repository/packages/ai/src/providers/transform-messages.ts)
-- [providers/openai-responses-shared.ts](/home/dev/workspace/reference-repository/packages/ai/src/providers/openai-responses-shared.ts)
+- providers/transform-messages.ts (`/home/dev/workspace/reference-repository/packages/ai/src/providers/transform-messages.ts`)
+- providers/openai-responses-shared.ts (`/home/dev/workspace/reference-repository/packages/ai/src/providers/openai-responses-shared.ts`)
 - 多个 provider adapter 内部
 
 **作用：**
@@ -299,7 +299,7 @@
 
 **对应位置：**
 
-- [utils/event-stream.ts](/home/dev/workspace/reference-repository/packages/ai/src/utils/event-stream.ts)
+- utils/event-stream.ts (`/home/dev/workspace/reference-repository/packages/ai/src/utils/event-stream.ts`)
 
 **作用：**
 
@@ -328,8 +328,8 @@
 
 **对应位置：**
 
-- [utils/event-stream.ts](/home/dev/workspace/reference-repository/packages/ai/src/utils/event-stream.ts)
-- [types.ts](/home/dev/workspace/reference-repository/packages/ai/src/types.ts)
+- utils/event-stream.ts (`/home/dev/workspace/reference-repository/packages/ai/src/utils/event-stream.ts`)
+- types.ts (`/home/dev/workspace/reference-repository/packages/ai/src/types.ts`)
 
 **作用：**
 
@@ -362,7 +362,7 @@
 
 可见线索包括：
 
-- [providers/register-builtins.ts](/home/dev/workspace/reference-repository/packages/ai/src/providers/register-builtins.ts)
+- providers/register-builtins.ts (`/home/dev/workspace/reference-repository/packages/ai/src/providers/register-builtins.ts`)
 - 各 provider 文件中的 error conversion
 
 **作用：**
@@ -391,7 +391,7 @@
 
 **对应位置：**
 
-- [utils/validation.ts](/home/dev/workspace/reference-repository/packages/ai/src/utils/validation.ts)
+- utils/validation.ts (`/home/dev/workspace/reference-repository/packages/ai/src/utils/validation.ts`)
 - README 中对 tool argument validation 的显式强调
 
 **作用：**
@@ -419,7 +419,7 @@
 
 **对应位置：**
 
-- [env-api-keys.ts](/home/dev/workspace/reference-repository/packages/ai/src/env-api-keys.ts)
+- env-api-keys.ts (`/home/dev/workspace/reference-repository/packages/ai/src/env-api-keys.ts`)
 
 **作用：**
 
@@ -447,8 +447,8 @@
 
 **对应位置：**
 
-- [oauth.ts](/home/dev/workspace/reference-repository/packages/ai/src/oauth.ts)
-- [cli.ts](/home/dev/workspace/reference-repository/packages/ai/src/cli.ts)
+- oauth.ts (`/home/dev/workspace/reference-repository/packages/ai/src/oauth.ts`)
+- cli.ts (`/home/dev/workspace/reference-repository/packages/ai/src/cli.ts`)
 - `src/utils/oauth/*`
 
 **作用：**
@@ -480,7 +480,7 @@
 
 **对应位置：**
 
-- [utils/overflow.ts](/home/dev/workspace/reference-repository/packages/ai/src/utils/overflow.ts)
+- utils/overflow.ts (`/home/dev/workspace/reference-repository/packages/ai/src/utils/overflow.ts`)
 
 **作用：**
 
@@ -507,10 +507,10 @@
 
 **对应位置：**
 
-- [utils/json-parse.ts](/home/dev/workspace/reference-repository/packages/ai/src/utils/json-parse.ts)
-- [utils/sanitize-unicode.ts](/home/dev/workspace/reference-repository/packages/ai/src/utils/sanitize-unicode.ts)
-- [utils/typebox-helpers.ts](/home/dev/workspace/reference-repository/packages/ai/src/utils/typebox-helpers.ts)
-- [utils/hash.ts](/home/dev/workspace/reference-repository/packages/ai/src/utils/hash.ts)
+- utils/json-parse.ts (`/home/dev/workspace/reference-repository/packages/ai/src/utils/json-parse.ts`)
+- utils/sanitize-unicode.ts (`/home/dev/workspace/reference-repository/packages/ai/src/utils/sanitize-unicode.ts`)
+- utils/typebox-helpers.ts (`/home/dev/workspace/reference-repository/packages/ai/src/utils/typebox-helpers.ts`)
+- utils/hash.ts (`/home/dev/workspace/reference-repository/packages/ai/src/utils/hash.ts`)
 
 **作用：**
 
@@ -539,7 +539,7 @@
 
 **对应位置：**
 
-- [providers/faux.ts](/home/dev/workspace/reference-repository/packages/ai/src/providers/faux.ts)
+- providers/faux.ts (`/home/dev/workspace/reference-repository/packages/ai/src/providers/faux.ts`)
 
 **作用：**
 

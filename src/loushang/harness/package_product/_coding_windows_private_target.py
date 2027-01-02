@@ -1,0 +1,13 @@
+"""Compatibility exports for private_data.windows.target."""
+
+from .private_data.windows import target as _impl
+
+_ARCH_TARGET_ACCESS = _impl._ARCH_TARGET_ACCESS
+_ROOT_DIRECTORY = _impl._ROOT_DIRECTORY
+_SESSION_NAME = _impl._SESSION_NAME
+_absent_windows_target_snapshot = _impl._absent_windows_target_snapshot
+_bind_arch_private_data_product = _impl._bind_arch_private_data_product
+_capture_windows_target_snapshot = _impl._capture_windows_target_snapshot
+_native_io = _impl._native_io
+coding_arch_installation_private_data_root = _impl.coding_arch_installation_private_data_root
+inspect_coding_windows_arch_installation_root = _impl.inspect_coding_windows_arch_installation_root

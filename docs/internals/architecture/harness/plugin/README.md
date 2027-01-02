@@ -1,6 +1,81 @@
 # Loushang Plugin Architecture
 
+[10G application and composition](management-10g.md) · [Review and verification](management-consolidation-evidence.md#10g)
+
+[10F private data custody and recovery](management-10f.md) · [Review and verification](management-consolidation-evidence.md#10f)
+
+[10E package obligations and GC](management-10e.md) · [Review and verification](management-consolidation-evidence.md#10e)
+
+[10D instance lifecycle](management-10d.md) · [Review and verification](management-consolidation-evidence.md#10d)
+
+[10C model, state and fencing](management-10c.md) · [Review and verification](management-consolidation-evidence.md#10c)
+
+[Management consolidation 10C–10G](management-consolidation.md) · [Reviews and delivery](management-consolidation-evidence.md)
+
+[10A preflight reuse](preflight-reuse.md) · [Review and delivery](preflight-reuse-evidence.md)
+
+[Management boundaries](management-boundaries.md) · [Review and verification](management-boundaries-evidence.md)
+
+[Product access to Plugin operations](consumer-boundary.md) · [Review](consumer-boundary-review.md)
+
+[Independent programming capability selection](../../decisions/accepted/ARD-036-programming-selection.md) · [Acceptance](../../harness/plugin/programming-selection-review.md)
+[Optional programming bindings](../programming-verification-review.md)
+
+[Team center](team-center.md) · [Acceptance](adoption-evidence.md#6e)
+
+[Project environment](project-environment.md) · [Acceptance](adoption-evidence.md#6c)
+
+[Team adoption](../../decisions/accepted/ARD-033-plugin-team-adoption.md) · [Review and delivery](adoption-evidence.md)
+
+[Author release](author-release.md) · [Acceptance](adoption-evidence.md#6d)
+
+[Declaration internals and layout](protocol-d.md) · [Acceptance](protocol-evidence.md#d)
+
+[Static Wheel reuse](protocol-c.md) · [Acceptance](protocol-evidence.md#c)
+
+[Directory reuse](protocol-b.md) · [Acceptance](protocol-evidence.md#b)
+
+[Declaration agreement and explicit input](protocol-a.md) · [Acceptance](protocol-evidence.md#a)
+
+[Protocol and artifact architecture](protocol-artifacts.md) · [Acceptance and gaps](protocol-evidence.md)
+
+[Signed releases](trust-design.md) · [Review and delivery](trust-evidence.md)
+
+Signed release policy supersedes unsigned remote submission and the
+publisher limitations in 5D through 6A. The earlier local commands,
+wire formats for unsigned projects and retained lifecycle still apply.
+
+[Team repositories](team-design.md) · [Review and delivery](team-evidence.md)
+
+[Composite releases](composite-design.md) · [Review and delivery](composite-evidence.md)
+
+[Retained revisions and recovery](recovery-design.md) · [Review and delivery](recovery-evidence.md)
+
+[Distribution architecture](../../decisions/accepted/ARD-032-plugin-distribution.md) · [Local discovery](distribution-design.md) · [Review and delivery](distribution-evidence.md)
+
+[Project verification](developer-check-design.md) · [Review and delivery](developer-check-evidence.md)
+
+[Diagnostics and Wheel inspection](diagnostics-design.md) · [Review and delivery](diagnostics-evidence.md)
+
+[Session selection and browser](session-awareness-design.md) · [Review and delivery](session-awareness-evidence.md)
+
+[Local management design](management-center-design.md) · [Review and delivery](management-center-evidence.md)
+
+[Migration cost](migration-cost.md) · [Migration read design](migration-read-design.md)
+
+[Optional revision isolation](../../decisions/accepted/ARD-026-optional-revision-isolation.md) · [Optional revision design](optional-revision-design.md)
+
+[Admission scaling](admission-scaling.md) · [Phase 3 evidence](scalability.md) · [Instance page design](instance-page-design.md)
+
+[Legacy upgrade decision](../../decisions/accepted/ARD-025-plugin-upgrade-admission.md) · [Review and delivery](lifecycle-upgrade.md) · [Admission design](upgrade-admission-design.md)
+
 ## Status
+
+[Workflow pilot decision](../../decisions/accepted/ARD-024-workflow-provider-boundary.md) · [Workflow provider design](workflow-provider-design.md) · [Phase 2 scope and evidence](phase2-goal.md)
+
+[SDK component contracts](component-model.md) · [Current ownership and imports](current-owner-map.md) · [Consolidation record](../../plugin-consolidation.md)
+
+[Phase 1 acceptance](../../decisions/accepted/ARD-023-plugin-sdk-independence.md) · [Delivery goal](phase1-goal.md) · [Implementation evidence](phase1-progress.md) · [Independent review](phase1-sdk-independence-review.md) · [Artifact and authoring components](phase1-artifacts-authoring-design.md)
 
 - Authority: normative catalog for active Harness Plugin documents; it does
   not make a proposed child design accepted.

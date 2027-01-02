@@ -133,17 +133,20 @@ def run_product(argv: list[str], witness: Callable[[str, str], None], *, admissi
     Not a public launcher: the future fixed child must verify installed origins
     and supply its own bounded witness sink. Never call concurrently in-process.
     """
-    from loushang.coding import managed_local, managed_process
+    from loushang.coding.hosted.managed import local as managed_local
+    from loushang.coding.hosted.managed import process as managed_process
 
     original = managed_local.CodingManagedLocalCommandV1
     model, stream, tools = components(witness, completion_gate=completion_gate)
     constructor = original
     startup_observation = nullcontext()
     if admission_diagnostic is not None:
+        from loushang.apphost.managed.bootstrap import ManagedChildBootstrapV1
+
         diagnostic = runpy.run_path(str(Path(__file__).with_name("_lmux_admission_diagnostic.py")))
         trace = diagnostic["AdmissionTrace"](admission_diagnostic)
         startup = runpy.run_path(str(Path(__file__).with_name("_lmux_startup_diagnostic.py")))
-        startup_observation = startup["observe_startup"](managed_process.ManagedChildBootstrapV1, admission_diagnostic)
+        startup_observation = startup["observe_startup"](ManagedChildBootstrapV1, admission_diagnostic)
 
         def constructor(launch, **kwargs):
             if launch.managed_mux is None:

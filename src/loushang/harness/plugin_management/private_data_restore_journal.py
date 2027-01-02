@@ -1,0 +1,17 @@
+"""Compatibility exports for private_data.restore_journal."""
+
+from .private_data import restore_journal as _owner
+from .private_data.restore_journal import _ConfirmationT as _ConfirmationT
+from .private_data.restore_journal import _EventT as _EventT
+
+ClassVar = _owner.ClassVar
+Literal = _owner.Literal
+PRIVATE_DATA_RESTORE_CONFIRMATION_JOURNAL_NAME = _owner.PRIVATE_DATA_RESTORE_CONFIRMATION_JOURNAL_NAME
+PRIVATE_DATA_RESTORE_JOURNAL_NAME = _owner.PRIVATE_DATA_RESTORE_JOURNAL_NAME
+PluginInstallationKeyV1 = _owner.PluginInstallationKeyV1
+PrivateDataRestoreConfirmation = _owner.PrivateDataRestoreConfirmation
+PrivateDataRestoreConfirmationJournal = _owner.PrivateDataRestoreConfirmationJournal
+PrivateDataRestoreEvent = _owner.PrivateDataRestoreEvent
+PrivateDataRestoreJournal = _owner.PrivateDataRestoreJournal
+find_latest_restore_confirmation = _owner.find_latest_restore_confirmation
+validate_restore_history = _owner.validate_restore_history

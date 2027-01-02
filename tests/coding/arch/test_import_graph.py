@@ -13,7 +13,7 @@ from loushang.coding.arch import (
     analyze_import_graph,
     query_import_graph,
 )
-from loushang.coding.arch.cache import ImportFactCache
+from loushang.harness.tools.workspace.import_graph.cache import ImportFactCache
 
 
 def _write(root: Path, relative: str, source: str) -> None:

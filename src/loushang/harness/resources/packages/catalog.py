@@ -4,24 +4,23 @@ import json
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Literal, Protocol
 
 from loushang.harness.resources.packages.inventory import summarize_package_inventory
 from loushang.harness.resources.packages.manifest import (
     project_plugin_diagnostics,
     resolve_package_manifest,
 )
-from loushang.harness.resources.packages.materializer import (
-    PackageMaterializer,
-)
 from loushang.harness.resources.packages.source import (
     PackageSourceConfig,
     is_remote_package_source,
+    normalize_package_source_for_scope,
     package_source_from_raw,
     package_source_match_key,
     remote_package_name,
 )
 from loushang.harness.resources.plugins.authority import (
+    PluginBindingValidator,
     PluginResolutionAuthority,
 )
 from loushang.harness.resources.plugins.types import PluginSource
@@ -29,6 +28,16 @@ from loushang.harness.resources.types import PackageResourceSummary
 
 if TYPE_CHECKING:
     from loushang.harness.resources.loader import ResourceLoaderProfile
+    from loushang.harness.resources.packages.materializer import (
+        PackageMaterializationRecord,
+    )
+
+
+class PackageCatalogReader(PluginBindingValidator, Protocol):
+    """Read installation status and validate bindings without changing either."""
+
+    def get_record(self, source: str) -> PackageMaterializationRecord | None: ...
+
 
 PackageCatalogKind = Literal["package_root", "plugin", "remote_package", "catalog"]
 PackageCatalogScope = Literal["user", "project", "session", "merged", "catalog"]
@@ -113,7 +122,7 @@ class PackageCatalogBuilder:
         disabled_plugins: tuple[str, ...] = (),
         cwd: Path,
         catalog_path: Path | None = None,
-        materializer: PackageMaterializer | None = None,
+        materializer: PackageCatalogReader | None = None,
     ) -> tuple[PackageCatalogEntry, ...]:
         entries: list[PackageCatalogEntry] = []
         for root, scope in sources.package_roots:
@@ -191,7 +200,7 @@ class PackageCatalogBuilder:
         scope: PackageCatalogScope,
         cwd: Path,
         plugin_authority: PluginResolutionAuthority,
-        materializer: PackageMaterializer | None,
+        materializer: PackageCatalogReader | None,
     ) -> PackageCatalogEntry:
         configured_root = Path(source).expanduser().resolve()
         inspection = plugin_authority.inspect(
@@ -246,7 +255,7 @@ class PackageCatalogBuilder:
         source: str,
         scope: PackageCatalogScope,
         cwd: Path | None = None,
-        materializer: PackageMaterializer | None = None,
+        materializer: PackageCatalogReader | None = None,
         package_source: PackageSourceConfig | None = None,
         plugin_authority: PluginResolutionAuthority | None = None,
     ) -> PackageCatalogEntry:
@@ -387,7 +396,7 @@ def package_catalog_sources(
         for source, scope in sorted(
             raw_configured, key=lambda item: _scope_rank(item[1])
         ):
-            normalized = _normalize_local_source_for_scope(
+            normalized = normalize_package_source_for_scope(
                 source, scope, settings_manager
             )
             match_key = package_source_match_key(normalized.source)
@@ -416,7 +425,7 @@ def collect_package_catalog(
     package_sources: tuple[PackageSourceConfig, ...] = (),
     settings_manager: object | None = None,
     catalog_path: Path | None = None,
-    materializer: PackageMaterializer | None = None,
+    materializer: PackageCatalogReader | None = None,
     summary_provider: PackageSummaryProvider | None = None,
 ) -> tuple[PackageCatalogEntry, ...]:
     """Collect a package catalog with Product resource semantics injected."""
@@ -432,6 +441,39 @@ def collect_package_catalog(
         cwd=cwd,
         catalog_path=catalog_path,
         materializer=materializer,
+    )
+
+
+def collect_configured_package_catalog(
+    settings_manager: object,
+    *,
+    read_settings: Callable[[], object],
+    get_cwd: Callable[[], Path],
+    catalog_path: str | None,
+    get_materializer: Callable[[], PackageCatalogReader | None],
+    summary_provider: PackageSummaryProvider | None = None,
+    allow_missing_fields: bool = False,
+) -> tuple[PackageCatalogEntry, ...]:
+    """Read the same configured package inputs for Session and CLI listings."""
+    settings = read_settings()
+
+    def values(name: str) -> tuple:
+        if allow_missing_fields:
+            return tuple(getattr(settings, name, ()))
+        return tuple(getattr(settings, name))
+
+    return collect_package_catalog(
+        package_roots=values("package_roots"),
+        plugin_sources=values("plugin_sources"),
+        package_sources=values("package_sources"),
+        disabled_plugins=values("disabled_plugins"),
+        cwd=get_cwd(),
+        settings_manager=settings_manager,
+        catalog_path=Path(catalog_path).expanduser().resolve()
+        if catalog_path
+        else None,
+        materializer=get_materializer(),
+        summary_provider=summary_provider,
     )
 
 
@@ -584,38 +626,6 @@ def _catalog_diagnostic_entry(
 def _resolve_local_source(source: str, cwd: Path) -> Path:
     path = Path(source).expanduser()
     return path.resolve() if path.is_absolute() else (cwd / path).resolve()
-
-
-def _normalize_local_source_for_scope(
-    source: PackageSourceConfig,
-    scope: PackageCatalogScope,
-    settings_manager: object,
-) -> PackageSourceConfig:
-    if is_remote_package_source(source.source):
-        return source
-    path = Path(source.source).expanduser()
-    if path.is_absolute():
-        return replace(source, source=str(path.resolve()))
-    base = _scope_base_dir(settings_manager, scope)
-    return (
-        replace(source, source=str((base / path).resolve()))
-        if base is not None
-        else source
-    )
-
-
-def _scope_base_dir(
-    settings_manager: object, scope: PackageCatalogScope
-) -> Path | None:
-    attr = (
-        "global_base_dir"
-        if scope == "user"
-        else "project_base_dir"
-        if scope == "project"
-        else ""
-    )
-    value = getattr(settings_manager, attr, None) if attr else None
-    return Path(value).expanduser().resolve() if value is not None else None
 
 
 def _scope_rank(scope: PackageCatalogScope) -> int:

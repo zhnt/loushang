@@ -12,23 +12,100 @@ product fixture mode. Deterministic clients live under `tests/support/` only.
 The browser adapter reuses authenticated AppClient/ExecutionClient contracts;
 React uses the same validated snapshot projection as the native bridge.
 
-## Shared local storage and browser access
+The native AppServer client is the standalone Rust crate `gui/app-client`.
+Tauri's native bridge and the protocol integration probes link the same crate.
+It uses the existing authenticated AppServer TCP frames and local connection
+records. Run its unit tests with
+`cargo test --locked --manifest-path gui/app-client/Cargo.toml`. To verify it
+against a real local AppHost with a deterministic model, run
+`uv run python scripts/gui/check_apphost_integration.py` from the repository root.
+Tauri handles local requests in process. The browser sends the same requests
+to the standalone Rust Web server, which calls the shared AppServer client.
+Both connect to an independently started AppHost.
 
-`npm --prefix gui run dev` starts Vite in desktop mode and opens the Tauri
-window. Rust reads the saved connections and talks directly to the selected
-Host's HTTP endpoint. The desktop executable and its development entry require
-no Python interpreter. Start the Host's Web endpoint separately for local use.
+For shared desktop and Web visual conventions, see the [GUI style guide](../docs/internals/architecture/gui-ui-guidelines.md).
 
-`npm --prefix gui run dev:web` starts the browser development surface with its
-Python proxy. The proxy reuses or starts one shared adapter per user directory.
-Open Settings → Host to select a workspace and explicitly start/connect its Host
-through the running adapter.
-Both surfaces show the same shell and initial panel layout (native window controls
-remain desktop-only). The development API accepts only same-origin loopback
-requests with the client header. Stopping Vite closes its proxy; the shared adapter and managed Hosts continue
-running so other clients remain connected. The browser development proxy needs
-the installed Python project dependencies. `LOUSHANG_GUI_PYTHON` selects its
-interpreter.
+## Connect to a local AppHost
+
+The installed desktop can start, stop, and restart its local AppHost from the
+main window, Host settings, and tray. The desktop and the loopback Web server
+delegate to `loushang-mux service`. Closing the frontend leaves AppHost running.
+Open the Projects context menu and choose **Create workspace** to start with
+no folders. **Add project** starts with a linked folder. **Manage workspace** shows the folder aliases,
+individual availability, and the default folder. Folder paths are interpreted
+on the connected AppHost. Workspace and Mux identities survive a folder change,
+and Session history stays in the existing AppHost-owned transcript store.
+Ordinary chats use the default Workspace without any user folder.
+
+**Delete workspace** asks for confirmation before permanently removing a
+workspace and its conversations, including previously closed conversations.
+Linked folders and their files stay on disk. A missing folder does not block
+workspace deletion.
+
+File and command operations go through the existing authorization flow and are
+limited to the admitted folder identities. A relative path uses the default
+folder. An absolute path or an explicit command working directory can target
+another linked folder. Commands require the Host's supported filesystem sandbox.
+Removing or replacing a linked folder immediately revokes that folder for
+new tool actions. Clearing or changing the default stops relative access
+through the previous default. Restart AppHost to activate a newly linked
+folder or a new default in already loaded Sessions.
+
+In the composer, select a model to see the reasoning efforts reported by
+AppHost for that model. This also works before the first message of a new
+Session. The first message is sent only after the chosen model and any explicit
+effort are confirmed. Reopened Sessions restore their saved effort when it is
+still available.
+
+For Windows source development, install uv and run the desktop:
+
+```powershell
+npm.cmd --prefix gui ci
+npm.cmd --prefix gui run dev
+```
+
+On first launch from a checkout, the launcher runs `uv sync --locked` if
+`.venv/Scripts/loushang-mux.exe` is missing. It honors `UV_PROJECT_ENVIRONMENT`
+and reports any setup failure in the terminal. Set `LOUSHANG_MUX` to an
+absolute path to use a different management command.
+
+Development automatically connects to a running local AppHost. If AppHost is
+stopped, choose **Start and connect** in the desktop window.
+
+For browser development, use `npm.cmd --prefix gui run dev:web`. Enable Web
+service controls by setting `web.manageLocal` in the BFF configuration below.
+Windows management runs without a console window.
+
+Linux installed packages configure the bundled management command. For Linux
+desktop development, run these commands from the checkout root:
+
+```sh
+uv sync --locked
+npm --prefix gui ci
+npm --prefix gui run dev
+```
+
+The dev launcher discovers the checkout's `.venv/bin/loushang-mux` and uses
+its managed backend. Choose **Start and connect** from the desktop. A
+`LOUSHANG_MUX` override selects a different management command. AppHost also
+supports independent administration through `loushang-mux service`.
+
+For a frontend-only deployment with a prestarted AppHost, set
+`LOUSHANG_APP_RECORD_ROOT` to its absolute connection record directory, or set
+`appServer.recordRoot` in `$LOUSHANG_HOME/host.json`:
+
+```json
+{"appServer":{"recordRoot":"/absolute/path/to/connection"}}
+```
+
+Both development surfaces use the same frontend. Vite proxies browser requests
+to the Rust Web listener on loopback. The Tauri development hook builds the
+listener and browser assets for both `npm run dev` and `npm run tauri -- dev`.
+The tray's Open Web action starts the listener on demand.
+AppHost continues running by default when either frontend exits. Under
+**Settings → Host**, enable **Start and stop AppHost with the desktop app** to
+start the managed local service on desktop launch and stop it on quit.
+Closing a window to the tray keeps the app and service running.
 
 Storage below `LOUSHANG_HOME` (default `~/.loushang`) follows existing ownership:
 
@@ -37,10 +114,11 @@ Storage below `LOUSHANG_HOME` (default `~/.loushang`) follows existing ownership
 | `models/*.json` | Existing user model registry; unchanged |
 | `auth/<provider>-auth.json` | Existing model OAuth credentials; unchanged |
 | `coding/settings.json` | Existing Coding settings; unchanged |
-| `connections.json` | Client connection targets and last local workspace |
-| `host.json` | Standalone Web listener configuration |
+| `connections.json` | Saved desktop connection targets |
+| `gui.json` | Desktop preferences, including `appHostFollowsDesktop` (defaults to `false`) |
+| `host.json` | Local AppServer and standalone Web listener configuration |
 | `state/web/` | Shared adapter discovery, ownership locks and logs |
-| `data/client-preferences.sqlite3` | Host-side pins, recent visits and selected-session recovery, scoped by mux |
+| `data/client-preferences.sqlite3` | Shared frontend pins and last Workspace |
 | `data/`, `state/`, `lmux/` | Existing business, internal and managed-service storage |
 
 Language, appearance and Markdown theme remain independent localStorage
@@ -56,24 +134,37 @@ Build the Web assets, then run the server without a desktop:
 
 ```sh
 npm --prefix gui run build:web
-uv run python -m loushang.coding.web_server --dist gui/dist
+cargo run --locked --manifest-path gui/web/Cargo.toml -- --dist gui/dist
 ```
 
 The default listener is `127.0.0.1:1422`, accessible only from this machine.
-Open it directly; no login or token is required. The browser reads and writes
+Set `web.bind` in `host.json` or use **Settings → Web** to listen on a local
+interface IP or on all IPv4 interfaces with `0.0.0.0`. Apply restarts a managed
+listener. After editing the file directly, restart Web to load the new value.
+For a wildcard listener, the desktop opens a loopback URL and other devices
+use the server's interface IP and Web port.
+
+Anyone who can reach the listener can use its workspaces and sessions without
+signing in. Use non-loopback bindings only on trusted networks. The browser reads and writes
 shared configuration through the Host API. Files are stored in the Host machine's
 `~/.loushang`. Provider
 credentials and private AppHost records never enter the browser. Closing the
 server releases its connections without stopping managed Hosts.
 
+When the local management command is available, Web discovers and connects to
+the running default AppHost. In a source checkout, set `LOUSHANG_MUX` to the
+absolute path of the installed management command. Start, stop and restart
+require a local connection and opting in with `web.manageLocal` for a
+standalone listener.
+
 Optional `host.json`:
 
 ```json
-{"web":{"bind":"127.0.0.1","port":1422,"dist":"/absolute/path/to/gui/dist"}}
+{"web":{"bind":"127.0.0.1","port":1422,"dist":"/absolute/path/to/gui/dist","manageLocal":true}}
 ```
 
-The current delivery covers local Web access. Remote deployment and account
-login are deferred; see the [open design questions](../docs/internals/architecture/gui-web-config-open-questions.md).
+Account login and authenticated remote deployment are deferred. See the
+[open design questions](../docs/internals/architecture/gui-web-config-open-questions.md).
 
 ## Application branding
 
@@ -95,12 +186,15 @@ The built-in Loushang artwork replaces the Tauri starter icons for native
 packaging and window defaults. Browser previews use the same artwork as a
 favicon. Source assets, regeneration instructions and the future user override
 boundary are documented in [branding assets](assets/branding/README.md).
+On Linux Wayland, the window uses the stable desktop ID `ai.loushang`. The
+Debian package installs `ai.loushang.desktop` and its icon so the desktop can
+resolve the Dock icon for both installed and development windows.
 System tray and notification behavior are not implemented by this asset change.
 
 ## Toolchain
 
-- Node.js 24.22.2
-- npm 11.19.1
+- Node.js 24.x
+- npm 11.x
 - Rust 1.98.1 with rustfmt and Clippy
 - Tauri 2 and React 19, resolved by the committed lock files
 
@@ -110,8 +204,8 @@ Windows SDK.
 
 ## Commands
 
-Node.js includes npm. If the bundled npm differs from the pinned version, run
-`npm install --global npm@11.19.1`. Run all commands from the repository root:
+Node.js includes npm. If the bundled npm is outside the supported major version,
+run `npm install --global npm@11`. Run all commands from the repository root:
 
 ```text
 npm --prefix gui run doctor
@@ -133,8 +227,11 @@ desktop must provide an AppIndicator-compatible host). If tray initialization
 fails, normal window closing remains available. The browser has no system tray.
 Host connection colors and service lifecycle are separate: green means
 connected, yellow connecting, red disconnected, and grey unknown. A checkmark
-identifies the selected Host. The Open Web action is disabled without a usable
-address and never appends credentials. Menu text follows the interface language.
+identifies the selected Host. For the local Host, Open Web starts or reuses the
+loopback listener and opens the actual address after it is ready. This explicit
+action works independently of the AppHost auto-start preference. For a remote
+Host, Open Web requires a configured URL. Neither action appends credentials.
+Menu text follows the interface language.
 Manage Hosts opens the saved Host list. Each Host opens a submenu with its
 service status and controls. A separator precedes Quit.
 Connected Hosts show their name and green dot without redundant status text;
@@ -176,27 +273,79 @@ gui/src-tauri/target/debug/harness-gui \
   --loushang-mux-name main
 ```
 
-For a debug build, start `npm run dev:web -- --mode desktop` in `gui/` first. Its configured
-WebView URL is `http://localhost:1420`. A standalone packaged build uses the
+When running a debug executable directly, start `npm run dev:desktop` in `gui/`
+first. Its configured WebView URL is `http://localhost:1420`. A standalone
+packaged build uses the
 embedded frontend. With explicit connection arguments, the Host and Mux must
 already exist through the managed management entry. Reconnect attaches the
 original Mux and reads its existing members.
 
 Without explicit connection arguments, the native window reads `connections.json`
-and opens even when the selected endpoint is unavailable. With the local Host's
-Web endpoint running, select an existing absolute Workspace directory, then choose
-**Start and connect** or connect to its running Host. Startup uses the existing
-managed coordinator and admitted Mux creation; an empty Mux receives the existing
-default Session initialization. Closing the GUI only disconnects the client.
-Stop and restart require confirmation because they interrupt active executions;
-restart preserves Session history but does not resume an interrupted execution.
-An unconfirmed instance is never automatically replaced.
+and opens even when the selected endpoint is unavailable. The desktop uses the
+shared Rust AppClient for both local and tunneled AppServer connections.
+Use `lmux` to start or stop a local managed Host separately. Closing the GUI
+releases its client connection and leaves the Host running.
 
-Local and remote management requests go to the selected Host API. The browser
-and desktop write the same v1 connection settings using the shared SQLite lock.
-Managed storage retains its existing private-directory and trusted-ancestor
-requirements. Explicit local record arguments continue to use the native
-AppClient on supported platforms.
+Launching the desktop app again or choosing **Show window** in the tray brings
+an existing window forward. **File → New window** opens another window in the same desktop
+instance. The main window hides on close when the tray is available. Additional
+windows close independently. An explicit Mux launch uses its controller in the
+main window. New windows open the regular workspace interface.
+
+### Connect Windows or Linux desktop to a Linux AppHost
+
+Use OpenSSH port forwarding to protect traffic between machines. AppHost opens
+its optional app-only listener on `127.0.0.1`. The desktop connects to the
+forwarded loopback port and authenticates with a separately issued application
+credential. The credential allows Workspace, Session and Execution operations.
+Service lifecycle remains under the local `lmux` commands.
+
+On the Linux Host, initialize its Loushang home and provision the credential
+while the Host is stopped. The provision command prints the credential path.
+The staged Host package provides the same command as
+`loushang-host provision-tunnel --port 24419`.
+
+```sh
+uv run lmux server provision-tunnel --port 24419
+uv run lmux server start
+```
+
+Transfer the issued file over a trusted channel to
+`$LOUSHANG_HOME/app-tunnels/office/` on the client, keeping the original filename.
+On Linux, grant the client user exclusive access with directory mode 0700 and
+file mode 0600. On Windows, apply protected owner and LocalSystem full access to
+both the directory and the file. For newly created entries, run PowerShell as
+the same account that will launch the GUI:
+
+```powershell
+$sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+$sddl = "O:${sid}D:P(A;;FA;;;${sid})(A;;FA;;;SY)"
+$homeDir = if ($env:LOUSHANG_HOME) { $env:LOUSHANG_HOME } else { Join-Path $HOME ".loushang" }
+$credentialDir = Join-Path $homeDir "app-tunnels/office"
+foreach ($path in @($credentialDir) + @(Get-ChildItem $credentialDir -File | ForEach-Object FullName)) {
+    $acl = Get-Acl -LiteralPath $path
+    $acl.SetSecurityDescriptorSddlForm($sddl)
+    Set-Acl -LiteralPath $path -AclObject $acl
+}
+```
+
+Save this configuration as `connections.json` in the client's Loushang home.
+`webUrl` is optional and controls the tray's Open Web action.
+
+```json
+{"version":1,"defaultConnection":"office","servers":[{"id":"office","tunnelPort":24420}]}
+```
+
+Keep the forward open while using the GUI. Select the saved connection and use
+Workspace paths on the Linux Host.
+
+```sh
+ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:24420:127.0.0.1:24419 linux-user@linux-host
+```
+
+To revoke or rotate the credential, stop the Host, remove the provisioned
+`app-tunnel` directory, then start the Host with a newly provisioned credential
+or with the app-only listener disabled.
 
 Linux record admission uses no-follow directory/file descriptors, current-user
 ownership, private 0700/0600 modes, single-link regular files, bounded reads and
@@ -204,7 +353,7 @@ identity/version revalidation. Windows retains its existing handle/DACL checks.
 The connection selects the validated record's semantic Execution profile,
 including `local-detachable-discovery-execution-managed/v2`; capability order,
 managed closure prerequisites, authentication digest and exact hello are checked.
-Legacy valid record decoding remains available, but a live GUI requires Execution.
+The live GUI requires the Execution capability.
 Unknown submit receipts are queried without replay only on the same service
 instance; a replacement Host is reported as an unknown outcome.
 
@@ -214,14 +363,12 @@ Linux evidence and the remaining graphical acceptance limits are recorded in
 The record root and Mux selection are parsed and retained by Rust; the WebView
 cannot provide or read them. Native admission still validates the private record
 directory and file before authentication. The published payload contains no
-attachment ID, controller generation or authentication key. Live snapshots are
-prepared with a default Session when the selected Mux is empty. The native
-adapter uses the authenticated record's admitted `cwd` scope (or its home scope
-when no workspace scope is published), asks AppHost to open a stable per-Mux
-continuity identity, and reattaches before publishing the snapshot. Existing
-members are retained; reconnecting does not append another default Session.
-New Session can also use this admitted context without an existing selection.
-See [default Session acceptance](tests/playback/default-session-acceptance.md).
+attachment ID, controller generation or authentication key. The window opens
+on the new conversation page, including when the Mux is empty. Opening that page from the sidebar or from a project keeps the draft
+in the GUI. Sending the first message creates the Session. The sidebar shows
+it when AppHost accepts the message. In direct native mode, creation without
+a source Session uses the authenticated record's admitted `cwd` scope or its
+home scope. Existing Mux members remain available in the sidebar.
 
 Live snapshots are
 visibly labelled as AppHost-controlled. Send and Interrupt use controller facts
@@ -288,57 +435,13 @@ from the repository root. Do not substitute a plain `cargo build`: that bypasses
 the Tauri frontend build and production protocol configuration and can produce a
 window that expects a running localhost development server.
 
-## Ubuntu complete deb test package
+## Full product installers
 
-Build the current GUI, then package it with CPython, AppHost/AppService, the
-installed Loushang wheel, locked Python dependencies and local Web assets:
-
-```text
-npm --prefix gui ci
-npm --prefix gui run build
-uv run python scripts/gui/build_linux_deb.py
-uv run python scripts/gui/check_deb_package.py dist/deb/loushang_<version>_amd64.deb
-```
-
-Install the generated file with `sudo apt install /absolute/path/to/package.deb`.
-The application menu and `/usr/bin/loushang` use the bundled runtime under
-`/opt/loushang`. Local startup uses the same managed Host entrypoint as the tray;
-GUI close/quit leaves that Host running. A saved remote connection remains
-selected. `loushang --workspace /absolute/path --status` and `--stop` manage the
-local Host. Stop running Hosts before replacing or removing this test package.
-Settings and Session data remain outside the installed program directory.
-
-This Ubuntu 26.10 amd64 candidate declares native system-library dependencies.
-It does not require a system Python/uv/Node installation. It does not register
-a systemd unit or start services during installation. Provider credentials and
-optional external tools/Plugin worker runtimes are not included. The opt-in
-checker extracts the actual deb and verifies relocated imports, real Host
-startup, reuse, stop and restart without provider calls or system installation.
-
-## Linux portable package candidate
-
-To bundle the real GUI with its own CPython, AppHost and locked Python runtime
-dependencies (Linux x86_64 build host):
-
-```text
-npm --prefix gui ci
-npm --prefix gui run build
-uv run python scripts/gui/build_linux_portable.py
-```
-
-Extract `dist/desktop/loushang-linux-x86_64.tar.gz` outside the checkout and
-double-click the native `loushang` executable. To choose a workspace explicitly, run
-`./loushang --workspace /path/to/workspace` inside the extracted directory.
-No Python/uv/Node/Rust installation is needed at runtime. Compatible Linux
-GTK/WebKit system libraries are still required. See the included `README.txt`
-for the tested distribution, state locations and explicit `--stop` command.
-Closing a GUI window detaches it and leaves its shared AppHost running.
-Credentials and optional external worker/tool runtimes are not bundled.
-
-For opt-in real packaged lifecycle checks, run
-`uv run python scripts/gui/check_portable_package.py /path/to/extracted/package`.
-This does not call a model or add a CI gate. Native UI/provider acceptance must
-also be performed against the extracted package; a source-tree run is insufficient.
+See [Full build and installation instructions](../scripts/build/README.md) for native
+build commands, supported targets and the manual Actions workflow.
+`scripts/gui/check_deb_package.py` checks a Debian installer. The opt-in
+`scripts/gui/check_portable_package.py` still exercises the extracted or installed
+Linux payload's Web and AppHost lifecycle.
 
 ## Browser layout playback
 
@@ -389,13 +492,13 @@ Session selection history, retaining per-Session drafts and view state. A new
 selection after going back drops the forward history; missing Sessions are
 skipped and changing the client/service context resets the history.
 
-Desktop File/Edit/View/Help menus provide capability-gated new Session,
+Desktop File/Edit/View/Help menus provide new windows, capability-gated new Sessions,
 composer focus, window close, copy selection/select all, sidebar/environment
 visibility, keyboard help and an About dialog. Clipboard failures are reported
 without changing the selected text. Menu buttons support keyboard navigation,
 Escape and outside-click dismissal. File/Edit/View/Help entries are grouped
 with separators, shortcut hints and aligned checkmarks. Unimplemented actions
-(including new windows, project/folder opening, settings, edit history,
+(including project/folder opening, settings, edit history,
 terminal, tabs, zoom and external help) stay visibly disabled. Existing new
 Session, close/quit, work-panel toggle and history actions also support their
 advertised desktop shortcuts; shortcuts are not installed in the web shell.
@@ -410,9 +513,10 @@ and Subagents. The Session header spans both the conversation and right-panel
 columns, so opening a panel or collapsing the sidebar does not pull its controls
 away from the window's right edge. Only the body reserves right-panel width;
 narrow layouts stack that panel below the conversation. The right panel hosts
-Tasks/Subagents/Review; the bottom-panel
-button is explicitly unavailable. Native drag, resize, maximize/restore, keyboard
-focus and scaled layout still require Windows acceptance.
+Tasks/Subagents/Review. When the Session supports interactive Goals, the
+composer's Goal button opens the Goal controls in Tasks. The bottom-panel button
+is disabled. Native drag, resize, maximize/restore, keyboard focus and scaled
+layout still require Windows acceptance.
 
 This slice is not yet fully accepted. Automated coverage includes Workspace and
 draft isolation, Task/Activity progression, Task/AgentRun navigation, Quick Look
@@ -440,7 +544,9 @@ instead of being inferred from transcript text.
 Dock tab, open/closed state, Task selection, AgentRun selection and transcript
 scroll offset are retained
 per Session context during navigation and same-context snapshot replacement.
-Changing application identity resets these view preferences. Incoming Task
+Selecting a Session created from a draft keeps the Work Dock closed so the new
+conversation is not narrowed by the panel the user did not open. Changing
+application identity resets these view preferences. Incoming Task
 progress no longer replaces the Task the user is inspecting. Workspace, Task,
 AgentRun and ChangeSet views downgrade when their fixture capability is missing,
 unavailable or uses an unsupported version, including after snapshot replacement.
@@ -535,3 +641,21 @@ arrives; it does not maintain a duplicate translation dictionary.
 
 See [i18n delivery evidence](tests/playback/i18n-acceptance.md) for the observed
 validation scope and native limitations.
+
+### Rust Web listener development
+
+`gui/web` is a headless GUI Rust crate, independent of the Tauri window loop.
+`loushang-web --ensure` starts or reuses the loopback Web listener.
+`LOUSHANG_GUI_WEB` can select a binary for browser development. The default
+listener is port 1422. Set the AppServer record directory as shown above.
+
+Run `cargo test --locked --manifest-path gui/web/Cargo.toml` for listener tests.
+The standalone GUI package includes `bin/loushang-web` and `web/` assets. Invoke
+`loushang-gui web` to run them. The Host is packaged separately. After staging
+both programs, verify their independent startup and connection with
+`uv run python scripts/gui/check_split_linux_programs.py /path/to/host /path/to/gui`.
+
+### macOS installed acceptance
+
+See [macOS installed acceptance](../scripts/gui/macos-package.md) for the packaged
+command entry points and the opt-in native acceptance script.

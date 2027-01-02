@@ -1,5 +1,11 @@
 # Loushang AppService Architecture
 
+[11H1 · 托管长任务整体规划](../harness/hosted-execution-overview-r2.md) · [复审与技术接受](../hosted-execution-review.md)
+
+[ARD-040 · Product Composition Selection](../decisions/accepted/ARD-040-product-composition-selection.md) · [Components](../harness/product-selection-design.md) · [Review](../harness/product-selection-review.md)
+
+[ARD-038 · Harness responsibilities and cross-Product execution](../decisions/accepted/ARD-038-harness-overall-architecture.md) · [Review](../harness/overall-review.md)
+
 [Architecture](../README.md) · [AppServer](../appserver/README.md) ·
 [G11 In-Process Hosted Application](../appserver/hosted-application-g11.md) ·
 [G12 Foreground Hosted Application](../apphost/foreground-hosted-application-g12.md) ·
@@ -201,3 +207,9 @@ Embedded Profile and installed Coding CLI/TUI/SDK routes remain unchanged.
   prove lease-last settlement, current-generation cwd/user-home recovery,
   fresh Harnesstui authority and default-dark inventory v6.
 - `make check-appservice` runs the focused lint, typecheck and behavioral suite.
+
+## Command execution target
+
+[ARD-022](../decisions/accepted/ARD-022-command-execution-lifetime.md) · [Delivery goal](../harness/command-execution-goal.md)
+
+Authorize observation and control independently of the delivery connection. Design accepted. See [implementation evidence and gaps](../harness/command-execution-progress.md).

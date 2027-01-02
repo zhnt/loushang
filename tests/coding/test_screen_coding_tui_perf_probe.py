@@ -88,11 +88,11 @@ def test_long_transcript_probe_stays_bounded_after_active_window_trim() -> None:
     assert second_metrics.changed_line_range is not None
 
 @pytest.mark.anyio
-async def test_coding_performance_loader_adapts_persisted_session_history(
+async def test_shared_performance_loader_projects_persisted_session_history(
     monkeypatch,
     tmp_path: Path,
 ) -> None:
-    import loushang.coding.presentation.tui.history as history
+    from loushang.harnesstui.conversation import agent_binding
 
     loaded_paths: list[Path] = []
     projected: list[tuple[object, object]] = []
@@ -107,26 +107,16 @@ async def test_coding_performance_loader_adapts_persisted_session_history(
         def get_branch(self) -> list[str]:
             return ["branch record"]
 
-    async def fake_load_agent_session_history_records(
-        session_file: str | Path,
-        *,
-        load_session: object,
-        tool_definition_resolver: object,
-    ) -> tuple[UserPromptRecord, ...]:
-        manager = await load_session(Path(session_file).expanduser().resolve())
-        projected.append((manager.get_branch(), tool_definition_resolver))
+    def project(branch, *, tool_definition_resolver):
+        projected.append((branch, tool_definition_resolver))
         return (UserPromptRecord("loaded"),)
 
-    monkeypatch.setattr(history, "SessionManager", FakeManager)
-    monkeypatch.setattr(
-        history,
-        "load_agent_session_history_records",
-        fake_load_agent_session_history_records,
-    )
+    monkeypatch.setattr(agent_binding, "agent_session_history_records", project)
     session_path = tmp_path / "nested" / "session.jsonl"
 
-    records = await history.load_persisted_session_history_records(
+    records = await agent_binding.load_agent_session_history_records(
         session_path,
+        load_session=FakeManager.load,
         tool_definition_resolver=resolver,
     )
 

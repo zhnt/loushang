@@ -1,125 +1,47 @@
-"""Internal ledger construction; callers retain admission and recovery order."""
+"""Compatibility exports for assembly."""
 
-from __future__ import annotations
+from .composition import binding as _binding
+from .composition import lifecycle as _lifecycle
+from .composition import preparation as _preparation
+from .composition.lifecycle import _LegacyLifecycleLayoutT as _LegacyLifecycleLayoutT
+from .composition.lifecycle import _LegacyOwnerEvidenceT as _LegacyOwnerEvidenceT
 
-from dataclasses import dataclass
-from pathlib import Path
+Callable = _binding.Callable
+LegacyPluginLifecycleBindings = _binding.LegacyPluginLifecycleBindings
+PLUGIN_ENABLEMENT_MIGRATION_EPOCH = _binding.PLUGIN_ENABLEMENT_MIGRATION_EPOCH
+PluginDesiredStateBindings = _binding.PluginDesiredStateBindings
+PluginDesiredStateLedger = _binding.PluginDesiredStateLedger
+PluginEnablementMigrationCoordinator = _binding.PluginEnablementMigrationCoordinator
+PluginInstanceRuntimeLedger = _binding.PluginInstanceRuntimeLedger
+PluginInstanceSecurityRetirementJournal = _binding.PluginInstanceSecurityRetirementJournal
+PluginManagementService = _binding.PluginManagementService
+PluginPackageGcReservationJournal = _binding.PluginPackageGcReservationJournal
+PluginPackageLifecycleLedger = _binding.PluginPackageLifecycleLedger
+PluginRetirementSetLedger = _binding.PluginRetirementSetLedger
+assemble_legacy_plugin_management = _binding.assemble_legacy_plugin_management
+bind_plugin_desired_state = _binding.bind_plugin_desired_state
+_LegacyManagementLayout = _binding._LegacyManagementLayout
 
-from loushang.harness.journal import JournalLoadPolicy
-from loushang.harness.plugin_management.enablement_migration import (
-    PluginEnablementMigrationJournal,
-)
-from loushang.harness.plugin_management.instance_runtime import (
-    PluginInstanceRuntimeLedger,
-)
-from loushang.harness.plugin_management.ledger import PluginDesiredStateLedger
-from loushang.harness.plugin_management.package_gc_reservation import (
-    PluginPackageGcReservationJournal,
-)
-from loushang.harness.plugin_management.package_lifecycle import (
-    PluginPackageLifecycleLedger,
-)
-from loushang.harness.plugin_management.retirement import PluginRetirementIntentLedger
-from loushang.harness.plugin_management.retirement_sets import PluginRetirementSetLedger
-from loushang.harness.plugin_management.security_acceptance import (
-    PluginInstanceSecurityRetirementJournal,
-)
-from loushang.harness.plugin_management.service import PluginManagementService
+ClassVar = _lifecycle.ClassVar
+PluginInstanceLeaseFamilyReleaseV1 = _lifecycle.PluginInstanceLeaseFamilyReleaseV1
+PluginInstanceLeaseFamilyV1 = _lifecycle.PluginInstanceLeaseFamilyV1
+_LegacyPluginLifecycleScope = _lifecycle._LegacyPluginLifecycleScope
+_LegacyPluginManagementLifecycle = _lifecycle._LegacyPluginManagementLifecycle
+_LegacyPluginManagementPolicy = _lifecycle._LegacyPluginManagementPolicy
+_SettledHostRetirementPolicy = _lifecycle._SettledHostRetirementPolicy
+_complete_settled_host_retirement = _lifecycle._complete_settled_host_retirement
 
+Mapping = _preparation.Mapping
+TYPE_CHECKING = _preparation.TYPE_CHECKING
+_ManagedCapabilitySpec = _preparation._ManagedCapabilitySpec
+_ManagedPluginErrors = _preparation._ManagedPluginErrors
+_ManagedPluginLease = _preparation._ManagedPluginLease
+_ManagedPluginLifecycle = _preparation._ManagedPluginLifecycle
+_ManagedPluginSpec = _preparation._ManagedPluginSpec
+_OptionalRevisions = _preparation._OptionalRevisions
+_RevisionVerifier = _preparation._RevisionVerifier
+_migrate_managed_plugin_enablement = _preparation._migrate_managed_plugin_enablement
+_prepare_managed_plugin_runtime = _preparation._prepare_managed_plugin_runtime
+_resolve_managed_plugin_runtimes = _preparation._resolve_managed_plugin_runtimes
 
-@dataclass(frozen=True, slots=True)
-class PluginManagementCoreBindings:
-    gc_reservations: PluginPackageGcReservationJournal
-    desired: PluginDesiredStateLedger
-    intents: PluginRetirementIntentLedger
-    retirement_sets: PluginRetirementSetLedger
-    management: PluginManagementService
-    migration_journal: PluginEnablementMigrationJournal
-    load_policy: JournalLoadPolicy | None
-
-
-@dataclass(frozen=True, slots=True)
-class PluginRuntimeLedgerBindings:
-    security: PluginInstanceSecurityRetirementJournal
-    instances: PluginInstanceRuntimeLedger
-    packages: PluginPackageLifecycleLedger
-
-
-def bind_plugin_management_core(
-    *,
-    gc_reservations_path: str | Path,
-    desired_state_path: str | Path,
-    operation_journal_path: str | Path,
-    retirement_intents_path: str | Path,
-    retirement_sets_path: str | Path,
-    migration_journal_path: str | Path,
-    load_policy: JournalLoadPolicy | None = None,
-) -> PluginManagementCoreBindings:
-    gc_reservations = PluginPackageGcReservationJournal(
-        gc_reservations_path, load_policy=load_policy,
-    )
-    desired = PluginDesiredStateLedger(
-        desired_state_path, gc_gate=gc_reservations, load_policy=load_policy,
-    )
-    intents = PluginRetirementIntentLedger(
-        retirement_intents_path, load_policy=load_policy,
-    )
-    retirement_sets = PluginRetirementSetLedger(
-        retirement_sets_path, retirement_intents=intents, load_policy=load_policy,
-    )
-    management = PluginManagementService(
-        desired_state=desired,
-        operation_journal_path=operation_journal_path,
-        retirement_intents=intents,
-        retirement_sets=retirement_sets,
-        load_policy=load_policy,
-    )
-    migration_journal = PluginEnablementMigrationJournal(
-        migration_journal_path, load_policy=load_policy,
-    )
-    return PluginManagementCoreBindings(
-        gc_reservations=gc_reservations,
-        desired=desired,
-        intents=intents,
-        retirement_sets=retirement_sets,
-        management=management,
-        migration_journal=migration_journal,
-        load_policy=load_policy,
-    )
-
-
-def bind_plugin_runtime_ledgers(
-    core: PluginManagementCoreBindings,
-    *,
-    instance_runtime_path: str | Path,
-    package_lifecycle_path: str | Path,
-    startup_id: str,
-    security_acceptances: PluginInstanceSecurityRetirementJournal | None = None,
-) -> PluginRuntimeLedgerBindings:
-    security = security_acceptances or (
-        PluginInstanceSecurityRetirementJournal.for_instance_runtime(
-            instance_runtime_path, load_policy=core.load_policy,
-        )
-    )
-    instances = PluginInstanceRuntimeLedger(
-        instance_runtime_path,
-        management_operation_journal_path=core.management.operation_journal_path,
-        desired_state=core.desired,
-        retirement_intents=core.intents,
-        retirement_sets=core.retirement_sets,
-        security_acceptances=security,
-        gc_gate=core.gc_reservations,
-        load_policy=core.load_policy,
-    )
-    packages = PluginPackageLifecycleLedger(
-        package_lifecycle_path,
-        startup_id=startup_id,
-        desired_state=core.desired,
-        instance_runtime=instances,
-        retirement_sets=core.retirement_sets,
-        gc_gate=core.gc_reservations,
-        load_policy=core.load_policy,
-    )
-    return PluginRuntimeLedgerBindings(
-        security=security, instances=instances, packages=packages,
-    )
+del _binding, _lifecycle, _preparation

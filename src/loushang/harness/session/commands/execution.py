@@ -11,8 +11,9 @@ from __future__ import annotations
 import inspect
 import shlex
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from dataclasses import dataclass
-from typing import Literal
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Literal, Protocol, TypeVar
 
 from loushang.harness.session.commands.catalog import (
     STANDARD_SESSION_COMMAND_PROFILE,
@@ -20,6 +21,11 @@ from loushang.harness.session.commands.catalog import (
     StandardSessionCommandProfile,
     resolve_standard_session_command_id,
 )
+
+if TYPE_CHECKING:
+    from loushang.harness.workspace.process.language_server_supervision import (
+        LanguageServerSessionStatus,
+    )
 
 StandardSessionCommandDisposition = Literal[
     "completed", "unavailable", "invalid_arguments"
@@ -100,6 +106,7 @@ class StandardSessionCommandPorts:
     navigate_tree: CommandPort | None = None
     get_active_tool_names: Callable[[], list[str]] | None = None
     get_all_tools: Callable[[], Sequence[object]] | None = None
+    is_tool_allowed: Callable[[str], bool] | None = None
     set_active_tools: Callable[[list[str]], object | Awaitable[object]] | None = None
     get_default_active_tool_names: Callable[[], list[str]] | None = None
     get_extensions: Callable[[], Sequence[object]] | None = None
@@ -325,6 +332,40 @@ def _parse_tree_options(tokens: list[str]) -> dict[str, object]:
     return options
 
 
+_TOOL_ACTIONS = ("on", "off", "only", "reset")
+
+
+def complete_standard_session_arguments(
+    name: str, prefix: str, ports: StandardSessionCommandPorts,
+) -> list[str]:
+    """Complete arguments from the same session inventory used by command execution."""
+    command = resolve_standard_session_command_id(name)
+    if command is StandardSessionCommandId.EXTENSIONS and ports.get_extensions is not None:
+        entries = (_extension_entry(item) for item in ports.get_extensions())
+        return list(dict.fromkeys(
+            value for entry in entries for field in ("id", "name", "runtimeName")
+            if (value := _extension_field(entry, field)) and value.startswith(prefix)
+        ))
+    if command is not StandardSessionCommandId.TOOLS:
+        return []
+    previous, _, partial = prefix.rpartition(" ")
+    if not previous:
+        return [action + (" " if action != "reset" else "") for action in _TOOL_ACTIONS
+                if action.startswith(partial)]
+    tokens = previous.split()
+    if not tokens or tokens[0] not in _TOOL_ACTIONS[:-1] or ports.get_all_tools is None:
+        return []
+    head, separator, partial = partial.rpartition(",")
+    selected = set(_parse_tool_names([*tokens[1:], head]))
+    names = (_tool_field(tool, "name") for tool in ports.get_all_tools())
+    return [
+        f"{previous} {head}{separator}{name}"
+        for name in names
+        if name and name.startswith(partial) and name not in selected
+        and (ports.is_tool_allowed is None or ports.is_tool_allowed(name))
+    ]
+
+
 async def _execute_tools_command(
     args: str, ports: StandardSessionCommandPorts
 ) -> StandardSessionCommandResult:
@@ -332,9 +373,10 @@ async def _execute_tools_command(
     if ports.get_active_tool_names is None or ports.get_all_tools is None:
         return StandardSessionCommandResult.unavailable(command_id)
     active_tools = list(ports.get_active_tool_names())
-    available_tools = _available_tool_entries(ports.get_all_tools(), active_tools)
+    available_tools = _available_tool_entries(ports.get_all_tools(), active_tools, ports.is_tool_allowed)
     available_names = [
-        name for entry in available_tools if isinstance(name := entry.get("name"), str)
+        name for entry in available_tools
+        if entry.get("allowed", True) and isinstance(name := entry.get("name"), str)
     ]
     tokens = _split_args(args.strip()) if args.strip() else []
     if not tokens:
@@ -353,7 +395,7 @@ async def _execute_tools_command(
             ports.get_default_active_tool_names(), available_names
         )
     else:
-        if action not in {"on", "off", "only"} or ports.set_active_tools is None:
+        if action not in _TOOL_ACTIONS[:-1] or ports.set_active_tools is None:
             return StandardSessionCommandResult.invalid_arguments(
                 command_id, "invalid_tools_arguments"
             )
@@ -361,6 +403,14 @@ async def _execute_tools_command(
         if not requested:
             return StandardSessionCommandResult.invalid_arguments(
                 command_id, "missing_tool_names"
+            )
+        registered = {entry["name"] for entry in available_tools}
+        denied = [
+            name for name in requested if name in registered and name not in available_names
+        ]
+        if denied:
+            return StandardSessionCommandResult.invalid_arguments(
+                command_id, "tool_not_allowed", {"denied": denied},
             )
         unknown = [name for name in requested if name not in available_names]
         if unknown:
@@ -380,11 +430,12 @@ async def _execute_tools_command(
             next_tools = requested
         next_tools = _filter_available_tools(next_tools, available_names)
     await _resolve(ports.set_active_tools(next_tools))
+    active_tools = list(ports.get_active_tool_names())
     return StandardSessionCommandResult.completed(
         command_id,
         _tools_result(
-            next_tools,
-            _available_tool_entries(ports.get_all_tools(), next_tools),
+            active_tools,
+            _available_tool_entries(ports.get_all_tools(), active_tools, ports.is_tool_allowed),
             action=None if action == "reset" else action,
         ),
     )
@@ -520,6 +571,7 @@ def _object_field(value: object, field: str) -> str:
 def _available_tool_entries(
     tools: Sequence[object],
     active_tools: list[str],
+    is_allowed: Callable[[str], bool] | None = None,
 ) -> list[dict[str, object]]:
     active_set = set(active_tools)
     entries: list[dict[str, object]] = []
@@ -532,6 +584,8 @@ def _available_tool_entries(
             "active": name in active_set,
             "description": _tool_field(tool, "description"),
         }
+        if is_allowed is not None:
+            entry["allowed"] = is_allowed(name)
         source_info = _tool_source_info(tool)
         if source_info is not None:
             entry["sourceInfo"] = dict(source_info)
@@ -568,6 +622,110 @@ def _filter_available_tools(
 ) -> list[str]:
     available = set(available_names)
     return [name for name in tool_names if name in available]
+
+
+_LanguageServerStatusT = TypeVar("_LanguageServerStatusT", bound="LanguageServerSessionStatus[Any]")
+_LanguageServerStatusCo = TypeVar(
+    "_LanguageServerStatusCo", bound="LanguageServerSessionStatus[Any]", covariant=True,
+)
+
+
+class _LanguageServerControl(Protocol[_LanguageServerStatusCo]):
+    def status(self) -> _LanguageServerStatusCo: ...
+
+    async def stop(self, *, definition_id: str, workspace_root: str | Path) -> bool: ...
+
+
+def _parse_language_server_command(args: str) -> tuple[str, ...] | None:
+    values = tuple(shlex.split(args))
+    if not values or values == ("status",):
+        return ("status",)
+    return values if len(values) == 3 and values[0] == "stop" else None
+
+
+def language_server_command_mutates(args: str) -> bool:
+    try:
+        parsed = _parse_language_server_command(args)
+    except ValueError:
+        return False
+    return parsed is not None and parsed[0] == "stop"
+
+
+async def execute_language_server_command(
+    runtime: _LanguageServerControl[_LanguageServerStatusT] | None,
+    args: str,
+    *,
+    command: str,
+    disabled_status: Callable[[], _LanguageServerStatusT],
+    disabled_message: str,
+) -> dict[str, object]:
+    """Observe or stop an existing session server without requesting activation."""
+    def error(message: str) -> dict[str, object]:
+        return {"source": "builtin", "command": command, "status": "error", "message": message}
+
+    def payload(status: _LanguageServerStatusT) -> dict[str, object]:
+        value = asdict(status)
+        value["servers"] = list(value["servers"])
+        return {
+            "source": "builtin", "command": command, "status": "ok", **value,
+            "starting_count": status.starting_count,
+            "ready_count": status.ready_count,
+            "failed_count": status.failed_count,
+        }
+
+    try:
+        values = _parse_language_server_command(args)
+    except ValueError as exc:
+        return error(f"Invalid /{command} arguments: {exc}")
+    if values is None:
+        return error(f"Usage: /{command} [status | stop <server-id> <root>]")
+    if values[0] == "status":
+        status = runtime.status() if runtime is not None else disabled_status()
+        projected = payload(status)
+        projected["display"] = _render_language_server_session_status(status)
+        return projected
+    if runtime is None:
+        return error(disabled_message)
+
+    definition_id, workspace_root = values[1:]
+    try:
+        stopped = await runtime.stop(definition_id=definition_id, workspace_root=workspace_root)
+    except (KeyError, OSError, ValueError) as exc:
+        return error(str(exc))
+    except Exception:
+        return error(f"Failed to stop LSP Server {definition_id}.")
+    projected = payload(runtime.status())
+    projected.update(
+        action="stop",
+        stopped=stopped,
+        message=(
+            f"Stopped LSP Server {definition_id}."
+            if stopped
+            else f"No matching running LSP Server: {definition_id}."
+        ),
+    )
+    return projected
+
+
+def _render_language_server_session_status(status: LanguageServerSessionStatus[Any]) -> str:
+    if not status.enabled:
+        return "LSP session capability: disabled"
+    lines = [
+        "LSP session runtime: "
+        f"{status.ready_count} ready, {status.starting_count} starting, "
+        f"{status.failed_count} failed"
+    ]
+    if not status.servers:
+        lines.append("No language server has been started in this session.")
+    for server in status.servers:
+        lines.append(
+            f"{server.state}\t{server.definition_id}\t{server.workspace_root}\t"
+            f"documents={server.open_document_count}\t"
+            f"diagnostics={server.current_diagnostic_count}\t"
+            f"requests={server.request_count}\ttimeouts={server.timeout_count}\t"
+            f"replacements={server.replacement_count}"
+        )
+    return "\n".join(lines)
 
 
 __all__ = [

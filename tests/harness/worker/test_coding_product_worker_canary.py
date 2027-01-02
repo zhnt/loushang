@@ -10,13 +10,7 @@ from pathlib import Path
 
 import pytest
 
-import loushang.coding._product_worker_canary as canary_module
-from loushang.coding._product_worker_canary import (
-    CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID,
-    CodingProductWorkerCanaryError,
-    bind_coding_product_worker_canary,
-    coding_product_worker_session_fingerprint,
-)
+import loushang.harness.worker._product_attempt_lifecycle as canary_lifecycle
 from loushang.harness.resources.plugins.declarations import (
     PluginLocalWorkerConfiguration,
 )
@@ -42,6 +36,12 @@ from loushang.harness.worker._native_profile_bridge import (
 from loushang.harness.worker.journal import WorkerSupervisorJournal
 from loushang.harness.workspace.process import ProcessStderrTail
 from loushang.hosting import ProcessExit
+from tests.harness.worker.coding_canary_support import (
+    CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID,
+    CodingProductWorkerCanaryError,
+    bind_coding_product_worker_canary,
+    coding_product_worker_session_fingerprint,
+)
 
 PLC9C5_C54_CASES = (
     "C54-PRODUCT-SELECTED",
@@ -863,7 +863,7 @@ def test_product_closes_bound_native_profile_when_start_decision_rejects(
         request=context.request,
     )
     monkeypatch.setattr(
-        canary_module,
+        canary_lifecycle,
         "_bind_posix_static_contained_product_worker_profile",
         lambda **facts: profile,
     )
@@ -957,7 +957,7 @@ def test_windows_product_dispatch_admits_cleanup_v2_without_linux_arguments(
         return profile
 
     monkeypatch.setattr(
-        canary_module,
+        canary_lifecycle,
         "_bind_windows_lpac_contained_product_worker_profile",
         bind_windows,
     )

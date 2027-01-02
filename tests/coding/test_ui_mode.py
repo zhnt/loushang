@@ -128,6 +128,7 @@ def test_run_coding_tui_uses_screen_loop_for_interactive_terminal(monkeypatch) -
 
     from loushang.coding.ui import mode
     from loushang.coding.ui.screen_input import CODING_SCREEN_RUN_PROFILE
+    from loushang.harnesstui.conversation import agent_application
 
     session = _Session()
     captured: dict[str, object] = {}
@@ -147,7 +148,7 @@ def test_run_coding_tui_uses_screen_loop_for_interactive_terminal(monkeypatch) -
         )
 
     monkeypatch.setattr(mode, "run_action_host_conversation_screen", fake_screen_loop)
-    monkeypatch.setattr(mode, "run_non_interactive_prompt_loop", fail_prompt_loop)
+    monkeypatch.setattr(agent_application, "run_non_interactive_prompt_loop", fail_prompt_loop)
 
     exit_code = asyncio.run(
         mode.run_coding_tui(
@@ -172,6 +173,7 @@ def test_run_coding_tui_uses_screen_loop_for_interactive_terminal(monkeypatch) -
 
 def test_run_coding_tui_non_interactive_keeps_plain_prompt_loop(monkeypatch) -> None:
     from loushang.coding.ui import mode
+    from loushang.harnesstui.conversation import agent_application
 
     session = _Session()
     captured: dict[str, object] = {}
@@ -187,7 +189,7 @@ def test_run_coding_tui_non_interactive_keeps_plain_prompt_loop(monkeypatch) -> 
         return 0
 
     monkeypatch.setattr(mode, "run_action_host_conversation_screen", fail_screen_loop)
-    monkeypatch.setattr(mode, "run_non_interactive_prompt_loop", fake_prompt_loop)
+    monkeypatch.setattr(agent_application, "run_non_interactive_prompt_loop", fake_prompt_loop)
 
     exit_code = asyncio.run(
         mode.run_coding_tui(

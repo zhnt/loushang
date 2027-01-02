@@ -25,7 +25,7 @@
 
 本文档建立在：
 
-- [Loushang Monorepo Conventions](/home/dev/workspace/loushang/docs/architecture/loushang-monorepo-conventions.md)
+- [Loushang Monorepo Conventions](loushang-monorepo-conventions.md)
 
 之上。
 

@@ -97,6 +97,19 @@ class ForkedHistory(Generic[MessageT]):
     rendered_prefix: bytes | None = None
     diagnostics: tuple[ForkHistoryDiagnostic, ...] = ()
 
+    @classmethod
+    def empty(
+        cls,
+        *,
+        requested_tier: ForkTier | None = None,
+        watermark: TranscriptWatermark | None = None,
+        diagnostics: tuple[ForkHistoryDiagnostic, ...] = (),
+    ) -> ForkedHistory[MessageT]:
+        """Represent a fresh child or an empty result from a committed fork."""
+        requested = ForkTier.none() if requested_tier is None else requested_tier
+        effective = requested if requested.mode == "none" else ForkTier.none()
+        return cls(requested, effective, watermark, (), diagnostics=diagnostics)
+
 
 @dataclass(frozen=True, slots=True)
 class AgentApprovalEnvelope:
@@ -225,12 +238,7 @@ class SubagentContextFactory(Generic[RecordT, MessageT]):
         rendered_prefix: bytes | None = None,
     ) -> ForkedHistory[MessageT]:
         if tier.mode == "none":
-            return ForkedHistory(
-                requested_tier=tier,
-                effective_tier=tier,
-                watermark=watermark,
-                messages=(),
-            )
+            return ForkedHistory.empty(requested_tier=tier, watermark=watermark)
         if watermark is None:
             raise ValueError("forked subagent history requires a transcript watermark")
 
@@ -256,12 +264,8 @@ class SubagentContextFactory(Generic[RecordT, MessageT]):
                     ),
                 )
             )
-            return ForkedHistory(
-                requested_tier=tier,
-                effective_tier=ForkTier.none(),
-                watermark=watermark,
-                messages=(),
-                diagnostics=tuple(diagnostics),
+            return ForkedHistory.empty(
+                requested_tier=tier, watermark=watermark, diagnostics=tuple(diagnostics),
             )
         if rendered_prefix is None:
             diagnostics.append(

@@ -302,6 +302,14 @@ class SessionExecutionAdmission:
         self._reservation = None
         self._delivery_available.set()
 
+    def require_reload_idle(self, *, retiring: bool) -> None:
+        """A transition owns the slot, but prepared inputs and backend work own their turns."""
+        if (
+            self.closed != retiring or self._reservation is not None or self._preparing
+            or self._busy() or self._backend_busy() or self._pending()
+        ):
+            raise SessionExecutionUnavailable("Session has unfinished work")
+
     def close_admission(self) -> None:
         self.closed = True
         self.input_arrived()

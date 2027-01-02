@@ -1,0 +1,105 @@
+"""Trusted Product bootstrap shared by the explicit G14 and G16 deployments.
+
+The returned G13 attempt owns admission before effects. This module selects
+installed Coding code, not a transport, process owner or installed command.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from pathlib import Path as Path
+from typing import TYPE_CHECKING
+
+from loushang.apphost import AppHostShutdownBudgetV1
+from loushang.apphost.integrations._coding_launch import (
+    CodingManagedApplicationLaunchV1,
+)
+from loushang.apphost.integrations._coding_stdio_launch import (
+    CodingHostedLaunchV1 as CodingHostedLaunchV1,
+)
+from loushang.apphost.integrations._coding_stdio_launch import (
+    prepare_coding_hosted_session_roots as prepare_coding_hosted_session_roots,
+)
+from loushang.apphost.integrations._continuity_preparation import (
+    _InstalledContinuityLaunch,
+)
+from loushang.apphost.integrations._foreground_application import (
+    _InstalledForegroundPreparation,
+)
+from loushang.coding.hosted.application import (
+    _FOREGROUND_BINDING,
+    _MANAGED_CATALOG,
+    CODING_HOSTED_APPLICATION_PROFILE_ID,
+    CodingForegroundHostedApplicationRequestV1,
+    _load_execution_publisher,
+)
+from loushang.coding.hosted.catalog import (
+    CODING_HOSTED_COMPATIBILITY_ID,
+    CodingHostedCandidateValidatorV1,
+    CodingHostedScopeV1,
+    CodingHostedSessionCatalogV1,
+    _NativeResumeCatalog,
+)
+from loushang.coding.hosted.continuity import (
+    CodingHostedContinuityAttemptV1,
+    CodingHostedContinuityRequestV1,
+)
+from loushang.coding.hosted.session import CodingRealHostedSessionFactoryV1
+
+if TYPE_CHECKING:
+    from loushang.coding.hosted.workspace_catalog import CodingWorkspaceCatalog
+    from loushang.harness.session.bootstrap_services import BootstrapServices
+
+
+def _load_workspace_services() -> Callable[[Path | None], BootstrapServices]:
+    from loushang.coding.composition.bootstrap import create_coding_workspace_services
+
+    return create_coding_workspace_services
+
+
+_INSTALLED_FOREGROUND: _InstalledForegroundPreparation[
+    CodingWorkspaceCatalog, CodingForegroundHostedApplicationRequestV1, CodingHostedScopeV1,
+] = _InstalledForegroundPreparation(
+    product_id="coding",
+    compatibility_id=CODING_HOSTED_COMPATIBILITY_ID,
+    workspace_catalog=_MANAGED_CATALOG.workspace_catalog,
+    distribution_name="loushang",
+    make_candidate_validator=lambda: CodingHostedCandidateValidatorV1(),
+    load_session_factory=lambda: CodingRealHostedSessionFactoryV1,
+    load_services_factory=_load_workspace_services,
+    load_execution=_load_execution_publisher,
+    make_shutdown_budget=lambda: AppHostShutdownBudgetV1(10.0, 5.0),
+    make_request=CodingForegroundHostedApplicationRequestV1,
+    scoped_profile_id=CODING_HOSTED_APPLICATION_PROFILE_ID,
+    catalog=CodingHostedSessionCatalogV1,
+    foreground_binding=_FOREGROUND_BINDING,
+    scoped_launch_type=CodingHostedLaunchV1,
+)
+_INSTALLED_CONTINUITY: _InstalledContinuityLaunch[
+    CodingForegroundHostedApplicationRequestV1,
+    CodingHostedContinuityRequestV1,
+    CodingHostedContinuityAttemptV1,
+    CodingHostedScopeV1,
+    CodingWorkspaceCatalog,
+] = _InstalledContinuityLaunch(
+    foreground=_INSTALLED_FOREGROUND,
+    make_request=CodingHostedContinuityRequestV1,
+    make_attempt=CodingHostedContinuityAttemptV1,
+    detached_catalog=_NativeResumeCatalog,
+    managed_launch_type=CodingManagedApplicationLaunchV1,
+    managed_policy=_MANAGED_CATALOG,
+)
+
+create_coding_hosted_attempt = _INSTALLED_CONTINUITY.scoped
+create_coding_managed_attempt = _INSTALLED_CONTINUITY.managed
+
+_coding_foreground_request = _INSTALLED_FOREGROUND.request
+open_scoped_coding_method_application = _INSTALLED_FOREGROUND.open_scoped_method
+open_scoped_coding_goal_application = _INSTALLED_FOREGROUND.open_scoped_goal
+
+
+__all__ = [
+    "CodingHostedLaunchV1",
+    "create_coding_hosted_attempt",
+    "prepare_coding_hosted_session_roots",
+]

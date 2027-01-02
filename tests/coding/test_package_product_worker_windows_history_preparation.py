@@ -12,26 +12,32 @@ from unittest.mock import patch
 
 import pytest
 
-from loushang.coding import (
-    package_product_worker_windows_history_preparation as preparation,
+import loushang.harness.package_product.worker.windows.history as history_owner
+from loushang.harness.package_product import (
+    _coding_windows_worker_history_preparation as preparation,
 )
-from loushang.coding.package_product_worker_windows_history_preparation import (
+from loushang.harness.package_product._coding_windows_worker_checkpoint import (
+    _HISTORY_COMMANDS,
+)
+from loushang.harness.package_product._coding_windows_worker_history_preparation import (
     CodingWindowsWorkerHistoryPreparationV1,
 )
-from loushang.coding.package_product_worker_windows_history_sources import (
+from loushang.harness.package_product._coding_windows_worker_history_sources import (
     CodingWindowsWorkerHistorySemanticReadV1,
     CodingWindowsWorkerHistorySourceFileV1,
     CodingWindowsWorkerHistorySourceSnapshotV1,
-    _coding_windows_worker_desired_history_digest,
 )
-from loushang.coding.package_product_worker_windows_provisioning_journal import (
+from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
+    CodingWindowsWorkerOfflineRecoverySnapshotV1,
+)
+from loushang.harness.package_product._windows_worker_references import (
+    windows_worker_desired_history_digest as _coding_windows_worker_desired_history_digest,
+)
+from loushang.harness.plugin_management.ledger import PluginDesiredStateSnapshotV1
+from loushang.harness.worker._windows_provisioning_journal import (
     WindowsWorkerProvisioningAttemptV1,
     _Record,
 )
-from loushang.coding.package_product_worker_windows_recovery_inventory import (
-    CodingWindowsWorkerOfflineRecoverySnapshotV1,
-)
-from loushang.harness.plugin_management.ledger import PluginDesiredStateSnapshotV1
 from loushang.harness.worker.activation_state_journal import _StateRecord
 from loushang.harness.worker.product_activation import _initial_state
 
@@ -207,20 +213,24 @@ def test_windows_worker_preparation_rechecks_before_staged_publication() -> None
         raise ValueError("source changed")
 
     with (
-        patch.object(preparation, "os", SimpleNamespace(name="nt")),
-        patch.object(preparation, "WindowsLocalWheelProductSessionOwner", FakeProduct),
-        patch.object(preparation, "read_windows_private_receipt", read_receipt),
+        patch.object(history_owner, "os", SimpleNamespace(name="nt")),
+        patch.object(history_owner, "WindowsLocalWheelProductSessionOwner", FakeProduct),
         patch.object(
-            preparation,
-            "write_windows_private_receipt",
+            type(preparation._receipt_io),
+            "read_private_receipt",
+            side_effect=read_receipt,
+        ),
+        patch.object(
+            type(preparation._receipt_io),
+            "write_private_receipt",
             side_effect=lambda _path, raw, **_kw: writes.append(raw),
         ),
         patch.object(
-            preparation,
-            "_capture_coding_windows_worker_history_sources_under_gc_guard",
+            history_owner,
+            "capture_windows_product_worker_sources_under_guard",
             changed_source,
         ),
     ):
         with pytest.raises(ValueError, match="source changed"):
-            preparation.prepare_coding_windows_worker_history(FakeProduct())
+            _HISTORY_COMMANDS.prepare(FakeProduct())
     assert writes == []

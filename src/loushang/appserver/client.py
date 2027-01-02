@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 from .protocol import (
     AckV1,
@@ -16,6 +16,7 @@ from .protocol import (
     MuxCreateV1,
     MuxDetachV1,
     MuxListResultV1,
+    MuxListV1,
     MuxMemberCloseV1,
     MuxMemberOpenV1,
     MuxReadV1,
@@ -28,6 +29,9 @@ from .protocol import (
     SessionSnapshotV1,
     TurnInterruptV1,
     TurnTextV1,
+    WorkspaceModelsRequestV1,
+    WorkspaceRequestV1,
+    WorkspaceResultV1,
 )
 
 
@@ -41,9 +45,11 @@ class AppConnectionClosedError(AppServiceError):
 class AppClientV1(Protocol):
     """Legacy type identity for the canonical AppServicePortV1 contract."""
 
+    async def workspace(self, request: WorkspaceRequestV1) -> WorkspaceResultV1: ...
+
     async def create_mux(self, request: MuxCreateV1) -> MuxSpaceV1: ...
 
-    async def list_muxes(self) -> MuxListResultV1: ...
+    async def list_muxes(self, request: MuxListV1 = MuxListV1()) -> MuxListResultV1: ...
 
     async def read_mux(self, request: MuxReadV1) -> MuxSpaceV1: ...
 
@@ -82,6 +88,13 @@ class AppClientV1(Protocol):
         controller_generation: int,
         limit: int = 64,
     ) -> tuple[AttachmentEventV1, ...]: ...
+
+
+@runtime_checkable
+class WorkspaceModelsPortV1(Protocol):
+    """Read-only model choices supplied by a managed Workspace owner."""
+
+    async def workspace_models(self, request: WorkspaceModelsRequestV1) -> SessionModelsV1: ...
 
 
 class SessionDiscoveryClientV1(Protocol):

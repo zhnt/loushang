@@ -7,16 +7,23 @@ from pathlib import Path
 import pytest
 
 from loushang.ai.types import ToolCall
-from loushang.coding._base_plugin import (
+from loushang.coding.composition.base_plugin import (
+    _BIND_BASE_REGISTRATIONS,
+    CodingBasePluginAssembly,
     CodingBasePluginAssemblyError,
-    build_coding_base_plugin_owners,
     coding_base_plugin_root,
-    prepare_coding_base_plugin_assembly,
     prepare_coding_base_plugin_session,
+    prepare_managed_coding_base_plugin_assembly,
 )
-from loushang.coding.composition_sets import resolve_coding_composition_set
+from loushang.coding.composition.sets import (
+    CodingCompositionSetPlan,
+    resolve_coding_composition_set,
+)
 from loushang.coding.prompt import CODING_STANDARD_SYSTEM_PROMPT_FRAGMENT
-from loushang.coding.resource_runtime import CodingPackageMaterializer
+from loushang.coding.resources.runtime import CodingPackageMaterializer
+from loushang.foundation.host_environment import (
+    HostEnvironment,
+)
 from loushang.harness.capabilities import (
     MODEL_INPUT_CAPABILITY_DEFINITION,
     WORKSPACE_CAPABILITY_DEFINITION,
@@ -35,7 +42,6 @@ from loushang.harness.capabilities.workspace_contracts import (
 from loushang.harness.capabilities.workspace_provider import (
     workspace_capability_provider_binding,
 )
-from loushang.harness.environment import HostEnvironment
 from loushang.harness.plugin_authoring.consumer_pack import (
     CommandPackDeclarationPayload,
     ToolPackDeclarationPayload,
@@ -83,11 +89,43 @@ from loushang.harness.workspace.process import (
 from loushang.harness.workspace.shell import ResolvedShell
 
 
-def _materializer(tmp_path: Path) -> CodingPackageMaterializer:
-    return CodingPackageMaterializer(
-        install_root=tmp_path / "installed",
-        plugin_revision_root=tmp_path / "revisions",
+def prepare_base_package(
+    composition_set: CodingCompositionSetPlan,
+    *,
+    tmp_path: Path,
+    session_id: str,
+    host_environment: HostEnvironment | None = None,
+    include_tool_contribution: bool = True,
+    include_tool_claim_prompt: bool = True,
+) -> CodingBasePluginAssembly:
+    from loushang.harness.package_product._coding_package_layout import (
+        resolve_ephemeral_coding_plugin_lifecycle_state_layout,
     )
+    from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
+        build_coding_plugin_lifecycle,
+    )
+
+    layout = resolve_ephemeral_coding_plugin_lifecycle_state_layout(
+        tmp_path / "plugin-state", cwd=tmp_path,
+    )
+    lifecycle = build_coding_plugin_lifecycle(layout)
+    try:
+        lifecycle.complete_startup_recovery()
+        assembly = prepare_managed_coding_base_plugin_assembly(
+            composition_set,
+            session_id=session_id,
+            package_materializer=layout.open_package_materializer(CodingPackageMaterializer),
+            lifecycle=lifecycle,
+            host_environment=host_environment,
+            include_tool_contribution=include_tool_contribution,
+            include_tool_claim_prompt=include_tool_claim_prompt,
+            state_cleanup=lifecycle.release_owned_process_startup_lease,
+        )
+    except BaseException:
+        lifecycle.release_owned_process_startup_lease()
+        raise
+    assert assembly is not None
+    return assembly
 
 
 def _finalize_base(assembly) -> PluginSelection:
@@ -230,10 +268,10 @@ class _WindowsShellResolver:
 def test_checked_in_base_package_is_data_only_and_matches_product_catalogs(
     tmp_path: Path,
 ) -> None:
-    assembly = prepare_coding_base_plugin_assembly(
+    assembly = prepare_base_package(
         resolve_coding_composition_set("coding-standard"),
         session_id="package-shape",
-        package_materializer=_materializer(tmp_path),
+        tmp_path=tmp_path,
     )
     try:
         assert assembly.package.manifest.name == "coding.base"
@@ -330,10 +368,10 @@ def test_base_assembly_compiles_all_four_exact_owner_admissions(
     tmp_path: Path,
 ) -> None:
     composition_set = resolve_coding_composition_set("coding-standard")
-    assembly = prepare_coding_base_plugin_assembly(
+    assembly = prepare_base_package(
         composition_set,
         session_id="owner-admission",
-        package_materializer=_materializer(tmp_path),
+        tmp_path=tmp_path,
     )
     try:
         compilation = _compile_base(assembly, evaluated_at=10)
@@ -377,10 +415,10 @@ def test_base_plan_selects_one_exact_windows_tool_pack_from_captured_environment
     tmp_path: Path,
 ) -> None:
     environment = HostEnvironment("windows", "win32", "amd64")
-    assembly = prepare_coding_base_plugin_assembly(
+    assembly = prepare_base_package(
         resolve_coding_composition_set("coding-standard"),
         session_id="windows-selection",
-        package_materializer=_materializer(tmp_path),
+        tmp_path=tmp_path,
         host_environment=environment,
     )
     try:
@@ -436,10 +474,10 @@ async def _windows_tool_owner_stages_commits_and_executes_only_captured_shell(
 ) -> None:
     environment = HostEnvironment("windows", "win32", "amd64")
     launcher = _CapturedLauncher()
-    assembly = prepare_coding_base_plugin_assembly(
+    assembly = prepare_base_package(
         resolve_coding_composition_set("coding-standard"),
         session_id="windows-owner",
-        package_materializer=_materializer(tmp_path),
+        tmp_path=tmp_path,
         host_environment=environment,
     )
     generations = None
@@ -463,9 +501,9 @@ async def _windows_tool_owner_stages_commits_and_executes_only_captured_shell(
             source_id="windows-owner-test",
         )
         session_assembly = preparation.bind_workspace(workspace_binding)
-        owners = build_coding_base_plugin_owners(
+        owners = _BIND_BASE_REGISTRATIONS(
             assembly,
-            session_assembly.plugin_assembly,
+            published=session_assembly.plugin_assembly,
             clock=lambda: 10,
             tool_options=ToolsOptions(
                 host_environment=environment,
@@ -558,10 +596,10 @@ async def _windows_tool_owner_stages_commits_and_executes_only_captured_shell(
 
 
 def test_base_plan_can_omit_tools_and_the_tool_claim_prompt(tmp_path: Path) -> None:
-    assembly = prepare_coding_base_plugin_assembly(
+    assembly = prepare_base_package(
         resolve_coding_composition_set("coding-standard"),
         session_id="no-tools",
-        package_materializer=_materializer(tmp_path),
+        tmp_path=tmp_path,
         include_tool_contribution=False,
         include_tool_claim_prompt=False,
     )
@@ -595,10 +633,10 @@ def test_base_plan_can_omit_tools_and_the_tool_claim_prompt(tmp_path: Path) -> N
 
 def test_minimal_set_cannot_prepare_a_hidden_base_package(tmp_path: Path) -> None:
     with pytest.raises(CodingBasePluginAssemblyError) as captured:
-        prepare_coding_base_plugin_assembly(
+        prepare_base_package(
             resolve_coding_composition_set("coding-minimal"),
             session_id="minimal",
-            package_materializer=_materializer(tmp_path),
+            tmp_path=tmp_path,
         )
 
     assert captured.value.code == "coding_base_not_requested"

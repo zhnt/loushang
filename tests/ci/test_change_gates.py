@@ -29,6 +29,7 @@ selector = load_script("select_checks")
 guard = load_script("verify_gate")
 docs = load_script("check_docs")
 runner = load_script("run_checks")
+local_runner = load_script("check_changed")
 worker_sessions = load_script("windows_worker_session_cases")
 shard_hash = load_script("shard_hash")
 
@@ -166,10 +167,10 @@ class ScopeTests(unittest.TestCase):
 
     def test_existing_cross_package_support_paths_keep_their_owner(self):
         self.assertIn(
-            "harness", self.selected("src/loushang/coding/_product_worker_canary.py")
+            "harness", self.selected("src/loushang/foundation/runtime_scope.py")
         )
         self.assertIn(
-            "appservice", self.selected("src/loushang/coding/appservice_adapter.py")
+            "apphost", self.selected("src/loushang/apphost/integrations/session_control.py")
         )
         self.assertIn(
             "harnesstui", self.selected("tests/harness/session/test_footer.py")
@@ -220,7 +221,8 @@ class ScopeTests(unittest.TestCase):
                     {"docs", "appservice", "host_runtime"},
                 )
         self.assertIn("$(APPSERVICE_TEST_PATHS)", lint)
-        self.assertIn("$(PYTEST_RUNNER) $(APPSERVICE_TEST_PATHS)", makefile)
+        self.assertIn("APPSERVICE_PYTEST_PATHS = $(APPSERVICE_TEST_PATHS)", makefile)
+        self.assertIn("$(PYTEST_RUNNER) $(APPSERVICE_PYTEST_PATHS)", makefile)
         # No broad tests/dev exception: unknown tools still get full validation.
         self.assertEqual(self.selected("tests/dev/test_unknown_tool.py"),
                          set(selector.select([], full=True)["checks"]))
@@ -267,10 +269,12 @@ class ScopeTests(unittest.TestCase):
 
     def test_coding_package_windows_paths_select_native_windows_gate(self):
         for path in (
-            "src/loushang/coding/package_pre_b_snapshot.py",
-            "src/loushang/coding/package_installation_private_data.py",
-            "src/loushang/coding/package_legacy_windows_receipt.py",
-            "src/loushang/coding/package_external_worker_wheel.py",
+            "src/loushang/coding/package/pre_b_snapshot.py",
+            "src/loushang/harness/package_product/private_data/installation.py",
+            "src/loushang/coding/package/legacy_windows_receipt.py",
+            "src/loushang/harness/package_product/migration/coding/snapshot_member.py",
+            "src/loushang/harness/package_product/migration/coding/local_acceptance.py",
+            "src/loushang/coding/package/external_worker_wheel.py",
             "src/loushang/coding/cli/package_cutover.py",
             "tests/coding/test_package_windows_pre_b_snapshot.py",
             "tests/coding/test_package_cutover_cli.py",
@@ -282,13 +286,12 @@ class ScopeTests(unittest.TestCase):
 
     def test_windows_product_private_owner_changes_select_native_gate(self):
         for path in (
-            "src/loushang/coding/package_private_data_windows_preview.py",
-            "src/loushang/coding/package_private_data_windows_backup.py",
-            "src/loushang/coding/package_private_data_windows_backup_expiry_owner.py",
-            "src/loushang/coding/package_private_data_windows_backup_expiry_recovery.py",
-            "src/loushang/coding/package_private_data_backup_records.py",
+            "src/loushang/harness/package_product/private_data/windows/target.py",
+            "src/loushang/coding/package/private_data_windows_backup.py",
+            "src/loushang/harness/package_product/private_data/windows/expiry.py",
+            "src/loushang/harness/package_product/private_data/backup_records.py",
             "src/loushang/foundation/windows_private_acl.py",
-            "src/loushang/harness/package_product/product_local_wheel_runtime.py",
+            "src/loushang/harness/package_product/execution/local_wheel.py",
         ):
             with self.subTest(path=path):
                 plan = selector.select([path])
@@ -297,9 +300,9 @@ class ScopeTests(unittest.TestCase):
 
     def test_coding_worker_product_changes_select_native_platform_gates(self):
         for path in (
-            "src/loushang/coding/package_product_worker_payload.py",
-            "src/loushang/coding/package_product_worker_windows_provisioning.py",
-            "src/loushang/coding/package_product_worker_windows_provisioning_journal.py",
+            "src/loushang/coding/package/product_worker_payload.py",
+            "src/loushang/coding/package/product_worker_windows_provisioning.py",
+            "src/loushang/coding/package/product_worker_windows_provisioning_journal.py",
             "src/loushang/coding/cli/package_worker_native.py",
             "src/loushang/plugin/_coding_local_worker_wheel.py",
             "tests/coding/test_package_product_worker_discovery.py",
@@ -334,7 +337,7 @@ class ScopeTests(unittest.TestCase):
             ".github/workflows/worker-registered-reboot-drill.yml",
             "scripts/dev/worker_registered_reboot_drill.py",
             "scripts/dev/worker_registered_qemu_reboot_drill.sh",
-            "src/loushang/coding/package_product_worker_registered_recovery.py",
+            "src/loushang/coding/package/product_worker_registered_recovery.py",
             "tests/coding/test_package_worker_candidate_wheel.py",
         ):
             with self.subTest(path=path):
@@ -463,7 +466,7 @@ class ScopeTests(unittest.TestCase):
         self.assertTrue(plan["windows"]["shell_full"])
 
     def test_smoke_workflow_does_not_expand_a_mixed_windows_change(self):
-        source = "src/loushang/coding/package_product_worker_catalog.py"
+        source = "src/loushang/coding/package/product_worker_catalog.py"
         baseline = selector.select([source], pr_fast=True)
         mixed = selector.select([source, ".github/workflows/e2e-smoke-quality.yml"], pr_fast=True)
         self.assertEqual(mixed["windows"], baseline["windows"])
@@ -578,7 +581,7 @@ class ScopeTests(unittest.TestCase):
             ["src/loushang/coding/session/agent_session.py"], pr_fast=True
         )
         worker = selector.select(
-            ["src/loushang/coding/package_product_worker_windows_crash_cleanup.py"],
+            ["src/loushang/coding/package/product_worker_windows_crash_cleanup.py"],
             pr_fast=True,
         )
         owned_test = selector.select(
@@ -624,7 +627,7 @@ class ScopeTests(unittest.TestCase):
         self.assertFalse(ordinary["worker_full"] or ordinary["worker_pr"] or ordinary["shell_full"])
 
         worker = selector.select(
-            ["src/loushang/coding/package_product_worker_windows_crash_cleanup_review.py"],
+            ["src/loushang/coding/package/product_worker_windows_crash_cleanup_review.py"],
             pr_fast=True,
         )["windows"]
         self.assertTrue(worker["smoke"] and worker["worker_pr"])
@@ -662,14 +665,15 @@ class ScopeTests(unittest.TestCase):
 
     def test_pr_windows_worker_risk_selects_one_native_query(self):
         paths = (
-            "src/loushang/coding/package_product_worker_windows_launch_intent.py",
-            "src/loushang/coding/package_product_worker_native_release.py",
-            "src/loushang/coding/package_product_worker_policy.py",
+            "src/loushang/coding/package/product_worker_windows_launch_intent.py",
+            "src/loushang/coding/package/product_worker_native_release.py",
+            "src/loushang/harness/package_product/_coding_worker_native_release.py",
+            "src/loushang/harness/package_product/_coding_worker_windows_installed_backend.py",
             "src/loushang/plugin/_coding_local_worker_wheel.py",
-            "src/loushang/coding/package_product_worker_windows_gc_history.py",
-            "src/loushang/coding/package_product_worker_windows_opt_in_owner.py",
-            "src/loushang/coding/package_product_worker_windows_activation_state_journal.py",
-            "src/loushang/coding/package_product_worker_windows_crash_cleanup_review.py",
+            "src/loushang/coding/package/product_worker_windows_gc_history.py",
+            "src/loushang/coding/package/product_worker_windows_opt_in_owner.py",
+            "src/loushang/coding/package/product_worker_windows_activation_state_journal.py",
+            "src/loushang/coding/package/product_worker_windows_crash_cleanup_review.py",
         )
         for path in paths:
             with self.subTest(path=path):
@@ -678,15 +682,15 @@ class ScopeTests(unittest.TestCase):
                 self.assertFalse(windows["worker_full"])
         mixed = selector.select(
             [
-                "src/loushang/coding/package_product_worker_windows_crash_cleanup_review.py",
-                "src/loushang/coding/package_product_worker_windows_gc_history.py",
+                "src/loushang/coding/package/product_worker_windows_crash_cleanup_review.py",
+                "src/loushang/coding/package/product_worker_windows_gc_history.py",
             ],
             pr_fast=True,
         )["windows"]
         self.assertTrue(mixed["worker_pr"])
         self.assertFalse(mixed["worker_full"])
         combined_name = selector.select(
-            ["src/loushang/coding/package_product_worker_windows_crash_stage_retirement.py"],
+            ["src/loushang/coding/package/product_worker_windows_crash_stage_retirement.py"],
             pr_fast=True,
         )["windows"]
         self.assertTrue(combined_name["worker_pr"])
@@ -805,7 +809,7 @@ class ScopeTests(unittest.TestCase):
         for path in (
             "src/loushang/ai/types.py",
             "src/loushang/foundation/json.py",
-            "src/loushang/coding/package_product_worker_registered_recovery.py",
+            "src/loushang/coding/package/product_worker_registered_recovery.py",
             "src/loushang/coding/lsp/client.py",
             "src/loushang/tui/terminal_backends/windows.py",
             "src/loushang/coding/ui/plain_renderer.py",
@@ -1164,6 +1168,54 @@ class SuiteSelectionTests(unittest.TestCase):
             "--ignore=tests/coding/test_screen_coding_tui_app.py", host_command
         )
 
+    def test_local_harness_reuses_the_full_check_only_when_selected(self):
+        original = runner.commands("unit_harness")
+        deduplicated = runner.commands("unit_harness", harness_already_checked=True)
+        self.assertEqual(deduplicated[:-1], original[:-1])
+        self.assertEqual(
+            [arg for arg in deduplicated[-1] if arg != "--deselect=tests/harness/"],
+            original[-1],
+        )
+        self.assertIn("--deselect=tests/harness/", deduplicated[-1])
+        self.assertEqual(
+            runner.commands("unit_coding", harness_already_checked=True),
+            runner.commands("unit_coding"),
+        )
+
+    def test_local_appservice_reuses_apphost_only_after_success(self):
+        for apphost_selected, apphost_fails in ((False, False), (True, False), (True, True)):
+            with self.subTest(selected=apphost_selected, fails=apphost_fails):
+                plan = {
+                    "checks": {"apphost": apphost_selected, "appservice": True},
+                    "unit_packages": [], "e2e": False, "reasons": {},
+                }
+                failure = subprocess.CalledProcessError(1, ["make", "check-apphost"])
+                with (
+                    tempfile.TemporaryDirectory() as temporary,
+                    patch.object(local_runner, "ROOT", Path(temporary)),
+                    patch.object(local_runner, "local_paths", return_value=[]),
+                    patch.object(local_runner, "select", return_value=plan),
+                    patch.object(sys, "argv", ["check_changed.py"]),
+                    patch.object(local_runner, "run", side_effect=failure if apphost_fails else None) as run,
+                    contextlib.redirect_stdout(io.StringIO()),
+                ):
+                    if apphost_fails:
+                        with self.assertRaises(subprocess.CalledProcessError):
+                            local_runner.main()
+                        run.assert_called_once_with(
+                            "apphost", harness_already_checked=False, apphost_already_checked=False,
+                        )
+                    else:
+                        local_runner.main()
+                        self.assertEqual(run.call_count, 2 if apphost_selected else 1)
+                        self.assertEqual(run.call_args.args, ("appservice",))
+                        self.assertEqual(run.call_args.kwargs["apphost_already_checked"], apphost_selected)
+        self.assertEqual(runner.commands("appservice"), [["make", "check-appservice"]])
+        self.assertEqual(
+            runner.commands("appservice", apphost_already_checked=True),
+            [["make", "check-appservice-after-apphost"]],
+        )
+
     def test_coding_module_matrix_partitions_the_complete_offline_suite(self):
         self.assertFalse((ROOT / ".github/workflows/package-quality.yml").exists())
         self.assertEqual(selector.MODULE_SHARD_COUNTS["coding"], 4)
@@ -1200,7 +1252,7 @@ class SuiteSelectionTests(unittest.TestCase):
 
     def test_coding_risk_and_ordinary_prs_use_the_same_offline_inventory(self):
         plan = selector.select([
-            "src/loushang/coding/package_product_worker_windows_crash_cleanup_review.py"
+            "src/loushang/coding/package/product_worker_windows_crash_cleanup_review.py"
         ], pr_fast=True)
         self.assertIn("coding", plan["unit_packages"])
         self.assertEqual(sum(job["package"] == "coding" for job in plan["unit_jobs"]), 4)
@@ -1237,7 +1289,7 @@ class SuiteSelectionTests(unittest.TestCase):
 
     def test_pr_host_runtime_uses_two_explicit_smokes_and_checks_xml(self):
         plan = selector.select(
-            ["src/loushang/coding/package_product_worker_windows_crash_cleanup_review.py"],
+            ["src/loushang/coding/package/product_worker_windows_crash_cleanup_review.py"],
             pr_fast=True,
         )
         self.assertTrue(plan["host_runtime_smoke"])
@@ -1267,7 +1319,7 @@ class SuiteSelectionTests(unittest.TestCase):
 
     def test_pr_linux_worker_uses_one_hosted_session_without_losing_full_suite(self):
         worker = selector.select(
-            ["src/loushang/coding/package_product_worker_windows_crash_cleanup_review.py"],
+            ["src/loushang/coding/package/product_worker_windows_crash_cleanup_review.py"],
             pr_fast=True,
         )
         self.assertTrue(worker["hosting_worker_pr_smoke"])
@@ -1391,7 +1443,10 @@ class SuiteSelectionTests(unittest.TestCase):
 
     def test_offline_suites_keep_provider_and_native_tests_out(self):
         for scope in ("agent", "coding", "foundation", "tui_unit"):
-            (command,) = runner.commands(scope)
+            command = next(
+                cmd for cmd in runner.commands(scope)
+                if "scripts/dev/run_pytest.py" in cmd
+            )
             self.assertIn("scripts/dev/run_pytest.py", command)
             self.assertIn("--skip-host-runtime", command)
             self.assertIn("not live", command[command.index("-m") + 1])
@@ -1491,6 +1546,9 @@ class WorkflowContractTests(unittest.TestCase):
             if path.name == "quality.yml":
                 self.assertIn("  pull_request:", text)
                 self.assertIn("  schedule:", text)
+            elif path.name == "gui-package.yml":
+                triggers = text.split("\non:\n", 1)[1].split("\n\n", 1)[0]
+                self.assertEqual(re.findall(r"(?m)^  ([\w-]+):", triggers), ["workflow_dispatch"])
             else:
                 self.assertNotRegex(text, r"(?m)^  (pull_request|push|schedule):")
                 self.assertIn("  workflow_call:", text)
@@ -1498,7 +1556,7 @@ class WorkflowContractTests(unittest.TestCase):
     def test_reusable_jobs_are_guarded_and_use_the_single_root_aggregate(self):
         rules = json.loads((ROOT / "scripts/ci/check-scopes.json").read_text())
         for path in (ROOT / ".github/workflows").glob("*.yml"):
-            if path.name == "quality.yml":
+            if path.name in {"quality.yml", "gui-package.yml"}:
                 continue
             text = path.read_text()
             jobs = {
@@ -1586,12 +1644,62 @@ class DocumentationTests(unittest.TestCase):
 
     def test_directory_and_encoded_space_links_are_valid(self):
         with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
+            root = Path(temporary).resolve()
             (root / "folder").mkdir()
             (root / "file name.md").write_text("content")
             path = root / "README.md"
             path.write_text("[folder](folder/)\n[file](file%20name.md)\n")
             self.assertEqual(docs.check_links(path, root=root), [])
+
+    def test_source_line_suffix_links_validate_the_underlying_file(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            source = root / "src/module.py"
+            source.parent.mkdir()
+            source.write_text("pass\n")
+            path = root / "docs/guide.md"
+            path.parent.mkdir()
+            path.write_text(
+                "[valid](../src/module.py:12)\n"
+                "[missing](../src/missing.py:12)\n"
+            )
+            errors = docs.check_links(path, root=root)
+            self.assertEqual(len(errors), 1)
+            self.assertIn("../src/missing.py:12", errors[0])
+
+    def test_full_tree_link_check_covers_unchanged_docs_and_skips_history(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            (root / "docs/history").mkdir(parents=True)
+            (root / "docs/nested/history").mkdir(parents=True)
+            (root / "docs/drafts").mkdir(parents=True)
+            (root / "docs/guide.md").write_text("[ok](drafts/plan.md)\n")
+            (root / "docs/drafts/plan.md").write_text("[missing](absent.md)\n")
+            (root / "docs/history/old.md").write_text("[gone](absent.md)\n")
+            (root / "docs/nested/history/old.md").write_text("[gone](absent.md)\n")
+            errors = docs.check_tree_links(root=root)
+            self.assertEqual(len(errors), 1)
+            self.assertTrue(errors[0].startswith("docs/drafts/plan.md:"))
+
+    def test_default_main_checks_full_tree_without_a_plan(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            (root / "docs").mkdir()
+            (root / "docs/broken.md").write_text("[missing](missing.md)\n")
+            invariant = root / "invariants.py"
+            invariant.write_text("def test_ok():\n    pass\n")
+            with (
+                patch.object(docs, "ROOT", root),
+                patch.object(docs.runpy, "run_path", return_value={"test_ok": lambda: None}),
+                patch.object(sys, "argv", ["check_docs.py"]),
+                contextlib.redirect_stderr(io.StringIO()),
+            ):
+                with self.assertRaises(SystemExit) as caught:
+                    docs.main()
+            self.assertIn("docs/broken.md: invalid repository link missing.md", str(caught.exception))
+
+    def test_repository_governed_docs_have_valid_local_links(self):
+        self.assertEqual(docs.check_tree_links(root=ROOT), [])
 
 
 if __name__ == "__main__":

@@ -2,13 +2,16 @@
 
 English | [中文](../../zh-CN/user-guide/lmux.md)
 
-This guide describes the current development branch, not completed delivery
-acceptance. The `lmux` command it documents was still uncommitted when this
-guide landed, so a build from this commit has no `lmux` entrypoint yet; treat
-the commands below as the intended interface, not a shipped one. Check `lmux --help` against your installed version. Automatic
-background services currently target Linux only; GUI and cross-machine access
-are not included. Managed scratch quotas, full Harnesstui parity, and final
-installed/disconnection/performance acceptance remain in progress.
+`lmux` is a preview entrypoint for the limited Linux local managed profile
+(M0--M4 completed formal acceptance on 2026-09-22 within that scope; see
+[lmux M0 contract §97](../../internals/architecture/apphost/lmux-contract-m0.md)).
+Check `lmux --help` against your installed version; older installations may not
+provide the commands below. Automatic background services currently target
+Linux only; native systemd/linger service control, GUI integration, and
+cross-machine access are not included. Performance gates check the accepted
+25% stability / 30% regression thresholds and do not claim a performance
+improvement; full Harnesstui parity and broader deployment profiles remain
+future work.
 
 ## Create and reconnect
 
@@ -17,12 +20,44 @@ service, creates an empty named Mux, and opens the terminal. Use
 `/new cwd Work` for the first Session Tab, `/resume` to discover existing
 sessions, and `/help` for supported operations. An empty Mux does not call a model.
 
+Use `/new-with cwd coding-architecture Work` to select a set for a new
+Session. The scope can also be `user_home`. The original `/new` keeps its
+title syntax and standard default. In the GUI choose **Product composition**
+on the draft before sending the first message.
+
+| Set | Requested contributions |
+| --- | --- |
+| `coding-minimal` | No Coding Base, LSP or Arch |
+| `coding-standard` | Coding Base and optional LSP |
+| `coding-architecture` | Standard plus optional Arch |
+
+Selection does not install, enable or start a plugin. Workspace settings,
+policy and approvals still control actual tools. To change a set, start a
+new Session. If the recorded set is retired or its definition changes,
+history remains available for viewing. Upgrade older services before using
+explicit selection. After rollback, only view nonstandard histories because
+old planners may continue them as standard. The Embedded CLI keeps
+`--composition-set` and its existing settings inference.
+
 `/detach` leaves the client without stopping the service. After reconnecting
 over SSH to the same machine, run `lmux attach -t dev` from any directory.
 Names are global within the machine/user namespace; no `server:mux` prefix
 is needed. Multiple Muxes in one workspace share a service, and a Mux may
 contain multiple Session Tabs. Another controller is not displaced; attach
 may report busy until the previous connection releases its authority.
+
+Select the original Session tab after attaching. If you join a running turn,
+the snapshot may omit earlier streamed output. The notice clears when the
+turn ends. Use `/refresh` to get a fresh snapshot after `snapshot_required`.
+
+If the terminal shows `/command-result <submission ID>`, copy it before
+leaving. Run it in the same Session and service instance to check progress
+and retrieve any available command result. For a prompt with a stable ID,
+F1 also shows the ID until the next prompt, refresh or exit. Ordinary
+prompts may have no ID. Check history and actual effects before retrying,
+as a missing result does not rule out execution. With no ID, the command
+only recalls the last tree navigation remembered in this terminal.
+Explicit navigation recovery can open an existing copy.
 
 Attach never restarts an offline service implicitly; use `lmux start -t dev`.
 A new instance is allowed only after the previous instance is proven cleanly
@@ -163,36 +198,33 @@ remains separate and is not automatically imported or adopted.
 See the [lmux contract record](../../internals/architecture/apphost/lmux-contract-m0.md)
 for development and acceptance status.
 
-## Run AppHost as a systemd user service on Linux
+## Manage the default local AppHost
 
-Save the [example service unit](systemd-host-unit.md) as
-`~/.config/systemd/user/loushang-host.service`. After installing Loushang, check the absolute
-executable path, workspace, and data paths in the unit. The example uses
-`~/.local/bin/loushang-mux`, the home directory as the workspace, and
-systemd's persistent state and temporary runtime directories.
-To move an existing explicit `serve` deployment under systemd, stop it and
-keep its application and Session paths in the unit. The old `lmux` registry
-and Mux state remain with that deployment.
+On Linux, the development checkout, portable bundle and DEB/RPM packages all
+use the same managed AppHost. Run these commands as the user who owns the
+workspace. In a development checkout, prefix the commands with `uv run`.
 
 ```sh
-systemctl --user daemon-reload
 loushang-mux service start
-loushang-mux service status
+loushang-mux service status --json
 loushang-mux service logs
-loushang-mux service restart
+loushang-mux service restart --instance INSTANCE_ID
 loushang-mux service stop
 ```
 
-Start and restart wait for the Host to report readiness. Status shows the
-systemd unit state, and logs shows the last 100 journal lines for the unit.
-To verify the example's connection, run
-`loushang-mux --connection-root "$XDG_RUNTIME_DIR/loushang-host/connections" --endpoint workspace list`.
-Systemd waits for process exit on service stop, and the Host handles SIGTERM
-with application cleanup. The existing explicit endpoint `loushang-mux stop`
-continues to acknowledge an application stop request.
+Start reuses a running instance. Status queries the target without starting
+it. GUI, Web and Hosted TUI connect to that instance. Closing a client leaves it
+running. Linux logs show the managed lifecycle event tail. The previous package
+unit's automatic restart and journal stream are retired.
 
-Run `systemctl --user enable loushang-host.service` to start it with the user
-manager. Running at boot without a login also requires enabling systemd
-linger for the user. For multiple workspace units, give each unit separate
-connection and application state directories and select it with
-`--unit loushang-host@NAME.service`.
+Before upgrading an older DEB/RPM package, each user running its default AppHost
+should run `systemctl --user disable --now loushang-host.service` while the old
+package is still installed. Confirm the unit is inactive before replacing the
+package. After upgrading, reload the user manager with
+`systemctl --user daemon-reload`, then use the commands above with the same
+`LOUSHANG_HOME`. Keep all existing persistent Loushang directories. The package
+manager refuses to replace or remove files while an installed program is running.
+
+A user-operated external unit can still run the separate foreground `serve`
+entry point. Connect to its explicit record directory. See the
+[optional external unit example](systemd-host-unit.md).

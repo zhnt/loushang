@@ -1,0 +1,127 @@
+"""Private source-complete initial Resource Catalog adapter for Coding."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from functools import partial
+
+from loushang.harness.resource_catalog.bootstrap_projection import (
+    ResourceCatalogAdmissionError,
+)
+from loushang.harness.resource_catalog.catalog_inputs import (
+    CatalogSourcePolicy,
+    ProductCatalogReceiptBinding,
+)
+from loushang.harness.resource_catalog.product_inputs import (
+    InitialResourceCatalogProductAdapter,
+)
+from loushang.harness.resources.catalog_receipt import (
+    ResourceCatalogInputReceipt,
+)
+from loushang.harness.session.product_composition_assembly import (
+    CatalogContributionOwnerPolicy,
+    CatalogPackageCompiler,
+)
+
+_CATALOG_PRODUCT_ID = "coding"
+_CATALOG_PRODUCT_LABEL = "Coding"
+_CODING_RESOURCE_CATALOG_POLICY_REVISION = "coding-resource-catalog-v3"
+_CODING_PACKAGE_TRUST_CLASS = "coding-configured-published"
+_CODING_PACKAGE_TRUST_POLICY_REVISION = "coding-resource-package-trust-v1"
+_CATALOG_OWNER_POLICY = CatalogContributionOwnerPolicy(
+    product_id=_CATALOG_PRODUCT_ID,
+    configured_trust_class=_CODING_PACKAGE_TRUST_CLASS,
+    policy_revision=lambda owner_id, kind: f"{owner_id}-{kind}-coding-ingress-v1",
+)
+
+
+@dataclass(frozen=True, slots=True)
+class CodingResourceCatalogSourcePolicy(CatalogSourcePolicy):
+    """Product-authored admission policy for Catalog source classes."""
+
+    _policy_label = "Coding Resource Catalog source policy"
+
+
+CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY = CodingResourceCatalogSourcePolicy(
+    policy_id="coding.standard",
+    product_policy_revision=_CODING_RESOURCE_CATALOG_POLICY_REVISION,
+    include_native_resources=True,
+    include_package_resources=True,
+    include_embedded_resources=True,
+)
+CODING_PRODUCT_BASE_DISABLED_RESOURCE_CATALOG_SOURCE_POLICY = (
+    CodingResourceCatalogSourcePolicy(
+        policy_id="coding.product.base-disabled",
+        product_policy_revision=_CODING_RESOURCE_CATALOG_POLICY_REVISION,
+        include_native_resources=True,
+        include_package_resources=False,
+        include_embedded_resources=True,
+    )
+)
+CODING_READ_ONLY_AGENT_RESOURCE_CATALOG_SOURCE_POLICY = (
+    CodingResourceCatalogSourcePolicy(
+        policy_id="coding.agent.read-only-v1",
+        product_policy_revision="coding-resource-catalog-agent-read-only-v1",
+        include_native_resources=False,
+        include_package_resources=False,
+        include_embedded_resources=False,
+    )
+)
+_CODING_RESOURCE_CATALOG_SOURCE_POLICIES = {
+    item.policy_id: item
+    for item in (
+        CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY,
+        CODING_PRODUCT_BASE_DISABLED_RESOURCE_CATALOG_SOURCE_POLICY,
+        CODING_READ_ONLY_AGENT_RESOURCE_CATALOG_SOURCE_POLICY,
+    )
+}
+
+
+class CodingResourceCatalogAdmissionError(ResourceCatalogAdmissionError):
+    """Coding cannot faithfully admit an input to its Resource Catalog."""
+
+    code = "coding_resource_catalog_unsupported"
+    product_label = _CATALOG_PRODUCT_LABEL
+
+
+_PACKAGE_COMPILER = CatalogPackageCompiler(
+    owners=_CATALOG_OWNER_POLICY,
+    product_policy_revision=_CODING_RESOURCE_CATALOG_POLICY_REVISION,
+    trust_policy_revision=_CODING_PACKAGE_TRUST_POLICY_REVISION,
+    product_label=_CATALOG_PRODUCT_LABEL,
+    reject=CodingResourceCatalogAdmissionError,
+)
+
+
+_CATALOG_RECEIPTS = ProductCatalogReceiptBinding(
+    product_id=_CATALOG_PRODUCT_ID,
+    product_label=_CATALOG_PRODUCT_LABEL,
+    source_policy_type=CodingResourceCatalogSourcePolicy,
+    source_policies=_CODING_RESOURCE_CATALOG_SOURCE_POLICIES,
+    reject=CodingResourceCatalogAdmissionError,
+    compile_package=_PACKAGE_COMPILER.compile,
+)
+
+
+canonical_coding_resource_catalog_source_policy: Callable[
+    [object], CodingResourceCatalogSourcePolicy,
+] = _CATALOG_RECEIPTS.canonical_policy
+build_coding_initial_resource_catalog_adapter = partial(
+    _CATALOG_RECEIPTS.bind, source_policy=CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY,
+)
+prepare_coding_catalog_projection = partial(
+    _CATALOG_RECEIPTS.project,
+    product_id=_CATALOG_PRODUCT_ID, source_policy=CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY,
+)
+
+
+__all__ = [
+    "CODING_READ_ONLY_AGENT_RESOURCE_CATALOG_SOURCE_POLICY",
+    "CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY",
+    "CODING_PRODUCT_BASE_DISABLED_RESOURCE_CATALOG_SOURCE_POLICY",
+    "CodingResourceCatalogSourcePolicy",
+    "CodingResourceCatalogAdmissionError",
+    "InitialResourceCatalogProductAdapter",
+    "ResourceCatalogInputReceipt",
+]

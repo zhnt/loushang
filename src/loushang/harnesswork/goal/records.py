@@ -64,6 +64,10 @@ def positive(value: object) -> int:
     return value
 
 
+def goal_work_report_fields(operation_id: str, run_id: str) -> dict[str, object]:
+    return {"version": 1, "operation_id": operation_id, "run_id": run_id}
+
+
 def canonical(value: object) -> str:
     return json.dumps(
         plain(freeze(value)),
@@ -147,6 +151,22 @@ class GoalBatch:
     source: Mapping[str, object]
     run_receipt: str | None = None
     not_submitted: bool = False
+
+    @property
+    def work_identity(self) -> dict[str, object]:
+        return goal_work_identity(self.goal_id, self.revision, self.epoch, self.operation_id)
+
+
+def goal_work_identity(
+    goal_id: str, revision: int, epoch: int, operation_id: str,
+) -> dict[str, object]:
+    """Identify the original operation independently of its current Work run."""
+    return {
+        "goal_id": goal_id,
+        "revision": revision,
+        "epoch": epoch,
+        "operation_id": operation_id,
+    }
 
 
 @dataclass(frozen=True)

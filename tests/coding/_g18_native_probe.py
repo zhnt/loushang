@@ -626,6 +626,7 @@ def _managed_observation(environment, stage, *, name, native_identity=None, veri
         raise ValueError("unsupported managed verification budget")
     if verification_seconds and verify is None:
         raise ValueError("extended verification requires explicit callback")
+    from loushang.apphost.integrations._foreground_process import run_local_mux_process
     from loushang.apphost.managed.connection import (
         ManagedConnectionLeaseV1,
         _settled_native,
@@ -637,8 +638,7 @@ def _managed_observation(environment, stage, *, name, native_identity=None, veri
     from loushang.apphost.managed.namespace_admission import ManagedNamespaceAdmissionV1
     from loushang.apphost.managed.paths import resolve_managed_service_paths
     from loushang.appserver.protocol import MuxReadV1, MuxSelectorV1
-    from loushang.coding.cli.mux import _execute
-    from loushang.coding.managed_process import APPLICATION_ID, ENDPOINT
+    from loushang.coding.hosted.managed.process import APPLICATION_ID, ENDPOINT
 
     if stage not in {"first-member", "second-member", "detached", "reattached"}:
         raise ValueError("unknown managed observation stage")
@@ -719,7 +719,7 @@ def _managed_observation(environment, stage, *, name, native_identity=None, veri
         manager = ManagedMuxManagerV1(registry, journal, defaults.namespace, item.service,
                                      item.instance, application_id=APPLICATION_ID)
         mux_id = manager.inspect_mux(item.reservation, deadline=deadline, wait_for_lock=True).creation.mux_space_id
-        if _execute(read, pending) != 0 or result is None:
+        if run_local_mux_process(read, pending) != 0 or result is None:
             raise RuntimeError("managed authenticated read did not settle successfully") from operation_failure
         if native_identity is not None:
             assert native is not None
@@ -1351,11 +1351,11 @@ def validate_recovery_seed(root, scope_name, *, opaque_input=False):
     """
     from loushang.ai.types import UserMessage
     from loushang.apphost import SessionCreateRequestV1
-    from loushang.appservice.continuity import decode_application_continuity_record
-    from loushang.coding.hosted_catalog import (
+    from loushang.apphost.integrations._coding_hosted_identity import (
+        _HOSTED_IDENTITY,
         CODING_HOSTED_COMPATIBILITY_ID,
-        _create_identity,
     )
+    from loushang.appservice.continuity import decode_application_continuity_record
     from loushang.harness.conversation.stores.file import (
         _build_store_head,
         _encode_store_head,
@@ -1452,7 +1452,7 @@ def validate_recovery_seed(root, scope_name, *, opaque_input=False):
         "operationId": hosted["operationId"],
     }
     assert (
-        _create_identity(
+        _HOSTED_IDENTITY.create_identity(
             SessionCreateRequestV1(
                 "coding",
                 scope.fingerprint,
@@ -1463,9 +1463,9 @@ def validate_recovery_seed(root, scope_name, *, opaque_input=False):
         )
         == identity.session_id
     ), "canonical create identity mismatch"
-    from loushang.coding.composition_provenance import (
-        pinned_composition_plan,
-        startup_composition_record,
+    from loushang.coding.composition.sets import resolve_coding_composition_set
+    from loushang.harness.session.composition_evidence import (
+        CODING_COMPOSITION_STARTUP_EVIDENCE,
     )
     from loushang.harness.transcript.types import ExtensionData
 
@@ -1476,9 +1476,9 @@ def validate_recovery_seed(root, scope_name, *, opaque_input=False):
     assert startup.payload_version == 1 and not startup.metadata
     assert isinstance(startup.payload, ExtensionData)
     assert startup.payload.extension_type == "coding.composition-startup/v1"
-    pinned = pinned_composition_plan(header.metadata)
+    pinned = CODING_COMPOSITION_STARTUP_EVIDENCE.resolve_pinned_plan(header.metadata, resolve=resolve_coding_composition_set)
     assert pinned is not None
-    startup_data = startup_composition_record(records)
+    startup_data = CODING_COMPOSITION_STARTUP_EVIDENCE.read_current_receipt(records, resolve=resolve_coding_composition_set)
     assert startup_data is not None
     assert startup_data["setId"] == pinned.set_id
     assert startup_data["planFingerprint"] == pinned.fingerprint
@@ -1529,7 +1529,9 @@ def validate_recovery_seed(root, scope_name, *, opaque_input=False):
         and (sys.platform != "win32" or parts[4] == "product-private")
         and parts[-1] in {"activation-decisions.jsonl", "definition-decisions.jsonl"}
     }
-    from loushang.coding._capability_plugin_specs import CODING_CAPABILITY_PLUGIN_IDS
+    from loushang.coding.composition.capability_specs import (
+        CODING_CAPABILITY_PLUGIN_IDS,
+    )
 
     capability_selected = any(
         revision["pluginId"] in CODING_CAPABILITY_PLUGIN_IDS

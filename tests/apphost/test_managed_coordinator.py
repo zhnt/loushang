@@ -8,14 +8,25 @@ from time import monotonic
 
 import pytest
 
+from loushang.apphost.managed import lifecycle
 from loushang.apphost.managed._files import ManagedStorageError
-from loushang.apphost.managed.coordinator import ManagedServiceCoordinatorV1
+from loushang.apphost.managed.coordinator import (
+    ManagedServiceCoordinatorV1,
+    control_managed_service,
+)
 from loushang.appserver.client import AppConnectionClosedError
 from loushang.appserver.local_record import LocalRecordError, LocalRecordErrorCodeV1
 from tests.apphost.test_managed_connection import committed
 from tests.apphost.test_managed_starter import owners as owners
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Linux managed coordinator")
+
+
+@pytest.fixture(autouse=True)
+def observed_service_group(monkeypatch):
+    # Coordinator tests exercise the journal and fake connections. The pytest
+    # process is not the leader of an isolated managed service group.
+    monkeypatch.setattr(lifecycle, "linux_service_group_recovery_status", lambda _: "present")
 
 
 def coordinator(owners):
@@ -243,7 +254,7 @@ def test_generation_change_during_wait_does_not_retarget(owners, monkeypatch):
     owner = coordinator(owners)
     calls = []
 
-    async def change(deadline):
+    async def change(deadline, *, interval=0.05):
         calls.append(1)
         changed = replace(state, handoff=replace(state.handoff, instance=replace(state.handoff.instance, instance_id="d" * 32)),
                           evidence=replace(state.evidence, instance=replace(state.handoff.instance, instance_id="d" * 32)))
@@ -375,3 +386,31 @@ def test_failed_connection_close_still_closes_starter_and_retains_original(owner
         assert len(created) == 1 and result.closed and not owner.cleanup_pending
 
     asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("code", [LocalRecordErrorCodeV1.NOT_FOUND, LocalRecordErrorCodeV1.CORRUPT])
+def test_concurrent_start_only_observes_while_connection_record_is_publishing(monkeypatch, code):
+    """The winner can commit its journal before its connection record is readable."""
+    calls = []
+
+    async def control(operation, expected, **kwargs):
+        calls.append(operation)
+        if len(calls) == 1:
+            raise ManagedStorageError("conflict")
+        if len(calls) == 2:
+            raise LocalRecordError(code)
+        return {"state": "running", "instanceId": "winner"}
+
+    monkeypatch.setattr("loushang.apphost.managed.coordinator._control_managed_service_once", control)
+    start = control_managed_service(
+        "start", None, defaults=None, service_alias="test", application_id="test", endpoint="workspace",
+        deadline=monotonic() + 5, select_request_factory=lambda: None,
+        error_factory=RuntimeError, observe_start_contention=True,
+    )
+    if code is LocalRecordErrorCodeV1.CORRUPT:
+        with pytest.raises(LocalRecordError, match=code.value):
+            asyncio.run(start)
+        assert calls == ["start", "status"]
+    else:
+        assert asyncio.run(start)["instanceId"] == "winner"
+        assert calls == ["start", "status", "status"]

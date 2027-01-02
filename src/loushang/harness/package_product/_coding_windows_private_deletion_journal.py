@@ -1,0 +1,15 @@
+"""Compatibility exports for private_data.windows.deletion_journal."""
+
+from .private_data.windows import deletion_journal as _impl
+from .private_data.windows.deletion_journal import __all__ as __all__
+
+CodingWindowsArchPrivateDataConfirmationOwner = _impl.CodingWindowsArchPrivateDataConfirmationOwner
+CodingWindowsArchPrivateDataDeletionJournal = _impl.CodingWindowsArchPrivateDataDeletionJournal
+CodingWindowsArchPrivateDataDeletionTransaction = _impl.CodingWindowsArchPrivateDataDeletionTransaction
+_EVENT_PREFIX = _impl._EVENT_PREFIX
+_OWNER_ID = _impl._OWNER_ID
+_capture_windows_target_snapshot = _impl._capture_windows_target_snapshot
+_native_io = _impl._native_io
+_tombstone_name = _impl._tombstone_name
+_windows_root_lineage = _impl._windows_root_lineage
+windows_arch_deletion_receipt_id = _impl.windows_arch_deletion_receipt_id

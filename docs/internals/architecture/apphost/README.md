@@ -1,5 +1,13 @@
 # Loushang AppHost Architecture
 
+[ARD-041 · Session plugin activation](../decisions/accepted/ARD-041-session-plugin-activation.md) · [Review](../harness/plugin-activation-review.md)
+
+[ARD-040 · Product Composition Selection](../decisions/accepted/ARD-040-product-composition-selection.md) · [Components](../harness/product-selection-design.md) · [Review](../harness/product-selection-review.md)
+
+[ARD-039 · Harness consumer contracts](../decisions/accepted/ARD-039-harness-consumer-contracts.md) · [Review](../harness/consumer-review.md)
+
+[ARD-038 · Harness responsibilities and cross-Product execution](../decisions/accepted/ARD-038-harness-overall-architecture.md) · [Review](../harness/overall-review.md)
+
 [Architecture](../README.md) ·
 [ARD-003](../decisions/ARD-003-apphost-top-level-placement.md) ·
 [A0 Contract Model](contract-model-a0.md) ·
@@ -30,15 +38,20 @@
   installed Product client/server route delivered on Linux/macOS/Windows;
   G17 implements A0.5 with an explicit foreground Product entry and accepted
   three-platform native/isolated-wheel evidence; delivery is tracked by
-  [G17 promotion PR #577](https://github.com/zhnt/loushang/pull/577)
+  [G17 promotion PR #577](https://github.com/zhnt/loushang/pull/577);
+  lmux M0--M4 completed formal acceptance within the limited Linux managed
+  profile on 2026-09-22 ([§97](lmux-contract-m0.md))
 - Activation status: default-dark; the exact installed G10 canary selects
   Hosting. G12/G13 have explicit library construction and the separate G14
   `loushang-hosted` command; G16 has the separate installed `loushang-mux`
-  local route, and G17 adds explicit `loushang-hosted-tui`. Ordinary CLI/TUI/SDK
-  defaults are unchanged
+  local route, G17 adds explicit `loushang-hosted-tui`, and the optional
+  installed `lmux` preview provides the Linux managed background route.
+  Ordinary CLI/TUI/SDK defaults are unchanged
 - Owner: Loushang AppHost architecture
 
 ## Accepted Resume Contract
+
+[Hosted management and recovery](../gui-session-capabilities.md#恢复与审批决策) specifies explicit first-command admission and recovery observations.
 
 AppHost retains one canonical Product binding and its final close owner. Resume readiness is an internal Product state within that binding.
 
@@ -62,13 +75,50 @@ and a later packaging decision.
 ## Current
 
 The accepted [lmux M0 contract](lmux-contract-m0.md) adds an optional Linux
-managed-deployment Target and shared-client/view boundaries. Pure identity,
-handoff-state, stop-evidence and layout values, a Linux private-file owner and
-SQLite name reservations and clean-instance lifecycle coordination are implemented
-in `apphost.managed`; native service
-control, managed discovery/connection coordination, Session writer
-admission and the installed `lmux` entry remain unactivated. This does not
-change the existing foreground or explicit G16 lifecycle.
+managed-deployment profile and shared-client/view boundaries. Pure identity,
+handoff-state, stop-evidence and layout values, a Linux private-file owner,
+SQLite name reservations, clean-instance lifecycle coordination, managed
+discovery/connection coordination, cross-process canonical Session writer
+admission and the installed `lmux` preview entry are delivered and accepted
+in the limited Linux local managed profile (M0--M4, see
+[§97](lmux-contract-m0.md)). Native service control (systemd/linger),
+cross-machine access, GUI integration and default-route activation remain
+outside this profile. This does not change the existing foreground or
+explicit G16 lifecycle.
+
+### Hosted Session resource tools
+
+The optional `apphost.integrations.resource_tools` adapter binds
+`HostedResourceAccess` to the standard Harness tool definitions for new and
+resumed Sessions. Harness enforces the execution profile and live Workspace
+checks on each operation. Coding selects when to expose resource tools and
+supplies its approval policy. Host reference enumeration uses scoped
+Workspace operations.
+
+### Hosted Session user choice
+
+The AppHost Session integration owns `ask_user` registration, the guard on
+Tool-call arguments, and recovery of an unanswered choice from the active
+transcript branch. Coding controls where the Tool is exposed and supplies
+the result tag used by its existing transcripts.
+
+### Managed workspace deletion
+
+Clients explicitly confirm session deletion with `delete-workspace-with-history`.
+AppService holds workspace admission while removing the selected workspace's
+members through Mux continuity and settling their Sessions. Coding removes
+transcripts through its existing maintenance owner, covering both the logical
+store and any historical stores associated with that workspace. AppHost
+removes the registration after cleanup. Transcript maintenance takes its
+deletion authority exclusively from AppHost-owned session stores. The
+original `delete-workspace` request keeps its existing admission rules.
+
+Codex accepted this boundary on 2026-11-20 for the
+`feature/gui-workspace-delete-feedback` candidate based on `18ccbaea3`.
+The review covered the confirmation contract, Mux continuity, transcript
+ownership and registry publication. Linux evidence includes a Chromium
+deletion through the Rust Web bridge and a real local AppServer, transcript
+and project-file checks after restart, and retry after interrupted cleanup.
 
 A0.1 supplies immutable standard-library contracts and exact validation for:
 
@@ -118,6 +168,21 @@ the runtime's non-owning Product view into the contract-only
 checks exact Session identity and returns an owned hosted attachment, but never
 invokes Session/Work/projection/interaction ports or constructs AppService,
 protocol, listener, connection, or transport state.
+
+The private optional [Session control bridge](session-control-bridge-convergence.md)
+keeps the former Product adapter's wire conversion in AppHost integration.
+It directly reuses Harness Session operations and model selection, while each
+original Product facade retains its actual class, binding and observation hooks.
+It creates no Session, input queue, listener or journal. AppService retains scope
+authorization; the separate discovery/canonical Harness adapter remains dark.
+This internal relocation does not add a default route or core-facade export.
+
+The private [foreground Product ownership adapter](foreground-product-ownership-convergence.md)
+adopts returned Sessions, validates the original binding contract, and retains
+unpublished cleanup debt. Its Session owner is also the scoped runtime and
+reuses the existing non-owning Product view. Coding keeps its public factory,
+Product identity and Session/catalog selection; delivered Session ownership
+continues to transfer to the original AppHost runtime.
 
 G14's separate optional `apphost.foreground.HostedForegroundRuntimeV1` adopts
 an already recovered G13 application and injected byte IO. It serves one
@@ -240,6 +305,19 @@ The accepted target adds, by separately reviewed slices:
 3. one canonical live Product Runtime binding per Session identity;
 4. orthogonal embedded delivery-profile composition; and
 5. optional hosted and serialized-launch adapters.
+
+A203 places complete shared client connection configuration in the existing
+optional `client_preferences` owner, reusing the original Harness Config atomic
+writer. The preference SQLite table and connection JSON/serialization lock keep
+their separate existing protocols. Code retains request/platform policy and
+public reexports; this adds no core facade or runtime construction. See the
+[accepted connection-state design](../harness/key-designs/client-connection-state-convergence.md).
+
+A205 adds complete same-object managed command run/close/probe/native retirement
+within the optional integration family. Existing managed owners retain actual IO;
+Code keeps qualification, selection, presentation and UI/Runner bindings. No new
+core facade, command instance or Task engine is introduced. See the
+[managed lifetime design](../harness/key-designs/managed-command-lifecycle-convergence.md).
 
 ## Owns
 
@@ -410,9 +488,17 @@ after Product/OEM admission, never through a derived module name.
   stale detach, dependency-ordered close, shutdown deadline/retry, re-entry,
   and hosted identity mapping;
 - `tests/architecture/test_apphost_a03_a04_architecture.py` proves that the
-  runtime stays in the standard-library-only core, the hosted edge remains the
-  sole AppHost-to-AppServer consumer, and the A0.4 structural ports remain
-  contract-only after G11;
+  runtime stays in the standard-library-only core, the hosted edge remains
+  wiring-only, and the A0.4 structural ports remain contract-only after G11.
+  A80's optional canonical Transcript catalog consumes reviewed protocol and
+  discovery values on the same original Product catalog instance; this adds no
+  hosted binder, service, transport or default entrypoint. See the
+  [accepted custody design](../harness/key-designs/canonical-transcript-catalog-custody-convergence.md);
+  A202 extends that same optional owner with complete workspace collection
+  routing and retirement. Existing WorkspaceRegistry and child Transcript owners
+  retain native IO; Code keeps the actual catalog class, old-store/Windows
+  construction, candidate-open policy and thin workspace response adapter.
+  There is no additional AppHost, registry, Session owner or core-facade edge.
 - `tests/coding/test_apphost_product.py` and
   `tests/architecture/test_hosted_product_runtime_g8_join.py` prove the exact
   G8 receipt, recovery, ownership, multi-profile/Session, fault, cleanup, and
@@ -448,3 +534,9 @@ Product composition, the explicitly selected short-lived G10 canary, and the
 explicit foreground in-process G12 library. It grants no default Product,
 normal-session Hosting route, AppServer transport, launcher, omitted-owner
 change, or Current deletion.
+
+## Command execution target
+
+[ARD-022](../decisions/accepted/ARD-022-command-execution-lifetime.md) · [Delivery goal](../harness/command-execution-goal.md)
+
+Compose hosted bindings and settle application shutdown. Design accepted. See [implementation evidence and gaps](../harness/command-execution-progress.md).

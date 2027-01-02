@@ -1,0 +1,14 @@
+"""Compatibility exports for migration.coding.classification."""
+
+from .migration.coding import classification as _impl
+from .migration.coding.classification import __all__ as __all__
+
+CodingLegacySourceConfigurationV1 = _impl.CodingLegacySourceConfigurationV1
+CodingLegacyWorkspaceClassificationV1 = _impl.CodingLegacyWorkspaceClassificationV1
+CodingLegacyWorkspaceKindV1 = _impl.CodingLegacyWorkspaceKindV1
+CodingScopedLegacyDisableV1 = _impl.CodingScopedLegacyDisableV1
+CodingSourceScopeV1 = _impl.CodingSourceScopeV1
+_CLASSIFIER = _impl._CLASSIFIER
+_bind_legacy_workspace_classification = _impl._bind_legacy_workspace_classification
+classify_coding_legacy_source_configuration = _impl.classify_coding_legacy_source_configuration
+classify_coding_legacy_workspace = _impl.classify_coding_legacy_workspace

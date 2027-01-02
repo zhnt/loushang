@@ -43,7 +43,17 @@ from loushang.harness.transcript import (
     STANDARD_AGENT_TRANSCRIPT_KINDS,
     THINKING_SELECTION_KIND,
 )
+from loushang.harnesstui.conversation.action_presentation import (
+    ConversationActionPresentationPort,
+    PresentedConversationActionHost,
+    StandardConversationControllerPort,
+    build_standard_presented_conversation_action_host,
+)
 from loushang.harnesstui.conversation.attachments import PromptImageAttachment
+from loushang.harnesstui.conversation.debug_action import (
+    ScreenDebugActions,
+    bind_screen_debug_action,
+)
 from loushang.harnesstui.conversation.history import (
     ConversationHistoryProjector,
     HistoryRecordDisposition,
@@ -53,6 +63,7 @@ from loushang.harnesstui.conversation.history import (
     project_context_branch_summary_payload,
     project_context_compaction_payload,
 )
+from loushang.harnesstui.conversation.intents import ConversationIntent
 from loushang.harnesstui.conversation.plain_mode import (
     PlainEventProjection,
     PlainHost,
@@ -118,6 +129,28 @@ def agent_image_parts_from_prompt_attachments(
             mime_type=attachment.mime_type,
         )
         for attachment in attachments
+    )
+
+
+def build_agent_screen_action_host(
+    *,
+    presenter: ConversationActionPresentationPort,
+    controller: StandardConversationControllerPort[tuple[ImagePart, ...] | None],
+    stderr: TextIO,
+    verbose: bool,
+    debug: ScreenDebugActions[Path] | None = None,
+) -> PresentedConversationActionHost[ConversationIntent, tuple[ImagePart, ...] | None]:
+    """Bind standard Agent screen actions, attachments, and optional debug effects."""
+    return build_standard_presented_conversation_action_host(
+        presenter=presenter,
+        controller=controller,
+        stderr=stderr,
+        verbose=verbose,
+        attachments=agent_image_parts_from_prompt_attachments,
+        dispatch_intent=(
+            bind_screen_debug_action(controller.dispatch, actions=debug, verbose=verbose)
+            if debug is not None else None
+        ),
     )
 
 
@@ -559,6 +592,17 @@ async def run_agent_mode(
     )
 
 
+def _resolve_agent_prompt_failure(
+    session: object,
+    projection: ConversationProjectionBinding[dict[str, Any]],
+    previous_error: str | None,
+) -> str | None:
+    assistant_failure = last_assistant_failure_message(session)
+    if assistant_failure is None and projection.last_error_message != previous_error:
+        return projection.last_error_message
+    return assistant_failure
+
+
 async def run_agent_plain_prompt(
     *,
     runtime: object,
@@ -578,15 +622,6 @@ async def run_agent_plain_prompt(
         render_user_messages=False,
     )
 
-    def resolve_failure(previous_error: str | None) -> str | None:
-        assistant_failure = last_assistant_failure_message(session)
-        if (
-            assistant_failure is None
-            and event_projection.last_error_message != previous_error
-        ):
-            return event_projection.last_error_message
-        return assistant_failure
-
     return await run_plain_prompt_host(
         PreparedPlainPromptRun(
             prompts=tuple(prompts),
@@ -595,7 +630,7 @@ async def run_agent_plain_prompt(
                 subscribe=lambda: session.subscribe(event_projection.handle),
                 submit=submit,
                 capture_failure_state=lambda: event_projection.last_error_message,
-                resolve_failure=resolve_failure,
+                resolve_failure=partial(_resolve_agent_prompt_failure, session, event_projection),
                 render_user=renderer.render_user,
                 render_worked=renderer.render_worked,
                 render_error=renderer.render_error,
@@ -635,15 +670,6 @@ async def run_agent_plain_prompt_plan(
         render_user_messages=False,
     )
 
-    def resolve_failure(previous_error: str | None) -> str | None:
-        assistant_failure = last_assistant_failure_message(session)
-        if (
-            assistant_failure is None
-            and event_projection.last_error_message != previous_error
-        ):
-            return event_projection.last_error_message
-        return assistant_failure
-
     return await run_plain_prompt_plan_host(
         PreparedPlainPromptPlanRun(
             turns=tuple(turns),
@@ -653,7 +679,7 @@ async def run_agent_plain_prompt_plan(
                 submit_plan=submit_plan,
                 turn_text=turn_text,
                 capture_failure_state=lambda: event_projection.last_error_message,
-                resolve_failure=resolve_failure,
+                resolve_failure=partial(_resolve_agent_prompt_failure, session, event_projection),
                 render_user=renderer.render_user,
                 render_worked=renderer.render_worked,
                 render_error=renderer.render_error,
@@ -943,6 +969,7 @@ __all__ = [
     "agent_tool_block_to_record",
     "build_agent_plain_conversation_projection",
     "build_agent_plain_event_projection",
+    "build_agent_screen_action_host",
     "build_agent_screen_conversation_projection",
     "cooperative_agent_screen_event_listener",
     "build_agent_tool_transcript_projection",

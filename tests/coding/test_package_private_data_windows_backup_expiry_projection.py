@@ -10,9 +10,13 @@ from types import SimpleNamespace
 
 import pytest
 
-import loushang.coding.package_private_data_windows_backup as backup_module
-import loushang.coding.package_private_data_windows_backup_expiry_journal as journal
-from loushang.coding.package_private_data_windows_backup import (
+import loushang.foundation.windows_private_acl as native_acl
+import loushang.harness.package_product._coding_windows_private_archive as backup_module
+import loushang.harness.package_product._coding_windows_private_expiry_journal as journal
+import loushang.harness.package_product.private_data.topology as topology
+import loushang.harness.package_product.private_data.windows.restore_journal as restore_journal
+import loushang.harness.resources.packages._private_tree_windows as native_tree
+from loushang.harness.package_product._coding_windows_private_archive import (
     CodingWindowsArchPrivateDataBackupOwner,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
@@ -57,10 +61,21 @@ def test_windows_backup_status_requires_terminal_receipt_for_expired(
         owner, "layout", SimpleNamespace(scope_id="workspace:" + "a" * 64)
     )
     object.__setattr__(owner, "product", product)
+
+    def read_history(root: Path, fd: int) -> tuple[tuple[SimpleNamespace, ...], None]:
+        assert root == tmp_path
+        assert os.path.samestat(os.fstat(fd), root.stat())
+        return (latest,), None
+
+    monkeypatch.setattr(
+        restore_journal,
+        "CodingWindowsArchPrivateDataRestoreTransaction",
+        lambda *_: pytest.fail("retention status constructed a restore transaction"),
+    )
     monkeypatch.setattr(
         journal.CodingWindowsArchBackupExpiryTransaction,
-        "_scan",
-        lambda self: ((latest,), None),
+        "read_history",
+        read_history,
     )
 
     class FakeAcl:
@@ -73,15 +88,15 @@ def test_windows_backup_status_requires_terminal_receipt_for_expired(
         def validate(self, descriptor: int) -> None:
             return None
 
-    monkeypatch.setattr(backup_module, "WindowsPrivateDirectoryAcl", FakeAcl)
+    monkeypatch.setattr(native_acl, "WindowsPrivateDirectoryAcl", FakeAcl)
     monkeypatch.setattr(
-        backup_module,
+        topology,
         "inspect_windows_product_private_directory_identity",
         lambda path: (1, 4),
     )
-    native_open_directory = backup_module.open_windows_directory
+    native_open_directory = native_tree.open_windows_directory
     monkeypatch.setattr(
-        backup_module,
+        native_tree,
         "open_windows_directory",
         lambda path, **kwargs: (
             native_open_directory(path, **kwargs)
@@ -89,8 +104,14 @@ def test_windows_backup_status_requires_terminal_receipt_for_expired(
             else os.open(path, os.O_RDONLY)
         ),
     )
-    monkeypatch.setattr(backup_module, "_directory_identity", lambda fd: (1, 4))
-    monkeypatch.setattr(backup_module, "_retained_receipts", lambda *args, **kwargs: ())
+    monkeypatch.setattr(
+        type(backup_module._native_io), "directory_identity", lambda self, fd: (1, 4)
+    )
+    monkeypatch.setattr(
+        type(owner), "_archive_parent_for", staticmethod(lambda *_: tmp_path / "archives")
+    )
+    archive_io_type = type(backup_module._archive_io)
+    monkeypatch.setattr(archive_io_type, "retained_receipts", lambda *args, **kwargs: ())
 
     record = owner.snapshot().records[0]
     assert record.status == "expired"
@@ -109,16 +130,16 @@ def test_windows_backup_status_requires_terminal_receipt_for_expired(
 
     latest.receipt = SimpleNamespace(receipt_id="arch-backup-expiry:proof")
     monkeypatch.setattr(
-        backup_module,
-        "_retained_receipts",
+        archive_io_type,
+        "retained_receipts",
         lambda *args, **kwargs: (SimpleNamespace(backup_id=latest.plan.backup_id),),
     )
     assert owner.snapshot().records[0].status == "unknown"
 
     monkeypatch.setattr(
         journal.CodingWindowsArchBackupExpiryTransaction,
-        "_scan",
-        lambda self: ((latest,), 5),
+        "read_history",
+        lambda _root, _fd: ((latest,), 5),
     )
     assert owner.snapshot().records[0].status == "unknown"
 
@@ -126,12 +147,12 @@ def test_windows_backup_status_requires_terminal_receipt_for_expired(
         raise FileNotFoundError(path)
 
     monkeypatch.setattr(
-        backup_module,
+        topology,
         "inspect_windows_product_private_directory_identity",
         missing_state,
     )
     monkeypatch.setattr(
-        backup_module,
+        native_tree,
         "open_windows_directory",
         lambda path, **kwargs: pytest.fail("read created Product state"),
     )

@@ -1,0 +1,16 @@
+"""Compatibility exports for migration.coding.review."""
+
+from .migration.coding import review as _impl
+from .migration.coding.review import __all__ as __all__
+
+CodingLegacyBuiltinIntentV1 = _impl.CodingLegacyBuiltinIntentV1
+CodingLegacyInstalledState = _impl.CodingLegacyInstalledState
+CodingLegacyInventoryError = _impl.CodingLegacyInventoryError
+CodingLegacyLocalAdoptionReviewV1 = _impl.CodingLegacyLocalAdoptionReviewV1
+CodingScopedLegacyDisableV1 = _impl.CodingScopedLegacyDisableV1
+_BUILTINS = _impl._BUILTINS
+_LOCAL_REVIEWS = _impl._LOCAL_REVIEWS
+classify_coding_legacy_source_configuration = _impl.classify_coding_legacy_source_configuration
+match_coding_legacy_local_skill_configured_source = _impl.match_coding_legacy_local_skill_configured_source
+review_coding_legacy_installed_local_source = _impl.review_coding_legacy_installed_local_source
+shared_coding_legacy_builtin_removal_operation_id = _impl.shared_coding_legacy_builtin_removal_operation_id

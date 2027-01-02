@@ -3,11 +3,15 @@ from __future__ import annotations
 import asyncio
 import sys
 from dataclasses import replace
+from secrets import token_hex
 
 import pytest
 
 from loushang.agent import synthetic_model_transport
 from loushang.ai.types import ImagePart
+from loushang.apphost.integrations._coding_launch import (
+    CodingManagedApplicationLaunchV1,
+)
 from loushang.appserver.protocol import (
     AppServiceError,
     MuxCreateV1,
@@ -16,16 +20,17 @@ from loushang.appserver.protocol import (
 )
 from loushang.appservice.execution_service import HostedExecutionServiceBindingV1
 from loushang.appservice.managed_mux import ManagedMuxServiceBindingV1
-from loushang.coding.hosted_application import (
+from loushang.coding.hosted.application import (
     CODING_HOSTED_APPLICATION_PROFILE_ID,
+    CODING_MANAGED_APPLICATION_PROFILE_ID,
     CodingAppHostHostedSessionResolverV1,
 )
-from loushang.coding.hosted_session import CodingRealHostedSessionFactoryV1
-from loushang.coding.managed_bootstrap import (
-    CodingManagedApplicationLaunchV1,
-    create_coding_managed_attempt,
+from loushang.coding.hosted.bootstrap import (
+    _INSTALLED_CONTINUITY,
+    _coding_foreground_request,
 )
-from loushang.coding.session_manager import SessionManager
+from loushang.coding.hosted.session import CodingRealHostedSessionFactoryV1
+from loushang.coding.session.manager import SessionManager
 from loushang.harness.transcript.writer_lease import TranscriptWriterError
 from loushang.harnesstui.mux import open_hosted_mux_profile
 
@@ -42,14 +47,24 @@ def launch(root):
     return CodingManagedApplicationLaunchV1(root, root / "application", "coding.managed", root / "sessions")
 
 
-def attempt(root):
-    return create_coding_managed_attempt(
-        launch(root), model=_model(), stream_fn=scripted_stream, tools=[], session_discovery=True,
+def attempt(root, *, stream_fn=scripted_stream):
+    # Exercise the original canonical identity/lease proof independently of
+    # the Host-owned membership API covered by the real process tests.
+    spec = launch(root)
+    foreground = _coding_foreground_request(
+        catalog(root), True, token_hex(16), application_id=spec.application_id,
+        model=_model(), stream_fn=stream_fn, tools=[], session_discovery=True,
+        profile_id=CODING_MANAGED_APPLICATION_PROFILE_ID, managed_selection=True,
+    )
+    return _INSTALLED_CONTINUITY.from_foreground(
+        application_root=spec.application_root, application_id=spec.application_id,
+        foreground=foreground,
     )
 
 
 def test_noncontinuity_managed_request_rejects_before_admission_or_catalog_cleanup(tmp_path, monkeypatch):
-    from loushang.coding import hosted_application as module
+    from loushang.apphost.catalog import AppHostCatalogV1
+    from loushang.coding.hosted import application as module
 
     async def scenario():
         owner = attempt(tmp_path)
@@ -64,7 +79,7 @@ def test_noncontinuity_managed_request_rejects_before_admission_or_catalog_clean
 
         with monkeypatch.context() as selected:
             selected.setattr(module, "CodingForegroundProductFactoryV1", forbidden)
-            selected.setattr(module.AppHostCatalogV1, "admit", forbidden)
+            selected.setattr(AppHostCatalogV1, "admit", forbidden)
             selected.setattr(type(request.sessions), "fence", forbidden)
             selected.setattr(type(request.sessions), "close", forbidden)
             with pytest.raises(ValueError, match="continuity"):
@@ -145,10 +160,8 @@ def test_managed_real_product_scope_projection_reconnect_and_continuity(tmp_path
 
         # Production freezes static native methods during attempt construction.
         monkeypatch.setattr(CodingRealHostedSessionFactoryV1, "create_session", observe)
-        owner = create_coding_managed_attempt(
-            launch(tmp_path), model=_model(), stream_fn=gated_stream, tools=[], session_discovery=True,
-        )
-        from loushang.coding.hosted_execution import (
+        owner = attempt(tmp_path, stream_fn=gated_stream)
+        from loushang.coding.hosted.execution import (
             CodingHostedExecutionSessionV1,
         )
 
@@ -297,8 +310,11 @@ def test_managed_application_cannot_overlap_session_data(tmp_path, target):
 def test_execution_projection_rejects_substituted_owner_before_claim(tmp_path, monkeypatch, fault):
     from types import SimpleNamespace
 
+    from loushang.apphost.integrations.session_control import (
+        _ForegroundExecutionPublication,
+    )
+    from loushang.apphost.integrations.session_product import _owns_execution_projection
     from loushang.appserver.protocol import SessionScopeV1
-    from loushang.coding import hosted_execution
 
     async def scenario():
         monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "platform"))
@@ -306,11 +322,11 @@ def test_execution_projection_rejects_substituted_owner_before_claim(tmp_path, m
         owner = attempt(tmp_path)
         request = owner._request
         runtime = await owner.open()
-        create = hosted_execution.create_leased_coding_execution_session
+        publish = _ForegroundExecutionPublication.publish
         checked = []
 
-        def inspect(binding, leased):
-            assert hosted_execution._owns_execution_projection(leased, binding)
+        def inspect(publication, binding, leased, *, product_label):
+            assert _owns_execution_projection(leased, binding)
             assert not binding.execution_claimed
             original_identity, original_lease = leased._identity, leased._lease
             original_runtime, original_binding = leased._runtime, leased._binding
@@ -328,11 +344,11 @@ def test_execution_projection_rejects_substituted_owner_before_claim(tmp_path, m
             elif fault == "binding":
                 leased._binding = SimpleNamespace(identity=binding.identity, control=object())
             elif fault in {"copied_owner", "unsealed_owner"}:
-                from loushang.coding.hosted_application import (
-                    _LeasedCodingHostedBinding,
+                from loushang.apphost.integrations.session_control import (
+                    _LeasedForegroundBinding,
                 )
 
-                candidate = _LeasedCodingHostedBinding(runtime=original_runtime, lease=original_lease,
+                candidate = _LeasedForegroundBinding(runtime=original_runtime, lease=original_lease,
                     binding=binding, identity=leased.identity)
                 if fault == "copied_owner":
                     candidate._execution_projection = leased._execution_projection
@@ -341,15 +357,15 @@ def test_execution_projection_rejects_substituted_owner_before_claim(tmp_path, m
                                             control=binding.control)
             try:
                 with pytest.raises(ValueError, match="exact Product binding"):
-                    create(binding, candidate)
+                    publish(publication, binding, candidate, product_label=product_label)
                 assert not binding.execution_claimed
             finally:
                 leased._identity, leased._lease = original_identity, original_lease
                 leased._runtime, leased._binding = original_runtime, original_binding
             checked.append(binding)
-            return create(binding, leased)
+            return publish(publication, binding, leased, product_label=product_label)
 
-        monkeypatch.setattr(hosted_execution, "create_leased_coding_execution_session", inspect)
+        monkeypatch.setattr(_ForegroundExecutionPublication, "publish", inspect)
         view = None
         try:
             await runtime.client.create_mux(MuxCreateV1("dev"))
@@ -369,8 +385,10 @@ def test_execution_projection_rejects_substituted_owner_before_claim(tmp_path, m
 
 def test_managed_adapter_construction_failure_releases_claim_and_original_lease(tmp_path, monkeypatch):
     from loushang.apphost import AppHostRuntimeV1
-    from loushang.coding import hosted_execution
-    from loushang.coding.appservice_adapter import CodingHostedSessionV1
+    from loushang.apphost.integrations.session_control import (
+        CodingHostedSessionV1,
+        _ForegroundExecutionPublication,
+    )
 
     async def scenario():
         monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "platform"))
@@ -379,16 +397,16 @@ def test_managed_adapter_construction_failure_releases_claim_and_original_lease(
         runtime = await owner.open()
         service = runtime._application._service
         observed, events = [], []
-        create = hosted_execution.create_leased_coding_execution_session
+        publish = _ForegroundExecutionPublication.publish
         close_session = AppHostRuntimeV1.close_session
 
         def fail_adapter(self, *args, **kwargs):
             raise RuntimeError("injected adapter construction failure")
 
-        def inspect(binding, leased):
+        def inspect(publication, binding, leased, *, product_label):
             observed.append((binding, leased))
             try:
-                return create(binding, leased)
+                return publish(publication, binding, leased, product_label=product_label)
             finally:
                 assert not binding.execution_claimed
 
@@ -403,7 +421,7 @@ def test_managed_adapter_construction_failure_releases_claim_and_original_lease(
             scope = owner._request.foreground.sessions.scopes[0]
             with monkeypatch.context() as patch:
                 patch.setattr(CodingHostedSessionV1, "__init__", fail_adapter)
-                patch.setattr(hosted_execution, "create_leased_coding_execution_session", inspect)
+                patch.setattr(_ForegroundExecutionPublication, "publish", inspect)
                 patch.setattr(AppHostRuntimeV1, "close_session", close_original)
                 with pytest.raises(RuntimeError, match="injected adapter"):
                     await service._resolver.open_session(SessionOpenSpecV1(

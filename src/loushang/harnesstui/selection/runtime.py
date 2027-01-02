@@ -93,6 +93,20 @@ async def select_available_model(
     persistence_warning: PersistenceWarning | None = None,
     copy: ModelInteractionPresentationCopy = STANDARD_MODEL_INTERACTION_COPY,
 ) -> str:
+    message, _applied = await _select_model_outcome(
+        port, query=query, choose=choose, persistence_warning=persistence_warning, copy=copy,
+    )
+    return message
+
+
+async def _select_model_outcome(
+    port: ModelSelectionViewPort,
+    *,
+    query: str = "",
+    choose: ModelInteractionChooser | None = None,
+    persistence_warning: PersistenceWarning | None = None,
+    copy: ModelInteractionPresentationCopy = STANDARD_MODEL_INTERACTION_COPY,
+) -> tuple[str, bool]:
     choices = tuple(await _maybe_await(port.available_choices()))
     current_value = await _maybe_await(port.current_value(choices))
     resolution = await run_model_interaction(
@@ -106,21 +120,21 @@ async def select_available_model(
         copy=copy,
     )
     if presentation is not None:
-        return presentation
+        return presentation, False
 
     assert resolution.choice is not None
     try:
         result = await _maybe_await(port.apply_selection(resolution.choice.selection))
     except RuntimeError as error:
         if str(error) == "Model selection is not available.":
-            return "Model selection is not available."
+            return "Model selection is not available.", False
         raise
     message = f"Model set: {model_choice_display_label(resolution.choice)}"
     if persistence_warning is not None:
         warning = persistence_warning(result)
         if warning:
-            return f"{message}, but {warning}"
-    return message
+            return f"{message}, but {warning}", True
+    return message, True
 
 
 async def _maybe_await(value: T | Awaitable[T]) -> T:

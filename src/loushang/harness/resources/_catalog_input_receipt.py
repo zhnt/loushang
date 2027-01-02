@@ -12,6 +12,10 @@ from loushang.harness.resources.packages.catalog_inputs import (
     CatalogPluginPackageInput,
 )
 from loushang.harness.resources.packages.mounts import PackageResourceMount
+from loushang.harness.resources.skill_discovery import (
+    SkillDiscoveryPolicy,
+    SkillDiscoveryRoot,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -139,6 +143,9 @@ class ResourceCatalogInputReceipt:
     context_file_names: tuple[str, ...]
     catalog_plugin_package_inputs: tuple[CatalogPluginPackageInput, ...] = ()
     context_file_facts: tuple[ContextFileInputFact, ...] = ()
+    skill_roots: tuple[SkillDiscoveryRoot, ...] = ()
+    skill_policy: SkillDiscoveryPolicy | None = None
+    skill_denied_roots: tuple[Path, ...] = ()
 
     def __post_init__(self) -> None:
         if not isinstance(self.cwd, Path) or not isinstance(
@@ -185,9 +192,13 @@ class ResourceCatalogInputReceipt:
             frozenset(self.explicit_user_resource_roots),
         )
         plugin_inputs = tuple(self.catalog_plugin_package_inputs)
-        if any(not isinstance(item, CatalogPluginPackageInput) for item in plugin_inputs):
+        if any(
+            not isinstance(item, CatalogPluginPackageInput) for item in plugin_inputs
+        ):
             raise TypeError("Resource Catalog Plugin package inputs are invalid")
-        if len({item.binding.plugin_id for item in plugin_inputs}) != len(plugin_inputs):
+        if len({item.binding.plugin_id for item in plugin_inputs}) != len(
+            plugin_inputs
+        ):
             raise ValueError("Resource Catalog Plugin package inputs must be unique")
         for item in plugin_inputs:
             if item.source_root_order >= len(package_mounts):
@@ -207,13 +218,16 @@ class ResourceCatalogInputReceipt:
         context_facts = tuple(self.context_file_facts)
         if any(not isinstance(item, ContextFileInputFact) for item in context_facts):
             raise TypeError("Resource Catalog context input facts are invalid")
-        if len({(item.root, item.filename) for item in context_facts}) != len(context_facts):
+        if len({(item.root, item.filename) for item in context_facts}) != len(
+            context_facts
+        ):
             raise ValueError("Resource Catalog context input facts must be unique")
         context_roots = set(self.project_context_roots) | set(self.user_resource_roots)
         if self.no_context_files and context_facts:
             raise ValueError("Disabled Resource Catalog context cannot carry facts")
         if any(
-            item.root not in context_roots or item.filename not in self.context_file_names
+            item.root not in context_roots
+            or item.filename not in self.context_file_names
             for item in context_facts
         ):
             raise ValueError("Resource Catalog context input fact is not configured")
@@ -327,7 +341,16 @@ class ResourceCatalogInputReceipt:
         """
 
         document = {
-            "version": 2,
+            "version": 3 if self.skill_policy is not None else 2,
+            **(
+                {
+                    "skillRoots": [root.to_payload() for root in self.skill_roots],
+                    "skillDeniedRoots": [str(root) for root in self.skill_denied_roots],
+                    "skillPolicy": self.skill_policy.to_payload(),
+                }
+                if self.skill_policy is not None
+                else {}
+            ),
             "cwd": str(self.cwd),
             "projectResourceRoot": str(self.project_resource_root),
             "projectContextRoots": [str(path) for path in self.project_context_roots],
@@ -337,7 +360,9 @@ class ResourceCatalogInputReceipt:
                     "enabled": mount.enabled,
                     "contentDigest": mount.content_digest,
                     "sourceFilter": (
-                        None if mount.source_filter is None else {
+                        None
+                        if mount.source_filter is None
+                        else {
                             "source": mount.source_filter.source,
                             "extensions": _optional_names(
                                 mount.source_filter.extensions
@@ -380,15 +405,11 @@ class ResourceCatalogInputReceipt:
             "additionalExtensionPaths": [
                 str(path) for path in self.additional_extension_paths
             ],
-            "additionalSkillPaths": [
-                str(path) for path in self.additional_skill_paths
-            ],
+            "additionalSkillPaths": [str(path) for path in self.additional_skill_paths],
             "additionalPromptTemplatePaths": [
                 str(path) for path in self.additional_prompt_template_paths
             ],
-            "additionalThemePaths": [
-                str(path) for path in self.additional_theme_paths
-            ],
+            "additionalThemePaths": [str(path) for path in self.additional_theme_paths],
             "noExtensions": self.no_extensions,
             "noSkills": self.no_skills,
             "noPromptTemplates": self.no_prompt_templates,
@@ -408,8 +429,10 @@ class ResourceCatalogInputReceipt:
             ],
         }
         encoded = dump_json_value(
-            document, name="Resource Catalog input fingerprint",
-            ensure_ascii=True, sort_keys=True,
+            document,
+            name="Resource Catalog input fingerprint",
+            ensure_ascii=True,
+            sort_keys=True,
         ).encode("utf-8")
         return hashlib.sha256(
             b"loushang.resource-catalog-input/v2\0" + encoded

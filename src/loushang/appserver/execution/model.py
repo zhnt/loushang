@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass, field
 from enum import Enum
+from hashlib import sha256
 
 from ..protocol import (
     AckV1,
@@ -16,46 +18,90 @@ from ..protocol import (
     TurnTextV1,
 )
 from ..resume_model import ResumeInputLookupQueryV1, ResumeInputLookupResultV1
+from ._validation import _counter
+from ._validation import _identifier as _identifier
+from .goal_model import (
+    MAX_GOAL_BATCHES,
+    ExecutionGoalBatchV1,
+    ExecutionGoalCancellationStatusV1,
+    ExecutionGoalProgressV1,
+    ExecutionGoalStatusV1,
+    ExecutionGoalValidityV1,
+    ExecutionGoalWorkStatusV1,
+    GoalRecoveryHistoryReasonV1,
+    GoalRecoveryUnavailableReasonV1,
+    InteractiveGoalActionV1,
+    InteractiveGoalCommandStatusV1,
+    InteractiveGoalCommandV1,
+    InteractiveGoalCommandViewV1,
+    InteractiveGoalObservedActionV1,
+    InteractiveGoalRecoveryV1,
+    InteractiveGoalReviewDecisionV1,
+    InteractiveGoalReviewSubmissionV1,
+    InteractiveGoalReviewV1,
+    InteractiveGoalViewV1,
+    is_review_path,
+    validate_goal_fields,
+)
+from .operation import ExecutionOperationV1, ExecutionStatusV1, InterruptModeV1
+from .resources import SessionResourceQueryV1, SessionResourceResultV1
+from .session_commands import (
+    SessionCommandCatalogV1,
+    SessionCommandInvocationV1,
+    SessionCommandResultV1,
+    _bounded_text,
+)
 
-_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._~-]{0,127}\Z")
+
+@dataclass(frozen=True, slots=True)
+class ResourceRefV1:
+    id: str
+    sha256: str
+
+    def __post_init__(self) -> None:
+        _identifier(self.id)
+        if type(self.sha256) is not str or re.fullmatch(r"[a-f0-9]{64}", self.sha256) is None:
+            raise ValueError("invalid resource content digest")
 
 
-def _identifier(value: str) -> None:
-    if type(value) is not str or _ID.fullmatch(value) is None:
-        raise ValueError("invalid execution identifier")
+@dataclass(frozen=True, slots=True)
+class ExecutionInputV1:
+    text: str
+    resource_refs: tuple[ResourceRefV1, ...] = ()
+    command: SessionCommandInvocationV1 | None = None
 
+    def __post_init__(self) -> None:
+        if (type(self.resource_refs) is not tuple or len(self.resource_refs) > 4
+                or any(type(ref) is not ResourceRefV1 for ref in self.resource_refs)
+                or len({ref.id for ref in self.resource_refs}) != len(self.resource_refs)):
+            raise ValueError("invalid execution resource references")
+        if self.command is not None:
+            if type(self.command) is not SessionCommandInvocationV1 or self.text != "" or self.resource_refs:
+                raise ValueError("invalid command execution input")
+            return
+        if self.text != "" or not self.resource_refs:
+            TurnTextV1("validation", 1, "validation", self.text)
 
-def _counter(value: object) -> None:
-    if type(value) is not int or not 0 <= value <= (1 << 53) - 1:
-        raise ValueError("invalid execution counter")
-
-
-class ExecutionStatusV1(str, Enum):
-    ACCEPTED = "accepted"
-    RUNNING = "running"
-    SUCCEEDED = "succeeded"
-    FAILED = "failed"
-    INTERRUPTED = "interrupted"
-
-    @property
-    def terminal(self) -> bool:
-        return self in {self.SUCCEEDED, self.FAILED, self.INTERRUPTED}
-
-
-class InterruptModeV1(str, Enum):
-    LEGACY_TURN_ONLY = "legacy_turn_only"
-    WHOLE_EXECUTION = "whole_execution"
+    def digest(self) -> str:
+        payload = [self.text, [[ref.id, ref.sha256] for ref in self.resource_refs]]
+        if self.command is not None:
+            payload = ["command", self.command.name, self.command.args]
+        return sha256(json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
 
 
 @dataclass(frozen=True, slots=True)
 class ExecutionRequestV1:
     execution_id: str
     text: str
+    resource_refs: tuple[ResourceRefV1, ...] = ()
+    submission_id: str | None = None
+    command: SessionCommandInvocationV1 | None = None
 
     def __post_init__(self) -> None:
         _identifier(self.execution_id)
-        # Preserve the existing text bounds without extending its wire shape.
-        TurnTextV1("validation", 1, "validation", self.text)
+        if self.submission_id is not None:
+            _identifier(self.submission_id)
+        ExecutionInputV1(self.text, self.resource_refs, self.command)
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,6 +111,7 @@ class ExecutionOutcomeV1:
     status: ExecutionStatusV1
     error_code: str | None = None
     legacy_result: AckV1 | AppFailureV1 = field(default_factory=AckV1)
+    command_result: SessionCommandResultV1 | None = field(default=None, compare=False)
 
     def __post_init__(self) -> None:
         if type(self.status) is not ExecutionStatusV1 or not self.status.terminal:
@@ -75,6 +122,8 @@ class ExecutionOutcomeV1:
             _identifier(self.error_code)
         if type(self.legacy_result) not in (AckV1, AppFailureV1):
             raise TypeError("invalid legacy execution result")
+        if self.command_result is not None and type(self.command_result) is not SessionCommandResultV1:
+            raise TypeError("invalid command execution result")
 
 
 @dataclass(frozen=True, slots=True)
@@ -251,6 +300,11 @@ class ExecutionSessionSnapshotV1:
     service_instance_id: str
     source: ExecutionSourceSnapshotV1
     executions: ExecutionSessionViewV1
+    supports_goal_progress: bool = False
+    supports_goal_start: bool = False
+    supports_interactive_goal: bool = False
+    supports_interactive_goal_commands: bool = False
+    supports_interactive_goal_recovery: bool = False
 
     def __post_init__(self) -> None:
         _identifier(self.service_instance_id)
@@ -258,16 +312,13 @@ class ExecutionSessionSnapshotV1:
             ExecutionSessionViewV1
         ) or self.source.source.identity != self.executions.identity:
             raise ValueError("invalid execution composite snapshot")
-
-
-class ExecutionOperationV1(str, Enum):
-    SUBMIT = "execution/submit"
-    GET = "execution/get"
-    FIND = "execution/find_submission"
-    INTERRUPT = "execution/interrupt"
-    SNAPSHOT = "execution/snapshot"
-    EVENTS = "execution/read_events"
-    RESUME_INPUT_LOOKUP = "session/lookup_resume_input"
+        if any(type(flag) is not bool for flag in (
+            self.supports_goal_progress, self.supports_goal_start, self.supports_interactive_goal,
+            self.supports_interactive_goal_commands, self.supports_interactive_goal_recovery,
+        )):
+            raise TypeError("invalid Goal capability")
+        if self.supports_interactive_goal_commands and not self.supports_interactive_goal:
+            raise ValueError("Goal commands require interactive Goal support")
 
 
 class ExecutionInterruptDispositionV1(str, Enum):
@@ -300,6 +351,15 @@ class ExecutionCallV1:
     execution_id: str | None = None
     text: str | None = None
     resume_query: ResumeInputLookupQueryV1 | None = None
+    include_goal_batches: bool = False
+    goal_target: str | None = None
+    goal_command: InteractiveGoalCommandV1 | None = None
+    review_goal_id: str | None = None
+    review_submission: InteractiveGoalReviewSubmissionV1 | None = None
+    resource_query: SessionResourceQueryV1 | None = None
+    resource_refs: tuple[ResourceRefV1, ...] = ()
+    command: SessionCommandInvocationV1 | None = None
+    command_prefix: str | None = None
 
     def __post_init__(self) -> None:
         _identifier(self.request_id)
@@ -308,9 +368,19 @@ class ExecutionCallV1:
             SessionSnapshotRequestV1
         ):
             raise TypeError("invalid execution call")
-        submission = self.operation in {ExecutionOperationV1.SUBMIT, ExecutionOperationV1.FIND}
-        execution = self.operation in {ExecutionOperationV1.GET, ExecutionOperationV1.INTERRUPT}
+        submission = self.operation in {
+            ExecutionOperationV1.SUBMIT, ExecutionOperationV1.FIND, ExecutionOperationV1.GOAL_START,
+            ExecutionOperationV1.COMMAND_SUBMIT,
+        }
+        execution = self.operation in {
+            ExecutionOperationV1.GET, ExecutionOperationV1.INTERRUPT, ExecutionOperationV1.GOAL_PROGRESS,
+            ExecutionOperationV1.COMMAND_RESULT,
+        }
         text = self.operation is ExecutionOperationV1.SUBMIT
+        if type(self.include_goal_batches) is not bool or (
+            self.include_goal_batches and self.operation is not ExecutionOperationV1.GOAL_PROGRESS
+        ):
+            raise ValueError("unexpected Goal batch opt-in")
         if (self.resume_query is not None) != (self.operation is ExecutionOperationV1.RESUME_INPUT_LOOKUP):
             raise ValueError("unexpected Resume lookup query")
         if self.resume_query is not None and type(self.resume_query) is not ResumeInputLookupQueryV1:
@@ -324,8 +394,23 @@ class ExecutionCallV1:
         if self.execution_id is not None:
             _identifier(self.execution_id)
         if self.text is not None:
-            ExecutionRequestV1("validation", self.text)
-
+            ExecutionInputV1(self.text, self.resource_refs)
+        elif self.resource_refs:
+            raise ValueError("unexpected resource references")
+        if (type(self.resource_query) is SessionResourceQueryV1) != (self.operation is ExecutionOperationV1.RESOURCE):
+            raise ValueError("unexpected resource query")
+        if (self.command is not None) != (self.operation in {
+            ExecutionOperationV1.COMMAND_SUBMIT, ExecutionOperationV1.COMMAND_READ,
+            ExecutionOperationV1.COMMAND_CONTROL,
+        }):
+            raise ValueError("unexpected Session command")
+        if self.command is not None:
+            ExecutionInputV1("", command=self.command)
+        if (self.command_prefix is not None) != (self.operation is ExecutionOperationV1.COMMAND_CATALOG):
+            raise ValueError("unexpected command prefix")
+        if self.command_prefix is not None:
+            _bounded_text(self.command_prefix, 8450)
+        validate_goal_fields(self)
 
 @dataclass(frozen=True, slots=True)
 class ExecutionEventsV1:
@@ -350,7 +435,8 @@ class ExecutionFailureV1:
 ExecutionResultV1 = (
     ExecutionRecordV1 | ExecutionSessionSnapshotV1 | ExecutionEventsV1
     | ExecutionInterruptResultV1 | ExecutionFailureV1 | AppFailureV1 | None
-    | ResumeInputLookupResultV1
+    | SessionCommandCatalogV1 | SessionCommandResultV1
+    | SessionResourceResultV1 | ResumeInputLookupResultV1 | ExecutionGoalProgressV1 | InteractiveGoalViewV1 | InteractiveGoalReviewV1 | InteractiveGoalRecoveryV1
 )
 
 
@@ -364,7 +450,25 @@ class ExecutionResponseV1:
         if self.result is not None and type(self.result) not in (
             ExecutionRecordV1, ExecutionSessionSnapshotV1, ExecutionEventsV1,
             ExecutionFailureV1, AppFailureV1,
-            ExecutionInterruptResultV1,
-            ResumeInputLookupResultV1,
+            ExecutionInterruptResultV1, SessionResourceResultV1,
+            SessionCommandCatalogV1, SessionCommandResultV1,
+            ResumeInputLookupResultV1, ExecutionGoalProgressV1, InteractiveGoalViewV1, InteractiveGoalReviewV1, InteractiveGoalRecoveryV1,
         ):
             raise TypeError("invalid execution response")
+
+__all__ = [
+    "MAX_GOAL_BATCHES", "ExecutionGoalBatchV1", "ExecutionGoalCancellationStatusV1",
+    "ExecutionGoalProgressV1", "ExecutionGoalStatusV1", "ExecutionGoalValidityV1",
+    "ExecutionGoalWorkStatusV1", "GoalRecoveryHistoryReasonV1", "GoalRecoveryUnavailableReasonV1",
+    "InteractiveGoalActionV1", "InteractiveGoalCommandStatusV1", "InteractiveGoalCommandV1",
+    "InteractiveGoalCommandViewV1", "InteractiveGoalObservedActionV1", "InteractiveGoalRecoveryV1",
+    "InteractiveGoalReviewDecisionV1", "InteractiveGoalReviewSubmissionV1", "InteractiveGoalReviewV1",
+    "InteractiveGoalViewV1", "is_review_path", "ExecutionStatusV1",
+    "InterruptModeV1", "ExecutionRequestV1", "ExecutionOutcomeV1", "ExecutionInputV1", "ResourceRefV1",
+    "ExecutionObservationV1", "ExecutionStateV1", "ExecutionSourceSnapshotV1",
+    "ExecutionContentEventV1", "ExecutionUpdateV1", "ExecutionErrorCodeV1",
+    "ExecutionServiceErrorV1", "ExecutionRecordV1", "ExecutionSessionViewV1",
+    "ExecutionSessionSnapshotV1", "ExecutionInterruptDispositionV1", "ExecutionInterruptResultV1",
+    "ExecutionCallV1", "ExecutionEventsV1", "ExecutionFailureV1",
+    "ExecutionResponseV1", "ExecutionOperationV1", "ExecutionResultV1",
+]

@@ -6,6 +6,7 @@ import difflib
 import importlib
 import sys
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,6 +22,9 @@ from loushang.harness.capabilities.contracts import (  # noqa: E402
     CapabilityDefinition,
     CapabilityRequirement,
 )
+from loushang.harness.plugin_authoring.capability_provider import (  # noqa: E402
+    describe_plugin_capability_provider,
+)
 
 SymbolRef = str
 ConsumerRole = tuple[SymbolRef, tuple[SymbolRef, ...]]
@@ -32,6 +36,7 @@ class CapabilitySeam:
     providers: tuple[SymbolRef, ...]
     consumers: tuple[ConsumerRole, ...]
     production_mounts: tuple[SymbolRef, ...] = ()
+    worker_query_profile: SymbolRef | None = None
 
     @property
     def mount_status(self) -> str:
@@ -41,7 +46,7 @@ class CapabilitySeam:
 SOURCE_BACKED_SEAMS = (
     CapabilitySeam(
         definition=(
-            "loushang.coding.arch._provider_api:"
+            "loushang.coding.composition.capability_metadata:"
             "CODING_ARCH_CAPABILITY_DEFINITION"
         ),
         providers=(
@@ -53,7 +58,7 @@ SOURCE_BACKED_SEAMS = (
                 "loushang.coding.arch._provider_api:"
                 "CodingArchAnalysisCapabilityConsumer",
                 (
-                    "loushang.coding.arch._provider_api:"
+                    "loushang.coding.composition.capability_metadata:"
                     "CODING_ARCH_ANALYSIS_REQUIREMENT",
                 ),
             ),
@@ -61,7 +66,7 @@ SOURCE_BACKED_SEAMS = (
                 "loushang.coding.arch._provider_api:"
                 "CodingArchToolRuntimeCapabilityConsumer",
                 (
-                    "loushang.coding.arch._provider_api:"
+                    "loushang.coding.composition.capability_metadata:"
                     "CODING_ARCH_TOOL_RUNTIME_REQUIREMENT",
                 ),
             ),
@@ -72,7 +77,7 @@ SOURCE_BACKED_SEAMS = (
     ),
     CapabilitySeam(
         definition=(
-            "loushang.coding.lsp._provider_api:"
+            "loushang.coding.composition.capability_metadata:"
             "CODING_LSP_CAPABILITY_DEFINITION"
         ),
         providers=(
@@ -84,7 +89,7 @@ SOURCE_BACKED_SEAMS = (
                 "loushang.coding.lsp._provider_api:"
                 "CodingLspSessionCapabilityConsumer",
                 (
-                    "loushang.coding.lsp._provider_api:"
+                    "loushang.coding.composition.capability_metadata:"
                     "CODING_LSP_SESSION_REQUIREMENT",
                 ),
             ),
@@ -92,7 +97,7 @@ SOURCE_BACKED_SEAMS = (
                 "loushang.coding.lsp._provider_api:"
                 "CodingLspToolRuntimeCapabilityConsumer",
                 (
-                    "loushang.coding.lsp._provider_api:"
+                    "loushang.coding.composition.capability_metadata:"
                     "CODING_LSP_TOOL_RUNTIME_REQUIREMENT",
                 ),
             ),
@@ -103,27 +108,42 @@ SOURCE_BACKED_SEAMS = (
     ),
     CapabilitySeam(
         definition=(
-            "loushang.coding.package_product_worker_query_consumer:"
+            "loushang.coding.package.product_worker_query_consumer:"
             "CODING_WORKER_QUERY_DEFINITION"
         ),
         providers=(
-            "loushang.coding.package_product_worker_provider:"
-            "coding_worker_query_capability_provider",
+            "loushang.harness.worker.facet_owner:"
+            "WorkerSymbolQueryProfile.provider",
         ),
         consumers=(
             (
-                "loushang.coding.package_product_worker_query_consumer:"
+                "loushang.coding.package.product_worker_query_consumer:"
                 "CodingWorkerQueryCapabilityConsumer",
                 (
-                    "loushang.coding.package_product_worker_query_consumer:"
+                    "loushang.coding.package.product_worker_query_consumer:"
                     "CODING_WORKER_QUERY_REQUIREMENT",
                 ),
             ),
         ),
         production_mounts=(
-            "loushang.coding.package_product_worker_operator_query:"
+            "loushang.coding.package.product_worker_session_composition:"
             "query_coding_product_worker",
         ),
+        worker_query_profile=(
+            "loushang.coding.package.product_worker_query_consumer:"
+            "_CODING_WORKER_QUERY_PROFILE"
+        ),
+    ),
+    CapabilitySeam(
+        definition="loushang.coding.workflow.policy:DEFINITION",
+        providers=("loushang.coding.workflow.policy:expected_provider",),
+        consumers=(
+            (
+                "loushang.coding.workflow.consumer:WorkflowConsumer",
+                ("loushang.coding.workflow.policy:REQUIREMENT",),
+            ),
+        ),
+        production_mounts=("loushang.coding.workflow.composition:join",),
     ),
     CapabilitySeam(
         definition=(
@@ -238,6 +258,29 @@ SOURCE_BACKED_SEAMS = (
                     "RESOURCES_SKILL_STATUS_CATALOG_LOAD_REQUIREMENT",
                 ),
             ),
+        ),
+    ),
+    CapabilitySeam(
+        definition=(
+            "loushang.harness.capabilities.resources_contracts:"
+            "RESOURCES_CAPABILITY_DEFINITION_V5"
+        ),
+        providers=(
+            "loushang.harness.capabilities.resources_provider:"
+            "resources_capability_provider_binding",
+        ),
+        consumers=(
+            (
+                "loushang.harness.capabilities.resources_consumers:"
+                "ResourceSkillDiscoveryCatalogCapabilityConsumer",
+                (
+                    "loushang.harness.capabilities.resources_contracts:"
+                    "RESOURCES_SKILL_DISCOVERY_CATALOG_LOAD_REQUIREMENT",
+                ),
+            ),
+        ),
+        production_mounts=(
+            "loushang.harness.session.agent_product:AgentProductSession",
         ),
     ),
     CapabilitySeam(
@@ -393,7 +436,7 @@ def load_catalog_entries() -> tuple[tuple[CapabilitySeam, CapabilityDefinition],
                 f"{definition.capability_id}@{definition.contract_version}"
             )
         capability_versions.add(identity)
-        _validate_providers(seam)
+        _validate_providers(seam, definition)
         _validate_consumers(seam, definition)
         _validate_production_mounts(seam)
         loaded.append((seam, definition))
@@ -459,6 +502,10 @@ def render_catalog() -> str:
             "hooks, resources, and Extension contributions do not become top-level",
             "Capability nodes.",
             "",
+            "`coding.workflow` requires an explicit Coding CLI selection and a "
+            "captured plugin workflow. The two trusted examples are absent from "
+            "ordinary startup. See [ARD-024](../decisions/accepted/ARD-024-workflow-provider-boundary.md).",
+            "",
             "`coding.worker.query` has a Product mount only through the explicit "
             "`loushang-worker-native query` operator path against an existing "
             "Session. Its source-backed catalog row does not open ordinary Coding "
@@ -505,13 +552,26 @@ def _validate_production_mounts(seam: CapabilitySeam) -> None:
             )
 
 
-def _validate_providers(seam: CapabilitySeam) -> None:
+def _validate_providers(seam: CapabilitySeam, definition: CapabilityDefinition) -> None:
     if not seam.providers:
         raise RuntimeError(f"Capability has no Provider: {_label(seam.definition)}")
     definition_symbol = _parts(seam.definition)[1]
     for provider in seam.providers:
-        if not callable(_resolve(provider)):
+        factory = _resolve(provider)
+        if not callable(factory):
             raise TypeError(f"catalog Provider is not callable: {_label(provider)}")
+        # A partial binds the definition at declaration time. Check the actual
+        # binding without invoking the provider or scanning unrelated factories.
+        if isinstance(factory, partial):
+            if (
+                factory.func is describe_plugin_capability_provider
+                and len(factory.args) == 1
+                and factory.args[0] is definition
+            ):
+                continue
+            raise RuntimeError(
+                f"catalog Provider does not bind {definition_symbol}: {_label(provider)}"
+            )
         tree = _parse_source(provider)
         provider_call = any(
             isinstance(node, ast.Call)
@@ -519,11 +579,70 @@ def _validate_providers(seam: CapabilitySeam) -> None:
             and _mentions(node, definition_symbol)
             for node in ast.walk(tree)
         )
-        if not provider_call:
-            raise RuntimeError(
-                f"catalog Provider does not construct {definition_symbol}: "
-                f"{_label(provider)}"
-            )
+        if provider_call or _uses_definition_factory(
+            tree, _parts(provider)[1], definition_symbol
+        ):
+            continue
+        if seam.worker_query_profile is not None:
+            from loushang.harness.worker.facet_owner import WorkerSymbolQueryProfile
+
+            profile = _resolve(seam.worker_query_profile)
+            # This factory declares inert metadata and takes only a Plugin ID.
+            if isinstance(profile, WorkerSymbolQueryProfile) and profile.definition is definition:
+                plugin_id = "catalog-proof"
+                if factory is WorkerSymbolQueryProfile.provider:
+                    actual = factory(profile, plugin_id)
+                else:
+                    actual = factory(plugin_id)
+                if actual == profile.provider(plugin_id, implementation_version=1):
+                    continue
+        raise RuntimeError(
+            f"catalog Provider does not construct {definition_symbol}: "
+            f"{_label(provider)}"
+        )
+
+
+def _uses_definition_factory(
+    tree: ast.Module, provider_symbol: str, definition_symbol: str
+) -> bool:
+    for function in tree.body:
+        if not isinstance(function, ast.FunctionDef) or function.name != provider_symbol:
+            continue
+        assignments = {
+            target.id: statement.value
+            for statement in function.body
+            if isinstance(statement, ast.Assign)
+            for target in statement.targets
+            if isinstance(target, ast.Name)
+        }
+        for node in ast.walk(function):
+            match node:
+                case ast.Call(
+                    func=ast.Name(id="describe_plugin_capability_provider"),
+                    args=[argument],
+                ) if _mentions(argument, definition_symbol):
+                    return any(
+                        isinstance(statement, ast.ImportFrom)
+                        and statement.module == "loushang.harness.plugin_authoring.capability_provider"
+                        and any(
+                            imported.name == "describe_plugin_capability_provider"
+                            and imported.asname is None
+                            for imported in statement.names
+                        )
+                        for statement in tree.body
+                    )
+                case ast.Call(
+                    func=ast.Attribute(
+                        value=ast.Name(id="CapabilityBundleProvider"),
+                        attr="for_definition",
+                    ),
+                    args=[argument],
+                ):
+                    if isinstance(argument, ast.Name):
+                        argument = assignments.get(argument.id, argument)
+                    if _mentions(argument, definition_symbol):
+                        return True
+    return False
 
 
 def _validate_consumers(
@@ -627,7 +746,10 @@ def _label(reference: SymbolRef) -> str:
 def _resolve(reference: SymbolRef) -> object:
     module, symbol = _parts(reference)
     try:
-        return getattr(importlib.import_module(module), symbol)
+        value: object = importlib.import_module(module)
+        for name in symbol.split("."):
+            value = getattr(value, name)
+        return value
     except AttributeError as error:
         raise RuntimeError(f"missing catalog symbol: {_label(reference)}") from error
 

@@ -238,3 +238,24 @@ def _frontmatter_string(value: object) -> str | None:
         return None
     normalized = value.strip()
     return normalized or None
+
+
+def require_bundle_document(kind: str, name: str, path: Path, body: bytes) -> None:
+    """Reject a malformed member before its release can become Desired."""
+    text = body.decode("utf-8")
+    descriptor: SkillDescriptor | PromptFragmentDescriptor | None
+    if kind == "skill":
+        descriptor, diagnostics = _skill_descriptor_from_text(
+            parent_name=name, source_path=path, content=text, canonical_name=name,
+            source_kind="external_package", source_scope="package", source="bundle", source_root=Path("."),
+        )
+    elif kind == "prompt":
+        descriptor, diagnostics = _prompt_descriptor_from_text(
+            name=name, source_path=path, text=text, canonical_name=name,
+            source_kind="external_package", source_scope="package", source="bundle", source_root=Path("."),
+        )
+    else:
+        raise ValueError("Unsupported document")
+    content = descriptor.metadata.get("body") if descriptor else None
+    if descriptor is None or diagnostics or descriptor.name != name or not isinstance(content, str) or not content.strip():
+        raise ValueError("Invalid bundle document")

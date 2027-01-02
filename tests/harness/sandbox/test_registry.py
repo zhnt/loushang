@@ -6,7 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from loushang.harness.environment import HostEnvironment
+from loushang.foundation.host_environment import (
+    HostEnvironment,
+)
 from loushang.harness.sandbox import (
     LinuxBubblewrapBackend,
     SandboxBackendRegistration,

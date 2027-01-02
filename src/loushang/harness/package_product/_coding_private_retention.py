@@ -1,0 +1,15 @@
+"""Compatibility exports for private_data.retention."""
+
+from .private_data import retention as _impl
+from .private_data.retention import __all__ as __all__
+
+CodingArchPrivateDataBackupExpiryConfirmationV1 = _impl.CodingArchPrivateDataBackupExpiryConfirmationV1
+CodingArchPrivateDataBackupExpiryPlanV1 = _impl.CodingArchPrivateDataBackupExpiryPlanV1
+CodingArchPrivateDataBackupExpiryReceiptV1 = _impl.CodingArchPrivateDataBackupExpiryReceiptV1
+ExpiryPlan = _impl.ExpiryPlan
+PluginInstallationKeyV1 = _impl.PluginInstallationKeyV1
+PrivateDataBackupExpiryConfirmationWire = _impl.PrivateDataBackupExpiryConfirmationWire
+_CONFIRMATION_PREFIX = _impl._CONFIRMATION_PREFIX
+_RETENTION = _impl._RETENTION
+_tombstone_name = _impl._tombstone_name
+require_expiry_plan_installation = _impl.require_expiry_plan_installation

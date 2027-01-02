@@ -1,0 +1,70 @@
+"""Compatibility exports for worker.authority.receipts."""
+
+from .worker.authority import opt_in as _opt_in
+from .worker.authority import receipts as _receipts
+from .worker.authority import selection as _selection
+from .worker.authority.opt_in import D as D
+from .worker.authority.opt_in import OptInProjectionT as OptInProjectionT
+from .worker.authority.opt_in import P as P
+from .worker.authority.receipts import MaterialT as MaterialT
+from .worker.authority.receipts import PayloadT as PayloadT
+from .worker.authority.receipts import R as R
+from .worker.authority.receipts import _CrashProductT as _CrashProductT
+from .worker.authority.receipts import _IssuingOwnerT as _IssuingOwnerT
+from .worker.authority.selection import MaterialCo as MaterialCo
+from .worker.posix import start_gate as _start_gate
+from .worker.posix.start_gate import _GateReceiptAuthorityT as _GateReceiptAuthorityT
+
+CodingWindowsWorkerProductOptInOwner = _opt_in.CodingWindowsWorkerProductOptInOwner
+CodingWorkerProductOptInError = _opt_in.CodingWorkerProductOptInError
+CodingWorkerProductOptInOwner = _opt_in.CodingWorkerProductOptInOwner
+_CodingWorkerOptInPolicy = _opt_in._CodingWorkerOptInPolicy
+_OptInJournalCommands = _opt_in._OptInJournalCommands
+_PosixWorkerProductOptInAuthority = _opt_in._PosixWorkerProductOptInAuthority
+_ProductWorkerOptInPlanning = _opt_in._ProductWorkerOptInPlanning
+_WindowsWorkerProductOptInAuthority = _opt_in._WindowsWorkerProductOptInAuthority
+
+ClosedProductWorkerCrashRecoveryAuthority = _receipts.ClosedProductWorkerCrashRecoveryAuthority
+CodingWorkerCapabilityBindingError = _receipts.CodingWorkerCapabilityBindingError
+CodingWorkerProviderCandidateError = _receipts.CodingWorkerProviderCandidateError
+_CodingPosixWorkerReceiptCustody = _receipts._CodingPosixWorkerReceiptCustody
+_CodingWindowsWorkerReceiptCustody = _receipts._CodingWindowsWorkerReceiptCustody
+_CodingWorkerReceiptCustody = _receipts._CodingWorkerReceiptCustody
+_Gate = _receipts._Gate
+_IssuingWorkerReceiptOwner = _receipts._IssuingWorkerReceiptOwner
+_PosixWorkerPreparationBindings = _receipts._PosixWorkerPreparationBindings
+_PosixWorkerProductReceiptAuthority = _receipts._PosixWorkerProductReceiptAuthority
+_ProductWorkerBaseCompositionPolicyMethods = _receipts._ProductWorkerBaseCompositionPolicyMethods
+_ProductWorkerCapabilityAuthority = _receipts._ProductWorkerCapabilityAuthority
+_ProductWorkerReceiptAuthority = _receipts._ProductWorkerReceiptAuthority
+_STALE_WITNESS = _receipts._STALE_WITNESS
+_WindowsWorkerPreparationBindings = _receipts._WindowsWorkerPreparationBindings
+_WindowsWorkerProductReceiptAuthority = _receipts._WindowsWorkerProductReceiptAuthority
+_WorkerBaseCompilationFacts = _receipts._WorkerBaseCompilationFacts
+_WorkerPreparationBindings = _receipts._WorkerPreparationBindings
+_issue_selected_worker_receipt = _receipts._issue_selected_worker_receipt
+_read_product_selected_worker_payload_facts = _receipts._read_product_selected_worker_payload_facts
+bind_coding_worker_query_authorities = _receipts.bind_coding_worker_query_authorities
+
+CodingWorkerPolicySelectionError = _selection.CodingWorkerPolicySelectionError
+CodingWorkerSelectedPayloadV1 = _selection.CodingWorkerSelectedPayloadV1
+ProductNativeClosureReadPort = _selection.ProductNativeClosureReadPort
+ProductNativeLaunchReadPort = _selection.ProductNativeLaunchReadPort
+ProductSessionDiscoveryReadPort = _selection.ProductSessionDiscoveryReadPort
+_CodingWorkerTranscriptDiscovery = _selection._CodingWorkerTranscriptDiscovery
+_ProductWorkerBasePolicyGuard = _selection._ProductWorkerBasePolicyGuard
+_WorkerPayloadCustody = _selection._WorkerPayloadCustody
+_derive_product_selected_worker_policy = _selection._derive_product_selected_worker_policy
+_receipt_discovery_matches = _selection._receipt_discovery_matches
+bind_worker_transcript_discovery = _selection.bind_worker_transcript_discovery
+coding_product_worker_session_fingerprint = _selection.coding_product_worker_session_fingerprint
+coding_worker_session_scope_id = _selection.coding_worker_session_scope_id
+worker_session_discovery_fingerprint = _selection.worker_session_discovery_fingerprint
+worker_session_scope_id = _selection.worker_session_scope_id
+
+PosixProductWorkerStartGate = _start_gate.PosixProductWorkerStartGate
+_DERIVE_SELECTED_WORKER_POLICY = _start_gate._DERIVE_SELECTED_WORKER_POLICY
+_GateClosureDocument = _start_gate._GateClosureDocument
+_GateJournalAppender = _start_gate._GateJournalAppender
+_StartGateReceiptAuthority = _start_gate._StartGateReceiptAuthority
+_open_start_gate_pipe = _start_gate._open_start_gate_pipe

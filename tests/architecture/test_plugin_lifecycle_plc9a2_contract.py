@@ -14,7 +14,7 @@ ACTIVATION = Path("src/loushang/harness/resources/packages/product_activation.py
 PRODUCT_CONTRACT = Path("src/loushang/harness/resources/packages/product_contract.py")
 PRODUCT_INVENTORY = Path("src/loushang/harness/resources/packages/product_inventory.py")
 PRODUCT_LIFECYCLE = Path("src/loushang/harness/resources/packages/product_lifecycle.py")
-PRODUCT_RUNTIME = Path("src/loushang/harness/package_product/product_runtime.py")
+PRODUCT_RUNTIME = Path("src/loushang/harness/package_product/execution/runtime.py")
 KERNEL_RECORDS = Path(
     "src/loushang/harness/resources/packages/plugin_lifecycle/records.py"
 )
@@ -22,7 +22,7 @@ COMPOSITION = Path("src/loushang/harness/resources/packages/product_composition.
 RETENTION = Path(
     "src/loushang/harness/resources/packages/plugin_lifecycle/product_retention.py"
 )
-DESIRED = Path("src/loushang/harness/plugin_management/package_product.py")
+DESIRED = Path("src/loushang/harness/plugin_management/adapters/package_product.py")
 OPERATIONS = Path("src/loushang/harness/resources/packages/operations.py")
 SESSION = Path("src/loushang/harness/resources/packages/session.py")
 FACADE = Path("src/loushang/harness/session/facade_optional.py")
@@ -32,8 +32,10 @@ STARTUP = Path("src/loushang/harness/resources/packages/source_resolver.py")
 BOOTSTRAP = Path("src/loushang/harness/session/bootstrap_configuration.py")
 CONSTRUCTION = Path("src/loushang/harness/session/bootstrap_construction.py")
 PRODUCT_SESSION = Path("src/loushang/harness/session/agent_product.py")
+RESUME_SESSION = Path("src/loushang/harness/session/_resume_continuation.py")
+RESUME_API = RESUME_SESSION.with_name("resume.py")
 CODING_SESSION = Path("src/loushang/coding/session/agent_session.py")
-CODING_BOOTSTRAP = Path("src/loushang/coding/bootstrap.py")
+CODING_BOOTSTRAP = Path('src/loushang/coding/composition/bootstrap.py')
 AUTHOR_SDK = Path("src/loushang/plugin/__init__.py")
 
 
@@ -270,12 +272,19 @@ def test_plc9a2_transports_depend_on_the_product_contract_not_owner_internals() 
         BOOTSTRAP,
         CONSTRUCTION,
         PRODUCT_SESSION,
-        CODING_SESSION,
     )
 
+    product_contract = "loushang.harness.resources.packages.product_contract"
     for path in consumers:
+        assert product_contract in _imports(path), path
+    assert product_contract not in _imports(CODING_SESSION)
+    assert "loushang.harness.session.resume" in _imports(CODING_SESSION)
+    private_resume = "loushang.harness.session._resume_continuation"
+    assert private_resume not in _imports(CODING_SESSION)
+    assert private_resume in _imports(RESUME_API)
+    assert "class _ResumeContinuationSession(AgentProductSession," in _source(RESUME_SESSION)
+    for path in (*consumers, CODING_SESSION, RESUME_API, RESUME_SESSION):
         imports = _imports(path)
-        assert "loushang.harness.resources.packages.product_contract" in imports
         assert not any(
             module.startswith(
                 (
@@ -430,7 +439,8 @@ def test_plc9a23_activates_one_product_aggregate_before_standard_bootstrap() -> 
         in (coding)
     )
     assert "product_id=CODING_PRODUCT_ID" in coding
-    assert "package_product_runtime_factory=package_product_runtime_factory" in coding
+    startup = _function_source(CONSTRUCTION, "SessionStartupCustody.construct_startup")
+    assert "package_product_runtime_factory=startup.packages.factory" in startup
 
 
 def test_plc9a2_does_not_widen_the_public_author_sdk() -> None:

@@ -29,9 +29,9 @@ from loushang.appserver.protocol import (
 )
 from loushang.appservice.discovery_ports import HostedSessionDiscoveryScopeV1
 from loushang.appservice.execution_contract import ExecutionStatusV1
-from loushang.coding.bootstrap import create_services
-from loushang.coding.hosted_bootstrap import create_coding_hosted_attempt
-from loushang.coding.hosted_catalog import CodingHostedSessionCatalogV1
+from loushang.coding.composition.bootstrap import create_services
+from loushang.coding.hosted.bootstrap import create_coding_hosted_attempt
+from loushang.coding.hosted.catalog import CodingHostedSessionCatalogV1
 from loushang.harness.config.agent import SettingsManager
 from loushang.harnesstui.mux import open_hosted_mux_profile
 
@@ -45,8 +45,10 @@ from .test_hosted_session import _model, _stream
 def test_hosted_resume_activates_once_from_stable_execution_input(
     tmp_path, monkeypatch,
 ):
+    monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "platform"))
+    monkeypatch.setenv("LOUSHANG_RUNTIME_DIR", str(tmp_path / "runtime"))
     monkeypatch.setattr(
-        "loushang.coding.hosted_bootstrap._services",
+        'loushang.coding.composition.bootstrap.create_coding_workspace_services',
         lambda cwd: create_services(
             settings_manager=SettingsManager(
                 global_settings_path=tmp_path / "settings.json",
@@ -139,7 +141,9 @@ def test_hosted_resume_activates_once_from_stable_execution_input(
                 )
                 if current.state.status.terminal:
                     break
-                await asyncio.sleep(0)
+                # The in-process poll can complete without suspending. Let the
+                # native Catalog preview and execution tasks make progress.
+                await asyncio.sleep(0.01)
             assert current.state.status is ExecutionStatusV1.SUCCEEDED
             snapshot = await client.snapshot_session(control)
             assert snapshot.submission_mode is SessionSubmissionModeV1.EXECUTION
@@ -155,6 +159,31 @@ def test_hosted_resume_activates_once_from_stable_execution_input(
                 "after resume",
             )
             assert repeated.state.execution_id == accepted.state.execution_id
+
+            # A live Session outlasts the client that activated its history.
+            await client.close()
+            client = app.open_client_scope()
+            attachment = await client.attach_mux(MuxAttachV1(selector))
+            control = SessionSnapshotRequestV1(
+                attachment.attachment_id,
+                attachment.controller_generation,
+                mux.members[0].member_id,
+            )
+            execution = client.execution_client
+            follow_up = await execution.submit_execution(
+                control, execution.service_instance_id, "next-input", "after reconnect",
+            )
+            while not follow_up.state.status.terminal:
+                await asyncio.sleep(0.01)
+                follow_up = await execution.get_execution(
+                    control, execution.service_instance_id, follow_up.state.execution_id,
+                )
+            assert follow_up.state.status is ExecutionStatusV1.SUCCEEDED
+            snapshot = await client.snapshot_session(control)
+            assert [record.text for record in snapshot.records if record.kind.value != "status"] == [
+                "before resume", "after resume", "real Coding response",
+                "after reconnect", "real Coding response",
+            ]
         finally:
             await client.close()
             await app.close()
@@ -179,7 +208,8 @@ def test_hosted_execution_profile_preserves_cross_platform_legacy_resume(
         await seed_hosted_history(scope, "cross-platform history", session_id=selected.session_id)
 
         monkeypatch.setattr(
-            "loushang.coding.hosted_bootstrap.sys", SimpleNamespace(platform="win32")
+            "loushang.apphost.integrations._continuity_preparation.sys",
+            SimpleNamespace(platform="win32"),
         )
         attempt = create_coding_hosted_attempt(
             launch,
@@ -244,7 +274,7 @@ def test_hosted_execution_profile_preserves_cross_platform_legacy_resume(
 def test_G17_PRODUCT_discover_resume_interact_and_recover_without_replay(
     tmp_path, monkeypatch, kind, scoped,
 ):
-    monkeypatch.setattr("loushang.coding.hosted_bootstrap._services", lambda cwd: create_services(
+    monkeypatch.setattr('loushang.coding.composition.bootstrap.create_coding_workspace_services', lambda cwd: create_services(
         settings_manager=SettingsManager(
             global_settings_path=tmp_path / "settings.json",
             project_settings_path=cwd / ".loushang" / "settings.json",
@@ -416,7 +446,7 @@ def test_G17_AUTHORITY_unverifiable_real_resume_is_not_missing(tmp_path, monkeyp
         else:
             def unreadable(*_args, **_kwargs):
                 raise PermissionError("private-read-sentinel")
-            monkeypatch.setattr("loushang.coding.hosted_catalog.load_agent_transcript_header", unreadable)
+            monkeypatch.setattr("loushang.harness.transcript.jsonl_file.load_agent_transcript_header", unreadable)
         attempt = create_coding_hosted_attempt(launch, session_discovery=True)
         app = await attempt.open()
         try:

@@ -134,13 +134,16 @@ class PackageProductHandoffFinalizer:
         if not isinstance(current, PackageLifecycleStatusV1):
             raise TypeError("Committed Package status is required")
         classification = current.classification
-        durable_request = self._kernel.journal.request(current.operation_id)
+        durable_request, durable_status = (
+            self._kernel.journal._operation_for_transaction(current.operation_id)
+            or (None, None)
+        )
         if (
             current.phase != "committed"
             or current.disposition != "committed"
             or classification is None
             or classification.decision != "plugin_bound"
-            or self._kernel.status(current.operation_id) != current
+            or durable_status != current
             or not isinstance(durable_request, PackageLifecycleRequestV2)
             or durable_request
             != request.ingress.bind_classification_facts(classification.basis_facts)
@@ -239,20 +242,16 @@ class PackageProductHandoffFinalizer:
     ) -> (
         tuple[PackageRetentionHandoffRequestV1, PackageRetentionHandoffReceiptV1] | None
     ):
-        receipts = tuple(
-            item.receipt
-            for item in self._journal.records()
-            if item.receipt is not None
-            and item.receipt.request.operation_id == status.operation_id
-        )
+        # The journal validates and projects all receipts from a single load.
+        # execute() compares this observed receipt again before resuming effects.
+        receipts = self._journal._current_receipts_for_operation(status.operation_id)
         if not receipts:
             return None
-        handoff_ids = {item.request.handoff_id for item in receipts}
-        if len(handoff_ids) != 1:
+        if len(receipts) != 1:
             raise self._error(
                 "Package handoff has another owner", "package_product_handoff_stale"
             )
-        latest = receipts[-1]
+        (latest,) = receipts
         handoff_request = latest.request
         publication = handoff_request.admission_request.publication_receipt
         desired = handoff_request.desired_request
@@ -267,7 +266,6 @@ class PackageProductHandoffFinalizer:
             or publication.plugin_id != request.ingress.requested_plugin_id
             or desired.command_id != command_id
             or desired.command_fingerprint != command_fingerprint
-            or self._journal.current(handoff_request.handoff_id) != latest
         ):
             raise self._error(
                 "Package handoff disagrees with route", "package_product_handoff_stale"

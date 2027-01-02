@@ -132,6 +132,20 @@ class SessionBindingKeyV1:
         _opaque_token("session_id", self.session_id)
 
 
+class _SessionBindingIdentity(Protocol):
+    @property
+    def product_id(self) -> str: ...
+    @property
+    def continuity_id(self) -> str: ...
+    @property
+    def session_id(self) -> str: ...
+
+
+def _session_binding_key(identity: _SessionBindingIdentity) -> SessionBindingKeyV1:
+    """Project the same path-free key from a discovery envelope or Session identity."""
+    return SessionBindingKeyV1(identity.product_id, identity.continuity_id, identity.session_id)
+
+
 @dataclass(frozen=True, slots=True)
 class SessionCandidateRefV1:
     """Path-free reference to one exact discovery candidate revision."""
@@ -182,6 +196,7 @@ class SessionCreateRequestV1:
     contract_version: str = APPHOST_CONTRACT_VERSION
     requested_continuity_id: str | None = field(default=None, kw_only=True)
     requested_scope: SessionDiscoveryScope | None = field(default=None, kw_only=True)
+    requested_composition_set: str | None = field(default=None, kw_only=True)
 
     def __post_init__(self) -> None:
         _contract_version("contract_version", self.contract_version, APPHOST_CONTRACT_VERSION)
@@ -193,6 +208,8 @@ class SessionCreateRequestV1:
                 "requested_continuity_id",
                 self.requested_continuity_id,
             )
+        if self.requested_composition_set is not None:
+            _stable_id("requested_composition_set", self.requested_composition_set)
         if self.requested_scope is not None:
             _enum("requested_scope", self.requested_scope, SessionDiscoveryScope)
 
@@ -546,6 +563,35 @@ class ProductRegistrationV1:
     admission_source: AdmissionGenerationSourceV1 = field(repr=False)
     importer: ProductCompatibilityImporterV1 | None = field(default=None, repr=False)
 
+    @classmethod
+    def for_generation(
+        cls,
+        *,
+        generation_id: str,
+        product_id: str,
+        product_version: str,
+        compatibility_id: str,
+        supported_profile_ids: tuple[str, ...],
+        factory: ProductFactoryV1,
+        candidate_validator: ProductCandidateValidatorV1,
+        admission_source: AdmissionGenerationSourceV1,
+    ) -> ProductRegistrationV1:
+        """Use the same Product identity for its descriptor and admission subject."""
+        return cls(
+            descriptor=ProductDescriptorV1(
+                product_id=product_id,
+                product_version=product_version,
+                compatibility_id=compatibility_id,
+                supported_profile_ids=supported_profile_ids,
+            ),
+            factory=factory,
+            candidate_validator=candidate_validator,
+            admission_identity=AdmissionIdentityV1(
+                generation_id, AppHostAdmissionSubjectKind.PRODUCT, product_id
+            ),
+            admission_source=admission_source,
+        )
+
     def __post_init__(self) -> None:
         _instance("descriptor", self.descriptor, ProductDescriptorV1)
         _async_port_method("factory", self.factory, "create_runtime")
@@ -572,6 +618,26 @@ class ProfileRegistrationV1:
     factory: ProfileFactoryV1 = field(repr=False)
     admission_identity: AdmissionIdentityV1
     admission_source: AdmissionGenerationSourceV1 = field(repr=False)
+
+    @classmethod
+    def for_generation(
+        cls,
+        *,
+        generation_id: str,
+        profile_id: str,
+        profile_version: str,
+        factory: ProfileFactoryV1,
+        admission_source: AdmissionGenerationSourceV1,
+    ) -> ProfileRegistrationV1:
+        """Use one profile ID for the descriptor and generation admission subject."""
+        return cls(
+            descriptor=ProfileDescriptorV1(profile_id, profile_version),
+            factory=factory,
+            admission_identity=AdmissionIdentityV1(
+                generation_id, AppHostAdmissionSubjectKind.PROFILE, profile_id
+            ),
+            admission_source=admission_source,
+        )
 
     def __post_init__(self) -> None:
         _instance("descriptor", self.descriptor, ProfileDescriptorV1)

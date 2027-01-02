@@ -1,0 +1,47 @@
+"""Opt-in application-local hosted Method execution on the AppHost-owned Session."""
+
+from __future__ import annotations
+
+from loushang.apphost.integrations._foreground_application import (
+    _bind_hosted_execution_profile,
+)
+from loushang.apphost.integrations.session_control import (
+    CodingHostedSessionBindingV1,
+    MethodInvocation,
+    MethodPrompt,
+    _HostedFixedMethodExecution,
+)
+from loushang.appservice.execution_registry import ExecutionLimitsV1
+from loushang.appservice.execution_service import HostedExecutionServiceBindingV1
+from loushang.coding.adapters.harnesswork import CODING_WORK_PROFILE
+from loushang.coding.hosted._method_config import (
+    CodingHostedMethodV1 as CodingHostedMethodV1,
+)
+from loushang.coding.hosted.execution import CodingHostedExecutionSessionV1
+from loushang.coding.hosted.session import CodingRealHostedSessionV1
+
+
+class CodingHostedMethodSessionV1(_HostedFixedMethodExecution, CodingHostedExecutionSessionV1):
+    _method_invocation_type = MethodInvocation
+    _method_prompt_type = MethodPrompt
+
+    def __init__(
+        self, binding: CodingRealHostedSessionV1, method: CodingHostedMethodV1,
+        *, owner: CodingHostedSessionBindingV1 | None = None,
+    ) -> None:
+        self._initialize_execution(
+            binding, owner=owner,
+            scoped_admission=(method, CodingHostedMethodV1, "hosted Method requires a fresh real Coding binding and fixed selection"),
+            prepare=lambda: self._bind_fixed_method(method, binding=binding, profile=CODING_WORK_PROFILE),
+        )
+
+
+def create_coding_method_service_binding(
+    application_id: str, *, service_instance_id: str | None = None,
+    limits: ExecutionLimitsV1 = ExecutionLimitsV1(active=1, submissions=8),
+) -> HostedExecutionServiceBindingV1:
+    """Fixed-Method SDK profile; default prompt services are unaffected."""
+    return _bind_hosted_execution_profile(
+        application_id, CodingHostedMethodSessionV1, service_instance_id=service_instance_id,
+        limits=limits, scoped_work="method",
+    )

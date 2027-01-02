@@ -1,0 +1,53 @@
+"""Opt-in application-local calculator Goal on the canonical AppHost Session."""
+from __future__ import annotations
+
+from functools import partial
+
+from loushang.ai.model import Model, ModelSelection
+from loushang.apphost.application import HostedApplicationRuntimeV1
+from loushang.apphost.integrations._coding_stdio_launch import CodingHostedLaunchV1
+from loushang.coding.adapters.goal import _GOAL_EXECUTION_PROFILE
+from loushang.coding.hosted._goal_config import CodingHostedGoalV1 as CodingHostedGoalV1
+from loushang.coding.hosted._goal_config import HostedGoalSetup
+from loushang.coding.hosted._repository_config import (
+    CodingHostedRepositoryGoalV1 as CodingHostedRepositoryGoalV1,
+)
+from loushang.coding.hosted.bootstrap import open_scoped_coding_goal_application
+from loushang.coding.hosted.goal import create_coding_goal_service_binding
+
+_CALCULATOR_SYSTEM_PROMPT = (
+    "Pursue the finite calculator Goal. Planning turns return only the requested JSON; "
+    "Method steps may use file tools and change only calculator.py. "
+    "Do not change requirements, tests, Method or permissions. "
+    "Only independent verification establishes completion."
+)
+
+
+_open_goal_application = partial(
+    open_scoped_coding_goal_application,
+    execution=create_coding_goal_service_binding,
+    execution_profile=_GOAL_EXECUTION_PROFILE,
+    default_system_prompt=_CALCULATOR_SYSTEM_PROMPT,
+)
+
+
+async def create_coding_goal_application(
+    launch: CodingHostedLaunchV1, goal: CodingHostedGoalV1, *, model: Model | ModelSelection | None = None,
+) -> HostedApplicationRuntimeV1:
+    return await _open_goal_application(
+        launch, config=goal, config_type=CodingHostedGoalV1,
+        invalid_request="explicit launch and calculator Goal required",
+        prepare=partial(HostedGoalSetup, goal), model=model,
+    )
+
+
+async def create_coding_repository_goal_application(
+    launch: CodingHostedLaunchV1, goal: CodingHostedRepositoryGoalV1, *,
+    model: Model | ModelSelection | None = None,
+) -> HostedApplicationRuntimeV1:
+    """Run one trusted frozen task on the original hosted Session; no implicit review."""
+    return await _open_goal_application(
+        launch, config=goal, config_type=CodingHostedRepositoryGoalV1, model=model,
+        invalid_request="explicit launch and repository Goal required",
+        prepare=lambda: HostedGoalSetup(goal, repository=goal._prepare_for_admitted_launch(launch)),
+    )

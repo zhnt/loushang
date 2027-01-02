@@ -8,13 +8,20 @@ import re
 import time
 from collections.abc import Callable, Generator, Mapping, Sequence
 from copy import deepcopy
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Protocol, cast
 
 from loushang.agent import ModelCallPreparation
+from loushang.ai.types import TextPart, UserMessage
 from loushang.foundation.json import JSONValue, require_json_mapping
-from loushang.harness.capabilities.prompt_preflight import PromptPreflightResult
-from loushang.harness.resources._skill_catalog_consumer import LoadedSkillBody
+from loushang.harness.capabilities.prompt_preflight import (
+    PromptPreflightResult,
+    skill_block_prefix,
+)
+from loushang.harness.resources._skill_catalog_consumer import (
+    LoadedSkillBody,
+    SkillCatalogSummary,
+)
 from loushang.harness.transcript.kinds import AGENT_MESSAGE_KIND
 from loushang.harness.transcript.model_input import RebuiltModelInput
 from loushang.harness.transcript.model_input_components import (
@@ -66,6 +73,11 @@ class PreparedResourceEvidence:
 
     model_visible_text: str
     skills: tuple[Mapping[str, JSONValue], ...] = field(repr=False)
+    # Resume compares only the validated resource identity and content digest.
+    # Keep the full evidence private to the serialization path.
+    skill_revisions: tuple[tuple[_FrozenJSONMapping, str], ...] = field(
+        init=False, repr=False, compare=False
+    )
 
     def __post_init__(self) -> None:
         if not isinstance(self.model_visible_text, str) or not self.model_visible_text:
@@ -80,6 +92,20 @@ class PreparedResourceEvidence:
             for index, skill in enumerate(self.skills)
         )
         object.__setattr__(self, "skills", frozen_skills)
+        object.__setattr__(
+            self,
+            "skill_revisions",
+            tuple(
+                (
+                    _FrozenJSONMapping(
+                        cast(Mapping[str, object], skill["resourceIdentity"]),
+                        name="Skill revision identity",
+                    ),
+                    cast(str, skill["expectedContentDigest"]),
+                )
+                for skill in frozen_skills
+            ),
+        )
 
     @property
     def message_text_digest(self) -> str:
@@ -378,12 +404,91 @@ class SessionRequestEvidenceRuntime:
         finally:
             steps.close()
 
+    def omit_obsolete_skill_bodies(
+        self,
+        preparation: ModelCallPreparation,
+        effective_skill_summaries: Callable[[], tuple[SkillCatalogSummary, ...] | None],
+    ) -> None:
+        """Project verified historical expansions only in the outgoing request."""
+        if not self._recovered:
+            return
+        projection = self._project_messages(preparation)
+        if projection is None:
+            return
+        _, rows = projection
+        # Catalog candidate fingerprints can change across process starts.
+        # Compare the stable identity, exact bytes and expanded source path.
+        current = {
+            item.identity.public_id: item
+            for item in effective_skill_summaries() or ()
+            if item.enabled
+        }
+
+        def matches(identity: _FrozenJSONMapping, digest: str, text: str) -> bool:
+            item = current.get(str(identity["publicId"]))
+            return (
+                item is not None
+                and identity == item.identity.to_payload()
+                and digest == item.expected_content_digest
+                and text.startswith(skill_block_prefix(item.name, item.source_path))
+            )
+
+        messages = list(preparation.context.messages)
+        for index, record_id, evidence in rows:
+            if record_id in self._committed or all(
+                matches(identity, digest, evidence.model_visible_text)
+                for identity, digest in evidence.skill_revisions
+            ):
+                continue
+            message = messages[index]
+            if not isinstance(message, UserMessage):
+                raise RequestEvidenceIntegrityError("Expected a Skill user message")
+            text = evidence.model_visible_text
+            # Never parse arbitrary user text as a Skill. Only a validated
+            # expansion with one unambiguous boundary can supply arguments.
+            notice = "[Historical skill instructions omitted]"
+            if text.startswith("<skill ") and text.count("\n</skill>") == 1:
+                _, _, suffix = text.partition("\n</skill>")
+                if suffix.startswith("\n\n"):
+                    notice += suffix
+            if isinstance(message.content, str):
+                messages[index] = replace(message, content=notice)
+            else:
+                messages[index] = replace(
+                    message,
+                    content=[
+                        TextPart(type="text", text=notice),
+                        *(part for part in message.content if not isinstance(part, TextPart)),
+                    ],
+                )
+        preparation.context.messages[:] = messages
+
     def project_model_input(
         self,
         preparation: ModelCallPreparation,
     ) -> dict[str, JSONValue] | None:
         """Build the exact JSON-safe evidence component for one logical request."""
 
+        projection = self._project_messages(preparation)
+        if projection is None:
+            return None
+        complete, projected = projection
+        return {
+            "contextComplete": complete,
+            "schemaId": RESOURCE_EVIDENCE_SCHEMA_ID,
+            "schemaVersion": RESOURCE_EVIDENCE_SCHEMA_VERSION,
+            "messages": [
+                evidence.to_message_payload(
+                    message_record_id=record_id,
+                    message_index=index,
+                )
+                for index, record_id, evidence in projected
+            ],
+        }
+
+    def _project_messages(
+        self, preparation: ModelCallPreparation,
+    ) -> tuple[bool, list[tuple[int, str, PreparedResourceEvidence]]] | None:
         self._require_open()
         if not isinstance(preparation, ModelCallPreparation):
             raise TypeError("request evidence requires ModelCallPreparation")
@@ -464,18 +569,7 @@ class SessionRequestEvidenceRuntime:
         if not projected:
             return None
         projected.sort(key=lambda item: item[0])
-        return {
-            "contextComplete": transcript_shape == logical_shape,
-            "schemaId": RESOURCE_EVIDENCE_SCHEMA_ID,
-            "schemaVersion": RESOURCE_EVIDENCE_SCHEMA_VERSION,
-            "messages": [
-                evidence.to_message_payload(
-                    message_record_id=record_id,
-                    message_index=index,
-                )
-                for index, record_id, evidence in projected
-            ],
-        }
+        return transcript_shape == logical_shape, projected
 
     def audit_snapshot_resource_evidence(self, snapshot_id: str) -> bool:
         """Explicitly verify Resource evidence semantics in one selected snapshot."""

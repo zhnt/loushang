@@ -5,36 +5,34 @@ from types import SimpleNamespace
 import pytest
 
 from loushang.coding.ui.product_binding import (
-    build_coding_session_operation_resolver,
+    build_coding_ui_controller,
 )
-from loushang.harness.session import SessionOperationAvailability
 from tests.harness.session.operation_contract import (
     ContractControl,
     CurrentSessionSlot,
-    SessionOperationContract,
 )
-
-
-class TestCodingSessionOperationContract(SessionOperationContract):
-    @staticmethod
-    def resolver_factory(
-        slot: CurrentSessionSlot,
-        availability: SessionOperationAvailability | None,
-    ):
-        return build_coding_session_operation_resolver(
-            session=slot.current_session,
-            runtime=slot,
-            availability=availability,
-        )
 
 
 def test_coding_fixed_session_mode_does_not_require_a_runtime() -> None:
     control = ContractControl()
-    resolve = build_coding_session_operation_resolver(
+    controller = build_coding_ui_controller(
         session=SimpleNamespace(session_control=control),
     )
 
-    assert resolve().session_id == "contract-session"
+    assert controller.get_operations().session_id == "contract-session"
+
+
+def test_coding_dynamic_mode_tracks_the_current_session() -> None:
+    first = ContractControl()
+    first.session_id = "first"
+    second = ContractControl()
+    second.session_id = "second"
+    runtime = CurrentSessionSlot(first)
+    controller = build_coding_ui_controller(session=runtime.current_session, runtime=runtime)
+
+    assert controller.get_operations().session_id == "first"
+    runtime.replace(second)
+    assert controller.get_operations().session_id == "second"
 
 
 def test_coding_dynamic_mode_never_falls_back_to_the_seed_session() -> None:
@@ -43,10 +41,10 @@ def test_coding_dynamic_mode_never_falls_back_to_the_seed_session() -> None:
         get_current_session=lambda: None,
         current_session=seed,
     )
-    resolve = build_coding_session_operation_resolver(
+    controller = build_coding_ui_controller(
         session=seed,
         runtime=runtime,
     )
 
     with pytest.raises(RuntimeError, match="requires an active session"):
-        resolve()
+        controller.get_operations()

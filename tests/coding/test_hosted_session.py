@@ -14,12 +14,21 @@ from loushang.agent import synthetic_model_transport
 from loushang.ai.api_registry import get_default_api_registry
 from loushang.ai.event_stream.stream import AssistantMessageEventStream
 from loushang.ai.model import Capabilities, Model
-from loushang.ai.types import AssistantMessage, TextPart, ThinkingPart, ToolCall, Usage
+from loushang.ai.types import (
+    AssistantMessage,
+    TextPart,
+    ThinkingPart,
+    ToolCall,
+    ToolResultMessage,
+    Usage,
+    UserMessage,
+)
 from loushang.apphost import (
     SessionBindingKeyV1,
     SessionCreateIntentV1,
     SessionCreateRequestV1,
 )
+from loushang.apphost.integrations.session_control import CodingHostedSessionV1
 from loushang.appserver.protocol import (
     AppServiceError,
     InteractionOutcomeV1,
@@ -27,22 +36,24 @@ from loushang.appserver.protocol import (
     SessionScopeV1,
 )
 from loushang.appservice.execution_contract import ExecutionRequestV1, ExecutionStatusV1
-from loushang.coding.appservice_adapter import CodingHostedSessionV1
-from loushang.coding.bootstrap import create_services
-from loushang.coding.hosted_catalog import (
+from loushang.coding.composition.bootstrap import create_services
+from loushang.coding.hosted.catalog import (
     CODING_HOSTED_COMPATIBILITY_ID,
     CodingHostedScopeV1,
     CodingHostedSessionCatalogV1,
 )
-from loushang.coding.hosted_execution import CodingHostedExecutionSessionV1
-from loushang.coding.hosted_session import (
+from loushang.coding.hosted.execution import CodingHostedExecutionSessionV1
+from loushang.coding.hosted.session import (
     CodingHostedHistoryBindingV1,
     CodingRealHostedSessionFactoryV1,
 )
-from loushang.coding.resume_history import read_coding_resume_snapshot
+from loushang.coding.package.product_runtime import (
+    CodingFencedProductApplicationSelection,
+)
 from loushang.coding.session.agent_session import AgentSession
 from loushang.harness.approval import ApprovalRequest
 from loushang.harness.config.agent import SettingsManager
+from loushang.harness.session._coding_resume_history import read_coding_resume_snapshot
 
 
 @pytest.fixture(autouse=True)
@@ -205,7 +216,43 @@ def test_tool_only_rounds_stay_in_history_without_empty_hosted_messages(tmp_path
             for entry in history.records
         )
         restored = CodingHostedHistoryBindingV1(binding.identity, history)
+        assert restored.control is None
+        assert not hasattr(restored, "create_interactive_goal")
         assert [row.text for row in restored.project_snapshot().records[:-1]] == expected
+
+    asyncio.run(scenario())
+
+
+def test_historical_snapshot_distinguishes_a_clipped_row_from_omitted_rows(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        binding = await _binding(tmp_path)
+        try:
+            await binding.control.prepare_model_call_runtime()
+            manager = binding.control.session_manager
+            path = manager.session_file
+            assert path is not None
+            long_prompt = UserMessage(role="user", content="x" * 17_000, timestamp=1.0)
+            await manager.append_message(long_prompt)
+
+            def snapshot():
+                history = read_coding_resume_snapshot(path, max_bytes=1024 * 1024)
+                return CodingHostedHistoryBindingV1(binding.identity, history).project_snapshot()
+
+            clipped = snapshot()
+            assert not clipped.truncated
+            assert len(clipped.records) == 2
+            assert len(clipped.records[0].text) == 16_384
+            assert clipped.records[0].text.endswith(" … [truncated]")
+
+            await manager.append_message(replace(long_prompt, timestamp=2.0))
+            omitted = snapshot()
+            assert omitted.truncated
+            assert omitted.records[0].text.startswith("Earlier messages omitted")
+            assert omitted.records[1].text == clipped.records[0].text
+            assert omitted.records[1].record_id != clipped.records[0].record_id
+            assert omitted.records[2:] == clipped.records[1:]
+        finally:
+            await binding.close()
 
     asyncio.run(scenario())
 
@@ -306,7 +353,7 @@ def test_gui_title_and_primary_reply_keep_independent_durable_outcomes(tmp_path:
         try:
             binding = await _binding(
                 tmp_path, prepared_model(api=adapter.api),
-                continuity_id="gui-new-durable-title-test", stream_fn=None,
+                continuity_id="gui-draft-durable-title-test", stream_fn=None,
             )
             hosted = CodingHostedExecutionSessionV1(binding)
             hosted.subscribe(lambda event: title_published.set() if event.kind is SessionEventKindV1.STATUS else None)
@@ -343,9 +390,9 @@ def test_hosted_session_sets_only_supported_thinking_levels(tmp_path: Path) -> N
     async def scenario() -> None:
         model = Model(
             id="thinking-model", name="Thinking test", provider="faux",
-            endpoint="anthropic-messages",
+            endpoint="responses", api="openai-responses",
             capabilities=Capabilities(
-                reasoning=True, reasoning_efforts=("low", "high"),
+                reasoning=True, reasoning_efforts=("none", "low", "high", "xhigh", "max"),
                 input=("text",), context_window=128000, max_tokens=4096,
             ),
         )
@@ -355,12 +402,18 @@ def test_hosted_session_sets_only_supported_thinking_levels(tmp_path: Path) -> N
             before = await hosted.list_models()
             assert before.current_id is not None
             assert before.thinking is not None
-            assert before.thinking.available_levels == ("off", "low", "high")
+            assert before.thinking.current_level is None
+            assert before.thinking.available_levels == ("off", "low", "high", "xhigh", "max")
             with pytest.raises(ValueError, match="coding_thinking_level_unavailable"):
                 await hosted.select_model(before.current_id, "medium")
-            after = await hosted.select_model(before.current_id, "high")
-            assert after.thinking is not None and after.thinking.current_level == "high"
-            assert binding.control.thinking_level == "high"
+            after = await hosted.select_model(before.current_id, "max")
+            assert after.thinking is not None and after.thinking.current_level == "max"
+            assert binding.control.thinking_level == "max"
+            settings_path = binding.control.settings_manager.global_settings_path
+            assert SettingsManager(global_settings_path=settings_path).get_settings().thinking_level == "max"
+            reset = await hosted.select_model(before.current_id, "default")
+            assert reset.thinking is not None and reset.thinking.current_level is None
+            assert SettingsManager(global_settings_path=settings_path).get_settings().thinking_level is None
         finally:
             await hosted.close()
 
@@ -380,11 +433,11 @@ def test_hosted_session_sets_only_supported_thinking_levels(tmp_path: Path) -> N
 def test_hosted_history_candidate_transfers_through_original_factory_without_runtime(
     tmp_path: Path, stage: str,
 ) -> None:
-    from loushang.coding.hosted_application import (
+    from loushang.coding.hosted.application import (
         CodingForegroundProductFactoryV1,
         CodingHostedProfileFactoryV1,
     )
-    from loushang.coding.hosted_catalog import (
+    from loushang.coding.hosted.catalog import (
         CodingHostedCandidateValidatorV1,
         CodingHostedCatalogError,
     )
@@ -498,8 +551,10 @@ def test_hosted_history_candidate_transfers_through_original_factory_without_run
 
 def test_hosted_resume_lookup_uses_the_existing_canonical_binding(tmp_path: Path) -> None:
     from loushang.appservice.resume_ports import ResumeInputLookupQueryV1
-    from loushang.coding.hosted_catalog import CodingHostedCatalogError
-    from loushang.coding.resume_input_lookup import CodingResumeInputLookupQueryV1
+    from loushang.coding.hosted.catalog import CodingHostedCatalogError
+    from loushang.harness.transcript._coding_resume_input_lookup import (
+        CodingResumeInputLookupQueryV1,
+    )
 
     async def scenario():
         binding = await _binding(tmp_path)
@@ -526,11 +581,14 @@ def test_hosted_resume_lookup_uses_the_existing_canonical_binding(tmp_path: Path
 def test_G14_PRODUCT_real_agent_session_streams_and_persists_messages(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, record_property,
 ) -> None:
-    import loushang.coding.bootstrap as bootstrap_module
-    import loushang.coding.hosted_session as hosted_module
-    import loushang.coding.package_product_runtime as product_runtime_module
+    import loushang.coding.composition.product_capability_plugins as product_capability_plugins
+    import loushang.coding.hosted.session as hosted_module
+    import loushang.harness.package_product.application.bootstrap as plugin_bootstrap_module
     from loushang.harness.capabilities.component_runtime import (
         CapabilityOwnerComponentBinder,
+    )
+    from loushang.harness.resource_catalog.product_inputs import (
+        InitialResourceCatalogProductAdapter,
     )
     from loushang.harness.resource_catalog.session_bootstrap import (
         InitialSessionResourceCatalogBootstrap,
@@ -570,27 +628,27 @@ def test_G14_PRODUCT_real_agent_session_streams_and_persists_messages(
         return wrapper
 
     monkeypatch.setattr(
-        CodingRealHostedSessionFactoryV1,
-        "_default_product_factory_for_session",
+        CodingFencedProductApplicationSelection,
+        "factory_for_session",
         timed_sync(
             "product-owner-selection",
-            CodingRealHostedSessionFactoryV1._default_product_factory_for_session,
+            CodingFencedProductApplicationSelection.factory_for_session,
         ),
     )
     monkeypatch.setattr(
-        product_runtime_module,
-        "_initialize_fresh_coding_product_for_session",
+        plugin_bootstrap_module.FreshProductBootstrap,
+        "prepare_session_workspace",
         timed_sync(
-            "fresh-product-cutover",
-            product_runtime_module._initialize_fresh_coding_product_for_session,
+            "product-bootstrap",
+            plugin_bootstrap_module.FreshProductBootstrap.prepare_session_workspace,
         ),
     )
     monkeypatch.setattr(
-        product_runtime_module,
-        "_bootstrap_coding_builtin_plugin",
+        plugin_bootstrap_module,
+        "bootstrap_product_plugin",
         timed_sync(
             "builtin-plugin-bootstrap",
-            product_runtime_module._bootstrap_coding_builtin_plugin,
+            plugin_bootstrap_module.bootstrap_product_plugin,
         ),
     )
     monkeypatch.setattr(
@@ -599,19 +657,19 @@ def test_G14_PRODUCT_real_agent_session_streams_and_persists_messages(
         timed_sync("agent-session-construction", hosted_module.create_agent_session),
     )
     monkeypatch.setattr(
-        bootstrap_module,
-        "_prepare_coding_catalog_projection",
+        InitialResourceCatalogProductAdapter,
+        "prepare_bootstrap_projection",
         timed_sync(
             "product-catalog-projection",
-            bootstrap_module._prepare_coding_catalog_projection,
+            InitialResourceCatalogProductAdapter.prepare_bootstrap_projection,
         ),
     )
     monkeypatch.setattr(
-        bootstrap_module,
-        "prepare_coding_builtin_product_composition",
+        product_capability_plugins,
+        "prepare_coding_fenced_capabilities",
         timed_sync(
             "product-catalog-composition",
-            bootstrap_module.prepare_coding_builtin_product_composition,
+            product_capability_plugins.prepare_coding_fenced_capabilities,
         ),
     )
     monkeypatch.setattr(
@@ -699,26 +757,7 @@ def test_G14_PRODUCT_real_agent_session_streams_and_persists_messages(
 def test_windows_hosted_ordinary_session_enters_fresh_b_product(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import loushang.coding.bootstrap as coding_bootstrap
-    import loushang.coding.package_product_runtime as product_runtime
-    from loushang.coding._plugin_lifecycle import (
-        resolve_ephemeral_coding_plugin_lifecycle_state_layout,
-    )
-
-    lifecycle = resolve_ephemeral_coding_plugin_lifecycle_state_layout(
-        tmp_path / "session-state", cwd=tmp_path
-    )
-    monkeypatch.setattr(
-        product_runtime,
-        "resolve_coding_plugin_lifecycle_state_layout",
-        lambda _workspace: lifecycle,
-    )
-    monkeypatch.setattr(
-        product_runtime,
-        "default_global_settings_path",
-        lambda: tmp_path / "settings.json",
-    )
-    monkeypatch.setattr(product_runtime, "version", lambda _package: "2.0.0")
+    import loushang.coding.composition.bootstrap as coding_bootstrap
 
     def reject_legacy(*_args: object, **_kwargs: object) -> None:
         raise AssertionError("Hosted ordinary Session reached legacy startup")
@@ -726,7 +765,7 @@ def test_windows_hosted_ordinary_session_enters_fresh_b_product(
     monkeypatch.setattr(
         coding_bootstrap, "prepare_managed_coding_base_plugin_assembly", reject_legacy
     )
-    monkeypatch.setattr(coding_bootstrap, "_default_package_materializer", reject_legacy)
+    monkeypatch.setattr("loushang.harness.session._startup.workspace.resolve_session_package_install_root", reject_legacy)
 
     async def scenario() -> None:
         candidate, claimed, identity, factory = await _construction(tmp_path)
@@ -750,10 +789,184 @@ def test_windows_hosted_ordinary_session_enters_fresh_b_product(
     asyncio.run(scenario())
 
 
+def test_hosted_close_fences_candidates_before_retrying_selection_cleanup(monkeypatch):
+    from loushang.apphost.integrations import _canonical_transcript_catalog
+    from loushang.coding.hosted.catalog import CodingHostedCatalogError
+    from loushang.coding.package.product_runtime import (
+        CodingFencedProductApplicationSelection,
+    )
+
+    attempts = []
+    close_selection = CodingFencedProductApplicationSelection.close
+
+    def close(selection):
+        attempts.append(selection)
+        if len(attempts) == 1:
+            raise RuntimeError("temporarily unable to close the Product selection")
+        close_selection(selection)
+
+    def require_candidate(*args, **kwargs):
+        pytest.fail("A fenced factory reached candidate admission")
+
+    monkeypatch.setattr(CodingFencedProductApplicationSelection, "close", close)
+    monkeypatch.setattr(_canonical_transcript_catalog, "require_hosted_construction_candidate", require_candidate)
+    factory = CodingRealHostedSessionFactoryV1(
+        services_factory=lambda _: pytest.fail("A fenced factory opened services"),
+    )
+
+    async def scenario():
+        with pytest.raises(RuntimeError, match="temporarily unable"):
+            await factory.close()
+        with pytest.raises(CodingHostedCatalogError):
+            await factory.create_session(
+                binding_key=SessionBindingKeyV1("coding", "continuity", "session"),
+                opaque_session_binding=object(),
+            )
+        await factory.close()
+        await factory.close()
+        assert len(attempts) == 2 and attempts[0] is attempts[1]
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("stage", ("workspace", "publication"))
+def test_hosted_factory_close_fences_unpublished_writable_candidate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stage: str,
+) -> None:
+    from types import SimpleNamespace
+
+    from loushang.apphost.integrations import _canonical_transcript_catalog as canonical
+    from loushang.coding.hosted.catalog import CodingHostedCatalogError
+
+    async def scenario() -> None:
+        candidate, claimed, identity, factory = await _construction(tmp_path)
+        opening = asyncio.Event()
+        continue_opening = asyncio.Event()
+        if stage == "workspace":
+            target = canonical
+            name = "prepare_hosted_workspace_opening"
+            factory = CodingRealHostedSessionFactoryV1(
+                services_factory=lambda _: pytest.fail("Closed factory opened services"),
+            )
+        else:
+            target = type(claimed.opaque_binding)
+            name = "prepare_session_publication"
+            selection = factory.runtime_selection
+            monkeypatch.setattr(type(selection), "factory_for_session", lambda *a, **kw: None)
+
+            def build(**opened):
+                return SimpleNamespace(
+                    agent=SimpleNamespace(model=None),
+                    dispose=opened["session_manager"].dispose_runtime_profile,
+                )
+
+            monkeypatch.setattr(factory, "_build_writable", build)
+        original = getattr(target, name)
+
+        async def wait_for_shutdown(*args, **kwargs):
+            result = await original(*args, **kwargs)
+            opening.set()
+            await continue_opening.wait()
+            return result
+
+        monkeypatch.setattr(target, name, wait_for_shutdown)
+        pending = asyncio.create_task(factory.create_session(
+            binding_key=SessionBindingKeyV1(
+                identity.product_id, identity.continuity_id, identity.session_id,
+            ),
+            opaque_session_binding=claimed.opaque_binding,
+        ))
+        ready = asyncio.create_task(opening.wait())
+        try:
+            await asyncio.wait((ready, pending), return_when=asyncio.FIRST_COMPLETED)
+            if pending.done():
+                await pending
+                pytest.fail("Candidate published before reaching the guarded stage")
+            await factory.close()
+            continue_opening.set()
+            with pytest.raises(CodingHostedCatalogError):
+                await pending
+            if stage == "publication":
+                with pytest.raises(CodingHostedCatalogError):
+                    claimed.opaque_binding.manager_for_construction()
+        finally:
+            continue_opening.set()
+            ready.cancel()
+            await asyncio.gather(pending, ready, return_exceptions=True)
+            await claimed.close()
+            await candidate.close()
+
+    asyncio.run(asyncio.wait_for(scenario(), 20))
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux owned transcript Writer")
+def test_hosted_factory_close_retires_unpublished_resume_binding(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from loushang.coding.hosted.catalog import (
+        CodingHostedCatalogError,
+        _NativeResumeCatalog,
+    )
+
+    from .test_hosted_catalog import _intent, _scope
+
+    async def scenario() -> None:
+        scope = _scope(tmp_path)
+        scope.session_dir.mkdir(mode=0o700)
+        catalog = _NativeResumeCatalog((scope,), owned_transcripts=True)
+        created = await catalog.create_candidate(_intent(scope))
+        await created.close()
+        rows = await catalog.list_identities((scope.discovery_scope,), limit=1)
+        candidate = await catalog.open_candidate(rows[0].reference)
+        claimed = await candidate.claim()
+        identity = claimed.opaque_binding.record.identity
+        planning = asyncio.Event()
+        continue_planning = asyncio.Event()
+        closed = []
+
+        def build_resume(source, _workspace, _open_services):
+            class Binding:
+                async def start_background_planning(self) -> None:
+                    planning.set()
+                    await continue_planning.wait()
+
+                async def close(self) -> None:
+                    await source.close()
+                    closed.append(source)
+            return Binding()
+
+        factory = CodingRealHostedSessionFactoryV1(
+            services_factory=lambda _: pytest.fail("Test binding opened services"),
+        )
+        monkeypatch.setattr(factory, "_bind_resume", build_resume)
+        pending = asyncio.create_task(factory.create_session(
+            binding_key=SessionBindingKeyV1(
+                identity.product_id, identity.continuity_id, identity.session_id,
+            ),
+            opaque_session_binding=claimed.opaque_binding,
+        ))
+        try:
+            await planning.wait()
+            await factory.close()
+            continue_planning.set()
+            with pytest.raises(CodingHostedCatalogError):
+                await pending
+            [source] = closed
+            with pytest.raises(CodingHostedCatalogError):
+                source.require_current_source()
+        finally:
+            continue_planning.set()
+            await asyncio.gather(pending, return_exceptions=True)
+            await claimed.close()
+            await candidate.close()
+            await catalog.close()
+
+    asyncio.run(asyncio.wait_for(scenario(), 20))
+
+
 def test_hosted_product_runtime_requires_a_session_factory(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import loushang.coding.bootstrap as coding_bootstrap
 
     async def scenario() -> None:
         candidate, claimed, identity, _ = await _construction(tmp_path)
@@ -767,7 +980,7 @@ def test_hosted_product_runtime_requires_a_session_factory(
             raise AssertionError("Hosted Product selection reached legacy startup")
 
         monkeypatch.setattr(
-            coding_bootstrap, "_default_package_materializer", reject_legacy
+            "loushang.harness.session._startup.workspace.resolve_session_package_install_root", reject_legacy
         )
         factory = CodingRealHostedSessionFactoryV1(
             services_factory=lambda cwd: create_services(
@@ -800,12 +1013,11 @@ def test_hosted_product_runtime_requires_a_session_factory(
 def test_hosted_fenced_default_refuses_invalid_product_without_legacy_fallback(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import loushang.coding.bootstrap as coding_bootstrap
-    import loushang.coding.package_product_runtime as product_runtime
-    from loushang.coding._plugin_lifecycle import (
+    import loushang.coding.package.product_runtime as product_runtime
+    from loushang.harness.package_product._coding_package_layout import (
+        resolve_coding_package_epoch_layout,
         resolve_coding_plugin_lifecycle_state_layout,
     )
-    from loushang.coding.package_epoch_layout import resolve_coding_package_epoch_layout
     from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
         PackageEpochFenceError,
     )
@@ -861,7 +1073,7 @@ def test_hosted_fenced_default_refuses_invalid_product_without_legacy_fallback(
         product_runtime, "open_coding_fenced_product_application_owner", refuse_product
     )
     monkeypatch.setattr(
-        coding_bootstrap, "_default_package_materializer", reject_legacy
+        "loushang.harness.session._startup.workspace.resolve_session_package_install_root", reject_legacy
     )
 
     async def scenario() -> None:
@@ -884,10 +1096,10 @@ def test_hosted_fenced_default_refuses_invalid_product_without_legacy_fallback(
 def test_hosted_default_preserves_effective_old_settings_without_product_cutover(
     tmp_path: Path,
 ) -> None:
-    from loushang.coding._plugin_lifecycle import (
+    from loushang.harness.package_product._coding_package_layout import (
+        resolve_coding_package_epoch_layout,
         resolve_coding_plugin_lifecycle_state_layout,
     )
-    from loushang.coding.package_epoch_layout import resolve_coding_package_epoch_layout
 
     settings = tmp_path / "settings.json"
     old_bytes = b'{"disabled_plugins":["coding.base"]}'
@@ -918,7 +1130,7 @@ def test_hosted_default_preserves_effective_old_settings_without_product_cutover
 def test_hosted_product_runtime_missing_selection_cannot_fall_back(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import loushang.coding.bootstrap as coding_bootstrap
+    import loushang.coding.composition.bootstrap as coding_bootstrap
     from loushang.coding.control import ControlConfig
     from loushang.harness.package_product.product_runtime import (
         PackageProductRuntimeActivationError,
@@ -952,7 +1164,7 @@ def test_hosted_product_runtime_missing_selection_cannot_fall_back(
         raise AssertionError("Hosted Product startup reached legacy Plugin path")
 
     monkeypatch.setattr(
-        coding_bootstrap, "_default_package_materializer", reject_legacy
+        "loushang.harness.session._startup.workspace.resolve_session_package_install_root", reject_legacy
     )
     monkeypatch.setattr(
         coding_bootstrap, "prepare_managed_coding_base_plugin_assembly", reject_legacy
@@ -993,9 +1205,9 @@ def test_G14_OWNERSHIP_failed_session_construction_retains_cleanup_for_retry(
     monkeypatch: pytest.MonkeyPatch,
     record_property,
 ) -> None:
-    import loushang.coding.bootstrap as bootstrap_module
-    import loushang.coding.hosted_session as module
-    import loushang.coding.package_product_runtime as product_runtime_module
+    import loushang.coding.composition.product_capability_plugins as product_capability_plugins
+    import loushang.coding.hosted.session as module
+    import loushang.harness.package_product.application.bootstrap as plugin_bootstrap_module
 
     began = time.perf_counter()
     cpu_began = time.process_time()
@@ -1021,27 +1233,27 @@ def test_G14_OWNERSHIP_failed_session_construction_retains_cleanup_for_retry(
         return wrapper
 
     monkeypatch.setattr(
-        CodingRealHostedSessionFactoryV1,
-        "_default_product_factory_for_session",
+        CodingFencedProductApplicationSelection,
+        "factory_for_session",
         timed_sync(
             "product-owner-selection",
-            CodingRealHostedSessionFactoryV1._default_product_factory_for_session,
+            CodingFencedProductApplicationSelection.factory_for_session,
         ),
     )
     monkeypatch.setattr(
-        product_runtime_module,
-        "_initialize_fresh_coding_product_for_session",
+        plugin_bootstrap_module.FreshProductBootstrap,
+        "prepare_session_workspace",
         timed_sync(
-            "fresh-product-cutover",
-            product_runtime_module._initialize_fresh_coding_product_for_session,
+            "product-bootstrap",
+            plugin_bootstrap_module.FreshProductBootstrap.prepare_session_workspace,
         ),
     )
     monkeypatch.setattr(
-        product_runtime_module,
-        "_bootstrap_coding_builtin_plugin",
+        plugin_bootstrap_module,
+        "bootstrap_product_plugin",
         timed_sync(
             "builtin-plugin-bootstrap",
-            product_runtime_module._bootstrap_coding_builtin_plugin,
+            plugin_bootstrap_module.bootstrap_product_plugin,
         ),
     )
     monkeypatch.setattr(
@@ -1050,13 +1262,18 @@ def test_G14_OWNERSHIP_failed_session_construction_retains_cleanup_for_retry(
         timed_sync("agent-session-construction", module.create_agent_session),
     )
     monkeypatch.setattr(
-        bootstrap_module,
-        "prepare_coding_builtin_product_composition",
+        product_capability_plugins,
+        "prepare_coding_fenced_capabilities",
         timed_sync(
             "product-catalog-composition",
-            bootstrap_module.prepare_coding_builtin_product_composition,
+            product_capability_plugins.prepare_coding_fenced_capabilities,
         ),
     )
+
+    def reject_binding(*args, **kwargs):
+        raise RuntimeError("binding construction failed")
+
+    monkeypatch.setattr(CodingRealHostedSessionFactoryV1, "_project_writable", staticmethod(reject_binding))
 
     async def scenario() -> None:
         candidate, claimed, identity, factory = await _construction(tmp_path)
@@ -1073,11 +1290,7 @@ def test_G14_OWNERSHIP_failed_session_construction_retains_cleanup_for_retry(
             await original_dispose(session)
             phase("dispose-done")
 
-        def reject_binding(*args):
-            raise RuntimeError("binding construction failed")
-
         monkeypatch.setattr(AgentSession, "dispose", failing_dispose)
-        monkeypatch.setattr(module, "CodingRealHostedSessionV1", reject_binding)
         with pytest.raises(RuntimeError, match="temporary cleanup failure"):
             await factory.create_session(
                 binding_key=SessionBindingKeyV1(
@@ -1138,3 +1351,93 @@ def test_G14_PRODUCT_real_approval_broker_round_trip_and_close(tmp_path: Path) -
             await asyncio.gather(decision, return_exceptions=True)
 
     asyncio.run(asyncio.wait_for(scenario(), 20))
+
+
+@pytest.mark.parametrize("case", ["standalone", "mixed", "duplicate"])
+def test_hosted_business_choice_finishes_turn_and_survives_until_next_input(tmp_path, case):
+    sent = []
+
+    @synthetic_model_transport
+    async def stream(model, context, options=None):
+        assert "ask_user" in {tool.name for tool in context.tools}
+        sent.append(context.messages[-1].role)
+        ordinary = await _stream(model, context, options)
+        if len(sent) != 1:
+            return ordinary
+        calls = [ToolCall(type="toolCall", id="ask-1", name="ask_user", arguments={
+            "question": "Choose a direction",
+            "options": [
+                {"id": "a", "label": "Gradual"},
+                {"id": "a" if case == "duplicate" else "b", "label": "Rewrite"},
+            ],
+        })]
+        if case == "mixed":
+            calls.append(ToolCall(type="toolCall", id="other", name="unused_tool", arguments={}))
+        turn = replace(await ordinary.result(), content=calls, stop_reason="toolUse")
+        result = AssistantMessageEventStream()
+        result.push({"type": "done", "reason": "toolUse", "message": turn})
+        return result
+
+    async def scenario():
+        binding = await _binding(tmp_path, stream_fn=stream)
+        hosted = CodingHostedExecutionSessionV1(binding)
+        try:
+            hosted.start_execution(ExecutionRequestV1("plan", "Let me choose a plan."))
+            assert (await hosted.wait_execution("plan")).status is ExecutionStatusV1.SUCCEEDED
+            snapshot = (await hosted.snapshot_execution()).source
+            prompt = snapshot.user_choice
+            if case != "standalone":
+                assert prompt is None and sent == ["user", "toolResult"]
+                return
+            assert sent == ["user"]
+            assert not snapshot.running
+            assert prompt.question == "Choose a direction"
+            assert [item.id for item in prompt.options] == ["a", "b"]
+            assert (await hosted.snapshot_execution()).source.user_choice == prompt
+            path = binding.control.session_manager.session_file
+            assert path is not None
+            durable_bytes = path.read_bytes()
+            history = read_coding_resume_snapshot(path, max_bytes=1024 * 1024)
+            reopened = CodingHostedHistoryBindingV1(binding.identity, history)
+            assert reopened.control is None
+            assert reopened.project_snapshot().user_choice == prompt
+            result, = (entry.payload for entry in history.selected_records
+                       if isinstance(entry.payload, ToolResultMessage))
+            assert result.details == {"kind": "coding.user_choice/v1", "questionId": prompt.question_id}
+            assert result.terminate and not result.is_error
+            assert path.read_bytes() == durable_bytes and sent == ["user"]
+            original_input = next(entry for entry in history.selected_records
+                                  if isinstance(entry.payload, UserMessage))
+            earlier = read_coding_resume_snapshot(
+                path, max_bytes=1024 * 1024, selected_leaf_id=original_input.record_id,
+            )
+            assert result in [entry.payload for entry in earlier.records]
+            other_branch = CodingHostedHistoryBindingV1(binding.identity, earlier)
+            assert other_branch.project_snapshot().user_choice is None
+            await other_branch.close()
+            await reopened.close()
+            isolated = tmp_path / "isolated"
+            isolated.mkdir()
+            other = CodingHostedExecutionSessionV1(await _binding(isolated))
+            try:
+                assert (await other.snapshot_execution()).source.user_choice is None
+            finally:
+                await other.close()
+
+            hosted.start_execution(ExecutionRequestV1("answer", "Choose b: Rewrite."))
+            assert (await hosted.wait_execution("answer")).status is ExecutionStatusV1.SUCCEEDED
+            snapshot = (await hosted.snapshot_execution()).source
+            assert snapshot.identity == binding.identity
+            assert snapshot.user_choice is None
+            assert any(row.text == "Choose b: Rewrite." for row in snapshot.records)
+            answered = CodingHostedHistoryBindingV1(
+                binding.identity, read_coding_resume_snapshot(path, max_bytes=1024 * 1024),
+            )
+            assert answered.project_snapshot().user_choice is None
+            await answered.close()
+        finally:
+            await hosted.close()
+
+    # Bound hangs while allowing two independent Hosted sessions to start and
+    # close, and the original session to persist the next turn.
+    asyncio.run(asyncio.wait_for(scenario(), timeout=30))

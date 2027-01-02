@@ -1,7 +1,27 @@
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
+from pathlib import Path
 from typing import Any
+
+
+def skill_matches_selectors(skill: object, selectors: Sequence[str]) -> bool:
+    disabled = {item for item in selectors if item}
+    disabled.update(
+        str(Path(item).expanduser().resolve())
+        for item in selectors
+        if Path(item).is_absolute()
+    )
+    return bool(
+        disabled.intersection(
+            {
+                str(getattr(skill, "name", "")),
+                str(getattr(skill, "id", "")),
+                str(getattr(skill, "canonical_name", "")),
+                str(getattr(skill, "source_path", "")),
+            }
+        )
+    )
 
 
 def project_skill_descriptor(skill: object) -> dict[str, object] | None:
@@ -62,10 +82,7 @@ def project_skill_status_summary(skill: object) -> dict[str, object] | None:
     diagnostics = [
         projected
         for diagnostic in diagnostic_values
-        if (
-            projected := _project_skill_status_diagnostic(diagnostic)
-        )
-        is not None
+        if (projected := _project_skill_status_diagnostic(diagnostic)) is not None
     ]
     declared_model_invocable = bool(
         _safe_skill_getattr(skill, "declared_model_invocable", False)
@@ -74,9 +91,7 @@ def project_skill_status_summary(skill: object) -> dict[str, object] | None:
     return {
         "name": name,
         "id": _safe_skill_getattr(skill, "id", "") or "",
-        "canonical_name": (
-            _safe_skill_getattr(skill, "canonical_name", "") or ""
-        ),
+        "canonical_name": (_safe_skill_getattr(skill, "canonical_name", "") or ""),
         "description": _safe_skill_getattr(skill, "description", "") or "",
         "path": _safe_skill_string(source_path),
         "source_kind": _safe_skill_getattr(skill, "source_kind", "") or "",
@@ -87,19 +102,13 @@ def project_skill_status_summary(skill: object) -> dict[str, object] | None:
         ),
         "disable_model_invocation": not declared_model_invocable,
         "enabled": effective,
-        "declared_enabled": bool(
-            _safe_skill_getattr(skill, "declared_enabled", False)
-        ),
+        "declared_enabled": bool(_safe_skill_getattr(skill, "declared_enabled", False)),
         "declared_model_invocable": declared_model_invocable,
         "effective": effective,
         "primary": bool(_safe_skill_getattr(skill, "primary", False)),
-        "model_invocable": bool(
-            _safe_skill_getattr(skill, "model_invocable", False)
-        ),
+        "model_invocable": bool(_safe_skill_getattr(skill, "model_invocable", False)),
         "status": status,
-        "status_reason": (
-            _safe_skill_getattr(skill, "status_reason", "") or ""
-        ),
+        "status_reason": (_safe_skill_getattr(skill, "status_reason", "") or ""),
         "diagnostics": diagnostics,
     }
 
@@ -143,9 +152,7 @@ def project_skill_diagnostic(diagnostic: object) -> dict[str, object] | None:
     return {
         "code": code,
         "message": _safe_skill_getattr(diagnostic, "message", "") or "",
-        "path": _safe_skill_string(
-            _safe_skill_getattr(diagnostic, "source_path", "")
-        ),
+        "path": _safe_skill_string(_safe_skill_getattr(diagnostic, "source_path", "")),
         "resource_type": details.get("resource_type"),
         "source_kind": details.get("source_kind"),
         "metadata": _json_safe_skill_value(metadata if metadata is not None else {}),

@@ -11,12 +11,6 @@ from types import SimpleNamespace
 
 import pytest
 
-import loushang.coding.continuity as coding_continuity_module
-from loushang.coding.continuity import (
-    CodingContinuityComposition,
-    bind_coding_plugin_continuity,
-    shutdown_coding_continuity,
-)
 from loushang.harness.approval.plugin_activation import (
     PluginActivationDecisionJournal,
 )
@@ -34,6 +28,7 @@ from loushang.harness.capabilities.owner_component_host import (
 from loushang.harness.continuity import (
     ContinuityPreview,
     ContinuityQuery,
+    _binding_lifetime,
     consume_prepared_activation,
 )
 from loushang.harness.continuity.plugin_declaration import (
@@ -127,6 +122,11 @@ from loushang.harness.resources.plugins.types import (
     PluginSource,
     PluginSourceBinding,
     PublishedPluginPackage,
+)
+from loushang.harness.session._coding_continuity_lifetime import (
+    CodingContinuityComposition,
+    bind_coding_plugin_continuity,
+    shutdown_coding_continuity,
 )
 from loushang.harness.transcript import SessionIndexPage
 
@@ -475,13 +475,13 @@ def test_owner_resolution_rejects_forged_final_candidate_set(
 
 def test_installed_plugin_traverses_owner_generation_and_product_bridge(
     continuity_plugin: _ContinuityPlugin,
-    tmp_path: Path,
+    standalone_workspace: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     asyncio.run(
         _installed_plugin_traverses_owner_generation_and_product_bridge(
             continuity_plugin,
-            tmp_path,
+            standalone_workspace,
             monkeypatch,
         )
     )
@@ -503,13 +503,13 @@ def test_installed_mutation_plugin_deletes_through_product_authority(
 
 def test_legacy_installed_plugin_publishes_activation_only(
     legacy_continuity_plugin: _ContinuityPlugin,
-    tmp_path: Path,
+    standalone_workspace: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     asyncio.run(
         _installed_plugin_traverses_owner_generation_and_product_bridge(
             legacy_continuity_plugin,
-            tmp_path,
+            standalone_workspace,
             monkeypatch,
         )
     )
@@ -774,12 +774,12 @@ async def _failed_publication_cleanup_stays_runtime_owned_for_retry(
         raise ValueError("duplicate Provider metadata")
 
     monkeypatch.setattr(
-        coding_continuity_module,
+        _binding_lifetime,
         "construct_continuity_plugin_generation",
         construct,
     )
     monkeypatch.setattr(
-        coding_continuity_module,
+        _binding_lifetime,
         "publish_continuity_plugin_generation",
         publish,
     )
@@ -839,7 +839,7 @@ async def _cancelled_coding_plugin_bind_removes_cleaned_reservation(
         raise AssertionError("unreachable")
 
     monkeypatch.setattr(
-        coding_continuity_module,
+        _binding_lifetime,
         "construct_continuity_plugin_generation",
         block_construction,
     )

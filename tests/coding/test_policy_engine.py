@@ -1538,3 +1538,19 @@ def test_policy_engine_evaluate_action_uses_materialized_environment(
     )
 
     assert decision.disposition == "allow"
+
+
+def test_deletion_info_flags_only_exempt_the_exact_invocation() -> None:
+    from loushang.harness.policy_engine import PolicyEngine
+    from loushang.harness.workspace.exec import ExecRequest
+
+    for command, disposition in (
+        ("/usr/bin/rm --version", "allow"), ("rm --help", "allow"),
+        ("rm --version file", "ask"), ("rm -- --help", "ask"),
+        ("rm --version; rm file", "ask"),
+    ):
+        decision = _evaluate_action(
+            PolicyEngine(), tool_name="bash",
+            exec_request=ExecRequest(command=["/bin/sh", "-lc", command], cwd="/tmp"),
+        )
+        assert decision.disposition == disposition, command

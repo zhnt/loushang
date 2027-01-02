@@ -11,7 +11,8 @@ from loushang.ai.model.domain import (
     Provider,
 )
 from loushang.ai.model.loader import (
-    _combine_model_registries,
+    _combine_prioritized_model_sources,
+    _same_directory,
     load_builtin_model_registry,
     load_model_registry_from_directory,
 )
@@ -22,7 +23,12 @@ from loushang.ai.model.registry import (
     get_default_model_registry,
     resolve_model_ref,
 )
-from loushang.ai.model.selection import ModelSelection
+from loushang.ai.model.selection import (
+    ModelSelection,
+    model_selection_ref,
+    normalize_model_selection,
+    parse_model_selection_reference,
+)
 from loushang.foundation.observability import get_log
 from loushang.harness.runtime.registration import (
     RegistrationDisposalResult,
@@ -32,6 +38,32 @@ from loushang.harness.runtime.registration import (
 )
 
 log = get_log(__name__).bind(component="ModelCatalog")
+
+
+def reload_workspace_model_layer(catalog: ModelCatalog, project_root: Path) -> None:
+    """Use the configured project and user model directories for one workspace."""
+    catalog.reload_if_project_layer(
+        user_dir=Path.home() / ".loushang" / "models",
+        project_dir=project_root / ".loushang" / "models",
+    )
+
+
+def canonical_model_reference(
+    value: str,
+    *,
+    provider: str | None,
+    registry: AiModelRegistry | None,
+) -> str:
+    """Complete a model reference using the catalog's selection contract."""
+    selection = parse_model_selection_reference(value, provider=provider, registry=registry)
+    assert selection is not None
+    return model_selection_ref(selection)
+
+
+def model_reference_from_selection(value: object | None) -> str | None:
+    """Project an existing selection to a complete model reference."""
+    selection = normalize_model_selection(value)
+    return model_selection_ref(selection) if selection is not None else None
 
 
 @dataclass(frozen=True)
@@ -76,13 +108,21 @@ class ModelCatalog:
         user_dir: Path | None = None,
         project_dir: Path | None = None,
     ) -> None:
-        sources = [("<builtin>", load_builtin_model_registry().providers)]
+        """Load built-in, user and project definitions in ascending priority."""
+
+        directories: list[Path] = []
         for path in (user_dir, project_dir):
-            if path is not None and path.is_dir():
-                sources.append(
-                    (str(path), load_model_registry_from_directory(path).providers)
-                )
-        self._replace_ai_registry(_combine_model_registries(sources))
+            if path is None or not path.is_dir():
+                continue
+            if any(_same_directory(path, existing) for existing in directories):
+                continue
+            directories.append(path)
+        sources = [("<builtin>", load_builtin_model_registry().providers)]
+        for path in directories:
+            sources.append(
+                (str(path), load_model_registry_from_directory(path).providers)
+            )
+        self._replace_ai_registry(_combine_prioritized_model_sources(sources))
         self._provider_layers.clear()
         self._provider_baselines.clear()
 
@@ -438,4 +478,4 @@ class ModelCatalog:
             raise
 
 
-__all__ = ["ModelCatalog"]
+__all__ = ["AiModelRegistry", "ModelCatalog", "ModelSelection", "canonical_model_reference"]

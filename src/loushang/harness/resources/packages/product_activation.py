@@ -170,17 +170,42 @@ class PackageProductLifecycleActivation:
         self._recoveries = tuple(recoveries)
         self._admitted_recoveries = tuple(admitted_recoveries)
         self._receipt: PackageEpochRuntimeAdmissionReceiptV1 | None = None
+        self._session_active = False
         self._exact_recovery_used = False
         self._lock = Lock()
 
     @property
     def active(self) -> bool:
         with self._lock:
-            return self._receipt is not None
+            return self._receipt is not None or self._session_active
 
     @property
     def binding_id(self) -> str:
         return self._binding_id
+
+    def try_activate_session(self) -> bool:
+        """Admit only a Session. Package commands still require a fresh full receipt."""
+        witness = getattr(self._runtime_admission, "session_revision", None)
+        if not callable(witness):
+            return False
+        with self._lock:
+            if self._exact_recovery_used:
+                return False
+            if self._receipt is not None or self._session_active:
+                return True
+            with self._transaction_guard.shared_runtime(store_id=self._admission_request.store_id):
+                before = witness(self._admission_request)
+                for recovery in (*self._recoveries, *self._admitted_recoveries):
+                    ready = getattr(recovery, "session_ready", None)
+                    if not callable(ready) or ready() is not True:
+                        return False
+                if type(before) is not int or before < 1 or witness(self._admission_request) != before:
+                    raise PackageProductActivationError(
+                        "Package Session lease changed during admission",
+                        code="package_runtime_epoch_unsupported",
+                    )
+            self._session_active = True
+            return True
 
     def activate(self) -> PackageEpochRuntimeAdmissionReceiptV1:
         """Admit, recover, and publish under one guarded runtime epoch."""
@@ -188,6 +213,7 @@ class PackageProductLifecycleActivation:
         with self._lock:
             if self._receipt is not None:
                 return self._receipt
+            self._session_active = False
             if self._exact_recovery_used:
                 raise PackageProductActivationError(
                     "Exact handoff recovery runtime cannot activate general routing",
@@ -218,7 +244,7 @@ class PackageProductLifecycleActivation:
         if type(operation_id) is not str or not operation_id:
             raise ValueError("Exact Package handoff operation ID is required")
         with self._lock:
-            if self._receipt is not None or self._exact_recovery_used:
+            if self._receipt is not None or self._session_active or self._exact_recovery_used:
                 raise PackageProductActivationError(
                     "Exact handoff recovery requires a fresh Product runtime",
                     code="package_product_exact_recovery_consumed",
@@ -303,7 +329,7 @@ class PackageProductLifecycleActivation:
         retry: PackageProductLifecycleRetryIntentV1 | None,
     ) -> PackageProductLifecycleOutcomeV1:
         with self._lock:
-            active = self._receipt is not None
+            active = self._receipt is not None or self._session_active
         if not active:
             raise PackageProductActivationError(
                 "Package Product lifecycle has not completed startup admission",
@@ -329,6 +355,7 @@ class PackageProductLifecycleActivation:
         except BaseException:
             with self._lock:
                 self._receipt = None
+                self._session_active = False
             raise
 
     async def execute_guarded_query(
@@ -340,7 +367,7 @@ class PackageProductLifecycleActivation:
         if not callable(query):
             raise TypeError("Package Product guarded query is required")
         with self._lock:
-            active = self._receipt is not None
+            active = self._receipt is not None or self._session_active
         if not active:
             raise PackageProductActivationError(
                 "Package Product lifecycle has not completed startup admission",
@@ -358,6 +385,7 @@ class PackageProductLifecycleActivation:
         except BaseException:
             with self._lock:
                 self._receipt = None
+                self._session_active = False
             raise
 
     def execute_guarded_mutation(
@@ -369,7 +397,7 @@ class PackageProductLifecycleActivation:
         if not callable(mutation):
             raise TypeError("Package Product guarded mutation is required")
         with self._lock:
-            active = self._receipt is not None
+            active = self._receipt is not None or self._session_active
         if not active:
             raise PackageProductActivationError(
                 "Package Product lifecycle has not completed startup admission",
@@ -387,6 +415,7 @@ class PackageProductLifecycleActivation:
         except BaseException:
             with self._lock:
                 self._receipt = None
+                self._session_active = False
             raise
 
     def execute_guarded_rebound(

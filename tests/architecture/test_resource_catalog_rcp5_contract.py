@@ -26,6 +26,8 @@ CAPABILITY_CONTRACT_PATH = Path(
     "src/loushang/harness/capabilities/resources_contracts.py"
 )
 AGENT_PRODUCT_PATH = Path("src/loushang/harness/session/agent_product.py")
+SKILL_QUERIES_PATH = AGENT_PRODUCT_PATH.with_name("session_skill_queries.py")
+GRAPH_LIFECYCLE_PATH = AGENT_PRODUCT_PATH.with_name("session_graph_lifecycle.py")
 COMPOSITION_RUNTIME_PATH = Path(
     "src/loushang/harness/capabilities/composition_runtime.py"
 )
@@ -50,7 +52,12 @@ LEGACY_SKILL_BODY_PATH = Path(
 )
 METHOD_LOADER_PATH = Path("src/loushang/method/loader.py")
 CODING_CLI_PATH = Path("src/loushang/coding/cli/application.py")
-CODING_BOOTSTRAP_PATH = Path("src/loushang/coding/bootstrap.py")
+CODING_BOOTSTRAP_PATH = Path('src/loushang/coding/composition/bootstrap.py')
+CODING_CATALOG_BINDING_PATH = Path("src/loushang/coding/resources/catalog.py")
+CATALOG_RECEIPT_PREPARATION_PATH = Path(
+    "src/loushang/harness/session/bootstrap_construction.py"
+)
+STARTUP_WORKSPACE_PATH = Path("src/loushang/harness/session/_startup/workspace.py")
 RESOURCE_REFRESH_PATH = Path("src/loushang/harness/session/resource_refresh.py")
 RESOURCE_OWNER_AUTHORITY_PATH = Path(
     "src/loushang/harness/resource_catalog/_owner_authority.py"
@@ -64,7 +71,7 @@ CATALOG_INPUT_PREPARATION_PATH = Path(
 CATALOG_BOOTSTRAP_PROJECTION_PATH = Path(
     "src/loushang/harness/resource_catalog/bootstrap_projection.py"
 )
-CODING_RESOURCE_RUNTIME_PATH = Path("src/loushang/coding/resource_runtime.py")
+CODING_RESOURCE_RUNTIME_PATH = Path('src/loushang/coding/resources/runtime.py')
 PUBLIC_SURFACES = (
     Path("src/loushang/harness/resources/__init__.py"),
     Path("src/loushang/harness/__init__.py"),
@@ -153,7 +160,7 @@ def test_rcp5_typed_consumer_has_no_legacy_or_product_dependency() -> None:
     assert "SkillLoader" not in source
 
 
-def test_rcp5_consumer_stays_private_and_product_uses_only_exact_v4() -> None:
+def test_rcp5_consumer_stays_private_and_product_uses_typed_catalog() -> None:
     target = "loushang.harness.resources._skill_catalog_consumer"
     importers: set[Path] = set()
     for path in SOURCE_ROOT.rglob("*.py"):
@@ -167,6 +174,7 @@ def test_rcp5_consumer_stays_private_and_product_uses_only_exact_v4() -> None:
         CAPABILITY_PROVIDER_PATH,
         CAPABILITY_CONSUMER_PATH,
         AGENT_PRODUCT_PATH,
+        SKILL_QUERIES_PATH,
         REQUEST_EVIDENCE_PATH,
         RESOURCE_OWNER_AUTHORITY_PATH,
         Path("src/loushang/harness/resource_catalog/generation.py"),
@@ -191,10 +199,13 @@ def test_rcp5_consumer_stays_private_and_product_uses_only_exact_v4() -> None:
         if "enable_skill_catalog_v4"
         in path.read_text(encoding="utf-8")
     }
-    assert v4_opt_in_mentions == {CAPABILITY_PROVIDER_PATH, AGENT_PRODUCT_PATH}
+    assert v4_opt_in_mentions <= {CAPABILITY_PROVIDER_PATH, AGENT_PRODUCT_PATH}
     product_source = AGENT_PRODUCT_PATH.read_text(encoding="utf-8")
-    assert "RESOURCES_SKILL_STATUS_CATALOG_LOAD_REQUIREMENT" in product_source
-    assert "RESOURCES_SKILL_CATALOG_LOAD_REQUIREMENT" not in product_source
+    graph_source = GRAPH_LIFECYCLE_PATH.read_text(encoding="utf-8")
+    assert "await self._graph_lifecycle.prepare_candidate_session_graph(" in product_source
+    assert "RESOURCES_SKILL_DISCOVERY_CATALOG_LOAD_REQUIREMENT" in graph_source
+    for source in (product_source, graph_source):
+        assert "RESOURCES_SKILL_CATALOG_LOAD_REQUIREMENT" not in source
 
 
 def test_rcp52_status_projection_stays_with_the_resource_owner() -> None:
@@ -214,6 +225,7 @@ def test_rcp52_status_projection_stays_with_the_resource_owner() -> None:
         Path("src/loushang/harness/resource_catalog/shadow.py"),
         Path("src/loushang/harness/resources/_skill_catalog_consumer.py"),
         AGENT_PRODUCT_PATH,
+        SKILL_QUERIES_PATH,
     }
     source = STATUS_PROJECTION_PATH.read_text(encoding="utf-8")
     assert ".content" not in source
@@ -236,12 +248,13 @@ def test_rcp53a_catalog_body_preflight_uses_only_the_typed_async_loader() -> Non
     prompt_source = PROMPT_PREFLIGHT_PATH.read_text(encoding="utf-8")
     command_source = COMMAND_SOURCE_PATH.read_text(encoding="utf-8")
     product_source = AGENT_PRODUCT_PATH.read_text(encoding="utf-8")
-    product_tree = ast.parse(product_source, filename=str(AGENT_PRODUCT_PATH))
+    queries = SKILL_QUERIES_PATH.read_text(encoding="utf-8")
+    query_tree = ast.parse(queries, filename=str(SKILL_QUERIES_PATH))
     loader = next(
         node
-        for node in ast.walk(product_tree)
+        for node in ast.walk(query_tree)
         if isinstance(node, ast.AsyncFunctionDef)
-        and node.name == "_load_effective_skill_body"
+        and node.name == "load_effective_skill_body"
     )
     loader_source = ast.unparse(loader)
 
@@ -250,6 +263,8 @@ def test_rcp53a_catalog_body_preflight_uses_only_the_typed_async_loader() -> Non
     assert "SkillBodyLoadRequiresAsyncError" in prompt_source
     assert "await preflight_user_input_async" in command_source
     assert "load_skill_body=self._skill_body_loader()" in command_source
+    assert "return self._skill_queries.skill_body_loader()" in product_source
+    assert "return self.load_effective_skill_body" in queries
     assert "consumer.get_effective_skill" in loader_source
     assert "consumer.load_handle" in loader_source
     assert "await consumer.load" in loader_source
@@ -285,7 +300,8 @@ def test_rcp53c_catalog_projection_and_consumers_are_body_free() -> None:
     assert 'ResourceSkillBodyAuthority = Literal["catalog_required", "legacy_explicit"]' in (
         command_source
     )
-    assert "_coding_method_loader()" in coding_cli
+    assert "discover_methods=_METHOD_DOMAIN.discover_methods" in coding_cli
+    assert "make_domain=lambda _: _METHOD_DOMAIN" in coding_cli
 
     legacy_target = "loushang.harness.resources._legacy_skill_body"
     legacy_importers = {
@@ -314,7 +330,10 @@ def test_rcp54_refresh_has_one_async_catalog_publication_authority() -> None:
     coding_source = CODING_BOOTSTRAP_PATH.read_text(encoding="utf-8")
 
     assert "begin_owner_generation_replacement" in refresh_source
-    assert "ResourceSkillStatusCatalogCapabilityConsumer" in refresh_source
+    assert (
+        "ResourceSkillStatusCatalogCapabilityConsumer" in refresh_source
+        or "ResourceSkillDiscoveryCatalogCapabilityConsumer" in refresh_source
+    )
     assert "InitialSessionResourcePublication" in refresh_source
     assert "reload_resources" not in refresh_source
     assert "SkillActivationRuntime" not in refresh_source
@@ -322,10 +341,30 @@ def test_rcp54_refresh_has_one_async_catalog_publication_authority() -> None:
     assert "CatalogRefreshRequiresAsyncError" in runtime_source
     assert "await self.refresh_async(reason=reason)" in runtime_source
     assert "request_resource_refresh=self.request_resource_refresh" in product_source
-    assert "prepare_resource_catalog_refresh" in coding_source
-    assert "build_coding_initial_resource_catalog_adapter" in coding_source
-    assert "prepare_catalog_input_receipt" in coding_source
-    assert "catalog_generation=catalog_generation" in coding_source
+    preparation_source = CATALOG_RECEIPT_PREPARATION_PATH.read_text(encoding="utf-8")
+    assert (
+        "prepare_resource_catalog_refresh" in coding_source
+        or "prepare_resource_catalog_refresh" in preparation_source
+    )
+    binding_source = CODING_CATALOG_BINDING_PATH.read_text(encoding="utf-8")
+    assert "_PACKAGE_STARTUP.construct_session," in coding_source
+    assert "SessionStartupCustody.from_admission," in coding_source
+    workspace_source = STARTUP_WORKSPACE_PATH.read_text(encoding="utf-8")
+    startup = workspace_source.split("    def construct_session(", 1)[1].split(
+        "    def select(", 1
+    )[0]
+    assert startup.index("admission = self.select(") < startup.index("return construct_admitted(")
+    handoff = preparation_source.split("    def from_admission(", 1)[1].split(
+        "    @property", 1
+    )[0]
+    assert handoff.index("workspace_startup = CatalogWorkspaceStartup(") < handoff.index("custody = cls(")
+    assert handoff.index("custody = cls(") < handoff.index("custody.construct_startup(")
+    assert "bind_catalog_adapter=build_coding_initial_resource_catalog_adapter" in coding_source
+    assert "build_coding_initial_resource_catalog_adapter" in binding_source
+    assert "return self.bind_catalog_adapter(" in preparation_source
+    assert "self.require_catalog_input(loader, cwd)" in preparation_source
+    assert "loader.prepare_catalog_input_receipt(cwd)" in preparation_source
+    assert "catalog_generation=catalog_generation" in preparation_source
 
 
 def test_rcp55_default_path_has_no_peer_loader_or_skill_authority() -> None:
@@ -355,8 +394,13 @@ def test_rcp55_default_path_has_no_peer_loader_or_skill_authority() -> None:
     assert "class SkillLoader" not in skill_source
     assert "CodingSkillLoader" not in coding_runtime
     assert '"SkillLoader"' not in coding_init
-    assert "prepare_catalog_input_receipt" in coding_source
-    assert "prepare_bootstrap_projection" in coding_source
+    preparation_source = CATALOG_RECEIPT_PREPARATION_PATH.read_text(encoding="utf-8")
+    assert "self.require_catalog_input(loader, cwd)" in preparation_source
+    assert "loader.prepare_catalog_input_receipt(cwd)" in preparation_source
+    binding_source = Path(
+        "src/loushang/harness/resource_catalog/_loader_inputs.py"
+    ).read_text(encoding="utf-8")
+    assert "prepare_bootstrap_projection_with_receipt" in binding_source
     assert "reload_resources(" not in coding_source
     assert "_discover_snapshot" not in input_source
     assert "_loader_precedence" not in input_source

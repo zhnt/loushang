@@ -21,7 +21,13 @@ from ._files import (
     _check_deadline,
     _on_event_loop,
 )
-from .contracts import _HEX32, _HEX64, ManagedContractError, _match
+from .contracts import (
+    _HEX32,
+    _HEX64,
+    _MAX_MANAGED_LOG_TAIL,
+    ManagedContractError,
+    _match,
+)
 from .paths import LIFECYCLE_LOG_NAMES, MANAGED_LOG_DIRECTORY_NAMES
 from .storage_budget import ManagedStorageAllocationV1, ManagedStorageBudgetV1
 
@@ -217,7 +223,7 @@ class ManagedLifecycleLogV1:
         remaining visible frame is validated before returning any records.
         This neither creates a missing lock nor binds, repairs or rotates files.
         """
-        if type(limit) is not int or not 1 <= limit <= 100:
+        if type(limit) is not int or not 1 <= limit <= _MAX_MANAGED_LOG_TAIL:
             raise ManagedContractError()
         _check_deadline(deadline)
         if _on_event_loop():

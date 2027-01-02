@@ -1,0 +1,60 @@
+"""Trusted server configuration, not a client task-upload API."""
+
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass
+from pathlib import Path
+
+from loushang.apphost.integrations._foreground_launch import (
+    admit_foreground_repository_task,
+    validate_foreground_goal_deadline,
+    validate_foreground_repository_review,
+)
+from loushang.coding.adapters._goal_repository import (
+    RepositoryDomain,
+    RepositoryProfile,
+)
+from loushang.coding.adapters._goal_repository_task import HostedRepositoryTask
+from loushang.coding.hosted._goal_config import CodingHostedGoalV1
+
+
+@dataclass(frozen=True, slots=True)
+class CodingHostedRepositoryGoalV1(CodingHostedGoalV1):
+    """Reviewer is trusted bounded async pure assessment: no I/O or owned resources.
+
+    It receives isolated JSON values and returns decision/reason/coverage/findings.
+    Normal return, exception and completed cancellation leave no retained effects.
+    This is a host code contract, not a sandbox for an untrusted callback.
+    """
+
+    manifest: Path = Path()
+    expected_sha256: str = ""
+    reviewer_id: str = ""
+    reviewer: Callable[[Mapping], Awaitable[dict]] | None = None
+    max_advances: int = 6
+    closeout_reserve_seconds: float = 0.0
+
+    def _validate_deadline(self) -> None:
+        validate_foreground_goal_deadline(
+            self.deadline_seconds, closeout_reserve=self.closeout_reserve_seconds,
+        )
+
+    def __post_init__(self):
+        super(CodingHostedRepositoryGoalV1, self).__post_init__()
+        validate_foreground_repository_review(
+            self.manifest, self.reviewer_id, self.reviewer, max_advances=self.max_advances,
+            advance_limit=6, review_error="bounded async reviewer and at most six commands required",
+        )
+
+    def prepare(self, launch):
+        self.validate_roots(launch)
+        return self._prepare_for_admitted_launch(launch)
+
+    def _prepare_for_admitted_launch(self, launch):
+        task = admit_foreground_repository_task(
+            launch, workspace=self.workspace, data_root=self.data_root,
+            open_task=lambda: HostedRepositoryTask(self.manifest, self.expected_sha256),
+            prepare_repair_turn=RepositoryDomain.prepare_repair_turn,
+        )
+        return RepositoryProfile(task)

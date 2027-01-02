@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from contextlib import AbstractContextManager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from functools import cached_property
 from typing import (
@@ -45,6 +46,7 @@ from loushang.ai.types import (
     Usage,
 )
 from loushang.foundation.json import JSONValue, require_json_value
+from loushang.foundation.reasoning import ThinkingLevel as ThinkingLevel
 
 TDetails = TypeVar("TDetails")
 
@@ -56,7 +58,6 @@ class _AfterToolCallDetailsUnset:
 _AFTER_TOOL_CALL_DETAILS_UNSET = _AfterToolCallDetailsUnset()
 
 ToolExecutionMode: TypeAlias = Literal["sequential", "parallel"]
-ThinkingLevel: TypeAlias = Literal["off", "minimal", "low", "medium", "high", "xhigh"]
 AgentToolCall: TypeAlias = ToolCall
 
 
@@ -580,6 +581,16 @@ class AfterToolCallContext:
     hook_details: JSONValue = None
 
 
+@dataclass(frozen=True, eq=False)
+class ToolRun:
+    """One Agent invocation. Tools may observe steering, never consume input."""
+
+    steering_pending: Callable[[], bool]
+
+
+current_tool_run: ContextVar[ToolRun | None] = ContextVar("current_tool_run", default=None)
+
+
 @dataclass(frozen=True, kw_only=True)
 class AgentLoopConfig:
     model: Model
@@ -587,6 +598,7 @@ class AgentLoopConfig:
     call_options: CallOptions = field(default_factory=CallOptions)
     transform_context: TransformContextFn | None = None
     get_mailbox_messages: Callable[[], Awaitable[list[AgentMessage]]] | None = None
+    tool_run: ToolRun | None = None
     get_steering_messages: Callable[[], Awaitable[list[AgentMessage]]] | None = None
     get_follow_up_messages: Callable[[], Awaitable[list[AgentMessage]]] | None = None
     tool_execution: ToolExecutionMode = "parallel"
@@ -625,7 +637,7 @@ class AgentState:
         self,
         system_prompt: str,
         model: Model,
-        thinking_level: ThinkingLevel,
+        thinking_level: ThinkingLevel | None,
         tools: list[AgentTool[Any]] | None = None,
         messages: list[AgentMessage] | None = None,
         is_streaming: bool = False,
@@ -680,6 +692,8 @@ class AgentRunOptions:
 
 @dataclass(frozen=True)
 class AgentOptions:
+    deferred_tool_results: bool = field(default=False, kw_only=True)
+    deferred_tool_timeout: float | None = field(default=None, kw_only=True)
     initial_state: AgentState | dict[str, Any] | object | None = None
     convert_to_llm: ConvertToLlmFn | None = None
     transform_context: TransformContextFn | None = None

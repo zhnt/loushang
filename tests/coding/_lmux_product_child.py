@@ -1,7 +1,7 @@
 """Fixed installed managed-child composition for first-use tests only.
 
 Accept only the production invocation/session-root/control-descriptor arguments.
-The test parent precreates a private observations directory in its workspace.
+The test parent precreates a private observations directory under its Host root.
 No dynamic provider/module/executable selection is exposed to production.
 """
 
@@ -14,11 +14,12 @@ import sys
 from dataclasses import replace
 from pathlib import Path
 
+# Bind before the fixed parent replaces the process module attribute.
+from loushang.coding.hosted.managed.process import coding_managed_process_request
+
 
 def request_factory(invocation, descriptor, *, executable, environment, session_root=None, admission_diagnostic=False):
     """Keep original launch facts; select only this fixed, frozen test entry."""
-    from loushang.coding.managed_process import coding_managed_process_request
-
     original = coding_managed_process_request(
         invocation, descriptor, executable=executable,
         environment=environment, session_root=session_root,
@@ -31,7 +32,7 @@ def request_factory(invocation, descriptor, *, executable, environment, session_
 
 def main(arguments=None):
     from loushang.apphost.managed.invocation import ManagedChildInvocationV1
-    from loushang.coding import managed_process
+    from loushang.coding.hosted.managed import process as managed_process
 
     arguments = list(sys.argv[1:] if arguments is None else arguments)
     diagnostic = len(arguments) == 4 and arguments[-1] == "--admission-diagnostic"
@@ -43,7 +44,7 @@ def main(arguments=None):
     if not origin.is_relative_to(Path(sys.prefix).resolve()):
         raise ValueError("fixed child must use its measured installation")
     invocation = ManagedChildInvocationV1.from_json(arguments[0])
-    root = Path(invocation.service.workspace) / "lmux-test-observations"
+    root = Path(invocation.service.host_root) / "lmux-test-observations"
     info = root.lstat()
     if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid()
             or info.st_mode & 0o077 or root.resolve() != root):

@@ -85,6 +85,10 @@ class CompactionResult:
         }
 
 
+class NothingToCompact(RuntimeError):
+    """The retention policy covers all messages in the current branch."""
+
+
 class CompactionAborted(RuntimeError):
     """A Product hook deliberately stopped compaction before commit."""
 
@@ -611,7 +615,7 @@ class AgentTranscriptCompactionRuntime:
             not preparation.messages_to_summarize
             and not preparation.turn_prefix_messages
         ):
-            raise RuntimeError("Nothing to compact (session too small)")
+            raise NothingToCompact("Nothing to compact (session too small)")
 
         result: CompactionResult | None = None
         from_hook = False

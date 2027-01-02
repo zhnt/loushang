@@ -11,33 +11,29 @@ from types import SimpleNamespace
 
 import pytest
 
-from loushang.coding import package_product_worker_history_stage_v2 as stage_module
-from loushang.coding.package_product_worker_history_prepared_v2 import (
-    CodingWorkerPreparedProductCutoverV2,
+import loushang.harness.package_product.worker.posix.history as history_owner
+from loushang.harness.journal._rooted_io import RootedFile, RootedFileIO
+from loushang.harness.package_product._linux_worker_history import (
+    _PRODUCT_HISTORY_CUTOVER,
+    CodingPosixWorkerGcHistoryAuthority,
 )
-from loushang.coding.package_product_worker_history_retention import (
-    _known_worker_state_name,
+from loushang.harness.package_product.product_local_wheel_runtime import (
+    PosixLocalWheelProductSessionOwner,
 )
-from loushang.coding.package_product_worker_history_stage_v2 import (
+from loushang.harness.package_product.worker.history import posix_proof
+from loushang.harness.worker.history._preparation import (
     CodingWorkerV2PreparationError,
     CodingWorkerV2PreparationIntent,
-    read_coding_worker_v2_preparation,
-    rollback_coding_worker_v2_preparation,
-    stage_coding_worker_v2_preparation,
 )
-from loushang.coding.package_product_worker_history_v2_names import (
+from loushang.harness.worker.history._prepared import (
+    CodingWorkerPreparedProductCutoverV2,
+)
+from loushang.harness.worker.history._v2_names import (
     NO_EFFECT_ARCHIVE_NAME,
     PREPARATION_INTENT_NAME,
     PREPARATION_STATE_NAMES,
     PRODUCT_OWNER_INDEX_NAME,
     semantic_base_name,
-)
-from loushang.coding.package_product_worker_posix_gc_history import (
-    CodingPosixWorkerGcHistoryAuthority,
-)
-from loushang.harness.journal._rooted_io import RootedFile, RootedFileIO
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    PosixLocalWheelProductSessionOwner,
 )
 from tests.coding.test_package_product_worker_history_prepared_v2 import _sources
 
@@ -74,14 +70,14 @@ def test_v2_preparation_round_trips_and_rolls_back_exact_artifacts(
 ) -> None:
     prepared = _prepared()
     with _rooted(tmp_path) as rooted:
-        intent = stage_coding_worker_v2_preparation(rooted, prepared=prepared)
+        intent = _PRODUCT_HISTORY_CUTOVER.stage_under_guard(rooted, prepared=prepared)
         assert CodingWorkerV2PreparationIntent.from_bytes(intent.to_bytes()) == intent
         assert set(PREPARATION_STATE_NAMES).issubset(set(os.listdir(tmp_path)))
-        assert read_coding_worker_v2_preparation(rooted) == prepared
-        assert stage_coding_worker_v2_preparation(rooted, prepared=prepared) == intent
-        assert rollback_coding_worker_v2_preparation(rooted)
-        assert read_coding_worker_v2_preparation(rooted) is None
-        assert not rollback_coding_worker_v2_preparation(rooted)
+        assert _PRODUCT_HISTORY_CUTOVER.read_under_guard(rooted) == prepared
+        assert _PRODUCT_HISTORY_CUTOVER.stage_under_guard(rooted, prepared=prepared) == intent
+        assert _PRODUCT_HISTORY_CUTOVER.rollback_under_guard(rooted)
+        assert _PRODUCT_HISTORY_CUTOVER.read_under_guard(rooted) is None
+        assert not _PRODUCT_HISTORY_CUTOVER.rollback_under_guard(rooted)
     assert not any(name in PREPARATION_STATE_NAMES for name in os.listdir(tmp_path))
 
 
@@ -101,26 +97,26 @@ def test_v2_preparation_resumes_partial_stage_and_refuses_changed_bytes(
         with monkeypatch.context() as interrupted_write:
             interrupted_write.setattr(RootedFile, "create_new", fail_once)
             with pytest.raises(OSError, match="preparation pause"):
-                stage_coding_worker_v2_preparation(rooted, prepared=prepared)
+                _PRODUCT_HISTORY_CUTOVER.stage_under_guard(rooted, prepared=prepared)
         assert (tmp_path / PREPARATION_INTENT_NAME).exists()
         with pytest.raises(
             CodingWorkerV2PreparationError,
             match="coding_worker_v2_preparation_incomplete",
         ):
-            read_coding_worker_v2_preparation(rooted)
-        stage_coding_worker_v2_preparation(rooted, prepared=prepared)
+            _PRODUCT_HISTORY_CUTOVER.read_under_guard(rooted)
+        _PRODUCT_HISTORY_CUTOVER.stage_under_guard(rooted, prepared=prepared)
         changed = tmp_path / interrupted
         changed.write_bytes(changed.read_bytes() + b" ")
         with pytest.raises(
             CodingWorkerV2PreparationError,
             match="coding_worker_v2_preparation_changed",
         ):
-            read_coding_worker_v2_preparation(rooted)
+            _PRODUCT_HISTORY_CUTOVER.read_under_guard(rooted)
         with pytest.raises(
             CodingWorkerV2PreparationError,
             match="coding_worker_v2_preparation_changed",
         ):
-            rollback_coding_worker_v2_preparation(rooted)
+            _PRODUCT_HISTORY_CUTOVER.rollback_under_guard(rooted)
 
 
 def test_v2_preparation_resumes_partial_rollback(
@@ -138,23 +134,23 @@ def test_v2_preparation_resumes_partial_rollback(
         original_unlink(self, identity)
 
     with _rooted(tmp_path) as rooted:
-        stage_coding_worker_v2_preparation(rooted, prepared=prepared)
+        _PRODUCT_HISTORY_CUTOVER.stage_under_guard(rooted, prepared=prepared)
         with monkeypatch.context() as paused:
             paused.setattr(RootedFile, "unlink_owned", stop_after_one)
             with pytest.raises(OSError, match="rollback pause"):
-                rollback_coding_worker_v2_preparation(rooted)
+                _PRODUCT_HISTORY_CUTOVER.rollback_under_guard(rooted)
         assert (tmp_path / PREPARATION_INTENT_NAME).exists()
-        assert rollback_coding_worker_v2_preparation(rooted)
-        assert read_coding_worker_v2_preparation(rooted) is None
+        assert _PRODUCT_HISTORY_CUTOVER.rollback_under_guard(rooted)
+        assert _PRODUCT_HISTORY_CUTOVER.read_under_guard(rooted) is None
 
 
 def test_v2_preparation_refuses_unbound_no_effect_archive(tmp_path: Path) -> None:
     with _rooted(tmp_path) as rooted:
-        stage_coding_worker_v2_preparation(rooted, prepared=_prepared())
+        _PRODUCT_HISTORY_CUTOVER.stage_under_guard(rooted, prepared=_prepared())
         rooted.sibling(NO_EFFECT_ARCHIVE_NAME).create_new(b"{}")
         for operation in (
-            lambda: read_coding_worker_v2_preparation(rooted),
-            lambda: rollback_coding_worker_v2_preparation(rooted),
+            lambda: _PRODUCT_HISTORY_CUTOVER.read_under_guard(rooted),
+            lambda: _PRODUCT_HISTORY_CUTOVER.rollback_under_guard(rooted),
         ):
             with pytest.raises(
                 CodingWorkerV2PreparationError,
@@ -175,15 +171,15 @@ def test_v2_preparation_refuses_orphan_and_committed_owner(
             CodingWorkerV2PreparationError,
             match="coding_worker_v2_orphan_preparation",
         ):
-            stage_coding_worker_v2_preparation(rooted, prepared=prepared)
+            _PRODUCT_HISTORY_CUTOVER.stage_under_guard(rooted, prepared=prepared)
         orphan.unlink()
-        stage_coding_worker_v2_preparation(rooted, prepared=prepared)
+        _PRODUCT_HISTORY_CUTOVER.stage_under_guard(rooted, prepared=prepared)
         rooted.sibling(PRODUCT_OWNER_INDEX_NAME).create_new(b"{}")
         with pytest.raises(
             CodingWorkerV2PreparationError,
             match="coding_worker_v2_owner_already_present",
         ):
-            rollback_coding_worker_v2_preparation(rooted)
+            _PRODUCT_HISTORY_CUTOVER.rollback_under_guard(rooted)
 
 
 def test_product_staging_and_rollback_hold_one_runtime_gc_custody(
@@ -242,22 +238,22 @@ def test_product_staging_and_rollback_hold_one_runtime_gc_custody(
     )
 
     def prepare(
-        _product: object, **_kwargs: object
+        _bindings: object, _product: object, **_kwargs: object
     ) -> CodingWorkerPreparedProductCutoverV2:
         assert calls == ["runtime-enter", "gc-enter"]
         return prepared
 
     monkeypatch.setattr(
-        stage_module,
-        "_prepare_coding_product_worker_history_cutover_under_guard",
+        history_owner,
+        "prepare_history_cutover_under_guard",
         prepare,
     )
-    intent = stage_module.stage_coding_product_worker_v2_preparation(
+    intent = _PRODUCT_HISTORY_CUTOVER.stage(
         product, first_retained_generations=(1, 1, 1, 1, 1)
     )
     assert intent.index_digest
     assert calls == ["runtime-enter", "gc-enter", "gc-exit", "runtime-exit"]
-    assert stage_module.rollback_coding_product_worker_v2_preparation(product)
+    assert _PRODUCT_HISTORY_CUTOVER.rollback(product)
     assert calls == [
         "runtime-enter",
         "gc-enter",
@@ -277,9 +273,9 @@ def test_product_gc_blocks_staged_v2_artifacts(
 ) -> None:
     prepared = _prepared()
     with _rooted(tmp_path) as rooted:
-        stage_coding_worker_v2_preparation(rooted, prepared=prepared)
-    assert all(_known_worker_state_name(name) for name in PREPARATION_STATE_NAMES)
-    assert _known_worker_state_name(PRODUCT_OWNER_INDEX_NAME)
+        _PRODUCT_HISTORY_CUTOVER.stage_under_guard(rooted, prepared=prepared)
+    assert all(posix_proof.known_worker_state_name(name) for name in PREPARATION_STATE_NAMES)
+    assert posix_proof.known_worker_state_name(PRODUCT_OWNER_INDEX_NAME)
     product = object.__new__(PosixLocalWheelProductSessionOwner)
     object.__setattr__(product, "state_root", tmp_path)
     object.__setattr__(product, "policy", SimpleNamespace(product_id="coding"))

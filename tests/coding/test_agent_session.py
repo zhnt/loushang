@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import inspect
 import json
+import sys
 from dataclasses import replace
 from datetime import date
 from types import SimpleNamespace
@@ -13,6 +14,7 @@ import pytest
 from loushang.ai.errors import UnsupportedCapabilityError
 from loushang.ai.event_stream.stream import AssistantMessageEventStream
 from loushang.ai.model import (
+    AnthropicMessagesConfig,
     Capabilities,
     Endpoint,
     Model,
@@ -75,7 +77,7 @@ def _user_message(text: str) -> UserMessage:
 def test_agent_session_restores_persisted_context_on_init(tmp_path) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     manager = asyncio.run(
         SessionManager.new(session_dir=tmp_path, cwd="/tmp/project", persist=False)
@@ -105,7 +107,10 @@ def test_agent_session_restores_persisted_context_on_init(tmp_path) -> None:
 def test_worker_session_binding_still_rejects_unselected_inputs(tmp_path) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
+    from loushang.harness.session.bootstrap_construction import (
+        CatalogPreparedSessionPlugins,
+    )
 
     manager = asyncio.run(
         SessionManager.new(session_dir=tmp_path, cwd=str(tmp_path), persist=False)
@@ -117,7 +122,7 @@ def test_worker_session_binding_still_rejects_unselected_inputs(tmp_path) -> Non
             AgentSession(
                 agent=Agent(),
                 session_manager=manager,
-                coding_product_worker_ordinary_binding=cast(Any, object()),
+                _catalog_plugin_inputs=CatalogPreparedSessionPlugins(worker=cast(Any, object())),
             )
     finally:
         asyncio.run(manager.dispose_runtime_profile())
@@ -125,15 +130,18 @@ def test_worker_session_binding_still_rejects_unselected_inputs(tmp_path) -> Non
 
 def test_product_capability_route_rejects_unselected_runtime_package(tmp_path) -> None:
     from loushang.agent import Agent
-    from loushang.coding._capability_plugin_composition import (
+    from loushang.coding.composition.capability_plugins import (
         CodingCapabilityPluginCompositionAssembly,
     )
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.package_product.product_runtime import (
         PackageProductRuntimeBindingV1,
     )
     from loushang.harness.resources.plugins import PluginRuntimeResolution
+    from loushang.harness.session.bootstrap_construction import (
+        CatalogPreparedSessionPlugins,
+    )
 
     manager = asyncio.run(
         SessionManager.new(session_dir=tmp_path, cwd=str(tmp_path), persist=False)
@@ -162,8 +170,9 @@ def test_product_capability_route_rejects_unselected_runtime_package(tmp_path) -
             AgentSession(
                 agent=Agent(),
                 session_manager=manager,
-                coding_capability_plugin_assembly=assembly,
-                coding_base_product_runtime_binding=runtime_binding,
+                _catalog_plugin_inputs=CatalogPreparedSessionPlugins(
+                    capabilities=assembly, runtime=runtime_binding,
+                ),
             )
     finally:
         asyncio.run(manager.dispose_runtime_profile())
@@ -182,7 +191,7 @@ def _usage() -> Usage:
 
 def _assistant_text_message(text: str) -> AssistantMessage:
     return AssistantMessage(
-        endpoint="test-endpoint",
+        endpoint="anthropic-messages",
         role="assistant",
         content=[TextPart(type="text", text=text)],
         api="anthropic-messages",
@@ -203,7 +212,7 @@ def test_agent_session_composes_existing_transform_with_extension_context_withou
 
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.extensions.agent import (
         ContextResult,
         ExtensionRunner,
@@ -267,7 +276,7 @@ def test_agent_session_binds_extension_runtime_state_context_methods(tmp_path) -
 
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.extensions.agent import ExtensionRunner, LoadedExtension
 
     runner = ExtensionRunner(
@@ -313,8 +322,12 @@ def _model() -> Model:
         name="Faux",
         provider="faux",
         endpoint="anthropic-messages",
+        api="anthropic-messages",
+        adapter=AnthropicMessagesConfig(thinking_mode="adaptive"),
         capabilities=Capabilities(
             reasoning=True,
+            reasoning_required=False,
+            reasoning_efforts=("low", "medium", "high", "xhigh", "max"),
             input=("text",),
             context_window=128000,
             max_tokens=4096,
@@ -368,7 +381,7 @@ def _stream_with_assistant_message(
 def test_agent_session_prompt_persists_messages_and_forwards_events(tmp_path) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     event_types: list[str] = []
 
@@ -407,7 +420,7 @@ def test_agent_session_abort_mid_stream_cleans_run_state_and_keeps_queued_messag
 ) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     event_types: list[str] = []
     stream_started = asyncio.Event()
@@ -427,7 +440,7 @@ def test_agent_session_abort_mid_stream_cleans_run_state_and_keeps_queued_messag
                 {
                     "type": "error",
                     "error": AssistantMessage(
-                        endpoint="test-endpoint",
+                        endpoint="anthropic-messages",
                         role="assistant",
                         content=[TextPart(type="text", text="")],
                         api="anthropic-messages",
@@ -479,7 +492,7 @@ def test_persisted_session_abort_tool_then_prompt_and_resume_keeps_revision_chai
     from loushang.agent.types import AgentToolResult
     from loushang.ai.types import ToolResultMessage
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.tools.core import ToolDefinition
     from loushang.harness.tools.execution import direct_execution
     from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
@@ -513,7 +526,7 @@ def test_persisted_session_abort_tool_then_prompt_and_resume_keeps_revision_chai
         if text == "use tool":
             return _stream_with_assistant_message(
                 AssistantMessage(
-                    endpoint="test-endpoint",
+                    endpoint="anthropic-messages",
                     role="assistant",
                     content=[
                         ToolCall(
@@ -611,7 +624,7 @@ def test_agent_session_prompt_reports_preflight_before_stream_finishes(
 ) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     events: list[str] = []
     release = asyncio.Event()
@@ -655,7 +668,7 @@ def test_agent_session_prompt_expands_preflight_references_and_records_unresolve
 
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.diagnostics import DiagnosticsService
     from loushang.harness.resources.types import (
         PromptFragmentDescriptor,
@@ -729,7 +742,7 @@ def test_agent_session_slash_prefix_deploy_consumes_extension_command_without_pr
 
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.extensions.agent import (
         ExtensionRunner,
         LoadedExtension,
@@ -784,7 +797,7 @@ def test_agent_session_input_hook_transforms_before_prompt_preflight(tmp_path) -
 
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.extensions.agent import (
         ExtensionRunner,
         InputEventResult,
@@ -852,7 +865,7 @@ def test_agent_session_input_hook_can_handle_prompt_without_model_call(
 
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.extensions.agent import (
         ExtensionRunner,
         InputEventResult,
@@ -900,7 +913,7 @@ def test_agent_session_extension_command_runs_before_input_hook(tmp_path) -> Non
 
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.extensions.agent import (
         ExtensionRunner,
         LoadedExtension,
@@ -951,7 +964,7 @@ def test_agent_session_input_hook_transform_to_extension_command_is_plain_prompt
 
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.extensions.agent import (
         ExtensionRunner,
         InputEventResult,
@@ -1009,7 +1022,7 @@ def test_agent_session_forwards_agent_lifecycle_events_to_extensions(tmp_path) -
     from loushang.agent import Agent
     from loushang.ai.types import ToolResultMessage
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.extensions.agent import ExtensionRunner, LoadedExtension
 
     seen: list[tuple[object, ...]] = []
@@ -1096,7 +1109,7 @@ def test_agent_session_forwards_message_and_tool_execution_events_to_extensions(
     from loushang.agent.types import AgentToolResult
     from loushang.ai.types import TextPart
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.extensions.agent import ExtensionRunner, LoadedExtension
 
     seen: list[tuple[object, ...]] = []
@@ -1172,7 +1185,7 @@ def test_agent_session_records_tool_execution_error_diagnostic_with_correlation(
     from loushang.agent.types import AgentToolResult
     from loushang.ai.types import TextPart
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.diagnostics import DiagnosticsQuery, DiagnosticsService
 
     async def scenario() -> DiagnosticsService:
@@ -1214,7 +1227,7 @@ def test_agent_session_applies_before_agent_start_result(tmp_path) -> None:
 
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.extensions.agent import (
         BeforeAgentStartResult,
         ExtensionRunner,
@@ -1291,7 +1304,7 @@ def test_agent_session_extension_hook_ordering_spans_provider_tool_and_agent_end
     from loushang.agent import Agent
     from loushang.agent.types import AgentToolResult
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.extensions.agent import (
         ExtensionRunner,
         InputEventResult,
@@ -1329,7 +1342,7 @@ def test_agent_session_extension_hook_ordering_spans_provider_tool_and_agent_end
         assert options is not None
         return _stream_with_assistant_message(
             AssistantMessage(
-                endpoint="test-endpoint",
+                endpoint="anthropic-messages",
                 role="assistant",
                 content=[
                     ToolCall(
@@ -1426,7 +1439,7 @@ def test_agent_session_execute_bash_uses_extension_user_bash_result(
 
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.extensions.agent import ExtensionRunner, LoadedExtension
 
     seen: list[tuple[object, object, object]] = []
@@ -1481,15 +1494,15 @@ def test_agent_session_execute_bash_uses_extension_user_bash_operations(
 
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
-    from loushang.coding.tool_pack import (
-        register_coding_builtin_tools as register_builtin_tools,
-    )
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.extensions.agent import ExtensionRunner, LoadedExtension
     from loushang.harness.tools.workspace.registry import (
         WorkspaceToolRegistry as ToolRegistry,
     )
     from loushang.harness.workspace.exec import ExecOutputChunk, ExecRequest, ExecResult
+    from tests.coding.workspace_tool_support import (
+        register_coding_fixture_tools as register_builtin_tools,
+    )
 
     class RecordingOperations:
         def __init__(self) -> None:
@@ -1558,7 +1571,7 @@ def test_agent_session_steer_rejects_extension_command_without_executing(
 
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.extensions.agent import (
         ExtensionRunner,
         LoadedExtension,
@@ -1607,7 +1620,7 @@ def test_agent_session_follow_up_rejects_extension_command_without_executing(
 
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.extensions.agent import (
         ExtensionRunner,
         LoadedExtension,
@@ -1654,7 +1667,7 @@ def test_agent_session_get_commands_aggregates_extension_prompt_and_skill_source
 
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.extensions.agent import (
         ExtensionRunner,
         LoadedExtension,
@@ -1764,7 +1777,7 @@ def test_agent_session_list_commands_hides_disabled_skills_but_keeps_explicit_on
 
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.resources.types import (
         ResourceBundle,
         SkillDescriptor,
@@ -1808,7 +1821,7 @@ def test_agent_session_execute_command_async_dispatches_extension_command(
 
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.extensions.agent import (
         ExtensionRunner,
         LoadedExtension,
@@ -1862,7 +1875,7 @@ def test_agent_session_extension_command_context_exec_command_uses_exec_service(
 
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.extensions.agent import (
         ExtensionRunner,
         LoadedExtension,
@@ -1953,7 +1966,7 @@ def test_agent_session_execute_command_async_expands_prompt_and_skill_commands(
 
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.resources.types import (
         PromptFragmentDescriptor,
         ResourceBundle,
@@ -2016,7 +2029,7 @@ def test_agent_session_execute_command_async_prefers_extension_over_prompt(
 
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.extensions.agent import (
         ExtensionRunner,
         LoadedExtension,
@@ -2073,7 +2086,7 @@ def test_agent_session_returns_command_argument_completions(tmp_path) -> None:
 
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.extensions.agent import (
         ExtensionRunner,
         LoadedExtension,
@@ -2124,7 +2137,7 @@ def test_agent_session_extension_command_context_wait_for_idle_and_reload(
 
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.extensions.agent import (
         ExtensionRunner,
         LoadedExtension,
@@ -2177,7 +2190,7 @@ def test_agent_session_extension_command_context_navigate_tree(tmp_path) -> None
 
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.extensions.agent import (
         ExtensionRunner,
         LoadedExtension,
@@ -2204,7 +2217,7 @@ def test_agent_session_extension_command_context_navigate_tree(tmp_path) -> None
         await manager.append_message(_user_message("second"))
         old_leaf_id = manager.get_leaf_id()
         session = AgentSession(
-            agent=Agent(),
+            agent=Agent(initial_state={"model": _model()}),
             session_manager=manager,
             extension_runner=ExtensionRunner(
                 [
@@ -2243,7 +2256,7 @@ def test_agent_session_execute_command_async_records_errors(tmp_path) -> None:
 
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.diagnostics import DiagnosticsService
     from loushang.harness.extensions.agent import (
         ExtensionRunner,
@@ -2305,7 +2318,7 @@ def test_agent_session_execute_command_async_returns_none_for_unknown_command(
 ) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.diagnostics import DiagnosticsService
 
     manager = asyncio.run(
@@ -2334,7 +2347,7 @@ def test_agent_session_execute_command_async_keeps_resource_diagnostic_for_unres
 
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.diagnostics import DiagnosticsService
     from loushang.harness.resources.types import ResourceBundle
 
@@ -2361,7 +2374,7 @@ def test_agent_session_get_commands_includes_all_extension_commands(tmp_path) ->
 
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.extensions.agent import (
         ExtensionRunner,
         LoadedExtension,
@@ -2409,7 +2422,7 @@ def test_agent_session_get_commands_includes_all_extension_commands(tmp_path) ->
 def test_agent_session_lists_user_messages_for_forking(tmp_path) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.conversation import CommandExecutionRecord
 
     manager = asyncio.run(
@@ -2431,7 +2444,7 @@ def test_agent_session_lists_user_messages_for_forking(tmp_path) -> None:
     )
     second_id = asyncio.run(manager.append_message(_user_message("second")))
 
-    session = AgentSession(agent=Agent(), session_manager=manager)
+    session = AgentSession(agent=Agent(initial_state={"model": _model()}), session_manager=manager)
 
     assert session.get_user_messages_for_forking() == [
         {"entry_id": first_id, "text": "first"},
@@ -2446,7 +2459,7 @@ def test_agent_session_lists_user_messages_for_forking(tmp_path) -> None:
 def test_agent_session_exposes_last_assistant_text(tmp_path) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     session = AgentSession(
         agent=Agent(),
@@ -2464,7 +2477,7 @@ def test_agent_session_exposes_last_assistant_text(tmp_path) -> None:
 def test_agent_session_exposes_recent_assistant_texts_newest_first(tmp_path) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     session = AgentSession(
         agent=Agent(),
@@ -2487,7 +2500,7 @@ def test_agent_session_exposes_recent_assistant_texts_newest_first(tmp_path) -> 
 def test_agent_session_exposes_standard_state_properties(tmp_path) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     manager = asyncio.run(
         SessionManager.new(session_dir=tmp_path, cwd="/tmp/project", persist=True)
@@ -2517,7 +2530,7 @@ def test_agent_session_exposes_standard_state_properties(tmp_path) -> None:
 def test_agent_session_steer_then_continue_persists_follow_on_turn(tmp_path) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     prompts: list[str] = []
     queue_updates: list[tuple[list[str], list[str]]] = []
@@ -2561,7 +2574,7 @@ def test_agent_session_exposes_standard_queue_accessors_and_clear_queue(
 ) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     session = AgentSession(
         agent=Agent(),
@@ -2601,7 +2614,7 @@ def test_agent_session_removes_visible_queue_when_queued_user_message_starts(
 ) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     session = AgentSession(
         agent=Agent(),
@@ -2639,7 +2652,7 @@ def test_agent_session_removes_visible_queue_when_queued_user_message_starts(
 def test_agent_session_follow_up_and_state_snapshot(tmp_path) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession, RunState
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     agent = Agent(
         initial_state={"system_prompt": "", "model": _model(), "thinking_level": "off"}
@@ -2667,7 +2680,7 @@ def test_agent_session_follow_up_and_state_snapshot(tmp_path) -> None:
 def test_agent_session_set_model_and_thinking_level_persist_to_store(tmp_path) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession, ModelSelection
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     agent = Agent(
         initial_state={"system_prompt": "", "model": _model(), "thinking_level": "off"}
@@ -2682,8 +2695,10 @@ def test_agent_session_set_model_and_thinking_level_persist_to_store(tmp_path) -
         name="Alt",
         provider="alt",
         endpoint="responses",
+        api="openai-responses",
         capabilities=Capabilities(
             reasoning=True,
+            reasoning_efforts=("none", "low", "medium", "high"),
             input=("text",),
             context_window=64000,
             max_tokens=2048,
@@ -2711,7 +2726,7 @@ def test_agent_session_set_model_and_thinking_level_persist_to_store(tmp_path) -
 def test_agent_session_restores_selected_reasoning_level_after_resume(tmp_path) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     async def scenario() -> None:
         manager = await SessionManager.new(
@@ -2755,7 +2770,7 @@ def test_agent_session_rejects_text_only_model_for_image_history_before_commit(
 ) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     image_model = Model(
         id="image-model",
@@ -2821,7 +2836,7 @@ def test_agent_session_rejects_text_only_model_for_image_history_before_commit(
 def test_agent_session_serializes_model_selection_after_active_prompt(tmp_path) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     started = asyncio.Event()
     release = asyncio.Event()
@@ -2887,7 +2902,7 @@ def test_agent_session_serializes_model_selection_after_active_prompt(tmp_path) 
 def test_agent_session_persists_explicit_model_selection_endpoint(tmp_path) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession, ModelSelection
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.model_catalog import ModelCatalog as ModelRegistry
 
     first = _model()
@@ -2933,7 +2948,7 @@ def test_agent_session_persists_explicit_model_selection_endpoint(tmp_path) -> N
 def test_agent_session_cycles_model_and_thinking_level(tmp_path) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession, ModelSelection
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.model_catalog import ModelCatalog as ModelRegistry
 
     first = _model()
@@ -2942,8 +2957,10 @@ def test_agent_session_cycles_model_and_thinking_level(tmp_path) -> None:
         name="Alt",
         provider="alt",
         endpoint="responses",
+        api="openai-responses",
         capabilities=Capabilities(
             reasoning=True,
+            reasoning_efforts=("none", "low", "medium", "high"),
             input=("text",),
             context_window=64000,
             max_tokens=2048,
@@ -2978,7 +2995,7 @@ def test_agent_session_emits_model_select_event_for_async_model_control(
 
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession, ModelSelection
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.extensions.agent import ExtensionRunner, LoadedExtension
     from loushang.harness.model_catalog import ModelCatalog as ModelRegistry
 
@@ -3035,7 +3052,7 @@ def test_agent_session_emits_model_select_event_for_async_model_control(
 def test_agent_session_exposes_standard_model_and_session_mutators(tmp_path) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession, ModelSelection
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.model_catalog import ModelCatalog as ModelRegistry
 
     first = _model()
@@ -3088,7 +3105,7 @@ def test_agent_session_applies_extension_provider_registration(tmp_path) -> None
     from loushang.agent import Agent
     from loushang.ai.model.registry import ModelRegistry as AiModelRegistry
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.extensions.agent import ExtensionAPI, ExtensionRunner
     from loushang.harness.model_catalog import ModelCatalog as ModelRegistry
 
@@ -3210,7 +3227,7 @@ def test_agent_session_rejects_pi_style_extension_provider_config(tmp_path) -> N
     from loushang.agent import Agent
     from loushang.ai.model.registry import ModelRegistry as AiModelRegistry
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.diagnostics import DiagnosticsService
     from loushang.harness.extensions.agent import ExtensionAPI, ExtensionRunner
     from loushang.harness.model_catalog import ModelCatalog as ModelRegistry
@@ -3307,11 +3324,11 @@ def test_agent_session_rejects_pi_style_extension_provider_config(tmp_path) -> N
 
 def test_agent_session_exposes_standard_scoped_models_and_resources(tmp_path) -> None:
     from loushang.agent import Agent
-    from loushang.coding.resource_runtime import (
+    from loushang.coding.resources.runtime import (
         CodingResourceLoader as DefaultResourceLoader,
     )
     from loushang.coding.session import AgentSession, ModelSelection
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.model_catalog import ModelCatalog as ModelRegistry
 
     first = _model()
@@ -3320,8 +3337,10 @@ def test_agent_session_exposes_standard_scoped_models_and_resources(tmp_path) ->
         name="Alt",
         provider="alt",
         endpoint="responses",
+        api="openai-responses",
         capabilities=Capabilities(
             reasoning=True,
+            reasoning_efforts=("none", "low", "medium", "high"),
             input=("text",),
             context_window=64000,
             max_tokens=2048,
@@ -3366,7 +3385,7 @@ def test_agent_session_exposes_standard_scoped_models_and_resources(tmp_path) ->
 def test_agent_session_exposes_pi_style_thinking_and_context_queries(tmp_path) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     session = AgentSession(
         agent=Agent(
@@ -3383,25 +3402,7 @@ def test_agent_session_exposes_pi_style_thinking_and_context_queries(tmp_path) -
     asyncio.run(session.session_manager.append_message(_user_message("hello")))
 
     assert session.supports_thinking() is True
-    assert session.supports_thinking() is True
-    assert session.supports_thinking() is True
-    assert session.supports_thinking() is True
-    assert session.get_available_thinking_levels() == [
-        "off",
-        "minimal",
-        "low",
-        "medium",
-        "high",
-        "xhigh",
-    ]
-    assert session.get_available_thinking_levels() == [
-        "off",
-        "minimal",
-        "low",
-        "medium",
-        "high",
-        "xhigh",
-    ]
+    assert session.get_available_thinking_levels() == ["off", "low", "medium", "high", "xhigh", "max"]
     assert asyncio.run(session.cycle_thinking_level()) == "medium"
     assert session.get_context_usage()["messageCount"] == 1
 
@@ -3420,20 +3421,16 @@ def test_agent_session_exposes_pi_style_thinking_and_context_queries(tmp_path) -
     asyncio.run(session.set_model(non_reasoning))
 
     assert session.supports_thinking() is False
-    assert session.supports_thinking() is False
-    assert session.supports_thinking() is False
-    assert session.supports_thinking() is False
-    assert session.get_available_thinking_levels() == ["off"]
-    assert session.get_available_thinking_levels() == ["off"]
+    assert session.get_available_thinking_levels() == []
     assert asyncio.run(session.cycle_thinking_level()) is None
-    assert session.thinking_level == "off"
+    assert session.thinking_level is None
 
 
 def test_agent_session_exposes_standard_runtime_facades(tmp_path) -> None:
     from loushang.agent import Agent
     from loushang.coding.control import SettingsManager
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     settings = SettingsManager(project_settings_path=tmp_path / "settings.json")
     session = AgentSession(
@@ -3481,7 +3478,7 @@ def test_agent_session_persists_queue_modes_to_settings(tmp_path) -> None:
     from loushang.agent import Agent
     from loushang.coding.control import SettingsManager
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     settings_path = tmp_path / "settings.json"
     settings = SettingsManager(global_settings_path=settings_path)
@@ -3504,7 +3501,7 @@ def test_agent_session_persists_queue_modes_to_settings(tmp_path) -> None:
 def test_agent_session_binds_extensions_before_session_start(tmp_path) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.extensions.agent import ExtensionRunner, LoadedExtension
 
     seen: list[tuple[str, tuple[str, ...]]] = []
@@ -3543,7 +3540,7 @@ def test_agent_session_binds_extensions_before_session_start(tmp_path) -> None:
 def test_agent_session_extension_status_updates_footer_data_provider(tmp_path) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.extensions.agent import ExtensionRunner, LoadedExtension
 
     def _session_start(event, ctx):
@@ -3587,7 +3584,7 @@ def test_agent_session_footer_data_provider_tracks_available_provider_count(
 
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.extensions.agent import ExtensionAPI, ExtensionRunner
     from loushang.harness.model_catalog import ModelCatalog as ModelRegistry
 
@@ -3637,7 +3634,7 @@ def test_agent_session_exposes_available_model_details_for_metadata_consumers(
 ) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.model_catalog import ModelCatalog as ModelRegistry
 
     detailed = Model(
@@ -3679,7 +3676,7 @@ def test_agent_session_exposes_available_model_details_for_metadata_consumers(
 def test_agent_session_disposes_footer_data_provider(tmp_path) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     session = AgentSession(
         agent=Agent(
@@ -3707,7 +3704,7 @@ def test_agent_session_disposes_footer_data_provider(tmp_path) -> None:
 def test_agent_session_disposal_paths_complete_pending_approvals(tmp_path) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.approval import (
         ApprovalRequest,
         HeadlessApprovalResolver,
@@ -3760,7 +3757,7 @@ def test_agent_session_disposal_closes_approval_before_waiting_for_host(
 ) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.approval import (
         ApprovalRequest,
         HeadlessApprovalResolver,
@@ -3816,7 +3813,7 @@ def test_agent_session_disposal_closes_approval_before_waiting_for_host(
 def test_agent_session_presenter_detach_denies_pending_approvals(tmp_path) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.approval import (
         ApprovalRequest,
         HeadlessApprovalResolver,
@@ -3866,7 +3863,7 @@ def test_agent_session_presenter_rebind_reopens_active_approval_generation(
 ) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.approval import (
         ApprovalRequest,
         HeadlessApprovalResolver,
@@ -3920,7 +3917,7 @@ def test_agent_session_presenter_rebind_reopens_active_approval_generation(
 async def _approval_interaction_session(tmp_path):
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.approval import (
         HeadlessApprovalResolver,
         InteractiveApprovalResolver,
@@ -4083,7 +4080,7 @@ def test_agent_session_disposal_finalizes_when_host_dispose_fails(tmp_path) -> N
 
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.approval import (
         ApprovalRequest,
         HeadlessApprovalResolver,
@@ -4135,7 +4132,7 @@ def test_agent_session_disposal_finalizes_when_host_dispose_fails(tmp_path) -> N
 def test_agent_session_extension_runtime_actions_update_session_store(tmp_path) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.extensions.agent import ExtensionRunner, LoadedExtension
 
     seen: list[tuple[object, ...]] = []
@@ -4224,7 +4221,7 @@ def test_agent_session_extension_send_user_message_triggers_turn_without_command
 ) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.extensions.agent import (
         ExtensionRunner,
         LoadedExtension,
@@ -4298,7 +4295,7 @@ def test_agent_session_extension_send_user_message_queues_while_streaming(
 ) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.extensions.agent import (
         ExtensionRunner,
         LoadedExtension,
@@ -4351,7 +4348,7 @@ def test_agent_session_send_message_next_turn_is_appended_after_user_message(
 
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.extensions.agent import (
         ExtensionRunner,
         LoadedExtension,
@@ -4413,7 +4410,7 @@ def test_agent_session_send_custom_message_public_api_persists_and_emits_events(
 ) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     session = AgentSession(
         agent=Agent(
@@ -4458,7 +4455,7 @@ def test_agent_session_send_user_message_public_api_triggers_turn_without_comman
 ) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.extensions.agent import (
         ExtensionRunner,
         LoadedExtension,
@@ -4520,11 +4517,11 @@ def test_agent_session_reload_extensions_refreshes_resources_before_session_star
     from pathlib import Path
 
     from loushang.agent import Agent
-    from loushang.coding.resource_runtime import (
+    from loushang.coding.resources.runtime import (
         CodingResourceLoader as DefaultResourceLoader,
     )
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.extensions.agent import (
         ExtensionResourceContribution,
         ExtensionRunner,
@@ -4635,7 +4632,7 @@ def test_agent_session_reload_extensions_refreshes_resources_before_session_star
 def test_agent_session_set_active_tools_emits_session_refresh(tmp_path) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.extensions.agent import ExtensionRunner, LoadedExtension
     from loushang.harness.tools.core import tool
     from loushang.harness.tools.workspace.registry import (
@@ -4691,7 +4688,7 @@ def test_agent_session_set_active_tools_emits_session_refresh(tmp_path) -> None:
 def test_agent_session_refresh_does_not_reemit_session_start(tmp_path) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.extensions.agent import ExtensionRunner, LoadedExtension
     from loushang.harness.tools.core import tool
     from loushang.harness.tools.workspace.registry import (
@@ -4760,7 +4757,7 @@ def test_agent_session_set_extension_ui_context_rebinds_context_without_lifecycl
 ) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.extensions.agent import ExtensionRunner, LoadedExtension
 
     start_events: list[bool] = []
@@ -4816,7 +4813,7 @@ def test_agent_session_dispose_invalidates_extension_contexts_after_shutdown_hoo
 
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.extensions.agent import ExtensionRunner, LoadedExtension
 
     seen: list[str] = []
@@ -4866,7 +4863,7 @@ def test_agent_session_dispose_invalidates_extension_contexts_when_shutdown_emit
 
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.extensions.agent import ExtensionRunner, LoadedExtension
 
     runner = ExtensionRunner(
@@ -4905,7 +4902,7 @@ def test_agent_session_set_model_emits_session_refresh(tmp_path) -> None:
     from loushang.agent import Agent
     from loushang.ai.model import Capabilities, Model
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.extensions.agent import ExtensionRunner, LoadedExtension
 
     next_model = Model(
@@ -4960,7 +4957,7 @@ def test_agent_session_invalid_extension_refresh_model_change_keeps_top_level_mo
     from loushang.agent import Agent
     from loushang.ai.model import Capabilities, Model
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.diagnostics import DiagnosticsService
     from loushang.harness.extensions.agent import ExtensionRunner, LoadedExtension
 
@@ -5033,7 +5030,7 @@ def test_extension_session_refresh_actions_do_not_recursively_emit_refresh(
     from loushang.agent import Agent
     from loushang.ai.model import Capabilities, Model
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.extensions.agent import ExtensionRunner, LoadedExtension
     from loushang.harness.tools.core import tool
     from loushang.harness.tools.workspace.registry import (
@@ -5103,11 +5100,11 @@ def test_agent_session_extension_can_request_resource_refresh(tmp_path) -> None:
     from pathlib import Path
 
     from loushang.agent import Agent
-    from loushang.coding.resource_runtime import (
+    from loushang.coding.resources.runtime import (
         CodingResourceLoader as DefaultResourceLoader,
     )
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.extensions.agent import ExtensionRunner, LoadedExtension
 
     requested: list[str] = []
@@ -5148,7 +5145,7 @@ def test_agent_session_extension_request_resource_refresh_is_nonfatal_without_lo
 
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.extensions.agent import ExtensionRunner, LoadedExtension
 
     requested: list[str] = []
@@ -5195,11 +5192,11 @@ def test_agent_session_resource_refresh_rebuilds_prompt_and_tools_without_emitti
     from pathlib import Path
 
     from loushang.agent import Agent
-    from loushang.coding.resource_runtime import (
+    from loushang.coding.resources.runtime import (
         CodingResourceLoader as DefaultResourceLoader,
     )
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.extensions.agent import ExtensionRunner, LoadedExtension
     from loushang.harness.resources.types import ResourceBundle
     from loushang.harness.tools.core import tool
@@ -5263,11 +5260,11 @@ def test_agent_session_resource_refresh_rebuilds_prompt_and_tools_without_emitti
 
 def test_agent_session_records_reload_failures_as_diagnostics(tmp_path) -> None:
     from loushang.agent import Agent
-    from loushang.coding.resource_runtime import (
+    from loushang.coding.resources.runtime import (
         CodingResourceLoader as DefaultResourceLoader,
     )
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.diagnostics import DiagnosticsService
     from loushang.harness.extensions.agent import ExtensionRunner, LoadedExtension
     from loushang.harness.resources.types import ResourceBundle
@@ -5314,11 +5311,11 @@ def test_agent_session_records_candidate_bind_failures_as_diagnostics(tmp_path) 
     from pathlib import Path
 
     from loushang.agent import Agent
-    from loushang.coding.resource_runtime import (
+    from loushang.coding.resources.runtime import (
         CodingResourceLoader as DefaultResourceLoader,
     )
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.diagnostics import DiagnosticsService
     from loushang.harness.extensions.agent import (
         ExtensionResourceContribution,
@@ -5405,7 +5402,7 @@ def test_agent_session_records_candidate_bind_failures_as_diagnostics(tmp_path) 
 def test_agent_session_exposes_session_metadata_and_messages(tmp_path) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.diagnostics import DiagnosticsService
 
     manager = asyncio.run(
@@ -5443,7 +5440,7 @@ def test_agent_session_exposes_context_usage_and_stats(tmp_path) -> None:
     from loushang.agent import Agent
     from loushang.ai.types import ToolCall, ToolResultMessage
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     manager = asyncio.run(
         SessionManager.new(session_dir=tmp_path, cwd="/tmp/project", persist=False)
@@ -5460,7 +5457,7 @@ def test_agent_session_exposes_context_usage_and_stats(tmp_path) -> None:
     asyncio.run(
         manager.append_message(
             AssistantMessage(
-                endpoint="test-endpoint",
+                endpoint="anthropic-messages",
                 role="assistant",
                 content=[
                     TextPart(type="text", text="reading"),
@@ -5553,7 +5550,7 @@ def test_agent_session_exposes_context_usage_and_stats(tmp_path) -> None:
 def test_agent_session_exposes_session_state_runtime_queue(tmp_path) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     session = AgentSession(
         agent=Agent(
@@ -5587,7 +5584,7 @@ def test_agent_session_exposes_session_state_runtime_queue(tmp_path) -> None:
 def test_agent_session_set_session_name_emits_session_info_changed(tmp_path) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     session = AgentSession(
         agent=Agent(
@@ -5613,7 +5610,7 @@ def test_agent_session_set_session_name_emits_session_info_changed(tmp_path) -> 
 def test_agent_session_exposes_session_scoped_diagnostics(tmp_path) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.diagnostics import DiagnosticsQuery, DiagnosticsService
 
     diagnostics = DiagnosticsService()
@@ -5663,11 +5660,11 @@ def test_agent_session_exposes_session_scoped_diagnostics(tmp_path) -> None:
 def test_agent_session_get_packages_projects_materializer_state(tmp_path) -> None:
     from loushang.agent import Agent
     from loushang.coding.control import ControlConfig, SettingsManager
-    from loushang.coding.resource_runtime import (
+    from loushang.coding.resources.runtime import (
         CodingPackageMaterializer as PackageMaterializer,
     )
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     source = "https://packages.example.invalid/review-pack.git"
     settings = SettingsManager(ControlConfig(plugin_sources=(source,)))
@@ -5693,11 +5690,11 @@ def test_agent_session_records_remote_package_manifest_diagnostics(tmp_path) -> 
 
     from loushang.agent import Agent
     from loushang.coding.control import ControlConfig, SettingsManager
-    from loushang.coding.resource_runtime import (
+    from loushang.coding.resources.runtime import (
         CodingPackageMaterializer as PackageMaterializer,
     )
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.diagnostics import DiagnosticsService
     from loushang.harness.resources.packages.materializer import (
         PackageMaterializationRecord,
@@ -5754,7 +5751,7 @@ def test_agent_session_records_package_catalog_diagnostics(tmp_path) -> None:
     from loushang.agent import Agent
     from loushang.coding.control import ControlConfig, SettingsManager
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.diagnostics import DiagnosticsService
 
     catalog_path = tmp_path / "catalog.json"
@@ -5786,11 +5783,11 @@ def test_agent_session_materialize_package_returns_policy_denied_record(
 
     from loushang.agent import Agent
     from loushang.coding.control import ControlConfig, SettingsManager
-    from loushang.coding.resource_runtime import (
+    from loushang.coding.resources.runtime import (
         CodingPackageMaterializer as PackageMaterializer,
     )
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     source = "http://packages.example.invalid/review-pack.git"
     settings = SettingsManager(ControlConfig(plugin_sources=(source,)))
@@ -5818,11 +5815,11 @@ def test_agent_session_updates_and_removes_materialized_packages(tmp_path) -> No
 
     from loushang.agent import Agent
     from loushang.coding.control import ControlConfig, SettingsManager
-    from loushang.coding.resource_runtime import (
+    from loushang.coding.resources.runtime import (
         CodingPackageMaterializer as PackageMaterializer,
     )
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.resources.packages.materializer import (
         PackageMaterializationRecord,
     )
@@ -5876,11 +5873,11 @@ def test_agent_session_installs_and_uninstalls_package_with_settings(tmp_path) -
 
     from loushang.agent import Agent
     from loushang.coding.control import ControlConfig, SettingsManager
-    from loushang.coding.resource_runtime import (
+    from loushang.coding.resources.runtime import (
         CodingPackageMaterializer as PackageMaterializer,
     )
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.resources.packages.materializer import (
         PackageMaterializationRecord,
     )
@@ -5932,11 +5929,11 @@ def test_agent_session_installs_and_uninstalls_local_package_with_settings(
 
     from loushang.agent import Agent
     from loushang.coding.control import ControlConfig, SettingsManager
-    from loushang.coding.resource_runtime import (
+    from loushang.coding.resources.runtime import (
         CodingPackageMaterializer as PackageMaterializer,
     )
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     local_package = tmp_path / "local-pack"
     local_package.mkdir()
@@ -5975,11 +5972,11 @@ def test_agent_session_install_package_does_not_persist_failed_materialization(
 
     from loushang.agent import Agent
     from loushang.coding.control import ControlConfig, SettingsManager
-    from loushang.coding.resource_runtime import (
+    from loushang.coding.resources.runtime import (
         CodingPackageMaterializer as PackageMaterializer,
     )
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.resources.packages.materializer import (
         PackageMaterializationRecord,
     )
@@ -6018,14 +6015,14 @@ def test_agent_session_install_package_refreshes_resources_for_current_session(
 
     from loushang.agent import Agent
     from loushang.coding.control import ControlConfig, SettingsManager
-    from loushang.coding.resource_runtime import (
+    from loushang.coding.resources.runtime import (
         CodingPackageMaterializer as PackageMaterializer,
     )
-    from loushang.coding.resource_runtime import (
+    from loushang.coding.resources.runtime import (
         CodingResourceLoader as DefaultResourceLoader,
     )
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.resources.packages.materializer import (
         PackageMaterializationRecord,
     )
@@ -6078,11 +6075,11 @@ def test_agent_session_emits_package_progress_events(tmp_path) -> None:
 
     from loushang.agent import Agent
     from loushang.coding.control import ControlConfig, SettingsManager
-    from loushang.coding.resource_runtime import (
+    from loushang.coding.resources.runtime import (
         CodingPackageMaterializer as PackageMaterializer,
     )
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.resources.packages.materializer import (
         PackageMaterializationRecord,
     )
@@ -6131,11 +6128,11 @@ def test_agent_session_updates_all_packages_and_checks_updates(tmp_path) -> None
 
     from loushang.agent import Agent
     from loushang.coding.control import ControlConfig, SettingsManager
-    from loushang.coding.resource_runtime import (
+    from loushang.coding.resources.runtime import (
         CodingPackageMaterializer as PackageMaterializer,
     )
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.resources.packages.materializer import (
         PackageMaterializationRecord,
     )
@@ -6179,11 +6176,11 @@ def test_agent_session_updates_and_checks_configured_package_sources(
 
     from loushang.agent import Agent
     from loushang.coding.control import ControlConfig, SettingsManager
-    from loushang.coding.resource_runtime import (
+    from loushang.coding.resources.runtime import (
         CodingPackageMaterializer as PackageMaterializer,
     )
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.resources.packages.materializer import (
         PackageMaterializationRecord,
     )
@@ -6245,11 +6242,11 @@ def test_agent_session_update_packages_dedupes_configured_sources_by_identity(
 
     from loushang.agent import Agent
     from loushang.coding.control import SettingsManager
-    from loushang.coding.resource_runtime import (
+    from loushang.coding.resources.runtime import (
         CodingPackageMaterializer as PackageMaterializer,
     )
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.resources.packages.materializer import (
         PackageMaterializationRecord,
     )
@@ -6308,11 +6305,11 @@ def test_agent_session_package_projection_dedupes_pinned_versions_by_package_ide
 ) -> None:
     from loushang.agent import Agent
     from loushang.coding.control import SettingsManager
-    from loushang.coding.resource_runtime import (
+    from loushang.coding.resources.runtime import (
         CodingPackageMaterializer as PackageMaterializer,
     )
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     global_settings = tmp_path / "global" / "settings.json"
     project_settings = tmp_path / "project" / ".loushang" / "settings.json"
@@ -6351,14 +6348,14 @@ def test_agent_session_configures_package_roots_from_all_settings_scopes(
 ) -> None:
     from loushang.agent import Agent
     from loushang.coding.control import SettingsManager
-    from loushang.coding.resource_runtime import (
+    from loushang.coding.resources.runtime import (
         CodingPackageMaterializer as PackageMaterializer,
     )
-    from loushang.coding.resource_runtime import (
+    from loushang.coding.resources.runtime import (
         CodingResourceLoader as DefaultResourceLoader,
     )
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     global_settings = tmp_path / "agent" / "settings.json"
     project_settings = tmp_path / "project" / ".loushang" / "settings.json"
@@ -6404,14 +6401,14 @@ def test_agent_session_configures_same_relative_package_roots_from_distinct_scop
 ) -> None:
     from loushang.agent import Agent
     from loushang.coding.control import SettingsManager
-    from loushang.coding.resource_runtime import (
+    from loushang.coding.resources.runtime import (
         CodingPackageMaterializer as PackageMaterializer,
     )
-    from loushang.coding.resource_runtime import (
+    from loushang.coding.resources.runtime import (
         CodingResourceLoader as DefaultResourceLoader,
     )
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     global_settings = tmp_path / "agent" / "settings.json"
     project_settings = tmp_path / "project" / ".loushang" / "settings.json"
@@ -6459,11 +6456,11 @@ def test_agent_session_records_package_update_check_failures(
 
     from loushang.agent import Agent
     from loushang.coding.control import ControlConfig, SettingsManager
-    from loushang.coding.resource_runtime import (
+    from loushang.coding.resources.runtime import (
         CodingPackageMaterializer as PackageMaterializer,
     )
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.diagnostics import DiagnosticsService
     from loushang.harness.resources.packages.materializer import (
         PackageMaterializationRecord,
@@ -6525,7 +6522,7 @@ def test_agent_session_records_package_version_conflict_diagnostics(tmp_path) ->
     from loushang.agent import Agent
     from loushang.coding.control import ControlConfig, SettingsManager
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.diagnostics import DiagnosticsService
 
     first = tmp_path / "plugins" / "debug-pack-a"
@@ -6566,7 +6563,7 @@ def test_agent_session_exposes_jsonl_and_html_export_methods(tmp_path) -> None:
 
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     project_dir = tmp_path / "project"
     project_dir.mkdir()
@@ -6605,7 +6602,7 @@ def test_agent_session_exposes_jsonl_and_html_export_methods(tmp_path) -> None:
 def test_agent_session_exposes_diagnostics_views(tmp_path) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.diagnostics import DiagnosticsService
 
     diagnostics_service = DiagnosticsService()
@@ -6652,7 +6649,7 @@ def test_agent_session_exposes_diagnostics_views(tmp_path) -> None:
 def test_agent_session_serializes_async_queue_updates_for_steer(tmp_path) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     event_types: list[str] = []
 
@@ -6693,7 +6690,7 @@ def test_agent_session_serializes_async_queue_updates_for_steer(tmp_path) -> Non
 def test_agent_session_serializes_async_queue_updates_for_follow_up(tmp_path) -> None:
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     event_types: list[str] = []
 
@@ -6727,5 +6724,299 @@ def test_agent_session_serializes_async_queue_updates_for_follow_up(tmp_path) ->
             if event_type == "queue_update"
         ]
         assert queue_update_indexes[1] < event_types.index("message_start")
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(("explicit_wait", "mixed"), [(False, False), (True, False), (False, True)])
+def test_session_steer_reaches_model_before_shell_exit_and_preserves_pairing(tmp_path, explicit_wait, mixed):
+    from loushang.agent import Agent
+    from loushang.agent.types import AgentToolResult
+    from loushang.coding.session import AgentSession
+    from loushang.coding.session.manager import SessionManager
+    from loushang.harness.tools.core import ToolDefinition
+    from loushang.harness.tools.execution import direct_execution
+    from loushang.harness.tools.workspace.bash import create_bash_tool_definition
+    from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
+    from loushang.harness.transcript.profile import context_items_to_model_messages
+    from loushang.harness.workspace.exec import ExecOutputChunk, ExecResult
+
+    async def scenario():
+        started = asyncio.Event()
+        release = asyncio.Event()
+        samples = []
+        offered = []
+        other_started = asyncio.Event()
+
+        async def other_tool(tool_call_id, params, signal=None, on_update=None):
+            other_started.set()
+            return AgentToolResult(content=[TextPart(type="text", text="other result")], details={})
+
+        class Operations:
+            async def execute(self, request, *, on_update, signal):
+                started.set()
+                await release.wait()
+                await on_update(ExecOutputChunk(stream="stdout", text="late_output_42"))
+                return ExecResult(exit_code=0, stdout="late_output_42")
+
+        async def stream(model, context, options=None):
+            samples.append(list(context.messages))
+            offered.append([tool.name for tool in context.tools])
+            if len(samples) == 1:
+                return _stream_with_assistant_message(replace(
+                    _assistant_text_message(""), stop_reason="tool_use",
+                    content=[ToolCall(type="toolCall", id="tc", name="bash",
+                                      arguments={"command": "echo hello"})] + (
+                        [ToolCall(type="toolCall", id="other", name="other", arguments={})]
+                        if mixed else []
+                    ),
+                ))
+            release.set()
+            if explicit_wait and len(samples) == 2:
+                return _stream_with_assistant_message(replace(
+                    _assistant_text_message(""), stop_reason="tool_use",
+                    content=[ToolCall(type="toolCall", id="wait-1", name="wait_for_work",
+                                      arguments={"work_id": key})],
+                ))
+            return _stream_with_final_message(_assistant_text_message("received"))
+
+        registry = WorkspaceToolRegistry()
+        registry.register_tool(create_bash_tool_definition(operations=Operations()))
+        if mixed:
+            registry.register_tool(ToolDefinition(
+                name="other", description="Wait for a test barrier", label="Other",
+                parameters={"type": "object", "properties": {}},
+                execution=direct_execution(other_tool), execution_mode="sequential",
+            ))
+        session = AgentSession(
+            agent=Agent(
+                initial_state={"model": _model()}, stream_fn=stream,
+                convert_to_llm=context_items_to_model_messages, deferred_tool_results=True,
+                deferred_tool_timeout=1800,
+            ),
+            session_manager=await SessionManager.new(
+                session_dir=tmp_path / "sessions", cwd=str(tmp_path), persist=False,
+            ),
+            tool_registry=registry, active_tool_names=["bash", "other"] if mixed else ["bash"],
+        )
+        try:
+            task = asyncio.create_task(session.prompt("start"))
+            async with asyncio.timeout(5):
+                await started.wait()
+                assert session.command_jobs()["commands"][0]["status"] == "running"
+                assert session.command_jobs()["commands"][0]["timeout"] == 1800
+                key = session.command_jobs()["commands"][0]["id"]
+                session.steer("continue reviewing")
+                await task
+                # Steering wakes the running shell but supersedes the next serial tool.
+                assert not other_started.is_set()
+                assert not session.command_jobs()["commands"][0]["batch_pending"]
+            assert len(samples) == 3, [str(s)[-180:] for s in samples]
+            assert "continue reviewing" in str(samples[1])
+            assert "late_output_42" not in str(samples[1])
+            assert str(samples[2]).count("late_output_42") == 1
+            results = [m for m in samples[2] if m.role == "toolResult"]
+            assert len(results) == 1 + int(explicit_wait) + int(mixed)
+            if mixed:
+                skipped = [m for m in samples[1] if m.role == "toolResult" and m.tool_call_id == "other"]
+                assert len(skipped) == 1 and skipped[0].is_error
+                assert "Not executed" in str(skipped[0].content)
+            if explicit_wait:
+                assert "wait_for_work" in offered[1]
+                assert "wait_for_work" not in offered[0] + offered[2]
+                assert results[-1].tool_call_id == "wait-1"
+                assert "late_output_42" in str(results[-1].content)
+        finally:
+            release.set()
+            await session.dispose()
+
+    asyncio.run(scenario())
+
+
+class _ApproveFixtureScript:
+    def __init__(self, command):
+        self.command = command
+        self.count = 0
+
+    def resolve(self, request):
+        from loushang.harness.approval import ApprovalDecision
+
+        assert request.tool_name == "shell"
+        assert request.arguments["command"] == self.command
+        self.count += 1
+        assert self.count == 1
+        return ApprovalDecision.allow(scope="once")
+
+
+@pytest.mark.parametrize("native_shell", [True] if sys.platform == "win32" else [False, True])
+def test_stop_excluded_user_command_returns_cancelled_without_leaking_output(tmp_path, native_shell):
+    from loushang.agent import Agent
+    from loushang.coding.session import AgentSession
+    from loushang.coding.session.manager import SessionManager
+    from loushang.harness.approval import InteractiveApprovalResolver
+    from loushang.harness.tools.workspace import (
+        create_bash_tool_definition,
+        create_shell_tool_definition,
+    )
+    from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
+
+    async def scenario():
+        command = (
+            "[Console]::WriteLine('excluded-sentinel'); "
+            "while (!(Test-Path observed)) { Start-Sleep -Milliseconds 20 }; "
+            "[Console]::WriteLine('second'); Start-Sleep 8"
+            if sys.platform == "win32" else
+            "echo excluded-sentinel && while [ ! -f observed ]; do sleep 0.02; done; echo second && sleep 8"
+        )
+        approval = _ApproveFixtureScript(command)
+        registry = WorkspaceToolRegistry()
+        definition = create_shell_tool_definition() if native_shell else create_bash_tool_definition()
+        registry.register_tool(definition)
+        session = AgentSession(
+            agent=Agent(),
+            session_manager=await SessionManager.new(
+                session_dir=tmp_path / "sessions", cwd=str(tmp_path), persist=False,
+            ),
+            tool_registry=registry, active_tool_names=[definition.name],
+            approval_resolver=InteractiveApprovalResolver(fallback=approval),
+        )
+        observing = asyncio.Event()
+        stopped = asyncio.Event()
+
+        async def slow_observer(chunk):
+            observing.set()
+            (tmp_path / "observed").touch()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                stopped.set()
+
+        try:
+            async with asyncio.timeout(5):
+                task = asyncio.create_task(session.execute_bash(
+                    command,
+                    exclude_from_context=True, on_output=slow_observer,
+                ))
+                observed = asyncio.create_task(observing.wait())
+                try:
+                    await asyncio.wait((observed, task), return_when=asyncio.FIRST_COMPLETED)
+                    if task.done():
+                        await task
+                        pytest.fail("Command exited before its first output")
+                finally:
+                    observed.cancel()
+                    await asyncio.gather(observed, return_exceptions=True)
+                while not task.done():
+                    jobs = session.command_jobs()["commands"]
+                    if jobs and jobs[0]["cursor"] >= 2:
+                        key = jobs[0]["id"]
+                        assert jobs[0]["origin"] == "user"
+                        assert "excluded-sentinel" in session.command_jobs(f"output {key}")["tail"]
+                        start = asyncio.get_running_loop().time()
+                        assert session.command_jobs(f"stop {key}")["commands"][0]["status"] == "stopping"
+                        assert asyncio.get_running_loop().time() - start < 0.25
+                        break
+                    await asyncio.sleep(0.01)
+                result = await task
+                assert result["cancelled"]
+                assert result["output"].count("excluded-sentinel") == 1
+                assert "second" in result["output"]
+                assert stopped.is_set()
+                assert session.command_jobs()["commands"][0]["status"] == "cancelled"
+                assert not session.get_session_context().messages
+            if sys.platform == "win32":
+                assert approval.count == 1
+        finally:
+            await session.dispose()
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("native_shell", [True] if sys.platform == "win32" else [False, True])
+def test_quiet_command_yields_once_without_resetting_explicit_deadline(tmp_path, native_shell):
+    import shlex
+
+    from loushang.agent import Agent
+    from loushang.coding.session import AgentSession
+    from loushang.coding.session.manager import SessionManager
+    from loushang.harness.approval import InteractiveApprovalResolver
+    from loushang.harness.tools.workspace import (
+        create_bash_tool_definition,
+        create_shell_tool_definition,
+    )
+    from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
+    from loushang.harness.transcript.profile import context_items_to_model_messages
+
+    async def scenario():
+        samples = []
+        source = tmp_path / "quiet.py"
+        command = (
+            "& '" + sys.executable.replace("'", "''") + "' quiet.py"
+            if sys.platform == "win32" else shlex.join([sys.executable, source.name])
+        )
+        approval = _ApproveFixtureScript(command)
+        source.write_text(
+            "import time\nfrom pathlib import Path\n"
+            "with Path('starts').open('a') as f: f.write('x')\n"
+            "for i in range(80):\n"
+            "    Path('progress').write_text(str(i))\n"
+            "    time.sleep(0.05)\n"
+        )
+
+        async def stream(model, context, options=None):
+            samples.append(list(context.messages))
+            if len(samples) == 1:
+                return _stream_with_assistant_message(replace(
+                    _assistant_text_message(""), stop_reason="tool_use",
+                    content=[ToolCall(type="toolCall", id="quiet", name=definition.name, arguments={
+                        "command": command, "timeout": 1.5,
+                    })],
+                ))
+            return _stream_with_final_message(_assistant_text_message("done"))
+
+        registry = WorkspaceToolRegistry()
+        definition = create_shell_tool_definition() if native_shell else create_bash_tool_definition()
+        registry.register_tool(definition)
+        session = AgentSession(
+            agent=Agent(
+                initial_state={"model": _model()}, stream_fn=stream,
+                convert_to_llm=context_items_to_model_messages, deferred_tool_results=True,
+                deferred_tool_timeout=30,
+            ),
+            session_manager=await SessionManager.new(
+                session_dir=tmp_path / "sessions", cwd=str(tmp_path), persist=False,
+            ),
+            tool_registry=registry, active_tool_names=[definition.name],
+            approval_resolver=InteractiveApprovalResolver(fallback=approval),
+        )
+        session.tools.command_scope.first_wait_seconds = 0.05
+        try:
+            async with asyncio.timeout(5):
+                task = asyncio.create_task(session.prompt("quiet computation"))
+                while len(samples) < 2 and not task.done():
+                    await asyncio.sleep(0.01)
+                if task.done():
+                    await task
+                assert session.command_jobs()["commands"], [
+                    str(m.content)[:250] for m in samples[-1] if m.role == "toolResult"
+                ]
+                for _ in range(3):
+                    entry, = session.command_jobs()["commands"]
+                    assert entry["quiet"] is None and entry["timeout"] == 1.5
+                    assert entry["status"] == "running"
+                    assert len(samples) == 2
+                    await asyncio.sleep(0.1)
+                await task
+            assert len(samples) == 3
+            assert (tmp_path / "starts").read_text() == "x"
+            assert int((tmp_path / "progress").read_text()) > 1
+            entry, = session.command_jobs()["commands"]
+            assert entry["status"] == "timed_out"
+            assert 1.4 <= entry["elapsed"] < 3.5
+            assert str(samples[-1]).count("timed_out") == 1
+            if sys.platform == "win32":
+                assert approval.count == 1
+        finally:
+            await session.dispose()
 
     asyncio.run(scenario())

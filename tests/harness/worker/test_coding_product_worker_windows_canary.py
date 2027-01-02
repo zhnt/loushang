@@ -9,12 +9,7 @@ from pathlib import Path
 
 import pytest
 
-import loushang.coding._product_worker_canary as canary_module
-from loushang.coding._product_worker_canary import (
-    CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID,
-    CodingProductWorkerCanaryError,
-    bind_coding_product_worker_canary,
-)
+import loushang.harness.worker._product_attempt_lifecycle as canary_lifecycle
 from loushang.harness.resources.plugins.declarations import (
     PluginLocalWorkerConfiguration,
 )
@@ -37,6 +32,11 @@ from loushang.harness.worker.product_activation import (
     WorkerCleanupSettlementV2,
 )
 from tests.harness.worker import test_coding_product_worker_canary as linux_product
+from tests.harness.worker.coding_canary_support import (
+    CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID,
+    CodingProductWorkerCanaryError,
+    bind_coding_product_worker_canary,
+)
 from tests.hosting.test_windows_lpac_preparation_native import (
     _NATIVE_PLATFORM_IMPORTS,
     _compile_fixture,
@@ -230,7 +230,7 @@ class _WindowsProductContext:
 
         if not use_real_bridge:
             monkeypatch.setattr(
-                canary_module,
+                canary_lifecycle,
                 "_bind_windows_lpac_contained_product_worker_profile",
                 bind_windows,
             )

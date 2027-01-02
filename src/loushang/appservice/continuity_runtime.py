@@ -16,6 +16,12 @@ from loushang.appserver.protocol import (
     SessionIdentityV1,
     SessionOpenSpecV1,
 )
+from loushang.foundation._owned_tasks import (
+    _join_preserving_cancellation,
+)
+from loushang.foundation._owned_tasks import (
+    _observe_task_result as _observe_background_result,
+)
 
 from .continuity import (
     APPLICATION_CONTINUITY_VERSION,
@@ -30,7 +36,7 @@ from .discovery_ports import HostedSessionDiscoveryBindingV1, require_discovery_
 from .execution_service import HostedExecutionServiceBindingV1
 from .managed_mux import ManagedMuxServiceBindingV1
 from .managed_mux_close import ManagedMuxCloseRecoveryAdmissionV1, ManagedMuxCloseUseV1
-from .ports import HostedSessionPortV1, HostedSessionResolverV1
+from .ports import HostedSessionPortV1, HostedSessionResolverV1, HostedWorkspacePort
 from .runtime import (
     _CONTINUITY_TOKEN,
     AppServiceV1,
@@ -50,6 +56,7 @@ class AppServiceRecoveryRequestV1:
     close_timeout_seconds: float = 10.0
     discovery: HostedSessionDiscoveryBindingV1 | None = field(default=None, repr=False)
     execution: HostedExecutionServiceBindingV1 | None = field(default=None, repr=False)
+    workspaces: HostedWorkspacePort | None = field(default=None, repr=False)
     managed_mux: ManagedMuxServiceBindingV1 | None = field(default=None, repr=False)
 
     def __post_init__(self) -> None:
@@ -245,6 +252,7 @@ class AppServiceRecoveryAttemptV1:
                 close_timeout_seconds=self._request.close_timeout_seconds,
                 discovery=self._request.discovery,
                 execution=self._request.execution,
+                workspaces=self._request.workspaces,
                 managed_mux=self._request.managed_mux,
             )
             service._adopt_continuity_state(
@@ -455,25 +463,7 @@ def create_appservice_recovery_attempt(
 _OwnedResult = TypeVar("_OwnedResult")
 
 
-async def _join_owned(task: asyncio.Task[_OwnedResult]) -> _OwnedResult:
-    cancellation: asyncio.CancelledError | None = None
-    caller = asyncio.current_task()
-    while not task.done():
-        try:
-            await asyncio.shield(task)
-        except asyncio.CancelledError as error:
-            if caller is None or caller.cancelling() == 0:
-                break
-            cancellation = error
-    result = task.result()
-    if cancellation is not None:
-        raise cancellation
-    return result
-
-
-def _observe_background_result(task: asyncio.Task[object]) -> None:
-    if not task.cancelled():
-        task.exception()
+_join_owned = _join_preserving_cancellation
 
 
 def _error(code: AppErrorCodeV1) -> AppServiceError:

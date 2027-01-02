@@ -39,23 +39,23 @@ from loushang.appserver.protocol import (
 )
 from loushang.appservice.continuity_file import JsonFileApplicationContinuityStoreV1
 from loushang.appservice.discovery_ports import HostedSessionDiscoveryScopeV1
-from loushang.coding.bootstrap import create_services
-from loushang.coding.hosted_application import (
+from loushang.coding.composition.bootstrap import create_services
+from loushang.coding.hosted.application import (
     CODING_HOSTED_APPLICATION_PROFILE_ID,
     CodingForegroundHostedApplicationRequestV1,
 )
-from loushang.coding.hosted_bootstrap import CodingHostedLaunchV1
-from loushang.coding.hosted_catalog import (
+from loushang.coding.hosted.bootstrap import CodingHostedLaunchV1
+from loushang.coding.hosted.catalog import (
     CODING_HOSTED_COMPATIBILITY_ID,
     CodingHostedCandidateValidatorV1,
     CodingHostedSessionCatalogV1,
 )
-from loushang.coding.hosted_continuity import (
+from loushang.coding.hosted.continuity import (
     CodingHostedContinuityRequestV1,
     create_coding_hosted_continuity_attempt,
 )
-from loushang.coding.hosted_execution import create_coding_execution_service_binding
-from loushang.coding.hosted_session import CodingRealHostedSessionFactoryV1
+from loushang.coding.hosted.execution import create_coding_execution_service_binding
+from loushang.coding.hosted.session import CodingRealHostedSessionFactoryV1
 from loushang.harness.config.agent import SettingsManager
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -236,8 +236,11 @@ async def control_round(root, session_id):
         if not line:
             stdout, stderr = await process.communicate()
             raise AssertionError((process.returncode, stdout, stderr))
-        control = json.loads(line)
-        assert control == {"accepted": True, "reason": None, "type": "control"}, control
+        initial = json.loads(line)
+        assert initial["type"] == "initial", initial
+        control = json.loads(await asyncio.wait_for(process.stdout.readline(), 8))
+        assert control["type"] == "control" and control["accepted"], control
+        assert control["reason"] is None and control["executionId"], control
         rounds = []
         async with asyncio.timeout(8):
             while True:

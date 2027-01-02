@@ -8,9 +8,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from loushang.coding.adapters._goal_planning_response import verify_response
+from loushang.coding.adapters._goal_planning_shared import RESPONSE_PROOF
 from loushang.coding.adapters._goal_proposal import ProposalRejected
-from loushang.coding.adapters._goal_store import GoalJournal, goal_journal_path
 from loushang.harness.conversation.jsonl_codec import ConversationJsonlRecordCodec
 from loushang.harness.transcript.codecs import create_agent_transcript_payload_registry
 from loushang.harness.transcript.model_input import rebuild_model_input
@@ -24,6 +23,7 @@ from loushang.harnesswork.goal.records import (
     encode_record,
     replay,
 )
+from loushang.harnesswork.integrations.goal_store import GoalJournal, goal_journal_path
 
 FIXTURES = Path(__file__).parent / "fixtures" / "goal_refactor_v1"
 
@@ -57,9 +57,9 @@ def test_pre_refactor_response_proof_is_read_without_new_prompt_or_records(chang
     if changed:
         kwargs["prompt"] += " altered after migration"
         with pytest.raises(ProposalRejected):
-            verify_response(Manager(), value["proof"], **kwargs)
+            RESPONSE_PROOF.verify(Manager(), value["proof"], **kwargs)
     else:
-        verify_response(Manager(), value["proof"], **kwargs)
+        RESPONSE_PROOF.verify(Manager(), value["proof"], **kwargs)
 
 
 def test_pre_refactor_goal_records_physical_path_lock_and_read_only_roundtrip(tmp_path):
@@ -105,7 +105,7 @@ def test_real_pre_refactor_profile_prompt_parser_and_work_link(kind, tmp_path):
         parse_repository_proposal,
         prompt,
     )
-    from loushang.coding.adapters._work_evidence import project_work_evidence
+    from loushang.coding.adapters._work_evidence import EVIDENCE_CODEC
     from loushang.harnesswork.event_log import JsonlEventLogBackend
     from loushang.harnesswork.goal.records import canonical
 
@@ -121,7 +121,7 @@ def test_real_pre_refactor_profile_prompt_parser_and_work_link(kind, tmp_path):
     assert hashlib.sha256(value["response"].encode()).hexdigest() == value["report"]["response_ref"]["sha256"]
     path = tmp_path / "old-work.jsonl"
     path.write_text("\n".join(json.dumps(entry) for entry in value["work_entries"]) + "\n")
-    records = project_work_evidence(JsonlEventLogBackend(path).query())
+    records = EVIDENCE_CODEC.project_work_evidence(JsonlEventLogBackend(path).query())
     report = next(item for item in records if item.role == "goal_planning_report")
     assert report.operation_id == value["operation_id"]
     assert report.run_id == value["report"]["run_id"]

@@ -42,7 +42,9 @@ def test_a0_3_core_is_stdlib_only_and_facade_exposes_no_optional_edge() -> None:
         CONTINUITY,
         FOREGROUND,
         APPHOST / "local.py",
+        APPHOST / "local_application.py",
         APPHOST / "launcher.py",
+        APPHOST / "workspace_registry.py",
     }
     for path in CORE:
         for imported in _imports(path):
@@ -104,6 +106,153 @@ def test_a0_3_registry_owns_single_flight_and_dependency_ordered_close() -> None
 def test_a0_4_hosted_binder_stays_wiring_only_after_g11_consumers() -> None:
     hosted_imports = _imports(HOSTED)
     assert "loushang.appserver.ports" in hosted_imports
+    # AppHost's optional Session integrations use only these protocol values.
+    integration_protocol_values = {
+        APPHOST / "integrations/_canonical_transcript_catalog.py": {
+            "AppErrorCodeV1",
+            "AppServiceError",
+            "SessionAvailabilityV1",
+            "SessionCompatibilityV1",
+            "SessionDiscoveryCandidateV1",
+            "SessionIdentityV1",
+            "SessionScopeV1",
+            # Existing Workspace wire values now projected by the same catalog.
+            "WorkspaceInfoV1",
+            "WorkspaceRequestV1",
+            "WorkspaceResultV1",
+            "workspace_preview",
+            "workspace_preview.WorkspaceDirectoryPreviewV1",
+            "workspace_preview.WorkspaceFilePreviewV1",
+            "workspace_preview.WorkspacePreviewEntryV1",
+            "workspace_preview.WorkspacePreviewRequestV1",
+            "workspace_preview.WorkspacePreviewV1",
+        },
+        APPHOST / "integrations/_canonical_transcript_identity.py": {
+            "SessionIdentityV1",
+            "SessionOpenSpecV1",
+            "SessionScopeV1",
+        },
+        APPHOST / "integrations/_session_projection.py": {
+            "SessionEventKindV1",
+            "SessionEventV1",
+            "SessionIdentityV1",
+            "TranscriptRecordKindV1",
+            "TranscriptRecordV1",
+            "UserChoicePromptV1",
+        },
+        APPHOST / "integrations/session_product.py": {
+            "SessionIdentityV1",
+            "SessionOpenSpecV1",
+        },
+    }
+    hosted_contract_values = {
+        # ARD-037: the optional PPT delegate consumes existing V1 wire values.
+        Path("src/loushang/ppt/delegation/ports.py"): {
+            "protocol": {
+                "AckV1", "MuxAttachmentV1", "MuxAttachV1", "MuxCloseV1",
+                "MuxCreateV1", "MuxDetachV1", "MuxMemberOpenV1", "MuxSpaceV1",
+                "SessionIdentityV1", "SessionSnapshotRequestV1", "SessionSnapshotV1",
+                "TurnInterruptV1", "TurnTextV1",
+            },
+        },
+        Path("src/loushang/ppt/delegation/outline.py"): {
+            "protocol": {
+                "MuxAttachV1", "MuxCloseV1", "MuxCreateV1", "MuxDetachV1",
+                "MuxMemberOpenV1", "MuxSelectorV1", "SessionIdentityV1",
+                "SessionOpenSpecV1", "SessionScopeV1", "SessionSnapshotRequestV1",
+                "SessionSnapshotV1", "SessionSubmissionModeV1", "TranscriptRecordKindV1",
+                "TurnInterruptV1", "TurnTextV1",
+            },
+        },
+        APPHOST / "integrations/_coding_launch.py": {
+            "local_record": {"LocalConnectionRecordV1", "LocalRecordScopeV1"},
+        },
+        APPHOST / "integrations/_coding_stdio_launch.py": {
+            "protocol": {"SessionScopeV1"},
+            "protocol.connection_profile": {"AppConnectionProfileV1"},
+        },
+        APPHOST / "integrations/_coding_hosted_identity.py": {
+            "protocol": {"SessionIdentityV1", "SessionScopeV1"},
+        },
+        APPHOST / "integrations/_foreground_launch.py": {
+            "protocol": {"MuxSelectorV1"},
+            "protocol.connection_profile": {"AppConnectionProfileV1", "_stdio_connection_profile"},
+        },
+        APPHOST / "integrations/_fixed_method.py": {
+            "method_work": {"method_identifier"},
+        },
+        APPHOST / "integrations/resource_tools.py": {
+            "protocol": {"AppServiceError"},
+        },
+        APPHOST / "integrations/user_choice.py": {
+            "protocol": {"UserChoiceOptionV1", "UserChoicePromptV1"},
+            "protocol.model": {
+                "USER_CHOICE_DESCRIPTION_CHARS", "USER_CHOICE_ID_CHARS",
+                "USER_CHOICE_LABEL_CHARS", "USER_CHOICE_MAX_OPTIONS",
+                "USER_CHOICE_QUESTION_CHARS",
+            },
+        },
+        APPHOST / "integrations/resource_access.py": {
+            "execution.model": {"ResourceRefV1"},
+            "execution.resources": {
+                "RESOURCE_CHUNK_BYTES", "ResourceV1", "SessionResourceQueryV1",
+                "SessionResourceResultV1", "TEXT_MEDIA_TYPE",
+            },
+            "protocol": {"AppErrorCodeV1", "AppServiceError"},
+        },
+        APPHOST / "integrations/_resource_client_reference.py": {
+            "execution.resources": {"ClientResourceRequestV1", "ResourceV1"},
+            "protocol": {"AppErrorCodeV1", "AppServiceError"},
+        },
+        APPHOST / "integrations/_resource_host_reference.py": {
+            "execution.resources": {"ResourceV1"},
+            "protocol": {"AppErrorCodeV1", "AppServiceError"},
+        },
+        APPHOST / "integrations/_foreground_process.py": {
+            "local_record": {"LocalRecordError"},
+            "protocol": {"AppServiceError"},
+        },
+        APPHOST / "integrations/_session_permissions.py": {
+            "execution.session_commands": {"SessionCommandResultV1"},
+        },
+        APPHOST / "integrations/_session_commands.py": {
+            "execution.session_commands": {
+                "SessionCommandCatalogV1", "SessionCommandChoiceV1",
+                "SessionCommandInvocationV1", "SessionCommandResultV1",
+            },
+            "protocol": {"AppErrorCodeV1", "AppServiceError"},
+        },
+        APPHOST / "integrations/_goal_commands.py": {
+            "execution.goal_model": {
+                "ExecutionGoalStatusV1", "InteractiveGoalReviewV1", "InteractiveGoalViewV1",
+                "InteractiveGoalCommandStatusV1", "InteractiveGoalCommandV1",
+                "InteractiveGoalCommandViewV1", "InteractiveGoalReviewSubmissionV1",
+                "is_review_path",
+            },
+            "protocol": {"SessionIdentityV1"},
+        },
+        APPHOST / "managed/command_line.py": {
+            "app_tunnel_record": {"provision_app_tunnel_record"},
+        },
+    }
+    hosted_contract_imports = {
+        path: {
+            f"loushang.appserver.{item}"
+            for module, values in modules.items()
+            for item in (module, *(f"{module}.{value}" for value in values))
+        }
+        for path, modules in hosted_contract_values.items()
+    }
+    session_work_observation_imports = {
+        "loushang.appserver.goal",
+        "loushang.appserver.goal.GoalBatchObservationV1",
+        "loushang.appserver.method_work",
+        *(f"loushang.appserver.method_work.{name}" for name in (
+            "MethodWorkObservationV1", "WorkCancellationObservationV1",
+            "WorkRecordingObservationV1", "WorkRunObservationV1",
+            "WorkStepObservationV1",
+        )),
+    }
     appserver_consumers = {
         path
         for path in Path("src/loushang").rglob("*.py")
@@ -115,37 +264,47 @@ def test_a0_4_hosted_binder_stays_wiring_only_after_g11_consumers() -> None:
         )
     }
     for consumer in appserver_consumers:
+        if consumer in hosted_contract_imports:
+            assert {
+                name for name in _imports(consumer)
+                if name == "loushang.appserver" or name.startswith("loushang.appserver.")
+            } == hosted_contract_imports[consumer]
+            continue
         assert (
-            consumer == Path("src/loushang/coding/appservice_adapter.py")
-            or consumer == Path("src/loushang/coding/gui_local_host.py")
-            or consumer == Path("src/loushang/coding/web_client.py")
-            or consumer == Path("src/loushang/coding/hosted_application.py")
-            or consumer == Path("src/loushang/coding/hosted_catalog.py")
-            or consumer == Path("src/loushang/coding/hosted_resume.py")
-            or consumer == Path("src/loushang/coding/managed_catalog.py")
-            or consumer == Path("src/loushang/coding/managed_bootstrap.py")
-            or consumer == Path("src/loushang/coding/managed_local.py")
-            or consumer == Path("src/loushang/coding/hosted_session.py")
-            or consumer == Path("src/loushang/coding/hosted_execution.py")
+            consumer == Path('src/loushang/coding/hosted/managed/service.py')
+            or consumer == Path('src/loushang/coding/hosted/macos_service.py')
+            or consumer == Path('src/loushang/coding/hosted/foreground.py')
+            or consumer == Path('src/loushang/coding/hosted/application.py')
+            or consumer == Path('src/loushang/coding/hosted/catalog.py')
+            or consumer == Path('src/loushang/coding/hosted/resume.py')
+            or consumer == Path('src/loushang/coding/hosted/managed/catalog.py')
+            or consumer == Path('src/loushang/coding/hosted/workspace_catalog.py')
+            or consumer == Path('src/loushang/coding/hosted/managed/local.py')
+            or consumer == Path('src/loushang/coding/hosted/session.py')
+            or consumer == Path('src/loushang/coding/hosted/execution.py')
             # Reviewed Method capability values and Product execution adapter.
-            or consumer == Path("src/loushang/coding/hosted_method.py")
-            or consumer == Path("src/loushang/coding/_hosted_method_config.py")
+            or consumer == Path('src/loushang/coding/hosted/method.py')
+            or consumer == Path('src/loushang/coding/hosted/_method_config.py')
             # COD-KD-HG-001: Goal values and shared safe Work projection.
-            or consumer == Path("src/loushang/coding/hosted_goal.py")
-            or consumer == Path("src/loushang/coding/_hosted_work_observation.py")
-            # Retained native execution and original subject borrow, no binder.
-            or consumer == Path("src/loushang/coding/_hosted_execution_work.py")
+            or consumer == Path('src/loushang/coding/hosted/goal.py')
             or consumer == Path("src/loushang/coding/cli/hosted.py")
             or consumer == Path("src/loushang/coding/cli/hosted_client.py")
             or consumer == Path("src/loushang/coding/cli/mux.py")
             or consumer == Path("src/loushang/coding/cli/lmux_command.py")
-            or consumer == Path("src/loushang/coding/hosted_bootstrap.py")
-            or consumer == Path("src/loushang/coding/hosted_local.py")
+            or consumer == Path('src/loushang/coding/hosted/bootstrap.py')
+            or consumer == Path('src/loushang/coding/hosted/local.py')
             or consumer == APPLICATION
             or consumer == CONTINUITY
             or consumer == FOREGROUND
             or consumer == APPHOST / "local.py"
+            or consumer == APPHOST / "local_application.py"
             or consumer == APPHOST / "launcher.py"
+            or consumer == APPHOST / "integrations/session_control.py"
+            # A180: optional complete foreground control; no core facade edge.
+            or consumer == APPHOST / "integrations/_foreground_client_control.py"
+            or consumer == APPHOST / "integrations/_foreground_process.py"
+            or consumer == APPHOST / "integrations/_foreground_stdio.py"
+            or consumer == APPHOST / "integrations/_managed_mux_command.py"
             or consumer == APPHOST / "managed/connection.py"
             or consumer == APPHOST / "managed/coordinator.py"
             or consumer == APPHOST / "managed/mux_creation.py"
@@ -154,6 +313,21 @@ def test_a0_4_hosted_binder_stays_wiring_only_after_g11_consumers() -> None:
             or consumer == APPHOST / "managed/mux_probe.py"
             or consumer.is_relative_to(Path("src/loushang/appservice"))
             or consumer.is_relative_to(Path("src/loushang/harnesstui/mux"))
+            or (
+                consumer in integration_protocol_values
+                and {
+                    name for name in _imports(consumer)
+                    if name == "loushang.appserver"
+                    or name.startswith("loushang.appserver.")
+                } <= {
+                    "loushang.appserver.protocol",
+                    *(f"loushang.appserver.protocol.{name}"
+                      for name in integration_protocol_values[consumer]),
+                } | (
+                    session_work_observation_imports
+                    if consumer == APPHOST / "integrations/_session_projection.py" else set()
+                )
+            )
         ), consumer
     # Reviewed LMUX receipt decoding and read-only authenticated discovery.
     for filename, expected in {

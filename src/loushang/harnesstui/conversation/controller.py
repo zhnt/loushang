@@ -9,6 +9,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, Protocol, cast
 
+from loushang.harness.commands import CommandEffectKind
 from loushang.harness.conversation import CommandExecutionRecord
 from loushang.harness.host.types import HostActionResult
 from loushang.harness.session import (
@@ -17,13 +18,21 @@ from loushang.harness.session import (
     SessionPromptRequest,
     command_execution_record_from_result,
 )
+from loushang.harness.session.operations import bind_session_operations
+from loushang.harnesstui.commands.catalog import (
+    ConversationCommandCatalog,
+    SessionCommandsProvider,
+)
 from loushang.harnesstui.conversation.intents import (
     AbortIntent,
     BashIntent,
     FollowUpIntent,
     PromptIntent,
     QuitIntent,
+    matches_session_reload,
+    matches_workspace_command,
 )
+from loushang.harnesstui.conversation.session_reload import SessionReload
 
 ImageParts = tuple[object, ...] | list[object] | None
 SessionCommandDispatcher = Callable[
@@ -31,6 +40,112 @@ SessionCommandDispatcher = Callable[
 ]
 BashExecutor = Callable[[str, bool], Awaitable[None]]
 CommandAbort = Callable[[], None | Awaitable[None]]
+_LocalCommandDispatcher = Callable[[str, bool], Awaitable[HostActionResult | None]]
+_LocalSessionCommand = Callable[[object, str], Awaitable[HostActionResult]]
+
+
+class _WorkspaceCommandBinder(Protocol):
+    def __call__(self, *, current_session: Callable[[], object]) -> _LocalCommandDispatcher: ...
+
+
+class SessionConversationControllerFactory(Protocol):
+    def __call__(
+        self, *, session: object, runtime: object | None, verbose: bool,
+        plugin_workspace: str, on_bash_record: Callable[[CommandExecutionRecord], None],
+    ) -> ConversationUiController: ...
+
+
+async def dispatch_current_session_command(
+    get_session: Callable[[], object],
+    execute: Callable[[object, str], Awaitable[HostActionResult]],
+    text: str,
+    *,
+    has_attachments: bool,
+    attachment_error: str,
+    stale_result_error: str,
+) -> HostActionResult:
+    """Bind a local command and its result to the original active Session."""
+    if has_attachments:
+        return HostActionResult(error_message=attachment_error)
+    session = get_session()
+    result = await execute(session, text)
+    if get_session() is not session:
+        return HostActionResult(error_message=stale_result_error)
+    return result
+
+
+def bind_local_session_command_dispatch(
+    get_session: Callable[[], object],
+    *,
+    read_session_command: Callable[[str], _LocalSessionCommand | None],
+    attachment_error: str,
+    stale_result_error: str,
+    workspace_command: str,
+    dispatch_workspace: _LocalCommandDispatcher,
+) -> _LocalCommandDispatcher:
+    """Route local commands before falling back to the ordinary Session input."""
+
+    async def dispatch(text: str, has_attachments: bool) -> HostActionResult | None:
+        command = read_session_command(text)
+        if command is not None:
+            return await dispatch_current_session_command(
+                get_session, command, text, has_attachments=has_attachments,
+                attachment_error=attachment_error, stale_result_error=stale_result_error,
+            )
+        if matches_workspace_command(text, workspace_command):
+            if not text.isprintable() or text.split(maxsplit=1)[0] != workspace_command:
+                return HostActionResult(error_message="Invalid local command separators.")
+            try:
+                result = await dispatch_workspace(text.strip(), has_attachments)
+                if result is not None:
+                    return result
+            except Exception:
+                pass
+            return HostActionResult(error_message="Local workspace command unavailable.")
+        return None
+
+    return dispatch
+
+
+def bind_session_command_actions(
+    get_session: Callable[[], object],
+    *,
+    dispatch_local: _LocalCommandDispatcher,
+    cancel_local: Callable[[object], Awaitable[None]],
+) -> tuple[SessionCommandDispatcher, CommandAbort]:
+    """Give local commands priority and keep command cleanup on the captured Session."""
+
+    async def dispatch(intent: object) -> HostActionResult | None:
+        text = getattr(intent, "text", None)
+        has_attachments = bool(getattr(intent, "images", None))
+        if isinstance(text, str):
+            result = await dispatch_local(text, has_attachments)
+            if result is not None:
+                return result
+        if has_attachments:
+            return None
+        session = get_session()
+        list_commands = getattr(session, "list_commands", None)
+        execute = getattr(session, "execute_command_async", None)
+        if not callable(list_commands) or not callable(execute):
+            return None
+        return await dispatch_catalog_session_command(
+            intent, session_commands=list_commands, execute=execute,
+        )
+
+    async def abort() -> None:
+        session = get_session()
+        try:
+            await cancel_local(session)
+        finally:
+            command_execution = getattr(session, "command_execution", None)
+            abort_command = getattr(command_execution, "abort", None)
+            if not callable(abort_command):
+                abort_command = getattr(session, "abort_bash", None)
+            if callable(abort_command):
+                abort_command()
+
+    return dispatch, abort
 
 
 def bind_user_bash_executor(
@@ -54,6 +169,40 @@ def bind_user_bash_executor(
             )
 
     return execute
+
+
+async def dispatch_catalog_session_command(
+    intent: object,
+    *,
+    session_commands: SessionCommandsProvider,
+    execute: Callable[[str, str], object],
+) -> HostActionResult | None:
+    """Resolve and display a standard Session command using explicit host ports."""
+    effect = ConversationCommandCatalog(session_commands=session_commands).effect_for_route(
+        "dispatch", intent
+    )
+    if effect is None or effect.kind is not CommandEffectKind.SESSION:
+        return None
+    if effect.command.source not in {"builtin", "extension"}:
+        return None
+    invocation_name = effect.payload.get("invocation_name")
+    args = effect.payload.get("args", "")
+    if not isinstance(invocation_name, str) or not isinstance(args, str):
+        return None
+    execution = await _maybe_await(execute(invocation_name, args))
+    result = getattr(execution, "result", None)
+    if result is None and not hasattr(execution, "result"):
+        result = execution
+    if isinstance(result, dict):
+        display = result.get("display")
+        if isinstance(display, str) and display:
+            return HostActionResult(status_message=display)
+        message = result.get("message")
+        if isinstance(message, str) and message:
+            if result.get("status") == "error":
+                return HostActionResult(error_message=message)
+            return HostActionResult(status_message=message)
+    return HostActionResult(status_message=f"Command /{invocation_name} completed.")
 
 
 class _TextIntent(Protocol):
@@ -82,6 +231,8 @@ class ConversationUiController:
     quit_intent_type: type[object] | None = None
     problem_code_prefix: str = "conversation_ui"
     problem_logger: Any | None = None
+    workspace_command: str | None = None
+    session_reload: SessionReload | None = None
 
     async def dispatch(self, intent: object | None) -> HostActionResult:
         if intent is None:
@@ -91,6 +242,10 @@ class ConversationUiController:
                 intent, self.prompt_intent_type
             ):
                 prompt_intent = cast(_TextIntent, intent)
+                if self.session_reload is not None and matches_session_reload(prompt_intent.text):
+                    return await self.session_reload.submit(
+                        prompt_intent.text, attached=bool(getattr(intent, "images", None)),
+                    )
                 command_result = (
                     await self.dispatch_session_command(intent)
                     if self.dispatch_session_command is not None
@@ -195,6 +350,10 @@ class ConversationUiController:
         unavailable: str,
         failure_code: str,
     ) -> HostActionResult:
+        if matches_workspace_command(text, self.workspace_command) or (
+            self.session_reload is not None and matches_session_reload(text)
+        ):
+            return HostActionResult(error_message="Submit local commands when the Session is idle.")
         try:
             operations = self.get_operations()
             normalized_images = cast(tuple, tuple(images or ()))
@@ -256,6 +415,8 @@ def build_standard_conversation_ui_controller(
     verbose: bool = False,
     problem_code_prefix: str = "conversation_ui",
     problem_logger: Any | None = None,
+    workspace_command: str | None = None,
+    session_reload: SessionReload | None = None,
 ) -> ConversationUiController:
     """Bind the standard conversation intents to the shared controller."""
 
@@ -272,6 +433,53 @@ def build_standard_conversation_ui_controller(
         quit_intent_type=QuitIntent,
         problem_code_prefix=problem_code_prefix,
         problem_logger=problem_logger,
+        workspace_command=workspace_command,
+        session_reload=session_reload,
+    )
+
+
+def _build_session_conversation_ui_controller(
+    *,
+    session: object,
+    runtime: object | None,
+    read_session_command: Callable[[str], _LocalSessionCommand | None],
+    attachment_error: str,
+    stale_result_error: str,
+    workspace_command: str,
+    bind_workspace: _WorkspaceCommandBinder,
+    cancel_local: Callable[[object], Awaitable[None]],
+    on_bash_record: Callable[[CommandExecutionRecord], None] | None,
+    verbose: bool,
+    problem_code_prefix: str,
+    problem_logger: Any,
+    allow_session_reload: bool = False,
+    restart_plain: Callable[[object], None] | None = None,
+) -> ConversationUiController:
+    """Attach Session command, shell and cancellation actions together."""
+    current, operations = bind_session_operations(session=session, runtime=runtime)
+    dispatch_local = bind_local_session_command_dispatch(
+        current,
+        read_session_command=read_session_command,
+        attachment_error=attachment_error,
+        stale_result_error=stale_result_error,
+        workspace_command=workspace_command,
+        dispatch_workspace=bind_workspace(current_session=current),
+    )
+    dispatch, abort = bind_session_command_actions(
+        current, dispatch_local=dispatch_local, cancel_local=cancel_local,
+    )
+    return build_standard_conversation_ui_controller(
+        get_operations=operations,
+        dispatch_session_command=dispatch,
+        execute_bash=bind_user_bash_executor(current, on_record=on_bash_record),
+        abort_command=abort,
+        verbose=verbose,
+        problem_code_prefix=problem_code_prefix,
+        problem_logger=problem_logger,
+        workspace_command=workspace_command,
+        session_reload=SessionReload(
+            current, getattr(runtime, "reload_current_session", None), restart_plain,
+        ) if allow_session_reload else None,
     )
 
 
@@ -287,6 +495,9 @@ __all__ = [
     "ConversationUiController",
     "ImageParts",
     "SessionCommandDispatcher",
+    "bind_session_command_actions",
     "bind_user_bash_executor",
     "build_standard_conversation_ui_controller",
+    "dispatch_catalog_session_command",
+    "dispatch_current_session_command",
 ]

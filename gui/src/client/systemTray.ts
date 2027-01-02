@@ -1,11 +1,14 @@
 import enShell from "../i18n/locales/en-US/shell.json";
 import zhShell from "../i18n/locales/zh-CN/shell.json";
+import enWorkspace from "../i18n/locales/en-US/workspace.json";
+import zhWorkspace from "../i18n/locales/zh-CN/workspace.json";
 import { appName } from "../branding";
 import { useEffect, useRef } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
 
-export type TrayAction = "enable" | "info" | "reconnect" | "start" | "stop";
+export type TrayAction = "enable" | "info" | "reconnect" | "start" | "stop" | "restart";
 export type TrayConnection = "connected" | "connecting" | "disconnected" | "unknown";
 export interface TrayHost {
   id: string;
@@ -21,7 +24,6 @@ export interface TrayHost {
   webUrl?: string;
 }
 export interface TrayModel { userName: string; language: string; hosts: TrayHost[] }
-const dots: Record<TrayConnection, string> = { connected: "🟢", connecting: "🟡", disconnected: "🔴", unknown: "⚪" };
 export function availableTrayAction(host: TrayHost, action: TrayAction): boolean {
   if (action === "info") return true;
   if (host.busy) return false;
@@ -38,23 +40,29 @@ export function trayProjection(model: TrayModel, revision: number) {
   const text = shell.tray;
   const separator = chinese ? "：" : ": ";
   const current = model.hosts.find((host) => host.selected);
-  const status = current && current.connection !== "connected" ? ` · ${text[current.connection]}` : "";
   return {
     revision, userName: model.userName || text.user,
-    currentLabel: current ? `${text.current}${separator}${dots[current.connection]} ${current.name}${status}` : `⚪ ${text.none}`,
+    currentLabel: current ? `${text.current}${separator}${current.name} · ${text[current.connection]}` : text.none,
     showLabel: text.showLabel, webLabel: text.webLabel, manageLabel: text.manageLabel,
     quitLabel: shell.quitApp.replace("{{appName}}", () => appName), enableLabel: text.enableLabel, infoLabel: text.infoLabel,
     reconnectLabel: text.reconnectLabel, stopLabel: text.stopLabel,
+    restartLabel: (chinese ? zhWorkspace : enWorkspace).localHost.restart,
+    webLocal: current?.id === "local",
     webUrl: current?.webUrl ?? null,
     hosts: model.hosts.map((host) => ({
-      id: host.id, label: `${dots[host.connection]} ${host.name}${host.selected ? " ✓" : ""}`,
+      id: host.id, label: `${host.name}${host.selected ? " ✓" : ""} · ${text[host.connection]}`,
       serviceLabel: `${text.service}${separator}${text[host.service]}`,
       startLabel: host.configureStart ? `${text.startLabel}…` : text.startLabel,
       enable: availableTrayAction(host, "enable"), reconnect: availableTrayAction(host, "reconnect"),
       start: availableTrayAction(host, "start"), stop: availableTrayAction(host, "stop"),
+      restart: availableTrayAction(host, "restart"),
     })),
   };
 }
+export function ownsSystemTray() {
+  return isTauri() && getCurrentWindow().label === "main";
+}
+
 let nextRevision = 0;
 let updates: Promise<unknown> = Promise.resolve();
 /** Serializes projections and ignores clicks from menus replaced during Host changes. */
@@ -64,22 +72,22 @@ export function useSystemTray(model: TrayModel, action: (hostId: string, action:
   const revision = useRef(0);
   const ready = useRef<Promise<unknown>>(Promise.resolve());
   useEffect(() => {
-    if (!isTauri()) return;
+    if (!ownsSystemTray()) return;
     let active = true;
     const release = listen<{ revision: number; hostId: string; action: TrayAction }>("gui://tray-host-action", ({ payload }) => {
       if (!active || payload.revision !== revision.current) return;
       const host = latest.current.model.hosts.find((item) => item.id === payload.hostId);
-      if (host && ["enable", "info", "reconnect", "start", "stop"].includes(payload.action) && availableTrayAction(host, payload.action)) {
+      if (host && ["enable", "info", "reconnect", "start", "stop", "restart"].includes(payload.action) && availableTrayAction(host, payload.action)) {
         latest.current.action(payload.hostId, payload.action);
       }
-    });
+    }, { target: "main" });
     ready.current = release;
-    const errors = listen<string>("gui://tray-error", ({ payload }) => { if (active) latest.current.onError(payload); });
+    const errors = listen<string>("gui://tray-error", ({ payload }) => { if (active) latest.current.onError(payload); }, { target: "main" });
     return () => { active = false; void release.then((stop) => stop()); void errors.then((stop) => stop()); };
   }, []);
   const key = JSON.stringify(trayProjection(model, 0));
   useEffect(() => {
-    if (!isTauri()) return;
+    if (!ownsSystemTray()) return;
     const current = ++nextRevision;
     revision.current = current;
     const projection = trayProjection(latest.current.model, current);

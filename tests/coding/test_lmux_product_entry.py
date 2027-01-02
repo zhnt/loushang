@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from loushang.coding.cli import lmux, lmux_command
+from loushang.coding.hosted.managed import process
 
 from . import _lmux_product_entry as entry
 
@@ -15,13 +16,13 @@ from . import _lmux_product_entry as entry
 @pytest.mark.parametrize("diagnostic", [False, True, "interaction"])
 @pytest.mark.parametrize("command", [["new", "-s", "perf"], ["start", "-t", "perf"]])
 def test_fixed_parent_retains_cli_exit_and_restores_factory(monkeypatch, failure, diagnostic, command):
-    original = lmux_command.coding_managed_process_request
+    original = process.coding_managed_process_request
     observed = []
     def selected():
         return None
     arguments = (["--interaction-diagnostic"] if diagnostic == "interaction" else
                  ["--admission-diagnostic"] if diagnostic else []) + command
-    for module in (lmux, lmux_command):
+    for module in (lmux, lmux_command, process):
         monkeypatch.setattr(module, "__file__", str(Path(sys.prefix) / "installed.py"))
 
     def load(path):
@@ -41,7 +42,7 @@ def test_fixed_parent_retains_cli_exit_and_restores_factory(monkeypatch, failure
 
     def main(argv):
         assert argv == command
-        factory = lmux_command.coding_managed_process_request
+        factory = process.coding_managed_process_request
         if diagnostic is True:
             assert factory.func is selected and factory.keywords == {"admission_diagnostic": True}
         else:
@@ -59,7 +60,7 @@ def test_fixed_parent_retains_cli_exit_and_restores_factory(monkeypatch, failure
         with pytest.raises(type(failure)) as caught:
             entry.main(arguments)
         assert caught.value is failure
-    assert lmux_command.coding_managed_process_request is original
+    assert process.coding_managed_process_request is original
     assert observed == (["enter", "exit"] if diagnostic == "interaction" else [])
 
 
@@ -74,9 +75,9 @@ def test_fixed_restart_does_not_accept_arbitrary_launch_arguments(monkeypatch, a
 
 @pytest.mark.parametrize("fault", ["arguments", "origin"])
 def test_fixed_parent_rejects_before_loading_helpers(monkeypatch, tmp_path, fault):
-    original = lmux_command.coding_managed_process_request
+    original = process.coding_managed_process_request
     monkeypatch.setattr(lmux, "__file__", str(tmp_path / "outside.py"))
     monkeypatch.setattr(entry.runpy, "run_path", lambda *_: pytest.fail("must reject before helper load"))
     with pytest.raises(ValueError):
         entry.main(["server", "start"] if fault == "arguments" else ["new", "-s", "perf"])
-    assert lmux_command.coding_managed_process_request is original
+    assert process.coding_managed_process_request is original

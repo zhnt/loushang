@@ -526,15 +526,15 @@ class PackageStagingSetLifecycleOwner:
         if not isinstance(candidate, VerifiedPackageClosureCandidate):
             raise TypeError("Verified Package closure candidate is required")
         plan = candidate.plan
-        status = self._kernel.status(plan.operation_id)
-        request = self._kernel.journal.request(plan.operation_id)
-        if status is None or request is None:
+        operation = self._kernel.journal._operation_for_transaction(plan.operation_id)
+        if operation is None:
             candidate.suspend_for_recovery()
             raise PackageLifecycleJournalError(
                 "Package operation does not exist",
                 code="package_operation_not_found",
                 path=self._kernel.journal.path,
             )
+        request, status = operation
         if not self._can_stage(status, plan):
             candidate.suspend_for_recovery()
             return PackageStagingSetExecutionResult(
@@ -739,14 +739,14 @@ class PackageStagingSetLifecycleOwner:
     ) -> PackageStagingSetExecutionResult:
         """Finish after every staging receipt is durable, without live candidates."""
 
-        status = self._kernel.status(operation_id)
-        request = self._kernel.journal.request(operation_id)
-        if status is None or request is None:
+        operation = self._kernel.journal._operation_for_transaction(operation_id)
+        if operation is None:
             raise PackageLifecycleJournalError(
                 "Package operation does not exist",
                 code="package_operation_not_found",
                 path=self._kernel.journal.path,
             )
+        request, status = operation
         if (
             status.disposition != "active"
             or status.phase not in {"transaction_pinned", "staging", "set_published"}
@@ -923,13 +923,13 @@ class PackageStagingSetLifecycleOwner:
 
         if not isinstance(adoption, PackageLegacyAdoptionRequestV1):
             raise TypeError("Legacy Package adoption request is required")
-        status = self._kernel.status(adoption.operation_id)
-        request = self._kernel.journal.request(adoption.operation_id)
-        return bool(
-            status is not None
-            and request is not None
-            and self._adoption_target(adoption, status, request) is not None
+        operation = self._kernel.journal._operation_for_transaction(
+            adoption.operation_id
         )
+        if operation is None:
+            return False
+        request, status = operation
+        return self._adoption_target(adoption, status, request) is not None
 
     def _adoption_target(
         self,

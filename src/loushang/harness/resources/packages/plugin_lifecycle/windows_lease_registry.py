@@ -317,14 +317,14 @@ class PackageWindowsEpochRuntimeLeaseRegistry:
 
     @contextmanager
     def exclusive_runtime_quiescence(
-        self, *, store_id: str
+        self, *, store_id: str, read_only: bool = False
     ) -> Iterator[PackageWindowsRuntimeQuiescenceV1]:
         if store_id != self.store_id:
             raise self._error(
                 "Package runtime lease store changed",
                 "package_epoch_lease_store_changed",
             )
-        with self._coordination():
+        with self._coordination(create=not read_only):
             with self._journal(write=False) as descriptor:
                 records, active = self._load(descriptor)
                 self._require_live(active)
@@ -492,7 +492,7 @@ class PackageWindowsEpochRuntimeLeaseRegistry:
                         self._local_lease_ids.discard(handle.lease.lease_id)
 
     @contextmanager
-    def _coordination(self) -> Iterator[None]:
+    def _coordination(self, *, create: bool = True) -> Iterator[None]:
         if getattr(self._runtime_transaction, "active", False):
             raise self._error(
                 "Package runtime transaction is active", "package_epoch_lease_busy"
@@ -507,7 +507,7 @@ class PackageWindowsEpochRuntimeLeaseRegistry:
         try:
             self._root.assert_visible()
             with journal_file_lock_at(
-                self._root.descriptor, _COORDINATION_NAME, "exclusive", create=True
+                self._root.descriptor, _COORDINATION_NAME, "exclusive", create=create
             ):
                 self._root.assert_visible()
                 yield

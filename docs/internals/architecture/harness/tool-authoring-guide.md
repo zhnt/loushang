@@ -15,14 +15,14 @@ execution route when defining the tool; do not call Policy or Approval from the
 handler.
 
 The complete versions of the three examples below live in
-[`examples/harness/tool_authoring.py`](../../../../../examples/harness/tool_authoring.py)
+`../../../../../examples/harness/tool_authoring.py`
 and run without a model or network connection:
 
 ```bash
 uv run python examples/harness/tool_authoring.py
 ```
 
-[`examples/harness/document_product.py`](../../../../../examples/harness/document_product.py)
+`../../../../../examples/harness/document_product.py`
 is a minimal executable non-Coding Product. It owns a word-count/export tool
 set and Product-specific approval wording while reusing Harness authoring,
 Policy, Approval, Gateway, and audit. The adapter defaults to headless deny;

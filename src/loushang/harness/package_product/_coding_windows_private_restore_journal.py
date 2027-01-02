@@ -1,0 +1,16 @@
+"""Compatibility exports for private_data.windows.restore_journal."""
+
+from .private_data.windows import restore_journal as _impl
+from .private_data.windows.restore_journal import __all__ as __all__
+
+CodingWindowsArchPrivateDataRestoreJournal = _impl.CodingWindowsArchPrivateDataRestoreJournal
+CodingWindowsArchPrivateDataRestoreTransaction = _impl.CodingWindowsArchPrivateDataRestoreTransaction
+CodingWindowsArchRestorePublicationV1 = _impl.CodingWindowsArchRestorePublicationV1
+_CONFIRM_PREFIX = _impl._CONFIRM_PREFIX
+_CodingRestoreHistoryPreview = _impl._CodingRestoreHistoryPreview
+_CodingWindowsRestoreEvidence = _impl._CodingWindowsRestoreEvidence
+_CodingWindowsRestoreHistory = _impl._CodingWindowsRestoreHistory
+_CodingWindowsRestoreReader = _impl._CodingWindowsRestoreReader
+_EVENT_PREFIX = _impl._EVENT_PREFIX
+_PUBLICATION_PREFIX = _impl._PUBLICATION_PREFIX
+_RESTORE_STAGE_PREFIX = _impl._RESTORE_STAGE_PREFIX

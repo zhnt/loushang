@@ -21,6 +21,37 @@ async def _maybe_await(value: Any) -> Any:
     return value
 
 
+def read_session_id(
+    session: object | None, *, best_effort: bool = False,
+) -> str | None:
+    """Read the session facade or its original transcript identity."""
+    def read(value: Callable[[], object]) -> object:
+        try:
+            return value()
+        except Exception:
+            if not best_effort:
+                raise
+            return None
+
+    if session is None:
+        return None
+    session_id = read(lambda: getattr(session, "session_id", None))
+    if isinstance(session_id, str) and session_id:
+        return session_id
+    manager = getattr(session, "session_manager", None)
+    get_header = getattr(manager, "get_header", None)
+    if not callable(get_header):
+        return None
+    value = read(lambda: getattr(get_header(), "conversation_id", None))
+    return value if isinstance(value, str) and (not best_effort or value) else None
+
+
+def prompt_session_id(session: object) -> str:
+    """Resolve the original fallback used by the prompt hosts."""
+    identity = read_session_id(session, best_effort=True)
+    return "session" if identity is None else identity
+
+
 @dataclass
 class SessionIdentityBinding:
     """Bind stable session identity and display metadata."""
@@ -87,7 +118,7 @@ class SessionModelBinding:
     cycle_model_selection_callback: Callable[
         [str], ModelSelection | None | Awaitable[ModelSelection | None]
     ]
-    set_thinking_level_callback: Callable[[ThinkingLevel], Awaitable[None]]
+    set_thinking_level_callback: Callable[[ThinkingLevel | None], Awaitable[None]]
     cycle_thinking_level_callback: Callable[[], Awaitable[ThinkingLevel | None]]
     supports_thinking_callback: Callable[[], bool]
     available_thinking_levels_callback: Callable[[], list[ThinkingLevel]]
@@ -127,7 +158,7 @@ class SessionModelBinding:
             return
         await callback(selection)
 
-    async def set_thinking_level(self, level: ThinkingLevel) -> None:
+    async def set_thinking_level(self, level: ThinkingLevel | None) -> None:
         await self.set_thinking_level_callback(level)
 
     async def cycle_thinking_level(self) -> ThinkingLevel | None:

@@ -972,11 +972,11 @@ def test_run_coding_tui_reuses_process_composition_after_restored_cwd_changes(
 def test_run_coding_tui_does_not_treat_direct_base_binding_as_configured(
     monkeypatch,
 ) -> None:
-    from loushang.coding.continuity import (
+    from loushang.coding.ui import mode
+    from loushang.harness.session._coding_continuity_lifetime import (
         bind_coding_continuity,
         shutdown_coding_continuity,
     )
-    from loushang.coding.ui import mode
 
     session = _Session()
     runtime = _runtime_for(session)
@@ -1018,7 +1018,6 @@ def test_run_coding_tui_does_not_treat_direct_base_binding_as_configured(
 def test_screen_approval_presenter_resolves_ask_tools_and_clears_pending(
     tmp_path,
 ) -> None:
-    from loushang.coding.tool_pack import register_coding_builtin_tools
     from loushang.harness.approval import (
         HeadlessApprovalResolver,
         InteractiveApprovalResolver,
@@ -1026,6 +1025,7 @@ def test_screen_approval_presenter_resolves_ask_tools_and_clears_pending(
     from loushang.harness.policy_engine import PolicyEngine
     from loushang.harness.tools.workspace import ToolContext
     from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
+    from tests.coding.workspace_tool_support import register_coding_fixture_tools
 
     resolver = InteractiveApprovalResolver(
         fallback=HeadlessApprovalResolver(mode="deny")
@@ -1051,7 +1051,7 @@ def test_screen_approval_presenter_resolves_ask_tools_and_clears_pending(
             approval_resolver=resolver,
         )
     )
-    register_coding_builtin_tools(
+    register_coding_fixture_tools(
         registry,
     )
 

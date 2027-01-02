@@ -5,9 +5,18 @@ from __future__ import annotations
 import inspect
 from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass
+from typing import cast
 
+from loushang.harness.config.agent._settings_patch import UNSET, Unset
+from loushang.harness.session.model_preferences import (
+    ThinkingLevel,
+    apply_session_model_preference,
+    persistence_warning_message,
+    select_reasoning_preference,
+)
 from loushang.harness.session.model_selection import (
     ModelChoiceData,
+    effective_reasoning_label,
     get_session_model_identity,
     iter_available_model_details,
     iter_available_model_selections,
@@ -15,7 +24,12 @@ from loushang.harness.session.model_selection import (
     model_choice_data_from_details,
     model_choice_data_from_selections,
     model_identity_data,
+    reasoning_choices,
+    reasoning_description,
+    select_reasoning_level,
+    split_session_model_reasoning_query,
 )
+from loushang.harnesstui.conversation.screen_app import ScreenConversationApp
 from loushang.harnesstui.selection.catalog import (
     ModelChoice,
     ModelChoiceIdentity,
@@ -28,16 +42,25 @@ from loushang.harnesstui.selection.catalog import (
 from loushang.harnesstui.selection.interaction import ModelInteractionChooser
 from loushang.harnesstui.selection.runtime import (
     PersistenceWarning,
+    _select_model_outcome,
     available_model_completion_provider,
     format_available_models,
     select_available_model,
 )
-from loushang.harnesstui.surface.factory import model_selector_surface_view
+from loushang.harnesstui.surface.factory import (
+    command_surface_view,
+    model_selector_surface_view,
+)
 from loushang.harnesstui.surface.view import (
     ScreenSurfacePresentation,
     ScreenSurfaceView,
 )
-from loushang.tui import CompletionProvider
+from loushang.tui import (
+    CommandPalette,
+    CommandPaletteItem,
+    CompletionProvider,
+    SelectItem,
+)
 
 ApplyModelSelection = Callable[
     [object],
@@ -205,6 +228,102 @@ async def select_session_model(
     )
 
 
+def build_reasoning_selector(session: object) -> ScreenSurfaceView | None:
+    levels = reasoning_choices(session)
+    if not levels:
+        return None
+    choices = ("default", *levels)
+    view = command_surface_view(
+        title="Select Reasoning",
+        purpose="reasoning",
+        items=(
+            SelectItem(
+                label=level,
+                value=level,
+                description=reasoning_description(session, level),
+            )
+            for level in choices
+        ),
+        subtitle="Choose a reasoning level to use now and on startup",
+        footer="Enter to select · Esc to keep current",
+        presentation="bottom-exclusive",
+    )
+    current = getattr(session, "thinking_level", None)
+    if current in choices:
+        view.content.selected_index = choices.index(current)
+    return view
+
+
+def bind_reasoning_selection(
+    app: ScreenConversationApp,
+    current_session: Callable[[], object],
+) -> tuple[
+    Callable[[], ScreenSurfaceView | None],
+    Callable[[str], Awaitable[str]],
+]:
+    app.reasoning_label_provider = lambda: effective_reasoning_label(current_session())
+    return (
+        lambda: build_reasoning_selector(current_session()),
+        lambda level: select_reasoning_preference(
+            current_session(), None if level == "default" else cast(ThinkingLevel, level),
+        ),
+    )
+
+
+async def select_session_model_preference(
+    session: object,
+    *,
+    query: str = "",
+    choose: ModelInteractionChooser | None = None,
+    settings_manager: object | None = None,
+    on_model_changed: Callable[[], None] | None = None,
+) -> str:
+    model_query, requested_level = split_session_model_reasoning_query(query)
+    reasoning_message = ""
+
+    async def select_level() -> ThinkingLevel | None | Unset:
+        nonlocal reasoning_message
+        levels = reasoning_choices(session)
+        selected = requested_level
+        if selected is None:
+            if choose is None or not levels:
+                return UNSET
+            result = choose(CommandPalette(
+                title="Select Reasoning",
+                items=tuple(
+                    CommandPaletteItem(
+                        value=level, label=level, description=reasoning_description(session, level),
+                    )
+                    for level in ("default", *levels)
+                ),
+            ))
+            selected = await result if inspect.isawaitable(result) else result
+            if selected is None:
+                reasoning_message = "Reasoning unchanged"
+                return UNSET
+        if selected != "default" and selected not in levels:
+            raise ValueError(f"Unsupported reasoning level: {selected}")
+        level = None if selected == "default" else cast(ThinkingLevel, selected)
+        reasoning_message = await select_reasoning_level(session, level)
+        return level
+
+    async def apply_selection(selection: object) -> object:
+        return await apply_session_model_preference(
+            session, selection, settings_manager=settings_manager,
+            requested_level=requested_level, select_level=select_level,
+        )
+
+    message, applied = await _select_model_outcome(
+        SessionModelSelectionViewPort(session, apply_selection=apply_selection),
+        query=model_query,
+        choose=choose,
+        persistence_warning=persistence_warning_message,
+    )
+    if applied and on_model_changed is not None:
+        on_model_changed()
+    return f"{message} · {reasoning_message}" if reasoning_message else message
+
+
 def _model_choices_from_data(
     values: Iterable[ModelChoiceData],
 ) -> list[ModelChoice]:
@@ -230,10 +349,13 @@ __all__ = [
     "SessionModelSelectorSurfaceProfile",
     "available_session_model_completion_provider",
     "available_session_model_choices",
+    "bind_reasoning_selection",
+    "build_reasoning_selector",
     "build_session_model_selector_surface",
     "current_session_model_choice_value",
     "format_available_session_models",
     "model_choices_from_details",
     "model_identity_from_value",
     "select_session_model",
+    "select_session_model_preference",
 ]

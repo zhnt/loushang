@@ -1,0 +1,11 @@
+"""Compatibility exports for migration.coding.builtin_review."""
+
+from .migration.coding import builtin_review as _impl
+from .migration.coding.builtin_review import __all__ as __all__
+
+CodingLegacyBuiltinIntentV1 = _impl.CodingLegacyBuiltinIntentV1
+CodingLegacyBuiltinOnlyReviewError = _impl.CodingLegacyBuiltinOnlyReviewError
+CodingLegacyBuiltinOnlyReviewV1 = _impl.CodingLegacyBuiltinOnlyReviewV1
+CodingScopedLegacyDisableV1 = _impl.CodingScopedLegacyDisableV1
+admit_coding_builtin_only_snapshot = _impl.admit_coding_builtin_only_snapshot
+review_coding_first_b_builtin_only = _impl.review_coding_first_b_builtin_only

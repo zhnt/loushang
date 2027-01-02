@@ -15,6 +15,26 @@ _MAX_ERROR_PATH_SEGMENT_CHARS = 80
 _TRUNCATED_PATH_SUFFIX = "...[truncated]"
 
 
+def _unique_json_object_hook(
+    duplicate_message: Callable[[], str], *, error_type: type[ValueError] = ValueError,
+) -> Callable[[list[tuple[str, object]]], dict[str, object]]:
+    """Build a JSON pairs hook; defer caller diagnostics until a duplicate.
+
+    This only constructs objects. The caller keeps parser, scalar and schema
+    policy, including whether nonfinite JSON constants are permitted.
+    """
+
+    def unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
+        result: dict[str, object] = {}
+        for key, value in pairs:
+            if key in result:
+                raise error_type(duplicate_message())
+            result[key] = value
+        return result
+
+    return unique_object
+
+
 class JsonValueError(TypeError):
     def __init__(self, message: str, *, path: str, value_type: str) -> None:
         super().__init__(message)
@@ -216,6 +236,18 @@ def _project_mapping(
                 path=path,
                 value_type=type(key).__name__,
             )
+        # Immutable scalar fields that cannot fail validation need no
+        # diagnostic path. Keep large integers on the encoder-limit path.
+        if key.isascii():
+            if item is None or type(item) is bool:
+                result[key] = item
+                continue
+            if type(item) is str and item.isascii():
+                result[key] = item
+                continue
+            if type(item) is int and item.bit_length() <= 64:
+                result[key] = item
+                continue
         key = _require_json_string(cast(str, key), path=path)
         child_path = _mapping_child_path(path, key)
         result[key] = _require_json_value(item, path=child_path, seen=seen)

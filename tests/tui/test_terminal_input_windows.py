@@ -199,32 +199,40 @@ def test_read_input_chunk_replaces_isolated_surrogates(monkeypatch: Any) -> None
 def test_blocking_key_read_does_not_block_render_wakeup(monkeypatch: Any) -> None:
     monkeypatch.setattr(sys, "platform", "win32")
 
-    def slow_getwch() -> str:
-        time.sleep(0.05)
-        return "x"
-
-    _install_fake_console(monkeypatch, kbhit=lambda: True, getwch=slow_getwch)
-
     async def run() -> tuple[str | None, int]:
-        runtime = _DeferredRuntime()
+        loop = asyncio.get_running_loop()
+        release_key = threading.Event()
         render_wakeup = asyncio.Event()
+        rendered = asyncio.Event()
 
-        async def active() -> None:
-            await asyncio.sleep(0.02)
+        class Runtime(_DeferredRuntime):
+            def request_next_animation_frame(self):
+                decision = super().request_next_animation_frame()
+                return decision if decision.render_now else _DelayedDecision()
 
-        async def wake_later() -> None:
-            await asyncio.sleep(0.001)
-            render_wakeup.set()
+            def render_now(self) -> None:
+                super().render_now()
+                rendered.set()
 
-        active_task = asyncio.create_task(active())
-        wake_task = asyncio.create_task(wake_later())
-        result = await read_input_chunk_or_render_tick(
-            _TtyInput(),
-            runtime=runtime,
-            active_task=active_task,
-            render_wakeup=render_wakeup,
-        )
-        await wake_task
+        def blocking_getwch() -> str:
+            loop.call_soon_threadsafe(render_wakeup.set)
+            release_key.wait(timeout=5)
+            return "x"
+
+        _install_fake_console(monkeypatch, kbhit=lambda: True, getwch=blocking_getwch)
+        runtime = Runtime()
+        active_task = asyncio.create_task(rendered.wait())
+        try:
+            result = await read_input_chunk_or_render_tick(
+                _TtyInput(),
+                runtime=runtime,
+                active_task=active_task,
+                render_wakeup=render_wakeup,
+            )
+        finally:
+            release_key.set()
+            active_task.cancel()
+            await asyncio.gather(active_task, return_exceptions=True)
         return result, runtime.rendered
 
     result, rendered = asyncio.run(run())

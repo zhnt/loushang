@@ -554,3 +554,51 @@ def test_worker_manifest_engine_declaration_and_runtime_binding_join_exactly(
         actual_reservation.worker_configuration.fingerprint
     )
     assert runtime.executable == executable
+
+
+def test_worker_directory_requires_exact_topology(tmp_path: Path) -> None:
+    from dataclasses import replace
+
+    from loushang.plugin import validate_package
+
+    for path, body in _worker_file_set().items():
+        target = tmp_path / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(body)
+    assert validate_package(tmp_path).valid
+    source = tmp_path / "declarations/providers.json"
+    document = PluginDeclarationDocumentCodec.decode_bytes(source.read_bytes())
+    (declaration,) = document.declarations
+    mismatch = replace(
+        declaration,
+        worker_configuration=replace(
+            _worker_configuration(), entrypoint="worker/bin/other"
+        ),
+    )
+    source.write_bytes(
+        PluginDeclarationDocumentCodec.encode_bytes(
+            replace(document, declarations=(mismatch,))
+        )
+    )
+    assert not replace(document, declarations=(mismatch,)).matches_reservations(
+        "review-pack", (_worker_reservation(),)
+    )
+    assert (
+        validate_package(tmp_path).diagnostics[0].code
+        == "plugin_declaration_reservation_mismatch"
+    )
+    old = replace(
+        declaration,
+        ir_version=2,
+        worker_configuration=None,
+        contribution_execution_model=None,
+    )
+    source.write_bytes(
+        PluginDeclarationDocumentCodec.encode_bytes(
+            PluginDeclarationDocument(declarations=(old,))
+        )
+    )
+    assert (
+        validate_package(tmp_path).diagnostics[0].code
+        == "plugin_declaration_reservation_mismatch"
+    )

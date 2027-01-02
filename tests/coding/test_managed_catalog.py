@@ -1,25 +1,41 @@
 from __future__ import annotations
 
 import asyncio
+import errno
 import hashlib
 import os
 import sys
 from copy import deepcopy
 from dataclasses import replace
+from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
-from loushang.ai.types import ImagePart, UserMessage
-from loushang.appserver.protocol import SessionAvailabilityV1, SessionCompatibilityV1
+from loushang.ai.types import ImagePart, ToolResultMessage, UserMessage
+from loushang.apphost.managed.workspaces import WorkspaceRegistry
+from loushang.apphost.workspace_registry import (
+    HostWorkspaceRegistryPort,
+    Workspace,
+    WorkspaceRegistrationError,
+)
+from loushang.appserver.protocol import (
+    AppErrorCodeV1,
+    AppServiceError,
+    SessionAvailabilityV1,
+    SessionCompatibilityV1,
+    WorkspaceRequestV1,
+)
 from loushang.appservice.discovery_ports import HostedSessionDiscoveryScopeV1
-from loushang.coding.composition_provenance import CODING_COMPOSITION_HEADER_KEY
-from loushang.coding.hosted_catalog import (
+from loushang.coding.composition.plan import CODING_CAPABILITY_PROFILE_METADATA_KEY
+from loushang.coding.composition.provenance import CODING_COMPOSITION_HEADER_KEY
+from loushang.coding.hosted.catalog import (
     CodingHostedCatalogError,
     CodingHostedSessionCatalogV1,
 )
-from loushang.coding.managed_catalog import CodingManagedSessionCatalogV1
-from loushang.coding.product_plan import CODING_CAPABILITY_PROFILE_METADATA_KEY
-from loushang.coding.session_manager import SessionManager
+from loushang.coding.hosted.managed.catalog import CodingManagedSessionCatalogV1
+from loushang.coding.hosted.workspace_catalog import CodingWorkspaceCatalog
+from loushang.coding.session.manager import SessionManager
 from loushang.harness.conversation import StoreCommitOutcomeUnknown
 from loushang.harness.conversation.stores import file as file_module
 from loushang.harness.transcript.jsonl_file import (
@@ -29,6 +45,7 @@ from loushang.harness.transcript.jsonl_file import (
 from loushang.harness.transcript.writer_lease import TranscriptWriterError
 
 from .test_hosted_catalog import _intent
+from .test_managed_launch import managed_workspace as managed_workspace
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Linux owned managed catalog")
 
@@ -109,6 +126,27 @@ def test_missing_old_root_never_gets_a_second_initialization_grant(tmp_path, obs
         finally:
             if active is not None:
                 await active.close()
+            await owner.close()
+
+    asyncio.run(scenario())
+
+
+def test_history_deletion_matches_the_hosted_identity(tmp_path):
+    async def scenario():
+        owner = catalog(tmp_path)
+        try:
+            candidate = await owner.create_candidate(_intent(owner.scopes[0]))
+            await candidate.close()
+            identity = candidate._binding.record.identity
+            path = candidate._binding.record.path
+            assert path.is_file()
+            with pytest.raises(CodingHostedCatalogError):
+                await owner.delete_session_history(replace(identity, continuity_id="different"))
+            assert path.is_file()
+            await owner.delete_session_history(identity)
+            assert not path.exists()
+            assert not (await discovery(owner, owner.scopes[0])).candidates
+        finally:
             await owner.close()
 
     asyncio.run(scenario())
@@ -350,7 +388,7 @@ def test_unsupported_runtime_is_observed_but_not_bound(tmp_path, monkeypatch):
     async def scenario():
         owner = catalog(tmp_path)
         path = await ordinary(owner)
-        from loushang.coding.product_plan import CODING_TRANSCRIPT_RUNTIME
+        from loushang.coding.composition.plan import CODING_TRANSCRIPT_RUNTIME
 
         header, records = load_agent_transcript_file(path)
         key = CODING_TRANSCRIPT_RUNTIME.spec.metadata_key
@@ -459,9 +497,8 @@ def test_post_restore_rejection_retains_original_session_on_cleanup_failure(tmp_
         scope = owner.scopes[0]
         rows = await owner.list_identities((scope.discovery_scope,), limit=256)
         restore = owner._owned_factory.restore_context
-        from loushang.coding import managed_catalog as module
 
-        def unsupported(*args):
+        def unsupported(_header):
             raise ValueError("runtime changed after restore")
 
         async def failed_cleanup():
@@ -472,7 +509,7 @@ def test_post_restore_rejection_retains_original_session_on_cleanup_failure(tmp_
             async def restore_then_reject(*args):
                 session = await restore(*args)
                 retained.append(session)
-                patch.setattr(module, "_validate_coding_restored_header", unsupported)
+                patch.setattr(owner, "_validate_managed_header", unsupported)
                 patch.setattr(session, "dispose", failed_cleanup)
                 return session
 
@@ -495,5 +532,267 @@ def test_post_restore_rejection_retains_original_session_on_cleanup_failure(tmp_
         opened = await fresh.open_candidate(current[0].reference)
         await opened.close()
         await fresh.close()
+
+    asyncio.run(scenario())
+
+def test_two_workspaces_route_real_transcripts_without_runtime_or_cwd_switch(tmp_path):
+    a, b = tmp_path / 'a', tmp_path / 'b'
+    a.mkdir()
+    b.mkdir()
+    registry = WorkspaceRegistry(tmp_path / 'registry')
+    original_cwd = Path.cwd()
+
+    async def scenario():
+        catalog = CodingWorkspaceCatalog(registry, tmp_path / 'sessions', tmp_path / 'stores')
+        try:
+            await catalog.load()
+            assert catalog.scopes == ()
+            await catalog.register(str(a))
+            await catalog.register(str(b))
+            sa, sb = await catalog.select(str(a)), await catalog.select(str(b))
+            assert sa.source_id != sb.source_id
+            assert sa.fingerprint != sb.fingerprint
+            assert not (tmp_path / 'sessions').exists()
+            for scope in (sa, sb):
+                intent = _intent(scope)
+                candidate = await catalog.create_candidate(intent)
+                if scope == sa:
+                    await candidate._binding.manager_for_construction().append_message(
+                        ToolResultMessage("toolResult", "call", "write", [], False, 1.0,
+                                          {"path": str(a / "index.html"), "operation": "create"}),
+                    )
+                await candidate.close()
+            headers = [load_agent_transcript_file(p, read_only=True)[0]
+                       for p in (tmp_path / 'sessions').rglob('*.jsonl')]
+            assert {h.metadata['cwd'] for h in headers} == {str(a), str(b)}
+            rows = await catalog.list_identities((sa.discovery_scope,), limit=256)
+            assert len(rows) == 2
+            a_rows = await catalog.workspace_identities(sa.fingerprint, sa.discovery_scope, limit=1)
+            assert len(a_rows) == 1 and a_rows[0].reference.source_id == sa.source_id
+            session = a_rows[0].envelope.session_id
+            inspected = await catalog.workspace(WorkspaceRequestV1("inspect", str(a), session))
+            assert inspected.workspaces[0].inspection["sessionChanges"] == [
+                {"path": "index.html", "created": True, "added": None, "removed": None},
+            ]
+            unrelated = await catalog.workspace(WorkspaceRequestV1("inspect", str(b), session))
+            assert "sessionChanges" not in unrelated.workspaces[0].inspection
+            assert len({r.reference.source_id for r in rows}) == 2
+            for row in rows:
+                candidate = await catalog.open_candidate(row.reference)
+                await candidate.close()
+            assert Path.cwd() == original_cwd
+        finally:
+            await catalog.close()
+    asyncio.run(scenario())
+
+
+def test_workspace_catalog_uses_registry_port_and_releases_it_after_session_catalogs(
+    tmp_path, monkeypatch,
+):
+    project = tmp_path / "project"
+    temporary = tmp_path / "scratch"
+    project.mkdir()
+    temporary.mkdir()
+    registry = Mock(spec=HostWorkspaceRegistryPort)
+    registry.workspaces.return_value = ()
+    registry.list.return_value = (project,)
+    registry.register.return_value = project
+    registry.select.return_value = project
+    registry.default_workspace.return_value = Workspace("default", "Chats", default=True)
+    registry.session_context.return_value = temporary
+    new_project = tmp_path / "new"
+    new_project.mkdir()
+    registry.create.return_value = new_project
+    registry.is_temporary.side_effect = lambda path: path == temporary
+    closed = []
+    registry.close.side_effect = lambda: closed.append("registry")
+
+    async def scenario():
+        catalog = CodingWorkspaceCatalog(registry, tmp_path / "sessions", tmp_path / "stores")
+        try:
+            await catalog.load()
+            assert await catalog.register(str(project)) == project
+            scope = await catalog.select(str(project))
+            assert scope.cwd == project
+            allocated = await catalog.workspace(WorkspaceRequestV1("allocate-temporary"))
+            assert [item.path for item in allocated.workspaces] == [str(temporary)]
+            projects = await catalog.workspace(WorkspaceRequestV1("projects"))
+            assert [item.path for item in projects.workspaces] == [str(project)]
+            created = await catalog.workspace(WorkspaceRequestV1("create", str(new_project)))
+            assert [item.path for item in created.workspaces] == [str(new_project)]
+            projects = await catalog.workspace(WorkspaceRequestV1("projects"))
+            assert {item.path for item in projects.workspaces} == {str(new_project), str(project)}
+            assert catalog.pending_sessions == ()
+
+            close_project = catalog._catalogs[project].close
+
+            async def close_session_catalog():
+                await close_project()
+                closed.append("session catalog")
+
+            monkeypatch.setattr(catalog._catalogs[project], "close", close_session_catalog)
+            candidate = await catalog.create_candidate(_intent(scope))
+            await candidate.close()
+        finally:
+            await catalog.close()
+        assert closed == ["session catalog", "registry"]
+
+    asyncio.run(scenario())
+    registry.open.assert_called_once_with()
+    registry.list.assert_called_once_with()
+    registry.register.assert_called_once_with(str(project))
+    registry.select.assert_called_once_with(str(project))
+    registry.default_workspace.assert_called_once_with()
+    registry.create.assert_called_once_with(str(new_project))
+
+
+@pytest.mark.parametrize("failure,code", [
+    (ValueError("invalid_workspace"), AppErrorCodeV1.INVALID_REQUEST),
+    (FileNotFoundError(errno.ENOENT, "parent"), AppErrorCodeV1.NOT_FOUND),
+    (FileExistsError(errno.EEXIST, "leaf"), AppErrorCodeV1.ALREADY_EXISTS),
+    (PermissionError(errno.EACCES, "parent"), AppErrorCodeV1.PERMISSION_DENIED),
+    (OSError(errno.ENOSPC, "disk"), AppErrorCodeV1.OPERATION_UNAVAILABLE),
+    (WorkspaceRegistrationError(), AppErrorCodeV1.WORKSPACE_REGISTRATION_FAILED),
+])
+def test_workspace_catalog_exposes_safe_create_errors(tmp_path, failure, code):
+    registry = Mock(spec=HostWorkspaceRegistryPort)
+    registry.workspaces.return_value = ()
+    registry.list.return_value = ()
+    registry.create.side_effect = failure
+
+    async def scenario():
+        catalog = CodingWorkspaceCatalog(registry, tmp_path / "sessions", tmp_path / "stores")
+        try:
+            await catalog.load()
+            with pytest.raises(AppServiceError) as error:
+                await catalog.workspace(WorkspaceRequestV1("create", str(tmp_path / "new")))
+            assert error.value.code is code
+            assert catalog.scopes == ()
+        finally:
+            await catalog.close()
+
+    asyncio.run(scenario())
+
+
+def test_workspace_catalog_reopens_previous_project_store(tmp_path):
+    workspace = tmp_path / "project"
+    workspace.mkdir()
+    session_root = tmp_path / "sessions"
+    state_root = tmp_path / "stores"
+    previous_root = session_root / hashlib.sha256(str(workspace).encode()).hexdigest()
+
+    async def scenario():
+        previous = CodingManagedSessionCatalogV1(
+            session_root=previous_root, workspace=workspace, store_state_root=state_root,
+        )
+        scope = previous.scopes[0]
+        candidate = await previous.create_candidate(_intent(scope))
+        await candidate.close()
+        old_rows = await previous.list_identities((scope.discovery_scope,), limit=2)
+        await previous.close()
+
+        registry = WorkspaceRegistry(tmp_path / "registry")
+        catalog = CodingWorkspaceCatalog(registry, session_root, state_root)
+        await catalog.load()
+        try:
+            await catalog.register(str(workspace))
+            selected = await catalog.select(str(workspace))
+            assert selected.fingerprint == scope.fingerprint
+            rows = await catalog.workspace_identities(selected.fingerprint, selected.discovery_scope, limit=2)
+            assert [row.reference for row in rows] == [row.reference for row in old_rows]
+            candidate = await catalog.open_candidate(rows[0].reference)
+            await candidate.close()
+        finally:
+            await catalog.close()
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("replacement", ["missing", "file", "symlink"])
+def test_workspace_catalog_starts_with_an_unavailable_registered_project(tmp_path, replacement):
+    async def scenario():
+        project = tmp_path / "project"
+        healthy = tmp_path / "healthy"
+        project.mkdir()
+        healthy.mkdir()
+
+        def owner():
+            return CodingWorkspaceCatalog(
+                WorkspaceRegistry(tmp_path / "registry"), tmp_path / "sessions", tmp_path / "stores",
+            )
+
+        original = owner()
+        await original.load()
+        try:
+            await original.register(str(project))
+            await original.register(str(healthy))
+            scope = await original.select(str(project))
+            candidate = await original.create_candidate(_intent(scope))
+            await candidate.close()
+            rows = await original.workspace_identities(scope.fingerprint, scope.discovery_scope, limit=2)
+        finally:
+            await original.close()
+        before = (tmp_path / "registry/workspaces.json").read_bytes()
+        project.rmdir()
+        if replacement == "file":
+            project.write_text("unavailable directory")
+        elif replacement == "symlink":
+            project.symlink_to(healthy, target_is_directory=True)
+
+        reopened = owner()
+        try:
+            await reopened.load()
+            assert {item.cwd for item in reopened.scopes if item.workspace_id is None} == {healthy, project}
+            missing = next(item for item in reopened.scopes if item.cwd == project)
+            assert missing.fingerprint == scope.fingerprint
+            found = await reopened.workspace_identities(missing.fingerprint, missing.discovery_scope, limit=2)
+            assert [item.reference for item in found] == [item.reference for item in rows]
+            selected = await reopened.select(str(healthy))
+            candidate = await reopened.create_candidate(_intent(selected))
+            await candidate.close()
+            assert await asyncio.to_thread(reopened.registry.list) == (healthy, project)
+            assert (tmp_path / "registry/workspaces.json").read_bytes() == before
+        finally:
+            await reopened.close()
+        if replacement != "missing":
+            project.unlink()
+        project.mkdir()
+
+        restored = owner()
+        try:
+            await restored.load()
+            selected = await restored.select(str(project))
+            found = await restored.workspace_identities(selected.fingerprint, selected.discovery_scope, limit=2)
+            assert [item.reference for item in found] == [item.reference for item in rows]
+        finally:
+            await restored.close()
+
+    asyncio.run(scenario())
+
+
+def test_registered_session_follows_workspace_identity_across_host_context_move(tmp_path):
+    async def scenario():
+        root = tmp_path / "sessions"
+        root.mkdir(mode=0o700)
+        old = tmp_path / "old-context"
+        old.mkdir()
+        new = tmp_path / "new-context"
+        new.mkdir()
+        options = {"session_root": root, "workspace_id": "a" * 32}
+        owner = CodingManagedSessionCatalogV1(workspace=old, **options)
+        candidate = await owner.create_candidate(_intent(owner.scopes[0]))
+        identity = candidate.projection.envelope
+        await candidate.close()
+        await owner.close()
+        old.rmdir()
+
+        reopened = CodingManagedSessionCatalogV1(workspace=new, **options)
+        try:
+            rows = await reopened.list_identities((reopened.scopes[0].discovery_scope,), limit=16)
+            assert [row.envelope for row in rows] == [identity]
+            candidate = await reopened.open_history_candidate(rows[0].reference, max_bytes=1024 * 1024)
+            await candidate.close()
+        finally:
+            await reopened.close()
 
     asyncio.run(scenario())

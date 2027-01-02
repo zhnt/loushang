@@ -1,0 +1,9 @@
+"""Compatibility exports for worker.windows.references."""
+
+from .worker.windows import references as _impl
+
+_WindowsDesiredReferenceMethods = _impl._WindowsDesiredReferenceMethods
+_WindowsPackageReferenceMethods = _impl._WindowsPackageReferenceMethods
+_WindowsProductHistorySemanticFacts = _impl._WindowsProductHistorySemanticFacts
+capture_windows_product_worker_desired_history = _impl.capture_windows_product_worker_desired_history
+windows_worker_desired_history_digest = _impl.windows_worker_desired_history_digest

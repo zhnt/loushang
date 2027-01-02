@@ -1,5 +1,66 @@
 # Loushang Harness Architecture
 
+[11H5 · [装配内复用](entry-manifest-reuse-design.md) · 跨入口验收与性能治理](entry-acceptance-design.md) · [设计评审](entry-acceptance-review.md) · [本地验证](entry-acceptance-verification.md)
+
+[11H4 · 托管 Goal 生命周期与验收](hosted-goal-lifecycle-design.md) · [设计评审](hosted-goal-lifecycle-review.md) · [本地验证](hosted-goal-lifecycle-verification.md)
+
+[11H3 · lmux 重连与结果核对](lmux-reconnect-design.md) · [设计评审](lmux-reconnect-review.md) · [本地验证](lmux-reconnect-verification.md)
+
+[11H2 · 托管执行生命周期与回收](hosted-execution-lifetime-design.md) · [设计评审](hosted-execution-lifetime-review.md) · [本地验证](hosted-execution-lifetime-verification.md)
+
+[11H1 · 托管长任务整体规划](hosted-execution-overview-r2.md) · [复审与技术接受](../hosted-execution-review.md)
+
+[ARD-041 · Session plugin activation](../decisions/accepted/ARD-041-session-plugin-activation.md) · [Review](../harness/plugin-activation-review.md) · [Verification](plugin-activation-verification.md)
+
+[ARD-040 · Product Composition Selection](../decisions/accepted/ARD-040-product-composition-selection.md) · [Components](../harness/product-selection-design.md) · [Review](../harness/product-selection-review.md) · [Local verification](product-selection-verification.md)
+
+[11G · Coding 插件、Skill 与专业工具发现](product-adapters-design.md) · [Independent reviews](product-adapters-review.md) · [Local verification](product-adapters-verification.md)
+
+[11F · Hosted Coding 首轮工具发现与执行](hosted-tools-design.md) · [Independent reviews](hosted-tools-review.md) · [Local verification](hosted-tools-verification.md)
+
+[11E6–9 · PackageProduct ownership](package-product-ownership.md) · [Independent reviews](package-product-ownership-review.md) · [Local verification](package-product-ownership-verification.md)
+
+[11E2–5 · PackageProduct component detail](package-product-detail.md) · [Independent reviews](package-product-detail-review.md) · [Local verification](package-product-verification.md)
+
+[11E1 · PackageProduct architecture](package-product-design.md) · [Baseline inventory](package-product-inventory.md) · [Independent reviews](package-product-review.md)
+
+[11D · Resource discovery and binding](resource-binding-design.md) · [Independent reviews](resource-binding-review.md) · [11D verification](resource-binding-verification.md)
+
+[11C · Session consolidation](session-consolidation-design.md) · [Independent reviews](session-consolidation-review.md) · [11C verification](session-consolidation-verification.md)
+
+[11C3 · Session lifecycle and recovery](lifecycle-design.md) · [Independent reviews](lifecycle-review.md) · [Verification](lifecycle-verification.md)
+
+[11C2 · Session startup](startup-design.md) · [Independent reviews](startup-review.md) · [Verification](startup-verification.md)
+
+[11C1 · Session assembly](assembly-design.md) · [Independent reviews](assembly-review.md) · [Verification](assembly-verification.md)
+
+[ARD-039 · Harness consumer contracts](../decisions/accepted/ARD-039-harness-consumer-contracts.md) · [Review](consumer-review.md) · [Inventory](consumer-inventory.md) · [Verification](consumer-verification.md)
+
+[ARD-038 · Harness responsibilities and cross-Product execution](../decisions/accepted/ARD-038-harness-overall-architecture.md) · [Review](../harness/overall-review.md) · [Baseline and roadmap](overall-roadmap.md)
+
+[Independent programming capability selection](../decisions/accepted/ARD-036-programming-selection.md) · [Acceptance](../harness/plugin/programming-selection-review.md)
+[7A programming capability inventory](programming-inventory.md)
+[7F verification](programming-verification.md) · [Review](programming-verification-review.md)
+[7D and 7E detail](programming-adapters-detail.md) · [Review](programming-adapters-review.md)
+[7B detail](programming-selection-detail.md) · [Review](programming-selection-detail-review.md)
+[7C slide consumer](slide-consumer-detail.md) · [Review](slide-consumer-review.md)
+
+[Team Plugin environments and release tools](../decisions/accepted/ARD-033-plugin-team-adoption.md)
+
+[Plugin developer verification](../decisions/accepted/ARD-031-plugin-developer-verification.md)
+
+[Local Plugin diagnostics](../decisions/accepted/ARD-030-plugin-diagnostics.md)
+
+[Plugin selection and browser](../decisions/accepted/ARD-029-plugin-session-awareness.md)
+
+[Local Session reload](../decisions/accepted/ARD-028-local-session-reload.md)
+
+[Local Plugin management](../decisions/accepted/ARD-027-plugin-management-center.md)
+
+[Optional Plugin revision isolation](../decisions/accepted/ARD-026-optional-revision-isolation.md)
+
+[Legacy Plugin admission](../decisions/accepted/ARD-025-plugin-upgrade-admission.md) · [Review and delivery](plugin/lifecycle-upgrade.md)
+
 `loushang.harness` is the cross-product substrate that lets product adapters
 prepare and run agent work without depending on another product package.
 
@@ -24,6 +85,76 @@ The [Delta ledger](../current-target-gap-ledger.md) records remaining work;
 acceptance does not establish writable release or performance readiness.
 
 ## Start Here
+
+- [Workflow pilot](e2etesting-runtime-boundary.md#workflow-provider-target)
+  describes the opt-in Coding consumer of Harness scenarios.
+
+- [Coding Convergence Progress](coding-convergence-progress.md) records the user-expanded whole-Coding scope, separate source counts and locally implemented slices.
+- [Coding Responsibility Convergence Goal](coding-responsibility-convergence-goal.md)
+  records the active full-Coding objective and A86 starting baseline; its
+  [execution record](coding-responsibility-convergence-progress.md) tracks P1's
+  partial implementation and full costs under the accepted
+  [Worker history design](key-designs/worker-history-responsibility-convergence.md).
+- [Local Wheel Source Catalog Convergence](key-designs/local-wheel-source-catalog-convergence.md)
+  records the bounded shared POSIX source operation, existing Journal/Resources
+  reuse, compatibility differences and actual full-cost verification;
+  [dependency source operations](key-designs/dependency-source-operation-convergence.md)
+  extend the same mechanism while removing redundant constructor forwarding.
+- [Worker Candidate Operation Convergence](key-designs/worker-candidate-operation-convergence.md)
+  records A27's shared opt-in fact join and four install/update transactions in
+  the existing Package Product component, with actual-source verification,
+  bounded three-view code acceptance and full costs. Coding retains policy,
+  platform interpretation and CLI projection; the complete Goal remains active.
+- [Plugin and Session Lifecycle Convergence](key-designs/plugin-session-lifecycle-convergence.md)
+  is P2's accepted R2.1 design for shared membership, exact owner evidence and lease
+  coordination; its [three-view design review](key-designs/plugin-session-lifecycle-convergence-review.md)
+  records the technical contracts and the user's 2026-11-08 direction acceptance; D3 capture, owner lease/evidence/startup and joined family/retirement/close paths have bounded implementation acceptance. Broader startup/bootstrap convergence remains in the active Goal.
+- [Startup and Session Assembly Convergence](key-designs/startup-session-assembly-convergence.md)
+  continues P2's full startup path. Its first owner-publication contract is
+  implemented, followed by the three fixed composition cleanup paths, with bounded [three-view code acceptance](key-designs/startup-session-assembly-convergence-review.md);
+  the complete Loader-receipt to Catalog source-spec transfer is also connected,
+  with explicit baseline failures and bounded validation in §12. Broader
+  common-input, refresh and construction convergence remains unfinished.
+- [Windows Worker Semantic Reconstruction](key-designs/windows-worker-semantic-convergence.md)
+  continues the accepted Worker history responsibilities across all six ledger
+  bases and their joint review. R2's concrete interfaces and full migration cost
+  have bounded technical acceptance; all seven Coding facades now consume the
+  shared methods. Actual-source verification and three-view code review are
+  recorded in its [review](key-designs/windows-worker-semantic-convergence-review.md).
+- [Product Worker Runtime Convergence](key-designs/worker-product-runtime-convergence.md)
+  now compares the joint Canary, ordinary Linux/Windows, operator-query and
+  Provider attempt composition paths while preserving Coding policy and the
+  externally injected G8 factory contract. R2.1's joint direction is ready for
+  the user's important-diagram review; concrete interfaces and full costs remain
+  proposed, and the single-Canary prototype is not adopted.
+  Its [three-view review](key-designs/worker-product-runtime-convergence-review.md)
+  is ready for user review; only the independent old-layout exception-binding
+  fix has been implemented, not the proposed runtime migration.
+- [Coding Reconstruction Proposal](coding-reconstruction-proposal.md) covers the full
+  Coding source inventory and the proposed reuse-first responsibility convergence.
+- [Private Data Lifecycle Convergence](key-designs/private-data-lifecycle-convergence.md)
+  is the accepted first slice; its [three-view review](key-designs/private-data-lifecycle-convergence-review.md)
+  is complete for R3. The user has authorized its implementation; see the
+  [delivery record](private-data-convergence-delivery.md).
+- [Coding Private Data Implementation Goal](coding-private-data-implementation-goal.md)
+  records the accepted first slice's measurable delivery contract: high cohesion, narrow
+  dependencies, existing-component reuse and actual duplicate-code removal.
+- [Record Field and Value Validation Convergence](key-designs/record-field-metadata-convergence.md)
+  reuses fixed dataclass declarations in the existing Schema helper; record methods,
+  wire contracts and the original explicit construction remain available.
+- [Optional Goal Record Backend](../harnesswork/key-designs/goal-record-store-convergence.md)
+  closes F06's implementation placement through the original Journal writer,
+  borrowed root IO and codec. Product keeps paths, identity and store lifetime;
+  the remaining lifecycle validation failures and full cost are explicit.
+- [Owned Task Join Convergence](key-designs/owned-task-join-convergence.md) preserves
+  three existing cancellation contracts with one implementation each; lifecycle owners remain unchanged.
+- [Continuity Bytes Import](key-designs/continuity-bytes-import-convergence.md) remains
+  a draft: existing Blob sources and transient imports prevent an owned-only replacement.
+- [Transcript Continuity Provider Convergence](key-designs/transcript-continuity-provider-convergence.md)
+  is a technically reviewed R4 proposal for shared navigation and default projection
+  with Coding-owned historical interpretation. Important diagrams remain for user
+  review; the candidate's positive system cost is explicit and no production source
+  has been replaced.
 
 - [Source Consolidation Delivery](source-consolidation-delivery.md) freezes the
   50,000-line reduction baseline, accounting rules and incremental evidence.
@@ -386,7 +517,7 @@ description.
   defines common direct and queued ApplicationMessage delivery, one durable
   commit owner, direct projection retry semantics, and Product Extension/API
   adapter ownership.
-- [Scenario Runtime Boundary](scenario-runtime-boundary.md) defines reusable
+- [Scenario Runtime Boundary](e2etesting-runtime-boundary.md) defines reusable
   scripted interaction scenarios, parser and runner ownership, injected command
   assertions, RuntimeEvent observation, and Coding's local execution adapter.
 - [Product Runtime Core Boundary](product-runtime-core-boundary.md) defines
@@ -520,3 +651,9 @@ Run `make check-harness` before integrating Harness changes. The gate runs Ruff
 over Harness production and tests, mypy over the complete Harness source tree,
 the full Harness test suite, and the architecture import-boundary contracts.
 The same command runs in the dedicated Harness CI workflow.
+
+## Command execution target
+
+[ARD-022](../decisions/accepted/ARD-022-command-execution-lifetime.md) · [Delivery goal](../harness/command-execution-goal.md)
+
+Session owns command custody and delivery. Workspace Exec owns execution facts and cleanup. Design accepted. See [implementation evidence and gaps](../harness/command-execution-progress.md).

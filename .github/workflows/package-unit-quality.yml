@@ -71,6 +71,16 @@ jobs:
         with:
           python-version: "3.11"
       - uses: astral-sh/setup-uv@v5
+      - name: Provision the Linux sandbox for managed Coding tests
+        if: >-
+          runner.os == 'Linux' &&
+          (contains(matrix.paths, 'tests/coding/test_managed_detached.py') ||
+          contains(matrix.paths, 'tests/coding/test_lmux_terminal_process.py'))
+        continue-on-error: true
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: uv sync --locked --extra dev
       - run: mkdir -p .artifacts
       - name: Run the changed integration or platform owner

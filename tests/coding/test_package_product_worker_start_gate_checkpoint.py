@@ -4,19 +4,24 @@ from __future__ import annotations
 
 import pytest
 
-from loushang.coding.package_product_worker_history_checkpoint import (
+from loushang.harness.package_product._linux_worker_history import (
     CodingWorkerHistoryCheckpointV1,
 )
-from loushang.coding.package_product_worker_history_segments import (
-    CodingWorkerSegmentedHistoryV1,
+from loushang.harness.package_product._posix_worker_journals import (
+    CodingWorkerStartGateJournalError,
 )
-from loushang.coding.package_product_worker_history_stream_snapshot import (
+from loushang.harness.package_product._posix_worker_snapshots import (
     CODING_WORKER_HISTORY_STREAM_STEMS,
     CodingWorkerHistoryStreamSnapshotV1,
 )
-from loushang.coding.package_product_worker_start_gate_journal import (
-    CodingWorkerStartGateJournal,
-    CodingWorkerStartGateJournalError,
+from loushang.harness.worker._segmented_history import (
+    CodingWorkerSegmentedHistoryV1,
+)
+from loushang.harness.worker.history._checkpoint_history import (
+    _CODING_CHECKPOINT_HISTORY as _CHECKPOINT_HISTORY,
+)
+from loushang.harness.worker.history._start_gate_store import (
+    assert_checkpoint_attempt_available,
 )
 
 
@@ -51,21 +56,32 @@ def test_start_gate_checkpoint_refuses_rewritten_source_and_retired_attempt() ->
     history = CodingWorkerSegmentedHistoryV1(
         manifest=None, segments=(original + appended,)
     )
-    assert CodingWorkerStartGateJournal._assert_checkpoint_source(
-        (checkpoint,), history
-    ) == 1
+    assert (
+        _CHECKPOINT_HISTORY.verify_source_revision(
+            (checkpoint,),
+            history,
+            stream_index=3,
+            error_type=CodingWorkerStartGateJournalError,
+            code="coding_worker_start_gate_checkpoint_source_changed",
+        )
+        == 1
+    )
 
     rewritten = CodingWorkerSegmentedHistoryV1(
         manifest=None, segments=(b'{"journalRevision":9}\n' + appended,)
     )
     with pytest.raises(CodingWorkerStartGateJournalError) as changed:
-        CodingWorkerStartGateJournal._assert_checkpoint_source(
-            (checkpoint,), rewritten
+        _CHECKPOINT_HISTORY.verify_source_revision(
+            (checkpoint,),
+            rewritten,
+            stream_index=3,
+            error_type=CodingWorkerStartGateJournalError,
+            code="coding_worker_start_gate_checkpoint_source_changed",
         )
     assert changed.value.code == "coding_worker_start_gate_checkpoint_source_changed"
 
     with pytest.raises(CodingWorkerStartGateJournalError) as retired:
-        CodingWorkerStartGateJournal._assert_checkpoint_attempt_available(
-            (checkpoint,), "a" * 32
+        assert_checkpoint_attempt_available(
+            (checkpoint,), "a" * 32, error_type=CodingWorkerStartGateJournalError
         )
     assert retired.value.code == "coding_worker_start_gate_attempt_retired"

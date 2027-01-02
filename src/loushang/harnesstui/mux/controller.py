@@ -8,7 +8,6 @@ from loushang.appserver.client import AppConnectionClosedError, AppServicePortV1
 from loushang.appserver.execution.client import ExecutionPortV1
 from loushang.appserver.execution.recovery import (
     PendingSubmissionV1,
-    SubmissionDeliveryV1,
     SubmissionRecoveryV1,
 )
 from loushang.appserver.protocol import (
@@ -21,7 +20,9 @@ from loushang.appserver.protocol import (
     MuxDetachV1,
     MuxMemberCloseV1,
     MuxMemberOpenV1,
+    MuxReadV1,
     MuxSelectorV1,
+    SessionEventKindV1,
     SessionOpenSpecV1,
     SessionSnapshotRequestV1,
     SessionSubmissionModeV1,
@@ -100,6 +101,14 @@ class HostedMuxControllerV1:
             state.status_message = "snapshot_required"
             return state
         reduce_events(state, events)
+        if not state.snapshot_required and any(
+            item.event.kind is SessionEventKindV1.STATUS and item.event.text is None for item in events
+        ):
+            mux = await self._client.read_mux(MuxReadV1(self._selector))
+            if self.state is state and not state.snapshot_required and mux.mux_space_id == state.mux_space_id:
+                titles = {(member.member_id, member.session): member.title for member in mux.members}
+                for window in state.windows:
+                    window.title = titles.get((window.member_id, window.identity), window.title)
         return state
 
     async def refresh_snapshot(self) -> HostedMuxState:
@@ -107,10 +116,7 @@ class HostedMuxControllerV1:
         state.snapshot_required = True
         try:
             await self._client.detach_mux(
-                MuxDetachV1(
-                    state.attachment_id,
-                    state.controller_generation,
-                )
+                MuxDetachV1(state.attachment_id, state.controller_generation)
             )
         except AppServiceError as error:
             if error.code is not AppErrorCodeV1.STALE_ATTACHMENT:
@@ -142,47 +148,30 @@ class HostedMuxControllerV1:
         state, window = self._active()
         selected = window.draft if text is None else text
         revision = window.draft_revision
-        request = TurnTextV1(
-            state.attachment_id,
-            state.controller_generation,
-            window.member_id,
-            selected,
-        )
+        request = TurnTextV1(state.attachment_id, state.controller_generation, window.member_id, selected)
+        key = (window.identity, selected)
+        execution_client = self._execution_client
+        prior = self._submissions.get(key)
+        recovery = window.retry_submission(prior, execution_client.service_instance_id if prior and execution_client else None)
         if window.submission_mode is SessionSubmissionModeV1.LEGACY:
+            window.mark_submission(None)
             await self._client.start_turn(request)
         else:
-            execution_client = self._execution_client
             if execution_client is None:
                 raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
-            # Keep the v1 validation bound while changing only delivery semantics.
-            key = (window.identity, selected)
-            recovery = self._submissions.get(key)
-            if recovery is not None and recovery.delivery not in {
-                SubmissionDeliveryV1.UNKNOWN,
-                SubmissionDeliveryV1.NOT_FOUND,
-            }:
-                recovery = None
             if recovery is None:
                 recovery = SubmissionRecoveryV1(
-                    PendingSubmissionV1(
-                        execution_client.service_instance_id,
-                        window.identity,
-                        token_hex(16),
-                        selected,
-                    )
+                    PendingSubmissionV1(execution_client.service_instance_id, window.identity, token_hex(16), selected)
                 )
                 self._submissions[key] = recovery
-            await recovery.submit(
-                execution_client,
-                SessionSnapshotRequestV1(
-                    state.attachment_id,
-                    state.controller_generation,
-                    window.member_id,
-                ),
-            )
+            window.mark_submission(recovery)
+            control = SessionSnapshotRequestV1(state.attachment_id, state.controller_generation, window.member_id)
+            await recovery.submit(execution_client, control)
             record = recovery.record
             if record is None:
                 raise RuntimeError("execution submission has no record")
+            if window.submission_id == record.submission_id:
+                window.execution_id = record.state.execution_id
             outcome = record.state.outcome
             if outcome is not None and isinstance(outcome.legacy_result, AppFailureV1):
                 raise AppServiceError(outcome.legacy_result.code)
@@ -192,8 +181,7 @@ class HostedMuxControllerV1:
         if current is not None and current.mux_space_id == state.mux_space_id:
             for item in current.windows:
                 if (
-                    (item.member_id, item.session_id)
-                    == (window.member_id, window.session_id)
+                    item.local_key == window.local_key
                     and item.draft_revision == revision
                     and item.draft == selected
                 ):
@@ -204,32 +192,21 @@ class HostedMuxControllerV1:
         state, window = self._active()
         await self._client.steer_turn(
             TurnTextV1(
-                state.attachment_id,
-                state.controller_generation,
-                window.member_id,
-                text,
+                state.attachment_id, state.controller_generation, window.member_id, text,
+                observed_cursor=window.last_cursor or None,
             )
         )
 
     async def follow_up(self, text: str) -> None:
         state, window = self._active()
         await self._client.follow_up_turn(
-            TurnTextV1(
-                state.attachment_id,
-                state.controller_generation,
-                window.member_id,
-                text,
-            )
+            TurnTextV1(state.attachment_id, state.controller_generation, window.member_id, text)
         )
 
     async def interrupt(self) -> None:
         state, window = self._active()
         await self._client.interrupt_turn(
-            TurnInterruptV1(
-                state.attachment_id,
-                state.controller_generation,
-                window.member_id,
-            )
+            TurnInterruptV1(state.attachment_id, state.controller_generation, window.member_id)
         )
 
     async def respond_interaction(

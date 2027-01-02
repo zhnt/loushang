@@ -7,9 +7,11 @@ and never grants a materializer fallback from an unrecognized input.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from collections.abc import Iterable
+from dataclasses import dataclass, replace
 from hashlib import sha256
 from pathlib import Path
+from types import MappingProxyType
 from typing import Literal
 
 from packaging.version import InvalidVersion, Version
@@ -53,6 +55,34 @@ _FACT_KINDS: tuple[PackageClassificationBasisKind, ...] = (
 )
 
 
+LegacyDataResourceKind = Literal["skill", "prompt", "theme"]
+LEGACY_DATA_TRUST_CLASS_BY_RESOURCE_KIND = MappingProxyType({
+    "skill": "legacy-local-reacquired",
+    "prompt": "legacy-local-reacquired-prompt",
+    "theme": "legacy-local-reacquired-theme",
+})
+LEGACY_DATA_RESOURCE_KIND_BY_TRUST_CLASS = MappingProxyType({
+    trust_class: kind for kind, trust_class in LEGACY_DATA_TRUST_CLASS_BY_RESOURCE_KIND.items()
+})
+LEGACY_LOCAL_DATA_TRUST_CLASSES = frozenset(LEGACY_DATA_RESOURCE_KIND_BY_TRUST_CLASS)
+LOCAL_DATA_WHEEL_TRUST_CLASS = "local-data-only"
+EXTERNAL_DATA_TRUST_CLASSES_ORDERED = (
+    LOCAL_DATA_WHEEL_TRUST_CLASS, *LEGACY_DATA_RESOURCE_KIND_BY_TRUST_CLASS,
+)
+EXTERNAL_DATA_TRUST_CLASSES = frozenset(EXTERNAL_DATA_TRUST_CLASSES_ORDERED)
+LEGACY_LOCAL_DATA_OWNER_BY_TRUST_CLASS = MappingProxyType({
+    trust_class: f"resources.{kind}"
+    for trust_class, kind in LEGACY_DATA_RESOURCE_KIND_BY_TRUST_CLASS.items()
+})
+EXTERNAL_DATA_RESOURCE_OWNERS = frozenset(LEGACY_LOCAL_DATA_OWNER_BY_TRUST_CLASS.values())
+
+
+def permits_external_data_owner(trust_class: str, owner: str) -> bool:
+    if trust_class == LOCAL_DATA_WHEEL_TRUST_CLASS:
+        return True
+    return LEGACY_LOCAL_DATA_OWNER_BY_TRUST_CLASS.get(trust_class) == owner
+
+
 class PackageProductRebindSourceError(RuntimeError):
     """Original Product Source authority or bytes cannot be proved for rebind."""
 
@@ -79,6 +109,25 @@ class PackageProductLocalWorkerAdmissionV1:
         if self.native_platform not in {"linux-x86_64", "windows-amd64"}:
             raise ValueError("Product Worker native platform is unsupported")
 
+    def _to_record_payload(self) -> dict[str, object]:
+        return {
+            "contributionId": self.contribution_id,
+            "nativePlatform": self.native_platform,
+            "ownerId": self.owner_id,
+        }
+
+    @staticmethod
+    def _from_record_payload(value: object) -> PackageProductLocalWorkerAdmissionV1:
+        if type(value) is not dict or set(value) != {
+            "contributionId", "nativePlatform", "ownerId"
+        }:
+            raise ValueError("External Worker Wheel admission record is invalid")
+        return PackageProductLocalWorkerAdmissionV1(
+            contribution_id=value["contributionId"],
+            owner_id=value["ownerId"],
+            native_platform=value["nativePlatform"],
+        )
+
 
 @dataclass(frozen=True, slots=True)
 class PackageProductLocalWheelBindingV1:
@@ -91,6 +140,7 @@ class PackageProductLocalWheelBindingV1:
     plugin_manifest_path: str | None = None
     source_trust_class: str | None = None
     worker_admission: PackageProductLocalWorkerAdmissionV1 | None = None
+    release_proof: str | None = None
 
     def __post_init__(self) -> None:
         _require_local_wheel_source(self.source_identity)
@@ -160,6 +210,12 @@ class PackageProductLocalWheelDependencyV1:
             or _SHA256.fullmatch(self.artifact_digest) is None
         ):
             raise ValueError("Product dependency Wheel digest is invalid")
+
+
+def local_wheel_bindings_in_source_order(
+    bindings: Iterable[PackageProductLocalWheelBindingV1],
+) -> tuple[PackageProductLocalWheelBindingV1, ...]:
+    return tuple(sorted(bindings, key=lambda item: item.source_identity))
 
 
 @dataclass(frozen=True, slots=True)
@@ -236,6 +292,12 @@ class PackageProductLocalWheelPolicy:
         # Source Authority validates that every exact path is below the root.
         self.source_authority()
 
+    def extend_bindings(
+        self, additions: Iterable[PackageProductLocalWheelBindingV1],
+    ) -> PackageProductLocalWheelPolicy:
+        """Bind admitted Sources in canonical order under the existing policy."""
+        return replace(self, bindings=local_wheel_bindings_in_source_order((*self.bindings, *additions)))
+
     @property
     def authority_revision(self) -> str:
         values = {
@@ -243,6 +305,7 @@ class PackageProductLocalWheelPolicy:
             "bindings": [
                 {
                     "artifactDigest": item.artifact_digest,
+                    **({"releaseProof": item.release_proof} if item.release_proof is not None else {}),
                     "pluginId": item.plugin_id,
                     "requestedPackage": item.requested_package,
                     "sourceIdentity": item.source_identity,
@@ -258,11 +321,9 @@ class PackageProductLocalWheelPolicy:
                     ),
                     **(
                         {
-                            "workerAdmission": {
-                                "contributionId": item.worker_admission.contribution_id,
-                                "nativePlatform": item.worker_admission.native_platform,
-                                "ownerId": item.worker_admission.owner_id,
-                            }
+                            "workerAdmission": PackageProductLocalWorkerAdmissionV1._to_record_payload(
+                                item.worker_admission
+                            )
                         }
                         if item.worker_admission is not None
                         else {}
@@ -694,6 +755,13 @@ class PackageProductLocalWheelPolicy:
             (item for item in self.bindings if item.source_identity == source),
             None,
         )
+
+
+def has_worker_candidate_binding(policy: PackageProductLocalWheelPolicy) -> bool:
+    """Report whether the Product admits any local Worker candidate Source."""
+    return any(
+        binding.source_trust_class == "local-worker-candidate" for binding in policy.bindings
+    )
 
 
 def _require_local_wheel_source(source: str) -> None:

@@ -12,15 +12,22 @@ import json
 import os
 import re
 import stat as stat_module
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Generic, Literal, TypeVar, cast
+from typing import Any, Generic, Literal, Protocol, TypeVar, cast
 
 from loushang.agent.types import AgentMessage
 from loushang.ai.types import AssistantMessage, TextPart, ToolResultMessage, UserMessage
+from loushang.foundation.file_identity import (
+    file_status_fingerprint as _status_fingerprint,
+)
+from loushang.foundation.file_identity import same_file_status as _same_file_status
+from loushang.foundation.file_identity import (
+    status_is_link_or_reparse as _status_is_link_or_reparse,
+)
 from loushang.foundation.observability import get_log
 from loushang.harness.conversation import (
     ConversationCatalog,
@@ -32,7 +39,6 @@ from loushang.harness.conversation import (
     ConversationKey,
     ConversationLocator,
     ConversationProviderBinding,
-    ConversationRepository,
     ConversationTreeNode,
     FunctionalConversationProjector,
     FunctionalProjectionCodec,
@@ -42,14 +48,17 @@ from loushang.harness.conversation import (
     load_conversation_deletion_receipt,
 )
 from loushang.harness.private_directory import create_private_directory_chain
+from loushang.harness.transcript import _id_lookup
 from loushang.harness.transcript.discovery import (
     SessionDiscoveryMetadata,
     SessionSourceMode,
 )
 from loushang.harness.transcript.jsonl_file import (
+    AgentTranscriptFileError,
     AgentTranscriptFileLayout,
     create_agent_transcript_file_store,
     load_agent_transcript_file,
+    load_agent_transcript_file_with_content_digest,
     load_agent_transcript_header,
 )
 from loushang.harness.transcript.kinds import (
@@ -59,7 +68,10 @@ from loushang.harness.transcript.kinds import (
     MODEL_SELECTION_KIND,
     RECORD_ANNOTATION_PATCH_KIND,
 )
-from loushang.harness.transcript.profile import AgentTranscriptProfile
+from loushang.harness.transcript.profile import (
+    AgentTranscriptProfile,
+    create_transcript_branch_repository,
+)
 from loushang.harness.transcript.types import (
     AgentTranscriptContext,
     AgentTranscriptRecord,
@@ -71,6 +83,8 @@ from loushang.harness.transcript.types import (
 )
 
 RecordT = TypeVar("RecordT")
+_FullHistoryT = TypeVar("_FullHistoryT")
+_RecentHistoryT = TypeVar("_RecentHistoryT")
 
 _LEAF_UNSET = object()
 _MISSING = object()
@@ -172,6 +186,19 @@ class SessionDiscoveryReadBudget:
     remaining_candidates: int = 4096
     remaining_bytes: int = _MAX_PATH_SUMMARY_TOTAL_BYTES
     truncated: bool = False
+    # One request may use its already charged freshness scan for the preview.
+    _preview: tuple[Path, tuple[_BoundedSessionCandidate, ...], bool] | None = field(
+        default=None, init=False, repr=False, compare=False
+    )
+
+    # Only negative filtering hints, scoped to one directory runtime. Matches
+    # still require a fresh header read. Never retain conversation payloads.
+    known_ids: Mapping[Path, tuple[str, str]] = field(
+        default_factory=dict, init=False, repr=False, compare=False
+    )
+    observed_ids: dict[Path, tuple[str, str]] = field(
+        default_factory=dict, init=False, repr=False, compare=False
+    )
 
     def reserve(self, *, candidates: int = 0, bytes_: int = 0) -> bool:
         if (
@@ -382,12 +409,8 @@ def build_agent_transcript_session_context(
 
     if resolved_leaf_id is None:
         return _PROFILE.replay(())
-    conversation = ConversationRepository.create(
-        header=None,
-        records=entries,
-        record_id=lambda record: record.record_id,
-        parent_id=lambda record: record.parent_id,
-        mode="compatible",
+    conversation = create_transcript_branch_repository(
+        header=None, records=entries, mode="compatible"
     )
     if conversation.get(resolved_leaf_id) is None:
         return _PROFILE.replay(())
@@ -421,27 +444,13 @@ def project_agent_transcript_session_summary(
     entries = list(records)
     metadata = load_agent_transcript_session_metadata(header, entries)
     context = build_agent_transcript_session_context(entries, leaf_id)
-    last_message_preview = next(
-        (
-            preview
-            for message in reversed(context.messages)
-            if (preview := _message_preview(message))
-        ),
-        None,
-    )
+    last_message_preview = _last_message_preview(context.messages)
     message_texts = (
         [text for message in context.messages if (text := _message_text(message))]
         if include_all_messages_text
         else []
     )
-    first_message = next(
-        (
-            text
-            for message in context.messages
-            if isinstance(message, UserMessage) and (text := _message_text(message))
-        ),
-        "(no messages)",
-    )
+    first_message = _first_user_message_text(context.messages) or "(no messages)"
     diagnostic_count, last_diagnostic_code, last_diagnostic_level = _diagnostic_index(
         entries
     )
@@ -570,11 +579,31 @@ class AgentTranscriptSessionCatalog:
         result = _run_catalog(self._catalog(indexed=False).scan())
         return _sort_summaries(item.projection for item in result.items)
 
+    def rebuild_large_id_index(self, *, incremental: bool = False) -> int:
+        """Explicitly verify local transcript headers for large-directory lookup."""
+        if (
+            self._layout is None or self._layout.file_io is not None
+            or self.session_dir is None or not self._index_writable
+        ):
+            raise ValueError("Expected a writable local session catalog")
+
+        def read_id(path: Path, fingerprint: str) -> str:
+            return load_agent_transcript_header(
+                path, read_only=True, expected_source_fingerprint=fingerprint,
+            ).conversation_id
+
+        return _id_lookup.rebuild_large(
+            self.session_dir, self._layout._accept_candidate_name, read_id,
+            incremental=incremental,
+        )
+
     def list_path_summaries(
         self,
         *,
         session_id_prefix: str | None = None,
         read_budget: SessionDiscoveryReadBudget | None = None,
+        require_complete: bool = False,
+        legacy_filenames: dict[Path, str] | None = None,
     ) -> list[SessionSummary]:
         """Project physical paths with bounded reads and no identity collapse."""
 
@@ -585,17 +614,118 @@ class AgentTranscriptSessionCatalog:
             budget.mark_incomplete()
             return []
         summaries: list[SessionSummary] = []
-        candidates, complete = self._bounded_candidates_with_completeness(
-            max_candidates=budget.remaining_candidates,
-        )
-        if not complete:
+        selecting = require_complete and session_id_prefix is not None
+        selected = None
+        if (
+            selecting and session_id_prefix and self._index_writable
+            and self.session_dir is not None and self._layout.file_io is None
+        ):
+            selected = _id_lookup.large_candidates(
+                self.session_dir, session_id_prefix,
+                self._layout._accept_candidate_name, budget.remaining_candidates,
+            )
+        if selected is not None:
+            observations = selected
+            paths = tuple(selected)
+        else:
+            observations = {}
+            scan = self._layout.scan_candidate_path_snapshot(
+                self._layout.namespace, max_candidates=budget.remaining_candidates,
+                _observations=observations,
+            )
+            if not scan.complete:
+                budget.mark_incomplete()
+                if require_complete:
+                    return []
+            paths = scan.paths
+        candidates = _bounded_session_candidates(paths, observations)
+        del observations
+        if len(candidates) != len(paths):
             budget.mark_incomplete()
+            if require_complete:
+                return []
+        excluded: set[Path] = set()
+        if (
+            selected is None and selecting and session_id_prefix and self.session_dir is not None
+            and any(row.path not in budget.known_ids for row in candidates)
+        ):
+            excluded = _id_lookup.exclusions(
+                self.session_dir,
+                {row.path: row.fingerprint for row in candidates},
+                session_id_prefix,
+            )
         for candidate in candidates:
+            if candidate.path in excluded:
+                if not budget.reserve(candidates=1):
+                    break
+                continue
+            known = budget.known_ids.get(candidate.path)
+            if (
+                selecting
+                and session_id_prefix is not None
+                and known is not None
+                and known[0] == candidate.fingerprint
+                and not known[1].startswith(session_id_prefix)
+                and candidate.path.name != session_id_prefix
+            ):
+                if not budget.reserve(candidates=1):
+                    break
+                budget.observed_ids[candidate.path] = known
+                continue
             header_charge = min(candidate.size, _MAX_PATH_SUMMARY_HEADER_BYTES)
             if not budget.reserve(candidates=1, bytes_=header_charge):
                 break
+            # Complete activity selection needs the records too. When the
+            # header allowance already covers the file, one strict journal
+            # read verifies both. ID lookup must remain header-only.
+            loaded = None
+            expected = candidate.fingerprint if require_complete else None
             try:
-                header = load_agent_transcript_header(candidate.path, read_only=True)
+                if (
+                    require_complete and not selecting
+                    and candidate.size == header_charge
+                    and candidate.size <= _MAX_PATH_SUMMARY_FILE_BYTES
+                ):
+                    loaded = load_agent_transcript_file(
+                        candidate.path,
+                        max_bytes=_MAX_PATH_SUMMARY_HEADER_BYTES,
+                        read_only=True,
+                        expected_source_fingerprint=expected,
+                    )
+                    header = loaded[0]
+                else:
+                    header = load_agent_transcript_header(
+                        candidate.path,
+                        read_only=True,
+                        expected_source_fingerprint=expected,
+                    )
+            except AgentTranscriptFileError as exc:
+                if require_complete and exc.code == "session_file_read_failed":
+                    raise RuntimeError("Cannot verify transcript identity") from exc
+                # Retain the pre-envelope filename lookup only for unrecognized
+                # formats. A valid header always owns its logical identity.
+                if (
+                    legacy_filenames is not None
+                    and session_id_prefix
+                    and exc.code in {"missing_envelope_field", "unsupported_session_format"}
+                    and (
+                        candidate.path.name == session_id_prefix
+                        or candidate.path.name.endswith(f"_{session_id_prefix}.jsonl")
+                    )
+                ):
+                    legacy_filenames[candidate.path] = candidate.fingerprint
+                continue
+            except OSError as exc:
+                if require_complete:
+                    raise RuntimeError("Cannot verify transcript identity") from exc
+                continue
+            except ValueError:
+                continue
+            try:
+                if require_complete and os.name == "posix" and len(header.conversation_id) <= 256:
+                    budget.observed_ids[candidate.path] = (
+                        candidate.fingerprint, header.conversation_id
+                    )
                 if session_id_prefix is not None and not (
                     header.conversation_id.startswith(session_id_prefix)
                     or candidate.path.name == session_id_prefix
@@ -603,20 +733,28 @@ class AgentTranscriptSessionCatalog:
                     continue
                 key = self._layout.key(header.conversation_id)
                 locator = ConversationLocator(self._provider.provider_id, key)
-                if (
+                if selecting:
+                    # The restore operation validates the full selected transcript.
+                    summaries.append(
+                        _header_only_session_summary(header, candidate, locator=locator)
+                    )
+                elif (
                     candidate.size <= _MAX_PATH_SUMMARY_FILE_BYTES
                     and budget.reserve(bytes_=candidate.size - header_charge)
                 ):
-                    loaded_header, records = load_agent_transcript_file(
+                    loaded_header, records = loaded or load_agent_transcript_file(
                         candidate.path,
                         max_bytes=_MAX_PATH_SUMMARY_FILE_BYTES,
                         read_only=True,
+                        **({"expected_source_fingerprint": expected} if expected else {}),
                     )
                     if (
                         loaded_header.conversation_id != header.conversation_id
                         or session_file_authority_fingerprint(candidate.path)
                         != candidate.fingerprint
                     ):
+                        if require_complete:
+                            raise RuntimeError("Cannot verify transcript identity")
                         continue
                     summary = project_agent_transcript_session_summary(
                         loaded_header,
@@ -639,7 +777,15 @@ class AgentTranscriptSessionCatalog:
                             locator=locator,
                         )
                     )
-            except (OSError, ValueError):
+            except AgentTranscriptFileError as exc:
+                if require_complete and exc.code == "session_file_read_failed":
+                    raise RuntimeError("Cannot verify transcript identity") from exc
+                continue
+            except OSError as exc:
+                if require_complete:
+                    raise RuntimeError("Cannot verify transcript identity") from exc
+                continue
+            except ValueError:
                 continue
         return _sort_summaries(summaries)
 
@@ -683,7 +829,10 @@ class AgentTranscriptSessionCatalog:
             ):
                 break
             try:
-                header = load_agent_transcript_header(candidate.path, read_only=True)
+                header = load_agent_transcript_header(
+                    candidate.path, read_only=True,
+                    expected_source_fingerprint=candidate.fingerprint,
+                )
                 key = self._layout.key(header.conversation_id)
                 locator = ConversationLocator(self._provider.provider_id, key)
                 summary = _header_only_session_summary(
@@ -698,6 +847,7 @@ class AgentTranscriptSessionCatalog:
                     continue
             except (OSError, ValueError):
                 continue
+            budget.observed_ids[candidate.path] = (candidate.fingerprint, summary.session_id)
             by_id.setdefault(summary.session_id, []).append(summary)
         return _sort_summaries(
             summary
@@ -722,12 +872,18 @@ class AgentTranscriptSessionCatalog:
         )
 
     def refresh_index(self) -> list[SessionSummary]:
-        before = self._validated_unique_authority_snapshot()
+        observed: dict[Path, tuple[str, str]] = {}
+        before = self._validated_unique_authority_snapshot(observed)
         if self.session_dir is not None:
             create_private_directory_chain(self.session_dir)
         # Keep projection semantics, but retain this publication's receipt for
         # post-scan validation instead of deleting an arbitrary pathname cache.
-        result = _run_catalog(self._catalog(indexed=True).scan())
+        # Each local page rediscovers every file. The preflight already
+        # bounded this snapshot and checked for duplicate identities. Use
+        # one page for that set, retaining the post-publication validation.
+        result = _run_catalog(
+            self._catalog(indexed=True, page_size=len(before) or 100).scan()
+        )
         index = self._projection_index()
         receipt = None
         if isinstance(index, JsonConversationIndex):
@@ -741,6 +897,8 @@ class AgentTranscriptSessionCatalog:
             if receipt is not None and isinstance(index, JsonConversationIndex):
                 _run_catalog(index.invalidate_if_current(receipt))
             raise RuntimeError("session authority changed during index refresh")
+        if self._index_writable and self.session_dir is not None and receipt is not None:
+            _id_lookup.publish(self.session_dir, observed)
         return _sort_summaries(item.projection for item in result.items)
 
     def repair_index(self) -> list[SessionSummary]:
@@ -802,6 +960,25 @@ class AgentTranscriptSessionCatalog:
             Path(path).expanduser().resolve(strict=False)
             for path in ignore_modified_paths
         )
+        # Directory pages already need a bounded authority observation. If
+        # it cannot be complete, avoid decoding a potentially huge base and
+        # update stream just to discard them. Keep the charged preview.
+        candidates = None
+        stamp = None
+        if read_budget is not None:
+            read_budget._preview = None
+            available = read_budget.remaining_candidates
+            stamp = _local_index_stamp(self)
+            if stamp is not None:
+                try:
+                    candidates = self._scan_local_authority(read_budget)
+                except OSError:
+                    read_budget.mark_incomplete()
+                if candidates is None or stamp != _local_index_stamp(self):
+                    return ConversationIndexSnapshot(
+                        items=(), index_state="stale", index_generation="stale",
+                        query_snapshot="stale",
+                    )
         query_snapshot = getattr(index, "query_snapshot", None)
         if query_snapshot is None:
             items = tuple(_run_catalog(index.query(requested)))
@@ -814,6 +991,14 @@ class AgentTranscriptSessionCatalog:
         else:
             snapshot = _run_catalog(query_snapshot(requested))
         index_state = snapshot.index_state
+        if (
+            read_budget is not None
+            and self.session_dir is not None
+            and len(snapshot.items) > available
+        ):
+            # The preview only validates the candidates it actually uses.
+            read_budget.mark_incomplete()
+            index_state = "stale"
         valid_items = tuple(
             item for item in snapshot.items if self._local_index_item_is_valid(item)
         )
@@ -822,19 +1007,22 @@ class AgentTranscriptSessionCatalog:
         if (
             index_state == "fresh"
             and self.session_dir is not None
-            and (
-                any(
-                    not _indexed_summary_authority_is_current(
-                        item.projection, ignore_paths=ignored_paths
-                    )
-                    for item in valid_items
-                )
-                or self._local_index_is_older_than_authority(
-                    ignore_modified_paths=ignored_paths,
-                    read_budget=read_budget,
-                )
+            and self._local_index_is_older_than_authority(
+                candidates=candidates,
+                items=valid_items,
+                ignore_modified_paths=ignored_paths,
+                read_budget=read_budget,
+                staged={
+                    item.projection.session_file: item.projection.authority_fingerprint
+                    for item in index.staged_items
+                    if self._local_index_item_is_valid(item)
+                }
+                if isinstance(index, JsonConversationIndex)
+                else {},
             )
         ):
+            index_state = "stale"
+        if stamp is not None and stamp != _local_index_stamp(self):
             index_state = "stale"
         return ConversationIndexSnapshot(
             items=tuple(
@@ -898,22 +1086,29 @@ class AgentTranscriptSessionCatalog:
             raise ValueError("bounded catalog segment size must be positive")
 
         budget = read_budget
-        if budget is not None and (
-            budget.remaining_candidates <= 0 or budget.remaining_bytes <= 0
-        ):
-            budget.mark_incomplete()
-            return BoundedSessionCatalogSnapshot((), 0, 0, 0, complete=False)
-        candidates, complete = self._bounded_candidates_with_completeness(
-            max_candidates=(
-                budget.remaining_candidates if budget is not None else None
-            ),
-        )
+        preview = budget._preview if budget is not None else None
         if budget is not None:
-            allowed = min(len(candidates), budget.remaining_candidates)
-            if allowed < len(candidates):
+            budget._preview = None
+        if preview is not None and preview[0] == self.session_dir:
+            _, candidates, complete = preview
+        else:
+            if budget is not None and (
+                budget.remaining_candidates <= 0 or budget.remaining_bytes <= 0
+            ):
                 budget.mark_incomplete()
-            budget.reserve(candidates=allowed)
-            candidates = candidates[:allowed]
+                return BoundedSessionCatalogSnapshot((), 0, 0, 0, complete=False)
+            candidates, complete = self._bounded_candidates_with_completeness(
+                max_candidates=(
+                    budget.remaining_candidates if budget is not None else None
+                ),
+            )
+            if budget is not None:
+                allowed = min(len(candidates), budget.remaining_candidates)
+                if allowed < len(candidates):
+                    budget.mark_incomplete()
+                budget.reserve(candidates=allowed)
+                candidates = candidates[:allowed]
+        if budget is not None:
             enriched: list[_BoundedSessionCandidate] = []
             for candidate in candidates[:enrich_limit]:
                 charge = min(candidate.size, segment_bytes * 2)
@@ -935,7 +1130,11 @@ class AgentTranscriptSessionCatalog:
             authority_count=len(candidates),
             enriched_count=len(selected_candidates),
             bytes_read=bytes_read,
-            complete=complete and not (budget is not None and budget.truncated),
+            complete=(
+                complete
+                and len(selected_candidates) == len(candidates)
+                and not (budget is not None and budget.truncated)
+            ),
         )
 
     def refresh_bounded_index(
@@ -1053,14 +1252,18 @@ class AgentTranscriptSessionCatalog:
     ) -> tuple[tuple[_BoundedSessionCandidate, ...], bool]:
         if self._layout is None:
             return (), True
+        observations: dict[Path, os.stat_result] = {}
         scan = self._layout.scan_candidate_path_snapshot(
             self._layout.namespace,
             max_candidates=max_candidates,
+            _observations=observations,
         )
-        return _bounded_session_candidates(scan.paths), scan.complete
+        candidates = _bounded_session_candidates(scan.paths, observations)
+        del observations
+        return candidates, scan.complete and len(candidates) == len(scan.paths)
 
     def _validated_unique_authority_snapshot(
-        self,
+        self, observed: dict[Path, tuple[str, str]] | None = None,
     ) -> tuple[_BoundedSessionCandidate, ...]:
         candidates, complete = self._bounded_candidates_with_completeness()
         if not complete:
@@ -1075,6 +1278,8 @@ class AgentTranscriptSessionCatalog:
             raise RuntimeError("session authority scan was truncated")
         if collisions:
             raise _SessionIdentityCollisionError("session authority contains duplicate identities")
+        if observed is not None:
+            observed.update(collision_budget.observed_ids)
         return candidates
 
     def publish_owned_summary(
@@ -1107,6 +1312,45 @@ class AgentTranscriptSessionCatalog:
         if not isinstance(index, JsonConversationIndex):
             raise ValueError("owned summary requires the local JSON cache")
         return publication(self.index_path, index, project)
+
+    def stage_local_summary(
+        self,
+        *,
+        source_path: Path,
+        header: ConversationHeader,
+        records: tuple[AgentTranscriptRecord, ...],
+        leaf_id: str | None,
+    ) -> bool:
+        """Verify just the writer's file. Directory readers detect conflicting paths."""
+        if (
+            self.session_dir is None
+            or self._layout is None
+            or source_path.parent != self.session_dir
+        ):
+            raise ValueError("Expected one direct transcript child")
+        before = session_file_authority_fingerprint(source_path)
+        disk_header, disk_records = load_agent_transcript_file(
+            source_path, max_bytes=_MAX_PATH_SUMMARY_TOTAL_BYTES, read_only=True
+        )
+        if disk_header != header or tuple(disk_records) != records:
+            return False
+        key = self._layout.key(header.conversation_id)
+        locator = ConversationLocator(self._provider.provider_id, key)
+        summary = project_agent_transcript_session_summary(
+            header,
+            records,
+            leaf_id,
+            source_path,
+            locator=locator,
+            include_all_messages_text=False,
+        )
+        item = IndexedProjection(
+            locator, len(records), replace(summary, authority_fingerprint=before)
+        )
+        index = self._projection_index()
+        if not isinstance(index, JsonConversationIndex):
+            raise ValueError("Expected a local JSON cache")
+        return index.stage_local(item, source=source_path, fingerprint=before)
 
     async def upsert_summary(
         self,
@@ -1194,6 +1438,7 @@ class AgentTranscriptSessionCatalog:
         self,
         *,
         indexed: bool,
+        page_size: int = 100,
     ) -> ConversationCatalog[
         ConversationHeader,
         AgentTranscriptRecord,
@@ -1208,6 +1453,7 @@ class AgentTranscriptSessionCatalog:
             record_id=lambda record: record.record_id,
             index=self._projection_index() if indexed else None,
             query_items=_query_indexed_summaries,
+            page_size=page_size,
             publish_partial=True,
         )
 
@@ -1258,6 +1504,8 @@ class AgentTranscriptSessionCatalog:
             ),
             query_items=_query_indexed_summaries,
             writable=self._index_writable,
+            staged_updates=True,
+            projection_source=lambda summary: summary.session_file,
         )
 
     async def _repair_local_index(
@@ -1308,35 +1556,53 @@ class AgentTranscriptSessionCatalog:
             changed,
         )
 
+    def _scan_local_authority(
+        self, read_budget: SessionDiscoveryReadBudget | None
+    ) -> tuple[_BoundedSessionCandidate, ...] | None:
+        assert self.session_dir is not None
+        candidates, complete = self._bounded_candidates_with_completeness(
+            max_candidates=(
+                read_budget.remaining_candidates if read_budget is not None else None
+            ),
+        )
+        if read_budget is not None:
+            if not read_budget.reserve(candidates=len(candidates)):
+                return None
+            read_budget._preview = (self.session_dir, candidates, complete)
+            if not complete:
+                read_budget.mark_incomplete()
+        return candidates if complete else None
+
     def _local_index_is_older_than_authority(
         self,
         *,
-        ignore_modified_paths: Sequence[str | Path] = (),
-        read_budget: SessionDiscoveryReadBudget | None = None,
+        items: Sequence[IndexedProjection[SessionSummary]],
+        ignore_modified_paths: Sequence[Path],
+        read_budget: SessionDiscoveryReadBudget | None,
+        staged: dict[Path | None, str | None],
+        candidates: tuple[_BoundedSessionCandidate, ...] | None,
     ) -> bool:
         if self.session_dir is None or self._layout is None:
             return False
         try:
             index_modified = self.index_path.stat().st_mtime_ns
-            ignored = tuple(
-                Path(path).expanduser().resolve(strict=False)
-                for path in ignore_modified_paths
-            )
-            candidates, complete = self._bounded_candidates_with_completeness(
-                max_candidates=(
-                    read_budget.remaining_candidates
-                    if read_budget is not None
-                    else None
-                ),
-            )
-            if read_budget is not None and not read_budget.reserve(
-                candidates=len(candidates)
-            ):
+            ignored = ignore_modified_paths
+            if candidates is None:
+                candidates = self._scan_local_authority(read_budget)
+            if candidates is None:
                 return True
-            if not complete:
-                if read_budget is not None:
-                    read_budget.mark_incomplete()
-                return True
+            # Validate both directions against the same no-follow observation.
+            # A missing indexed file has no matching fingerprint.
+            observed = {row.path: row.fingerprint for row in candidates}
+            for item in items:
+                summary = item.projection
+                path = summary.session_file
+                if path is None:
+                    return True
+                if observed.get(path) != summary.authority_fingerprint and not any(
+                    same_agent_transcript_session_path(path, other) for other in ignored
+                ):
+                    return True
             return any(
                 not any(
                     same_agent_transcript_session_path(
@@ -1348,10 +1614,38 @@ class AgentTranscriptSessionCatalog:
                     candidate.mtime_ns > index_modified
                     or candidate.ctime_ns > index_modified
                 )
+                and (not staged or staged.get(candidate.path) != candidate.fingerprint)
                 for candidate in candidates
             )
         except OSError:
             return True
+
+
+def _local_index_stamp(
+    catalog: AgentTranscriptSessionCatalog,
+) -> tuple[str, ...] | None:
+    """Identify a pinned local traversal without decoding its JSON again."""
+    if catalog.session_dir is None:
+        return None
+    path = catalog.index_path
+    try:
+        root = catalog.session_dir.lstat()
+        base = path.lstat()
+        if not stat_module.S_ISDIR(root.st_mode) or not stat_module.S_ISREG(base.st_mode):
+            return None
+        if _status_is_link_or_reparse(root) or _status_is_link_or_reparse(base):
+            return None
+        try:
+            updates = path.with_name(path.name + ".updates").lstat()
+        except FileNotFoundError:
+            delta = "absent"
+        else:
+            if not stat_module.S_ISREG(updates.st_mode) or _status_is_link_or_reparse(updates):
+                return None
+            delta = _status_fingerprint(updates)
+        return str(path), _status_fingerprint(root), _status_fingerprint(base), delta
+    except OSError:
+        return None
 
 
 def list_all_agent_transcript_session_summaries(
@@ -1444,6 +1738,91 @@ def session_summary_authority_is_current(summary: SessionSummary) -> bool:
     return current is not None and current.fingerprint == summary.authority_fingerprint
 
 
+async def read_transcript_history_or_recent(
+    read_history: Callable[[], Awaitable[_FullHistoryT]],
+    read_recent: Callable[[], Awaitable[_RecentHistoryT]],
+) -> _FullHistoryT | _RecentHistoryT:
+    """Use an unverified tail only when the full read exceeds its byte budget."""
+    try:
+        return await read_history()
+    except AgentTranscriptFileError as error:
+        if error.code != "session_file_too_large":
+            raise
+    return await read_recent()
+
+
+class _ResumeHistoryHeader(Protocol):
+    @property
+    def header(self) -> ConversationHeader: ...
+
+
+class _PreviewHistory(Protocol):
+    @property
+    def header_preview(self) -> _ResumeHistoryHeader: ...
+
+    @property
+    def records(self) -> tuple[AgentTranscriptRecord, ...]: ...
+
+    @property
+    def source_fingerprint(self) -> str: ...
+
+
+_PreviewHeaderT = TypeVar("_PreviewHeaderT", bound=_ResumeHistoryHeader)
+_PreviewHistoryT = TypeVar("_PreviewHistoryT", bound=_PreviewHistory)
+
+
+async def observe_transcript_history(
+    *,
+    session_id: str,
+    authority_fingerprint: str | None,
+    read_header: Callable[[], Awaitable[_PreviewHeaderT]],
+    read_history: Callable[[], Awaitable[_PreviewHistoryT]],
+    recent_page_type: type[_PreviewHistory],
+) -> tuple[_PreviewHeaderT | None, _PreviewHistoryT | None, bool]:
+    """Join a displayed history to its independently observed header and source."""
+    try:
+        header = await read_header()
+    except (OSError, ValueError):
+        return None, None, False
+    if header.header.conversation_id != session_id:
+        return None, None, True
+    try:
+        history = await read_history()
+    except (OSError, ValueError):
+        return header, None, False
+    if isinstance(history, recent_page_type) and not history.records:
+        return header, None, False
+    if history.header_preview.header != header.header or (
+        authority_fingerprint is not None
+        and history.source_fingerprint != authority_fingerprint
+    ):
+        return header, None, True
+    return header, history, False
+
+
+def capture_transcript_history_snapshot(
+    path: str | Path,
+    *,
+    max_bytes: int,
+    expected_source_fingerprint: str | None,
+    label: str,
+) -> tuple[ConversationHeader, list[AgentTranscriptRecord], str, str]:
+    """Read stable full history and keep both identity and byte digest."""
+    source_path = Path(path)
+    source_fingerprint = session_file_authority_fingerprint(source_path)
+    if (
+        expected_source_fingerprint is not None
+        and source_fingerprint != expected_source_fingerprint
+    ):
+        raise ValueError(f"{label} source changed before snapshot")
+    header, records, content_digest = load_agent_transcript_file_with_content_digest(
+        source_path, max_bytes=max_bytes, read_only=True
+    )
+    if session_file_authority_fingerprint(source_path) != source_fingerprint:
+        raise ValueError(f"{label} source changed during snapshot")
+    return header, records, content_digest, source_fingerprint
+
+
 def session_file_authority_fingerprint(path: str | Path) -> str:
     """Return a no-follow stat identity suitable for copy-time revalidation."""
 
@@ -1499,12 +1878,12 @@ def _header_only_session_summary(
 
 
 def _bounded_session_candidates(
-    paths: Sequence[Path],
+    paths: Sequence[Path], observations: Mapping[Path, os.stat_result],
 ) -> tuple[_BoundedSessionCandidate, ...]:
     candidates: list[_BoundedSessionCandidate] = []
     for path in paths:
         try:
-            candidate = _bounded_candidate(path)
+            candidate = _bounded_candidate(path, status=observations.get(path))
         except OSError:
             continue
         if candidate is not None:
@@ -1518,8 +1897,11 @@ def _bounded_session_candidates(
     )
 
 
-def _bounded_candidate(path: Path) -> _BoundedSessionCandidate | None:
-    status = path.lstat()
+def _bounded_candidate(
+    path: Path, *, status: os.stat_result | None = None
+) -> _BoundedSessionCandidate | None:
+    if status is None:
+        status = path.lstat()
     if not stat_module.S_ISREG(status.st_mode) or _status_is_link_or_reparse(status):
         return None
     fingerprint = _status_fingerprint(status)
@@ -1529,20 +1911,6 @@ def _bounded_candidate(path: Path) -> _BoundedSessionCandidate | None:
         mtime_ns=status.st_mtime_ns,
         ctime_ns=status.st_ctime_ns,
         fingerprint=fingerprint,
-    )
-
-
-def _status_fingerprint(status: os.stat_result) -> str:
-    return (
-        f"stat-v1:{status.st_dev}:{status.st_ino}:{status.st_size}:"
-        f"{status.st_mtime_ns}:{status.st_ctime_ns}"
-    )
-
-
-def _status_is_link_or_reparse(status: os.stat_result) -> bool:
-    return stat_module.S_ISLNK(status.st_mode) or bool(
-        getattr(status, "st_file_attributes", 0)
-        & getattr(stat_module, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
     )
 
 
@@ -1560,22 +1928,6 @@ def _open_file_no_follow(path: Path) -> tuple[int, int]:
             os.close(parent)
             raise
     return os.open(path, flags), -1
-
-
-def _same_file_status(left: os.stat_result, right: os.stat_result) -> bool:
-    return (
-        left.st_dev,
-        left.st_ino,
-        left.st_size,
-        left.st_mtime_ns,
-        left.st_ctime_ns,
-    ) == (
-        right.st_dev,
-        right.st_ino,
-        right.st_size,
-        right.st_mtime_ns,
-        right.st_ctime_ns,
-    )
 
 
 def _bounded_candidate_identities(
@@ -1622,18 +1974,10 @@ def _project_bounded_session_summary(
             }
 
     message_texts = [text for item in messages if (text := _message_text(item))]
-    first_message = next(
-        (
-            text
-            for item in messages
-            if isinstance(item, UserMessage) and (text := _message_text(item))
-        ),
-        message_texts[0] if message_texts else "(preview unavailable)",
+    first_message = _first_user_message_text(messages) or (
+        message_texts[0] if message_texts else "(preview unavailable)"
     )
-    last_message_preview = next(
-        (preview for item in reversed(messages) if (preview := _message_preview(item))),
-        None,
-    )
+    last_message_preview = _last_message_preview(messages)
     diagnostic_count, last_diagnostic_code, last_diagnostic_level = _diagnostic_index(
         records
     )
@@ -1914,34 +2258,47 @@ def _same_session_cwd(left: str, right: str) -> bool:
     return normalized_left == normalized_right
 
 
+def _first_user_message_text(messages: Sequence[AgentMessage]) -> str | None:
+    return next(
+        (
+            text
+            for item in messages
+            if isinstance(item, UserMessage) and (text := _message_text(item))
+        ),
+        None,
+    )
+
+
+def _last_message_preview(messages: Sequence[AgentMessage]) -> str | None:
+    return next(
+        (preview for item in reversed(messages) if (preview := _message_preview(item))),
+        None,
+    )
+
+
 def _message_preview(message: AgentMessage) -> str | None:
     if isinstance(message, UserMessage | AssistantMessage | ToolResultMessage):
-        parts = getattr(message, "content", None)
-        if isinstance(parts, str):
-            text = parts
-        elif isinstance(parts, list):
-            text = " ".join(part.text for part in parts if isinstance(part, TextPart))
-        else:
-            text = ""
-        normalized = " ".join(text.split())
-        return normalized[:160] if normalized else None
-    if isinstance(message, ApplicationMessage) and isinstance(message.content, str):
-        return " ".join(message.content.split())[:160] or None
-    return None
+        text = _normalized_agent_message_content(message)
+    elif isinstance(message, ApplicationMessage) and isinstance(message.content, str):
+        text = " ".join(message.content.split())
+    else:
+        return None
+    return text[:160] or None
 
 
 def _message_text(message: AgentMessage) -> str | None:
     if not isinstance(message, UserMessage | AssistantMessage):
         return None
+    return _normalized_agent_message_content(message) or None
+
+
+def _normalized_agent_message_content(
+    message: UserMessage | AssistantMessage | ToolResultMessage,
+) -> str:
     parts = getattr(message, "content", None)
-    if isinstance(parts, str):
-        text = parts
-    elif isinstance(parts, list):
-        text = " ".join(part.text for part in parts if isinstance(part, TextPart))
-    else:
-        text = ""
-    normalized = " ".join(text.split())
-    return normalized or None
+    if isinstance(parts, list):
+        parts = " ".join(part.text for part in parts if isinstance(part, TextPart))
+    return " ".join(parts.split()) if isinstance(parts, str) else ""
 
 
 def _last_activity_timestamp(
@@ -2069,27 +2426,6 @@ def _decode_summary_index_item(value: Mapping[str, object]) -> SessionSummary:
         bounded=_bool(value.get("bounded")),
         counts_exact=_bool(value.get("counts_exact", True)),
     )
-
-
-def _indexed_summary_authority_is_current(
-    summary: SessionSummary,
-    *,
-    ignore_paths: Sequence[Path],
-) -> bool:
-    session_file = summary.session_file
-    if session_file is None:
-        return False
-    if any(
-        same_agent_transcript_session_path(
-            session_file,
-            path,
-        )
-        for path in ignore_paths
-    ):
-        return True
-    if summary.authority_fingerprint is not None:
-        return session_summary_authority_is_current(summary)
-    return session_file.is_file()
 
 
 def _session_haystack(summary: SessionSummary) -> str:

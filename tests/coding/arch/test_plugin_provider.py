@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from copy import deepcopy
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -21,6 +22,10 @@ from loushang.coding.arch._provider_api import (
     dispose_coding_arch_provider,
 )
 from loushang.harness.capabilities.graph_runtime import CapabilityFacetSet
+from loushang.harness.capabilities.import_graph_provider import (
+    bind_import_graph_provider_bundle,
+    dispose_import_graph_provider_bundle,
+)
 from loushang.harness.capabilities.provider_binding import (
     CapabilityBundleValue,
     CapabilityDependencyBinding,
@@ -184,6 +189,26 @@ def test_arch_provider_publishes_one_shared_lazy_bundle(tmp_path: Path) -> None:
         asyncio.run(
             tool_runtime.inspect(workspace=workspace, root=".", query="summary")
         )
+
+
+def test_arch_disposer_rejects_a_bundle_owned_by_another_product(tmp_path: Path) -> None:
+    bundle = bind_import_graph_provider_bundle(
+        replace(_context(tmp_path), product_id="other"),
+        product_id="other",
+        product_label="Other",
+        label="Other Arch",
+        workspace_requirement=CODING_ARCH_WORKSPACE_REQUIREMENT,
+        read_config=CodingArchPluginConfigV1.from_mapping,
+        private_writer=lambda path, data: path.write_bytes(data),
+    )
+    diagnostics = bundle.require(CODING_ARCH_DIAGNOSTICS_FACET)
+
+    try:
+        with pytest.raises(TypeError, match="Coding Arch Provider Bundle contains a foreign access view"):
+            dispose_coding_arch_provider(bundle)
+        assert diagnostics.current() == ()
+    finally:
+        dispose_import_graph_provider_bundle(bundle, product_id="other", label="Other Arch")
 
 
 def test_arch_provider_reads_virtual_sources_only_through_workspace_facets(

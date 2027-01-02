@@ -13,36 +13,32 @@ from pathlib import Path
 
 import pytest
 
-import loushang.coding._base_plugin as base_plugin_module
-import loushang.coding._plugin_lifecycle as plugin_lifecycle_module
+import loushang.coding.composition.base_plugin as base_plugin_module
+import loushang.harness.session.plugin_lifecycle._coding_owner_generations as _coding_owner_generations
 from loushang.ai.model import Capabilities, Model
-from loushang.coding._base_plugin import (
+from loushang.coding.composition.base_plugin import (
     CodingBasePluginAssemblyError,
     coding_base_plugin_root,
     prepare_managed_coding_base_plugin_assembly,
 )
-from loushang.coding._plugin_lifecycle import (
+from loushang.coding.composition.sets import resolve_coding_composition_set
+from loushang.coding.resources.runtime import CodingPackageMaterializer
+from loushang.foundation.platform_paths import PlatformPaths
+from loushang.harness.package_product import _legacy_runtime as plugin_startup_runtime
+from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleError,
-    build_coding_plugin_lifecycle,
-    build_coding_plugin_management_application,
-    package_revision_ref,
-    project_coding_plugin_enablement_compatibility,
-    resolve_coding_plugin_lifecycle_state_layout,
-    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
-)
-from loushang.coding._plugin_owner_generations import (
-    CodingOwnerGenerationEvidenceError,
-)
-from loushang.coding.composition_sets import resolve_coding_composition_set
-from loushang.coding.package_epoch_layout import (
     resolve_coding_lifecycle_pre_b_members,
     resolve_coding_package_epoch_layout,
     resolve_coding_package_pre_b_store_members,
+    resolve_coding_plugin_lifecycle_state_layout,
+    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
 )
-from loushang.coding.resource_runtime import CodingPackageMaterializer
-from loushang.foundation.platform_paths import PlatformPaths
+from loushang.harness.package_product._coding_plugin_enablement import (
+    project_coding_plugin_enablement_compatibility,
+)
 from loushang.harness.plugin_management import (
     PluginDesiredStateMutationV1,
+    PluginInstanceRuntimeLedger,
     PluginLifecycleError,
     PluginManagementApplicationCommandV1,
     PluginManagementCommandV1,
@@ -62,6 +58,15 @@ from loushang.harness.resources.plugins import (
 )
 from loushang.harness.runtime.registration import (
     OwnerGenerationRetirementReceipt,
+)
+from loushang.harness.session.plugin_lifecycle import _owner_lease as owner_lease_module
+from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
+    build_coding_plugin_lifecycle,
+    build_coding_plugin_management_application,
+    package_revision_ref,
+)
+from loushang.harness.session.plugin_lifecycle._coding_owner_generations import (
+    CodingOwnerGenerationEvidenceError,
 )
 
 
@@ -97,6 +102,31 @@ def _lifecycle(root: Path):
     lifecycle.reconcile_retirements()
     lifecycle.complete_startup_recovery()
     return lifecycle
+
+
+def test_reconcile_without_retirement_intents_reads_instance_runtime_once(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    layout = resolve_ephemeral_coding_plugin_lifecycle_state_layout(
+        tmp_path / "state", cwd=tmp_path / "workspace"
+    )
+    lifecycle = build_coding_plugin_lifecycle(layout)
+    reads = 0
+    original_snapshot = PluginInstanceRuntimeLedger.snapshot
+
+    def track_snapshot(self):
+        nonlocal reads
+        if self is lifecycle.instances:
+            reads += 1
+        return original_snapshot(self)
+
+    monkeypatch.setattr(PluginInstanceRuntimeLedger, "snapshot", track_snapshot)
+    try:
+        lifecycle.reconcile_retirements()
+        assert reads == 1
+    finally:
+        lifecycle.release_owned_process_startup_lease()
 
 
 def test_coding_pre_b_package_mapping_rejects_unmapped_member(
@@ -216,8 +246,8 @@ def test_coding_management_application_holds_pre_fence_registration(
         with owner.exclusive_quiescence(store_id=epoch.store_id) as live:
             assert len(live.active_registration_ids) == 1
     finally:
-        plugin_lifecycle_module._release_process_startup_lease(
-            layout, startup_id=plugin_lifecycle_module._CODING_PLUGIN_RUNTIME_BOOT_ID
+        _coding_owner_generations._MANAGEMENT_STARTUP.release(
+            layout, startup_id=_coding_owner_generations._CODING_PLUGIN_RUNTIME_BOOT_ID
         )
 
 
@@ -367,9 +397,12 @@ def test_capability_plugin_preserves_legacy_disable_on_ordinary_startup(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from loushang.coding.bootstrap import create_agent_session, create_services
+    from loushang.coding.composition.bootstrap import (
+        create_agent_session,
+        create_services,
+    )
     from loushang.coding.control import ControlConfig, SettingsManager
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "loushang-home"))
     workspace = tmp_path / "workspace"
@@ -421,17 +454,20 @@ def test_product_arch_management_change_pins_active_session_and_blocks_new_mount
 ) -> None:
     from importlib.metadata import version
 
-    from loushang.coding._capability_plugin_composition import (
+    from loushang.coding.arch import INSPECT_IMPORT_GRAPH_TOOL_NAME
+    from loushang.coding.composition.bootstrap import (
+        create_agent_session,
+        create_services,
+    )
+    from loushang.coding.composition.capability_plugins import (
         CodingCapabilityPluginCompositionError,
     )
-    from loushang.coding.arch import INSPECT_IMPORT_GRAPH_TOOL_NAME
-    from loushang.coding.bootstrap import create_agent_session, create_services
     from loushang.coding.control import ControlConfig, SettingsManager
-    from loushang.coding.package_product_runtime import (
+    from loushang.coding.package.product_runtime import (
         CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
         open_coding_fenced_product_application_owner,
     )
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "loushang-home"))
     workspace = tmp_path / "workspace"
@@ -549,13 +585,16 @@ def test_product_base_lsp_and_arch_share_one_session_runtime_lease(
 ) -> None:
     from importlib.metadata import version
 
-    from loushang.coding.bootstrap import create_agent_session, create_services
+    from loushang.coding.composition.bootstrap import (
+        create_agent_session,
+        create_services,
+    )
     from loushang.coding.control import ControlConfig, SettingsManager
-    from loushang.coding.package_product_runtime import (
+    from loushang.coding.package.product_runtime import (
         CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
         open_coding_fenced_product_application_owner,
     )
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.resources.packages.plugin_lifecycle.lease_registry import (
         PackageEpochRuntimeLeaseRegistryError,
     )
@@ -619,10 +658,13 @@ def test_product_on_demand_lsp_activates_after_dormant_startup(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from loushang.coding.bootstrap import create_agent_session, create_services
+    from loushang.coding.composition.bootstrap import (
+        create_agent_session,
+        create_services,
+    )
     from loushang.coding.control import ControlConfig, SettingsManager
     from loushang.coding.lsp import INSPECT_SYMBOL_TOOL_NAME
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "loushang-home"))
     workspace = tmp_path / "workspace"
@@ -652,7 +694,7 @@ def test_product_on_demand_lsp_activates_after_dormant_startup(
         try:
             assert session._coding_base_product_compilation is not None
             assert session._coding_capability_plugin_assembly is None
-            slot = session._deferred_lsp_slot
+            slot = session._deferred_tool_slot
             assert slot is not None and slot.state == "dormant"
             await session.prepare_model_call_runtime()
             assert slot.state == "dormant"
@@ -989,19 +1031,20 @@ def test_same_session_owner_reenters_until_its_last_process_lease_closes(
         owner_contributions=_TEST_OWNER_CONTRIBUTIONS,
         session_owner_id=owner_id,
     )
-    lease_path = plugin_lifecycle_module._session_owner_lease_path(
+    lease_path = _coding_owner_generations._MEMBERSHIP_POLICY.owner_path(
         lifecycle.layout,
         session_id="shared-conversation",
     )
-    with plugin_lifecycle_module._PROCESS_SESSION_OWNER_LEASES_LOCK:
-        state = plugin_lifecycle_module._PROCESS_SESSION_OWNER_LEASES[lease_path]
+    process_lease_lock = owner_lease_module._PROCESS_SESSION_OWNER_LEASES_LOCK
+    with process_lease_lock:
+        state = owner_lease_module._PROCESS_SESSION_OWNER_LEASES[lease_path]
         assert state.owner_id == owner_id
         assert state.references == 2
 
     first.close()
-    with plugin_lifecycle_module._PROCESS_SESSION_OWNER_LEASES_LOCK:
+    with process_lease_lock:
         assert (
-            plugin_lifecycle_module._PROCESS_SESSION_OWNER_LEASES[lease_path].references
+            owner_lease_module._PROCESS_SESSION_OWNER_LEASES[lease_path].references
             == 1
         )
     with pytest.raises(CodingPluginLifecycleError) as caught:
@@ -1042,13 +1085,13 @@ def test_same_session_owner_reenters_until_its_last_process_lease_closes(
             self.underlying.release()
 
     monkeypatch.setattr(
-        plugin_lifecycle_module,
+        owner_lease_module,
         "_PROCESS_SESSION_OWNER_LEASES_LOCK",
-        ObservableLock(plugin_lifecycle_module._PROCESS_SESSION_OWNER_LEASES_LOCK),
+        ObservableLock(process_lease_lock),
     )
 
-    with plugin_lifecycle_module._PROCESS_SESSION_OWNER_LEASES_LOCK:
-        state = plugin_lifecycle_module._PROCESS_SESSION_OWNER_LEASES[lease_path]
+    with process_lease_lock:
+        state = owner_lease_module._PROCESS_SESSION_OWNER_LEASES[lease_path]
         state.lease = BlockingLease(state.lease)
     replacement_lifecycle = _lifecycle(tmp_path)
 
@@ -1073,8 +1116,8 @@ def test_same_session_owner_reenters_until_its_last_process_lease_closes(
         replacement = replacement_future.result(timeout=20)
 
     replacement.close()
-    with plugin_lifecycle_module._PROCESS_SESSION_OWNER_LEASES_LOCK:
-        assert lease_path not in plugin_lifecycle_module._PROCESS_SESSION_OWNER_LEASES
+    with process_lease_lock:
+        assert lease_path not in owner_lease_module._PROCESS_SESSION_OWNER_LEASES
     resumed = _lifecycle(tmp_path).acquire_session(
         key,
         session_id="shared-conversation",
@@ -1090,9 +1133,12 @@ def test_same_session_manager_rejects_concurrent_product_runtime_until_dispose(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from loushang.ai.types import TextPart, UserMessage
-    from loushang.coding.bootstrap import create_agent_session, create_services
+    from loushang.coding.composition.bootstrap import (
+        create_agent_session,
+        create_services,
+    )
     from loushang.coding.control import ControlConfig, SettingsManager
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "loushang-home"))
     workspace = tmp_path / "workspace"
@@ -1161,7 +1207,7 @@ def test_session_owner_unlock_failure_drops_invalid_process_authority(
         owner_contributions=_TEST_OWNER_CONTRIBUTIONS,
         session_owner_id="session-manager:first",
     )
-    lease_path = plugin_lifecycle_module._session_owner_lease_path(
+    lease_path = _coding_owner_generations._MEMBERSHIP_POLICY.owner_path(
         lifecycle.layout,
         session_id="unlock-failure",
     )
@@ -1174,13 +1220,13 @@ def test_session_owner_unlock_failure_drops_invalid_process_authority(
             self.underlying.__exit__(*args)
             raise OSError("injected unlock report failure")
 
-    with plugin_lifecycle_module._PROCESS_SESSION_OWNER_LEASES_LOCK:
-        state = plugin_lifecycle_module._PROCESS_SESSION_OWNER_LEASES[lease_path]
+    with owner_lease_module._PROCESS_SESSION_OWNER_LEASES_LOCK:
+        state = owner_lease_module._PROCESS_SESSION_OWNER_LEASES[lease_path]
         state.lease = UnlockThenFailLease(state.lease)
 
     failed_release_completed = threading.Event()
     allow_old_wrapper_check = threading.Event()
-    release_owner_lease = plugin_lifecycle_module._release_session_owner_lease
+    release_owner_lease = owner_lease_module._release_session_owner_lease
 
     def release_then_pause(*args, **kwargs) -> None:
         try:
@@ -1191,16 +1237,16 @@ def test_session_owner_unlock_failure_drops_invalid_process_authority(
             raise
 
     monkeypatch.setattr(
-        plugin_lifecycle_module,
+        owner_lease_module,
         "_release_session_owner_lease",
         release_then_pause,
     )
     with ThreadPoolExecutor(max_workers=1) as executor:
         failed_close = executor.submit(lease.close)
         assert failed_release_completed.wait(timeout=20)
-        with plugin_lifecycle_module._PROCESS_SESSION_OWNER_LEASES_LOCK:
+        with owner_lease_module._PROCESS_SESSION_OWNER_LEASES_LOCK:
             assert (
-                lease_path not in plugin_lifecycle_module._PROCESS_SESSION_OWNER_LEASES
+                lease_path not in owner_lease_module._PROCESS_SESSION_OWNER_LEASES
             )
 
         replacement = _lifecycle(tmp_path).acquire_session(
@@ -1218,8 +1264,8 @@ def test_session_owner_unlock_failure_drops_invalid_process_authority(
     # The first Session family release succeeded before platform unlock
     # reported its error; retrying its close must not touch the new owner.
     lease.close()
-    with plugin_lifecycle_module._PROCESS_SESSION_OWNER_LEASES_LOCK:
-        state = plugin_lifecycle_module._PROCESS_SESSION_OWNER_LEASES[lease_path]
+    with owner_lease_module._PROCESS_SESSION_OWNER_LEASES_LOCK:
+        state = owner_lease_module._PROCESS_SESSION_OWNER_LEASES[lease_path]
         assert state.owner_id == "session-manager:first"
         assert state.authority_id == replacement_authority_id
         assert state.references == 1
@@ -1359,12 +1405,12 @@ def test_startup_lock_fault_injection_requires_positive_orphan_evidence(
     # Narrow unit-level fault injection for both owner-evidence branches.  The
     # product-level tests below kill a real child process and prove the OS lock
     # transition without reaching into this process-local registry.
-    old_lease_path = plugin_lifecycle_module._startup_lease_path(
+    old_lease_path = _coding_owner_generations._MEMBERSHIP_POLICY.startup_path(
         layout,
         startup_id=old_startup,
     )
-    with plugin_lifecycle_module._PROCESS_STARTUP_LEASES_LOCK:
-        old_process_lease = plugin_lifecycle_module._PROCESS_STARTUP_LEASES.pop(
+    with plugin_startup_runtime._PROCESS_STARTUP_LEASES_LOCK:
+        old_process_lease = plugin_startup_runtime._PROCESS_STARTUP_LEASES.pop(
             old_lease_path
         )
     old_process_lease.__exit__(None, None, None)
@@ -1449,7 +1495,7 @@ def test_product_runtime_identity_rejects_another_process_until_orphan_repair(
 ) -> None:
     from importlib.metadata import version
 
-    from loushang.coding.package_product_runtime import (
+    from loushang.coding.package.product_runtime import (
         CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
         open_coding_fenced_product_application_owner,
     )
@@ -1507,13 +1553,16 @@ def test_product_process_death_requires_exact_orphan_repair_before_new_session(
 ) -> None:
     from importlib.metadata import version
 
-    from loushang.coding.bootstrap import create_agent_session, create_services
+    from loushang.coding.composition.bootstrap import (
+        create_agent_session,
+        create_services,
+    )
     from loushang.coding.control import ControlConfig, SettingsManager
-    from loushang.coding.package_product_runtime import (
+    from loushang.coding.package.product_runtime import (
         CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
         open_coding_fenced_product_application_owner,
     )
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.resources.packages.plugin_lifecycle.lease_registry import (
         PackageEpochRuntimeLeaseRegistryError,
     )
@@ -1587,13 +1636,16 @@ def test_product_hard_crash_after_lease_registration_repairs_exact_orphan(
 ) -> None:
     from importlib.metadata import version
 
-    from loushang.coding.bootstrap import create_agent_session, create_services
+    from loushang.coding.composition.bootstrap import (
+        create_agent_session,
+        create_services,
+    )
     from loushang.coding.control import ControlConfig, SettingsManager
-    from loushang.coding.package_product_runtime import (
+    from loushang.coding.package.product_runtime import (
         CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
         open_coding_fenced_product_application_owner,
     )
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.resources.packages.plugin_lifecycle.lease_registry import (
         PackageEpochRuntimeLeaseRegistryError,
     )
@@ -1714,13 +1766,13 @@ def test_product_session_rejects_caller_supplied_legacy_package_materializer(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from loushang.coding.bootstrap import (
+    from loushang.coding.composition.bootstrap import (
         CodingPackageProductLegacyPathError,
         create_agent_session,
         create_services,
     )
     from loushang.coding.control import ControlConfig, SettingsManager
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "loushang-home"))
     workspace = tmp_path / "workspace"
@@ -1759,9 +1811,12 @@ def test_product_package_selection_crosses_session_save_directories(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from loushang.coding.bootstrap import create_agent_session, create_services
+    from loushang.coding.composition.bootstrap import (
+        create_agent_session,
+        create_services,
+    )
     from loushang.coding.control import ControlConfig, SettingsManager
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "loushang-home"))
     workspace = tmp_path / "workspace"
@@ -1816,13 +1871,16 @@ def test_product_base_replay_refuses_changed_committed_root_without_live_lease(
 ) -> None:
     from importlib.metadata import version
 
-    from loushang.coding.bootstrap import create_agent_session, create_services
+    from loushang.coding.composition.bootstrap import (
+        create_agent_session,
+        create_services,
+    )
     from loushang.coding.control import ControlConfig, SettingsManager
-    from loushang.coding.package_product_runtime import (
+    from loushang.coding.package.product_runtime import (
         CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
         open_coding_fenced_product_application_owner,
     )
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.package_product.product_root_gc_runtime import (
         open_posix_local_wheel_product_root_gc,
     )
@@ -1919,13 +1977,16 @@ def test_product_base_replay_refuses_corrupt_authority_journal_without_lease(
 ) -> None:
     from importlib.metadata import version
 
-    from loushang.coding.bootstrap import create_agent_session, create_services
+    from loushang.coding.composition.bootstrap import (
+        create_agent_session,
+        create_services,
+    )
     from loushang.coding.control import ControlConfig, SettingsManager
-    from loushang.coding.package_product_runtime import (
+    from loushang.coding.package.product_runtime import (
         CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
         open_coding_fenced_product_application_owner,
     )
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.package_product.product_root_gc_runtime import (
         open_posix_local_wheel_product_root_gc,
     )
@@ -2002,13 +2063,16 @@ def test_nonpersistent_transcript_honors_durable_product_disable(
 ) -> None:
     from importlib.metadata import version
 
-    from loushang.coding.bootstrap import create_agent_session, create_services
+    from loushang.coding.composition.bootstrap import (
+        create_agent_session,
+        create_services,
+    )
     from loushang.coding.control import ControlConfig, SettingsManager
-    from loushang.coding.package_product_runtime import (
+    from loushang.coding.package.product_runtime import (
         CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
         open_coding_fenced_product_application_owner,
     )
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "loushang-home"))
     workspace = tmp_path / "workspace"
@@ -2309,13 +2373,16 @@ def test_product_session_resume_reacquires_lease_for_same_selected_base(
     from importlib.metadata import version
 
     from loushang.ai.types import TextPart, UserMessage
-    from loushang.coding.bootstrap import create_agent_session, create_services
+    from loushang.coding.composition.bootstrap import (
+        create_agent_session,
+        create_services,
+    )
     from loushang.coding.control import ControlConfig, SettingsManager
-    from loushang.coding.package_product_runtime import (
+    from loushang.coding.package.product_runtime import (
         CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
         open_coding_fenced_product_application_owner,
     )
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "loushang-home"))
     workspace = tmp_path / "workspace"
@@ -2404,9 +2471,12 @@ def test_product_arch_resume_reuses_selected_revision_and_private_cache(
 ) -> None:
     from loushang.ai.types import TextPart, UserMessage
     from loushang.coding.arch import INSPECT_IMPORT_GRAPH_TOOL_NAME
-    from loushang.coding.bootstrap import create_agent_session, create_services
+    from loushang.coding.composition.bootstrap import (
+        create_agent_session,
+        create_services,
+    )
     from loushang.coding.control import ControlConfig, SettingsManager
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "loushang-home"))
     workspace = tmp_path / "workspace"
@@ -2525,13 +2595,16 @@ def test_product_base_change_keeps_active_selection_and_omits_new_base(
 ) -> None:
     from importlib.metadata import version
 
-    from loushang.coding.bootstrap import create_agent_session, create_services
+    from loushang.coding.composition.bootstrap import (
+        create_agent_session,
+        create_services,
+    )
     from loushang.coding.control import ControlConfig, SettingsManager
-    from loushang.coding.package_product_runtime import (
+    from loushang.coding.package.product_runtime import (
         CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
         open_coding_fenced_product_application_owner,
     )
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "loushang-home"))
     workspace = tmp_path / "workspace"
@@ -2640,13 +2713,16 @@ def test_product_owner_cleanup_failure_keeps_runtime_lease_until_exact_retry(
 ) -> None:
     from importlib.metadata import version
 
-    from loushang.coding.bootstrap import create_agent_session, create_services
+    from loushang.coding.composition.bootstrap import (
+        create_agent_session,
+        create_services,
+    )
     from loushang.coding.control import ControlConfig, SettingsManager
-    from loushang.coding.package_product_runtime import (
+    from loushang.coding.package.product_runtime import (
         CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
         open_coding_fenced_product_application_owner,
     )
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.resources.packages.plugin_lifecycle.lease_registry import (
         PackageEpochRuntimeLeaseRegistryError,
     )
@@ -2725,13 +2801,16 @@ def test_nonpersistent_product_sessions_release_runtime_without_erasing_state(
 ) -> None:
     from importlib.metadata import version
 
-    from loushang.coding.bootstrap import create_agent_session, create_services
+    from loushang.coding.composition.bootstrap import (
+        create_agent_session,
+        create_services,
+    )
     from loushang.coding.control import ControlConfig, SettingsManager
-    from loushang.coding.package_product_runtime import (
+    from loushang.coding.package.product_runtime import (
         CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
         open_coding_fenced_product_application_owner,
     )
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.resources.packages.plugin_lifecycle.lease_registry import (
         PackageEpochRuntimeLeaseRegistryError,
     )
@@ -2794,13 +2873,16 @@ def test_product_session_runtime_release_failure_retains_lease_until_retry(
 ) -> None:
     from importlib.metadata import version
 
-    from loushang.coding.bootstrap import create_agent_session, create_services
+    from loushang.coding.composition.bootstrap import (
+        create_agent_session,
+        create_services,
+    )
     from loushang.coding.control import ControlConfig, SettingsManager
-    from loushang.coding.package_product_runtime import (
+    from loushang.coding.package.product_runtime import (
         CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
         open_coding_fenced_product_application_owner,
     )
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.resources.packages.plugin_lifecycle.lease_registry import (
         PackageEpochRuntimeLeaseRegistryError,
     )
@@ -2867,11 +2949,9 @@ def test_product_session_runtime_release_failure_retains_lease_until_retry(
 
 
 def test_explicit_ephemeral_root_is_not_deleted_by_gc() -> None:
-    import loushang.coding.bootstrap as bootstrap_module
+    from loushang.harness.session._cleanup import ExplicitTemporaryDirectory
 
-    owner = bootstrap_module._ExplicitTemporaryDirectory(
-        prefix="loushang-coding-no-finalizer-test-"
-    )
+    owner = ExplicitTemporaryDirectory(prefix="loushang-coding-no-finalizer-test-")
     root = Path(owner.name)
     assert root.is_dir()
 
@@ -2889,13 +2969,16 @@ def test_product_dual_capability_construction_failure_releases_unbound_runtime(
 ) -> None:
     from importlib.metadata import version
 
-    from loushang.coding.bootstrap import create_agent_session, create_services
+    from loushang.coding.composition.bootstrap import (
+        create_agent_session,
+        create_services,
+    )
     from loushang.coding.control import ControlConfig, SettingsManager
-    from loushang.coding.package_product_runtime import (
+    from loushang.coding.package.product_runtime import (
         CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
         open_coding_fenced_product_application_owner,
     )
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.resources.packages.plugin_lifecycle.lease_registry import (
         PackageEpochRuntimeLeaseRegistryError,
     )
@@ -2963,7 +3046,7 @@ def test_product_dual_capability_construction_failure_releases_unbound_runtime(
 
 
 def test_failure_custodian_gates_every_cleanup_stage_on_runtime_close() -> None:
-    from loushang.coding._capability_plugin_composition import (
+    from loushang.coding.composition.capability_plugins import (
         CodingCapabilityPluginCleanupCustodian,
     )
 
@@ -3024,18 +3107,21 @@ def test_product_bootstrap_preserves_lsp_only_when_base_is_unselected(
 ) -> None:
     from importlib.metadata import version
 
-    from loushang.coding.bootstrap import create_agent_session, create_services
+    from loushang.coding.composition.bootstrap import (
+        create_agent_session,
+        create_services,
+    )
     from loushang.coding.control import ControlConfig, SettingsManager
     from loushang.coding.lsp import (
         DOCUMENT_OUTLINE_TOOL_NAME,
         INSPECT_SYMBOL_TOOL_NAME,
         LspServerDefinition,
     )
-    from loushang.coding.package_product_runtime import (
+    from loushang.coding.package.product_runtime import (
         CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
         open_coding_fenced_product_application_owner,
     )
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.sandbox import SandboxSettings
 
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "loushang-home"))

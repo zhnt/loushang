@@ -6,8 +6,8 @@ from loushang.agent import Agent
 from loushang.ai.event_stream.stream import AssistantMessageEventStream
 from loushang.ai.types import AssistantMessage, TextPart, Usage
 from loushang.coding.session import AgentSession
-from loushang.coding.session_manager import SessionManager
-from loushang.harness.scenario import (
+from loushang.coding.session.manager import SessionManager
+from loushang.harness.e2etesting import (
     AgentSessionWorkflowAdapter,
     PromptStep,
     StepExpectation,

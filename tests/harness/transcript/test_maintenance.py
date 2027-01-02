@@ -162,13 +162,13 @@ def test_context_usage_is_profile_owned_and_stales_at_checkpoint() -> None:
     asyncio.run(scenario())
 
 
-def test_zero_assistant_usage_does_not_claim_provider_authority() -> None:
+def test_zero_assistant_usage_falls_back_to_local_estimate() -> None:
     async def scenario() -> None:
         session = await _session()
         await session.append_message(
-            UserMessage(role="user", content="prompt", timestamp=0.0)
+            UserMessage(role="user", content="a" * 400, timestamp=0.0)
         )
-        await session.append_message(_assistant(total_tokens=0))
+        await session.append_message(_assistant(text="b" * 80, total_tokens=0))
 
         snapshot = build_context_usage_snapshot(
             session.build_context().messages,
@@ -177,9 +177,14 @@ def test_zero_assistant_usage_does_not_claim_provider_authority() -> None:
             reserve_tokens=10,
         )
 
-        assert snapshot.source == "assistant_usage"
-        assert snapshot.authority == "unknown"
-        assert snapshot.accuracy == "unknown"
+        expected = measure_replay_context_surface(session.build_context().messages)
+        assert snapshot.tokens == expected.tokens
+        assert snapshot.tokens > 0
+        assert snapshot.source == "estimated"
+        assert snapshot.authority == "local_estimator"
+        assert snapshot.accuracy == "estimated"
+        assert snapshot.last_usage_index is None
+        assert snapshot.estimator_id is not None
 
     asyncio.run(scenario())
 

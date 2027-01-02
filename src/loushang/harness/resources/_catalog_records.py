@@ -912,8 +912,8 @@ class ResourceCatalogSnapshot:
     snapshot_fingerprint: str
 
     def __post_init__(self) -> None:
-        if self.catalog_contract_version != 2:
-            raise ValueError("Resource Catalog contract version must be 2.")
+        if self.catalog_contract_version not in {2, 3}:
+            raise ValueError("Resource Catalog contract version must be 2 or 3.")
         if self.catalog_generation < 1:
             raise ValueError("Resource Catalog generation must be positive.")
         _require_digest(
@@ -1018,7 +1018,7 @@ def catalog_snapshot_fingerprint(
     complete: bool,
 ) -> str:
     return fingerprint_catalog_value(
-        "loushang.resource-catalog-snapshot/v2",
+        f"loushang.resource-catalog-snapshot/v{catalog_contract_version}",
         {
             "activationPolicyFingerprint": activation_policy_fingerprint,
             "candidateSummaries": [item.to_payload() for item in candidate_summaries],

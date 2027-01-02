@@ -10,17 +10,41 @@ from pathlib import Path
 
 import pytest
 
-from loushang.coding._plugin_lifecycle import (
-    resolve_coding_plugin_lifecycle_state_layout,
-)
 from loushang.coding.cli.application import run_cli
 from loushang.coding.cli.package_cutover import main as cutover_cli_main
-from loushang.coding.package_product_preview import (
+from loushang.coding.package.product_preview import (
     CodingFencedProductReadOnlyPreviewOwner,
 )
-from loushang.coding.resource_runtime import CodingResourceLoader
+from loushang.coding.resources.runtime import CodingResourceLoader
 from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_plugin_lifecycle_state_layout,
+)
+from loushang.harness.plugin_management.current_preview import (
+    MAX_LOCAL_DISCOVERY_ROWS,
+    _NativeFallbackAuthorityError,
+    read_local_native_fallback_metadata,
+)
+from loushang.harness.resources.packages.product_epoch_guard import (
+    PackageProductPosixFencedRuntimeOwner,
+)
 from loushang.plugin.__main__ import main as author_cli_main
+
+
+@pytest.fixture(autouse=True)
+def isolated_discovery_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep the user's ~/.agents/skills out of discovery independently of LOUSHANG_HOME."""
+    home = tmp_path / "user-home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+
+
+def _declare_fixture_project(workspace: Path) -> None:
+    """Keep legacy resource discovery independent of ancestor context files."""
+    (workspace / "AGENTS.md").write_text(
+        "# Local discovery fixture\n", encoding="utf-8"
+    )
 
 
 def _discover(workspace: Path, *options: str) -> tuple[int, dict[str, object], str]:
@@ -78,7 +102,8 @@ def test_local_discovery_lists_native_resources_without_product_or_writes(
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "home"))
     workspace = tmp_path / "workspace"
     workspace.mkdir()
-    skill = workspace / "skills" / "review" / "SKILL.md"
+    _declare_fixture_project(workspace)
+    skill = workspace / ".agents" / "skills" / "review" / "SKILL.md"
     skill.parent.mkdir(parents=True)
     skill.write_text(
         "---\nname: review\ndescription: Review changes.\n---\n# Review\n",
@@ -163,7 +188,8 @@ def test_malformed_native_entry_keeps_readable_sibling_as_partial_metadata(
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "home"))
     workspace = tmp_path / "workspace"
     workspace.mkdir()
-    unsafe = workspace / "skills" / "bad" / "SKILL.md"
+    _declare_fixture_project(workspace)
+    unsafe = workspace / ".agents" / "skills" / "bad" / "SKILL.md"
     unsafe.parent.mkdir(parents=True)
     outside = workspace / "outside"
     outside.write_text("# Outside\n", encoding="utf-8")
@@ -185,6 +211,43 @@ def test_malformed_native_entry_keeps_readable_sibling_as_partial_metadata(
     assert row["nativeCatalogSelection"] == "not_checked"
 
 
+def test_incomplete_skill_coverage_remains_partial_in_local_discovery(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from loushang.harness.resources.skill_discovery import SkillDiscoveryPolicy
+
+    class BoundedLoader(CodingResourceLoader):
+        def __init__(self, *args, **kwargs):
+            super().__init__(
+                *args,
+                skill_discovery_policy=SkillDiscoveryPolicy(maximum_entries=1),
+                **kwargs,
+            )
+
+    monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(
+        "loushang.coding.cli.application.CodingResourceLoader",
+        BoundedLoader,
+    )
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    _declare_fixture_project(workspace)
+    for name in ("review", "audit"):
+        skill = workspace / ".agents" / "skills" / name / "SKILL.md"
+        skill.parent.mkdir(parents=True)
+        skill.write_text(
+            f"---\nname: {name}\ndescription: Review changes\n---\nReview\n",
+            encoding="utf-8",
+        )
+
+    code, document, stderr = _discover(workspace)
+
+    assert code == 0 and not stderr
+    assert document["sourceCompleteness"]["catalog"] == "partial"
+    assert "skill_discovery_coverage" in document["diagnosticCodes"]
+    assert not any(row["resourceKind"] == "skill" for row in document["rows"])
+
+
 def test_unavailable_workspace_blocks_versioned_inventory(tmp_path: Path) -> None:
     code, document, stderr = _discover(tmp_path / "missing")
     assert code == 1 and not stderr
@@ -197,10 +260,9 @@ def test_unavailable_workspace_blocks_versioned_inventory(tmp_path: Path) -> Non
 def test_native_fallback_refuses_root_replacement_before_open(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from loushang.coding import plugin_local_discovery as discovery
-
     workspace = tmp_path / "workspace"
     workspace.mkdir()
+    _declare_fixture_project(workspace)
     receipt = CodingResourceLoader(
         workspace_root=workspace
     ).prepare_catalog_input_receipt(workspace)
@@ -219,16 +281,75 @@ def test_native_fallback_refuses_root_replacement_before_open(
             swapped = True
         return original_open(path, flags, *args, **kwargs)
 
-    monkeypatch.setattr(discovery.os, "open", swap_at_open)
+    monkeypatch.setattr(os, "open", swap_at_open)
     try:
-        with pytest.raises(discovery._NativeFallbackAuthorityError):
-            discovery._fallback_native_metadata(receipt)
+        with pytest.raises(_NativeFallbackAuthorityError):
+            read_local_native_fallback_metadata(
+                receipt, max_rows=MAX_LOCAL_DISCOVERY_ROWS,
+                authority_error=_NativeFallbackAuthorityError,
+            )
     finally:
-        monkeypatch.setattr(discovery.os, "open", original_open)
+        monkeypatch.setattr(os, "open", original_open)
         if workspace.is_symlink():
             workspace.unlink()
             parked.rename(workspace)
     assert swapped
+
+
+@pytest.mark.skipif(os.name != "posix", reason="fenced data Product is POSIX")
+@pytest.mark.parametrize("stage", ["assembly", "entry"])
+@pytest.mark.parametrize("cleanup_fails", [False, True])
+def test_fenced_preview_releases_epoch_when_admission_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stage: str, cleanup_fails: bool
+) -> None:
+    monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "home"))
+    workspace = tmp_path / "workspace"
+    workspace.mkdir(mode=0o700)
+    _declare_fixture_project(workspace)
+    assert cutover_cli_main(["--workspace", str(workspace)]) == 0
+    layout = resolve_coding_plugin_lifecycle_state_layout(workspace)
+    refusal = ValueError("preview authority changed")
+    closed: list[PackageProductPosixFencedRuntimeOwner] = []
+    close_epoch = PackageProductPosixFencedRuntimeOwner.close
+
+    def close(runtime: PackageProductPosixFencedRuntimeOwner) -> None:
+        close_epoch(runtime)
+        closed.append(runtime)
+        if cleanup_fails:
+            raise OSError("preview cleanup failed")
+
+    monkeypatch.setattr(PackageProductPosixFencedRuntimeOwner, "close", close)
+    if stage == "assembly":
+        guard_calls = 0
+
+        def guard() -> None:
+            nonlocal guard_calls
+            guard_calls += 1
+            if guard_calls == 2:
+                raise refusal
+
+        with pytest.raises(ValueError) as failure:
+            CodingFencedProductReadOnlyPreviewOwner.open(layout, workspace_guard=guard)
+    else:
+        owner = CodingFencedProductReadOnlyPreviewOwner.open(layout)
+
+        def assert_current(runtime: PackageProductPosixFencedRuntimeOwner) -> None:
+            assert runtime is owner.epoch_runtime
+            raise refusal
+
+        monkeypatch.setattr(
+            PackageProductPosixFencedRuntimeOwner, "assert_current", assert_current
+        )
+        with pytest.raises(ValueError) as failure, owner:
+            pytest.fail("preview must be refused before its body")
+        assert closed == [owner.epoch_runtime]
+
+    assert failure.value is refusal
+    assert len(closed) == 1
+    notes = getattr(refusal, "__notes__", [])
+    assert bool(notes) == cleanup_fails
+    if cleanup_fails:
+        assert notes[0].endswith("epoch cleanup also failed")
 
 
 @pytest.mark.skipif(os.name != "posix", reason="fenced data Product is POSIX")
@@ -238,6 +359,7 @@ def test_public_discovery_keeps_same_name_native_and_installed_rows_when_source_
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "home"))
     workspace = tmp_path / "workspace"
     workspace.mkdir(mode=0o700)
+    _declare_fixture_project(workspace)
     assert cutover_cli_main(["--workspace", str(workspace)]) == 0
     capsys.readouterr()
 
@@ -273,7 +395,7 @@ def test_public_discovery_keeps_same_name_native_and_installed_rows_when_source_
     assert installed["pluginId"] == "reviewpack"
     _product_command(workspace, "--enable-plugin", "reviewpack")
 
-    native = workspace / "skills" / "review" / "SKILL.md"
+    native = workspace / ".agents" / "skills" / "review" / "SKILL.md"
     native.parent.mkdir(parents=True)
     native.write_text(
         "---\nname: review\ndescription: Native review.\n---\n# Native review\n",

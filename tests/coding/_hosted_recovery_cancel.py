@@ -36,14 +36,15 @@ def child(arguments):
 
 
 def controller(arguments):
+    from loushang.apphost.integrations import _foreground_client_control
     from loushang.coding.cli import hosted_client
     from loushang.harnesstui.mux import terminal
 
-    launch_request = hosted_client._launch_request
+    launch_request = _foreground_client_control.build_foreground_execution_child_request
     run_terminal = terminal.run_hosted_mux_shell
 
-    def request(launch):
-        original = launch_request(launch)
+    def request(launch, *, module):
+        original = launch_request(launch, module=module)
         return replace(original, argv=(
             sys.executable, "-I", str(Path(__file__).resolve()), "--child",
             *original.argv[4:],
@@ -53,7 +54,7 @@ def controller(arguments):
         print("G17 terminal invoked", flush=True)
         return await run_terminal(*args, **kwargs)
 
-    hosted_client._launch_request = request
+    _foreground_client_control.build_foreground_execution_child_request = request
     terminal.run_hosted_mux_shell = observe_terminal
     return hosted_client.main(arguments)
 

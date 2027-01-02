@@ -17,6 +17,9 @@ from loushang.harness.workspace.process._sealed_executable import (
     SealedProcessExecutableUnavailable,
     _stable_process_executable_digest,
 )
+from loushang.plugin.protocol.native_executable_format import (
+    WorkerOperationError as WorkerOperationError,
+)
 
 WORKER_LAUNCH_IDENTITY_VERSION = 1
 WORKER_RUNTIME_BINDING_VERSION = 1

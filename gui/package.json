@@ -4,15 +4,15 @@
   "version": "0.1.0",
   "description": "Product-neutral native HarnessGUI shell for Loushang",
   "type": "module",
-  "packageManager": "npm@11.19.1",
   "engines": {
-    "node": "24.22.2",
-    "npm": "11.19.1"
+    "node": "24.x",
+    "npm": "11.x"
   },
   "scripts": {
     "doctor": "node ../scripts/gui/run.mjs doctor",
     "bootstrap": "npm ci",
-    "dev:web": "vite",
+    "dev:web": "node ../scripts/gui/run.mjs dev-web",
+    "dev:desktop": "node ../scripts/gui/run.mjs dev-desktop",
     "dev": "node ../scripts/gui/run.mjs dev-native",
     "build:web": "node ../scripts/gui/run.mjs build-web",
     "test": "vitest run",
@@ -41,6 +41,7 @@
     "test:coverage": "vitest run --coverage --coverage.reporter=lcov --coverage.reporter=text"
   },
   "dependencies": {
+    "@noble/hashes": "2.0.1",
     "@tauri-apps/api": "2.11.1",
     "@tauri-apps/plugin-os": "2.3.1",
     "i18next": "26.7.2",
@@ -53,7 +54,7 @@
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",
-    "@tauri-apps/cli": "^2",
+    "@tauri-apps/cli": "2.12.1",
     "@testing-library/jest-dom": "6.9.1",
     "@testing-library/react": "^16.3.2",
     "@testing-library/user-event": "^14.6.1",

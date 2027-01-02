@@ -15,10 +15,10 @@ from pathlib import Path
 
 import pytest
 
-from loushang.coding.package_product_worker_installed_native import (
+from loushang.harness.package_product._coding_worker_installed_native import (
     CodingLinuxInstalledWorkerReleaseReader,
 )
-from loushang.coding.package_product_worker_native_release import (
+from loushang.harness.package_product._coding_worker_native_release import (
     CodingLinuxWorkerReleaseCatalogReader,
     CodingWorkerNativeReleaseError,
 )

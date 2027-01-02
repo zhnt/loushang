@@ -1,0 +1,15 @@
+"""Compatibility exports for private_data.deletion_journal."""
+
+from .private_data import deletion_journal as _owner
+from .private_data.deletion_journal import _DeletionJournalT as _DeletionJournalT
+from .private_data.deletion_journal import _EventT as _EventT
+from .private_data.deletion_journal import _TargetT as _TargetT
+
+Callable = _owner.Callable
+PRIVATE_DATA_CONFIRMATION_JOURNAL_NAME = _owner.PRIVATE_DATA_CONFIRMATION_JOURNAL_NAME
+PRIVATE_DATA_DELETION_JOURNAL_NAME = _owner.PRIVATE_DATA_DELETION_JOURNAL_NAME
+PluginPrivateDataDeletionConfirmationV1 = _owner.PluginPrivateDataDeletionConfirmationV1
+PluginPrivateDataDeletionPlanV1 = _owner.PluginPrivateDataDeletionPlanV1
+PosixProductDeletionJournal = _owner.PosixProductDeletionJournal
+PrivateDataDeletionJournal = _owner.PrivateDataDeletionJournal
+bind_private_data_journals = _owner.bind_private_data_journals

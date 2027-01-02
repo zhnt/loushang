@@ -12,7 +12,7 @@ import asyncio
 import inspect
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol, cast
 
 from loushang.agent import AbortController
 from loushang.agent.types import AgentToolResult, TextPart
@@ -22,12 +22,68 @@ from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.workspace.protocol import artifact_cleanup_diagnostic
 from loushang.harness.workspace.exec import ExecOutputChunk
 
+if TYPE_CHECKING:
+    from loushang.harness.artifacts import SessionBlobStore
+
 CommandOutputCallback = Callable[[ExecOutputChunk], Awaitable[None] | None]
 AppendCommandRecord = Callable[[CommandExecutionRecord], Awaitable[object]]
 ContextRefresher = Callable[[], None]
 CommandDefinitionProvider = Callable[[], ToolDefinition | None]
 CommandCallIdFactory = Callable[[], str]
 CommandParametersBuilder = Callable[[str, str], Mapping[str, object]]
+
+
+class _BashResultSession(Protocol):
+    async def execute_bash(self, command: str, **options: object) -> dict[str, object]: ...
+
+
+async def _execute_bash_with_complete_error(
+    session: _BashResultSession, command: str, options: Mapping[str, object]
+) -> dict[str, object]:
+    """Recover a nonzero result whose preview matches reported complete byte counts."""
+    preview = ""
+
+    def observe(chunk):
+        nonlocal preview
+        # The original SDK forwards cumulative tool previews, not raw
+        # byte deltas. Never concatenate them or parse exception text.
+        preview = chunk.text
+
+    try:
+        result = await session.execute_bash(
+            command,
+            **dict(options),
+            **({"on_output": observe} if options else {}),
+        )
+    except RuntimeError as error:
+        details = getattr(error, "tool_result_details", None)
+        if not options or not isinstance(details, Mapping):
+            raise
+        counts = [
+            details.get("stdout_total_bytes"),
+            details.get("stderr_total_bytes"),
+        ]
+        if (
+            type(details.get("exit_code")) is not int
+            or details["exit_code"] == 0
+            or details.get("timed_out") is not False
+            or details.get("cancelled") is not False
+            or details.get("truncated") is not False
+            or details.get("stdio_complete") is not True
+            or details.get("stdio_drain_reason") is not None
+            or details.get("artifact_retention_error") is not None
+            or any(type(n) is not int or n < 0 for n in counts)
+            or sum(cast(list[int], counts)) != len(preview.encode("utf-8"))
+        ):
+            raise
+        result = bash_result_from_tool_result(
+            AgentToolResult(
+                content=[TextPart(type="text", text=preview)],
+                details=dict(details),
+            )
+        )
+    return result
+
 
 
 class CommandToolExecutor(Protocol):
@@ -61,6 +117,47 @@ class UserBashHookResult:
 
 
 BashCommandHook = Callable[[UserBashRequest], Awaitable[UserBashHookResult | None]]
+
+
+class _OutputObserver:
+    """Keep at most one in-flight callback and the newest cumulative preview."""
+
+    def __init__(self, callback: CommandOutputCallback | None) -> None:
+        self.callback = callback
+        self.latest: ExecOutputChunk | None = None
+        self.task: asyncio.Task[None] | None = None
+
+    def publish(self, chunk: ExecOutputChunk) -> None:
+        if self.callback is None:
+            return
+        if self.task is not None:
+            if not self.task.done():
+                self.latest = chunk
+                return
+            self.task.result()
+        forwarded = self.callback(chunk)
+        if inspect.isawaitable(forwarded):
+            self.task = asyncio.create_task(self._deliver(forwarded))
+
+    async def _deliver(self, forwarded: Awaitable[None]) -> None:
+        await forwarded
+        while self.latest is not None and self.callback is not None:
+            chunk, self.latest = self.latest, None
+            update = self.callback(chunk)
+            if inspect.isawaitable(update):
+                await update
+
+    async def close(self) -> None:
+        if self.task is None:
+            return
+        try:
+            done, _ = await asyncio.wait((self.task,), timeout=0.1)
+            if done:
+                self.task.result()
+        finally:
+            if not self.task.done():
+                self.task.cancel()
+                await asyncio.gather(self.task, return_exceptions=True)
 
 
 @dataclass
@@ -105,7 +202,8 @@ class BashCommandExecutionRuntime:
         self._abort_controller = controller
         completion = self._completion = asyncio.get_running_loop().create_future()
         failure: BaseException | None = None
-        streamed_chunks: list[str] = []
+        preview = ""
+        observer = _OutputObserver(on_output)
         try:
             effective_cwd = cwd or self.get_cwd()
             selected_operations = (
@@ -136,6 +234,7 @@ class BashCommandExecutionRuntime:
                 raise RuntimeError(f"{self.command_name} tool is not registered")
 
             async def forward_update(partial_result: object) -> None:
+                nonlocal preview
                 details = getattr(partial_result, "details", None)
                 stream = details.get("stream") if isinstance(details, dict) else None
                 if stream not in {"stdout", "stderr"}:
@@ -148,12 +247,18 @@ class BashCommandExecutionRuntime:
                 )
                 if not text:
                     return
-                streamed_chunks.append(text)
-                if on_output is None:
-                    return
-                forwarded = on_output(ExecOutputChunk(stream=stream, text=text))
-                if inspect.isawaitable(forwarded):
-                    await forwarded
+                # Built-in commands publish cumulative previews. Older adapters
+                # supply individual deltas and expect them in arrival order.
+                chunk = ExecOutputChunk(stream=stream, text=text)
+                if isinstance(details, Mapping) and details.get("cumulative") is True:
+                    preview = text
+                    observer.publish(chunk)
+                else:
+                    preview = (preview + text)[-65536:]
+                    if on_output is not None:
+                        forwarded = on_output(chunk)
+                        if inspect.isawaitable(forwarded):
+                            await forwarded
 
             params: dict[str, object] = (
                 {"command": command, "cwd": effective_cwd}
@@ -167,18 +272,21 @@ class BashCommandExecutionRuntime:
             if stdin is not None:
                 params["stdin"] = stdin
             try:
-                tool_result = await self.execute_definition(
-                    definition,
-                    tool_call_id=self.create_call_id(),
-                    arguments=params,
-                    signal=controller.signal,
-                    on_update=forward_update,
-                    operation_bindings=(
-                        {"bash_operations": selected_operations}
-                        if selected_operations is not None
-                        else None
-                    ),
-                )
+                try:
+                    tool_result = await self.execute_definition(
+                        definition,
+                        tool_call_id=self.create_call_id(),
+                        arguments=params,
+                        signal=controller.signal,
+                        on_update=forward_update,
+                        operation_bindings=(
+                            {"bash_operations": selected_operations}
+                            if selected_operations is not None
+                            else None
+                        ),
+                    )
+                finally:
+                    await observer.close()
                 result = bash_result_from_tool_result(tool_result)
             except (RuntimeError, TimeoutError) as exc:
                 aborted = "Command aborted" in str(exc) and bool(
@@ -186,12 +294,13 @@ class BashCommandExecutionRuntime:
                 )
                 error_details = getattr(exc, "tool_result_details", None)
                 if isinstance(error_details, Mapping):
+                    aborted = aborted or error_details.get("cancelled") is True
                     result = bash_result_from_tool_result(
                         AgentToolResult(
                             content=[
                                 TextPart(
                                     type="text",
-                                    text="".join(streamed_chunks) or str(exc),
+                                    text=preview or str(exc),
                                 )
                             ],
                             details=dict(error_details),
@@ -208,7 +317,7 @@ class BashCommandExecutionRuntime:
                     raise
                 else:
                     result = {
-                        "output": "".join(streamed_chunks),
+                        "output": preview,
                         "exit_code": None,
                         "cancelled": True,
                         "truncated": False,
@@ -346,6 +455,140 @@ def _session_blob_from_result(value: object) -> SessionBlobRef | None:
     raise TypeError("command output blob must be a SessionBlobRef manifest")
 
 
+def build_bash_verification_report(
+    command: str,
+    result: Mapping[str, object],
+    *,
+    blobs: SessionBlobStore,
+    output_kind: str,
+    output_source: str,
+) -> dict[str, object]:
+    """Retain complete command evidence in the version 1 report format."""
+    truncated = result.get("truncated")
+    cancelled = result.get("cancelled")
+    stdio_complete = result.get("stdio_complete")
+    drain_reason = result.get("stdio_drain_reason")
+    if any(type(value) is not bool for value in (truncated, cancelled, stdio_complete)):
+        raise ValueError(
+            "SDK must explicitly report truncation, cancellation and stdio completeness"
+        )
+    if drain_reason is not None and not isinstance(drain_reason, str):
+        raise ValueError("invalid SDK stdio drain reason")
+    outputs = []
+    for key in ("stdout_blob", "stderr_blob"):
+        value = result.get(key)
+        if value is not None and not isinstance(value, (SessionBlobRef, Mapping)):
+            raise ValueError("invalid SDK output reference")
+        reference = _session_blob_from_result(value)
+        if reference is not None:
+            blobs.read_bytes(reference)
+            outputs.append(reference)
+    basis = "sdk-retained-streams"
+    output_view = result.get("output")
+    if (
+        not outputs
+        and truncated is False
+        and stdio_complete is True
+        and drain_reason is None
+        and isinstance(output_view, str)
+    ):
+        # A complete SDK text view does not attest to the original OS bytes.
+        outputs.append(
+            blobs.put_bytes(
+                output_view.encode("utf-8"),
+                logical_name="verification/sdk-output.txt",
+                kind=output_kind,
+                media_type="text/plain; charset=utf-8",
+                source=output_source,
+            )
+        )
+        basis = "sdk-text-view"
+    report: dict[str, object] = {
+        "version": 1,
+        "command": command,
+        "exit_code": result.get("exit_code"),
+        "cancelled": cancelled,
+        "truncated": truncated,
+        "stdio_complete": stdio_complete,
+        "stdio_drain_reason": drain_reason,
+        "retention_error": result.get("artifact_retention_error"),
+        "output_basis": basis,
+        "outputs": [ref.manifest_entry() for ref in outputs],
+    }
+    report["output_complete"] = _has_complete_verification_output(report, len(outputs))
+    return report
+
+
+def _has_complete_verification_output(
+    report: Mapping[str, object], output_count: int
+) -> bool:
+    return (
+        report["stdio_complete"] is True
+        and report["stdio_drain_reason"] is None
+        and (
+            output_count == 2
+            if report["output_basis"] == "sdk-retained-streams"
+            else output_count == 1 and report["truncated"] is False
+        )
+    )
+
+
+def bash_verification_output_refs(report: Mapping[str, object]) -> tuple[SessionBlobRef, ...]:
+    """Validate the command report shape and decode the retained output references."""
+    required = {
+        "version",
+        "command",
+        "exit_code",
+        "cancelled",
+        "truncated",
+        "stdio_complete",
+        "stdio_drain_reason",
+        "retention_error",
+        "output_basis",
+        "output_complete",
+        "outputs",
+    }
+    if not required <= report.keys():
+        raise ValueError("verification report fields are missing")
+    if (
+        report["output_basis"] not in {"sdk-text-view", "sdk-retained-streams"}
+        or any(
+            type(report[key]) is not bool
+            for key in ("cancelled", "truncated", "stdio_complete", "output_complete")
+        )
+        or (
+            report["stdio_drain_reason"] is not None
+            and not isinstance(report["stdio_drain_reason"], str)
+        )
+    ):
+        raise ValueError("invalid verification report flags")
+    values = report.get("outputs")
+    if not isinstance(values, list):
+        raise ValueError("invalid verification outputs")
+    if any(not isinstance(value, Mapping) for value in values):
+        raise ValueError("invalid verification output references")
+    return tuple(SessionBlobRef.from_manifest_entry(value) for value in values)
+
+
+def check_bash_verification_report(
+    blobs: SessionBlobStore,
+    report: Mapping[str, object],
+    outputs: tuple[SessionBlobRef, ...],
+) -> bool:
+    """Verify output references decoded from the report and its terminal result."""
+    for reference in outputs:
+        blobs.read_bytes(reference)
+    code = report.get("exit_code")
+    return (
+        _has_complete_verification_output(report, len(outputs))
+        and type(code) is int
+        and code == 0
+        and report.get("cancelled") is False
+        and report.get("retention_error") is None
+        and report["output_complete"] is True
+    )
+
+
 @dataclass(frozen=True)
 class BashExecutionPorts:
     """Product callbacks needed to bind the standard Bash runtime."""
@@ -466,6 +709,9 @@ __all__ = [
     "UserCommandHookResult",
     "UserCommandRequest",
     "bash_result_from_tool_result",
+    "bash_verification_output_refs",
+    "build_bash_verification_report",
+    "check_bash_verification_report",
     "command_execution_record_from_result",
     "command_result_from_tool_result",
 ]

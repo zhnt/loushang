@@ -10,13 +10,23 @@ from typing import Any, Generic, Literal, Protocol, TypeVar, cast
 
 from loushang.ai.types import (
     AssistantMessage,
+    ImagePart,
     Message,
     TextPart,
     ToolCall,
     ToolResultMessage,
     UserMessage,
 )
-from loushang.harness.multiagent.context import SubagentContextPlan
+from loushang.foundation.host_environment import (
+    HostEnvironment,
+    LocalHostEnvironmentProbe,
+)
+from loushang.harness.multiagent.context import (
+    MappedHistoryMessage,
+    SubagentContextFactory,
+    SubagentContextPlan,
+    TranscriptWatermark,
+)
 from loushang.harness.multiagent.control import MultiAgentControl
 from loushang.harness.multiagent.run_handle import (
     HandleCloseResult,
@@ -44,7 +54,13 @@ from loushang.harness.multiagent.types import (
 from loushang.harness.runtime.execution import HostRuntime
 from loushang.harness.runtime.input_queue import HostInputQueue
 from loushang.harness.tools.multiagent import MultiAgentToolPack
-from loushang.harness.transcript.types import ApplicationMessage
+from loushang.harness.tools.workspace.selection import platform_tool_names
+from loushang.harness.transcript.profile import (
+    AgentTranscriptProfile,
+    context_item_to_model_message,
+)
+from loushang.harness.transcript.session_images import hydrate_session_message_images
+from loushang.harness.transcript.types import ApplicationMessage, SessionImagePart
 
 PayloadT = TypeVar("PayloadT")
 SessionT = TypeVar("SessionT")
@@ -790,6 +806,75 @@ def build_agent_session_input_facade(
     )
 
 
+def render_agent_type_catalog(
+    agent_types: AgentTypeRegistry,
+    *,
+    role_descriptions: Mapping[str, str],
+    default_description: str,
+    host_environment: HostEnvironment | None = None,
+) -> str:
+    """Describe admitted roles with the same tool names used by the child runtime."""
+    host = host_environment or LocalHostEnvironmentProbe().detect()
+    return "\n".join(
+        f"- `{spec.name}`: {role_descriptions.get(spec.name, default_description)}; "
+        f"tools: {', '.join(platform_tool_names(spec.allowed_tools, host)) or 'none'}; "
+        f"maximum open children: {spec.maximum_children}"
+        for spec in agent_types.values()
+    )
+
+
+def render_multiagent_collaboration_prompt(
+    agent_types: AgentTypeRegistry,
+    *,
+    role_descriptions: Mapping[str, str],
+    default_description: str,
+    host_environment: HostEnvironment | None = None,
+) -> str:
+    """Describe the Session's tool protocol, child lifecycle and admitted roles."""
+    return (
+        "## Multi-agent collaboration\n\n"
+        "You may delegate focused work to session-owned child agents with "
+        "`spawn_agent`. Spawning is asynchronous: use `wait_agent` to wait for "
+        "new collaboration activity, `get_agent_result` to read a truncated "
+        "child report using the exact path, incarnation, and round_id from its "
+        "completion notice, `list_agents` to inspect the visible tree, "
+        "and `send_message` for a follow-up. Use `interrupt_agent` or "
+        "`close_agent` only for agents you own. Child completion notices enter "
+        "your system mailbox, separate from editable follow-up and steering input "
+        "queues, and must be synthesized into your answer. A successful "
+        "`spawn_agent` call returns the canonical child path. A failed spawn "
+        "does not establish a running task and may retain a cleanup-only child. "
+        "Do not claim it succeeded; do not wait for it, and do not invent a path "
+        "to close. Inspect the structured error "
+        "and `list_agents`; use `close_agent` on the reported original child "
+        "to retry cleanup before reusing its capacity.\n\n"
+        "Choose an agent type whose listed tools cover the delegated task. "
+        "A completed child run means that its model turn ended; it is not proof "
+        "that the requested task succeeded. Completed, failed, and interrupted "
+        "children remain open, addressable, and count against open-child limits "
+        "until `close_agent` releases them. Reuse an existing child with "
+        "`send_message` when continuity is useful. After one-shot fan-out and "
+        "aggregation, close children that are no longer needed. If spawning "
+        "reaches a limit, list the tree, then reuse or close an existing child "
+        "before retrying. Verify that each child returned the requested evidence "
+        "before aggregating it. Preserve result provenance: "
+        "never attribute a root fallback, a different child result, or a new "
+        "computation to the original child. If required results are missing, "
+        "delegate again to a capable type or report the result as incomplete. "
+        "For shared implementation work, assign each child explicit ownership "
+        "of files or responsibility and run children concurrently only when "
+        "their write scopes are disjoint. Tell each shared worker that it is not "
+        "alone in the worktree, must not revert others' edits, and must adapt to "
+        "concurrent changes. Do not edit an assigned file in the parent while "
+        "its worker is running.\n\n"
+        "Admitted child types:\n"
+        + render_agent_type_catalog(
+            agent_types, role_descriptions=role_descriptions,
+            default_description=default_description, host_environment=host_environment,
+        )
+    )
+
+
 def bind_agent_session_multiagent(
     session: object,
     *,
@@ -797,12 +882,13 @@ def bind_agent_session_multiagent(
     agent_types: AgentTypeRegistry,
     agent_type_hints: Mapping[str, str] | None = None,
     register_tools: bool = False,
+    product_label: str = "Agent",
 ) -> SessionMultiAgentRuntime:
     """Bind the shared control plane to one standard live Agent session."""
 
     bound = cast(Any, session)
     if getattr(bound, "multiagent_runtime", None) is not None:
-        raise RuntimeError("Agent multi-agent runtime is already installed")
+        raise RuntimeError(f"{product_label} multi-agent runtime is already installed")
     input_facade = build_agent_session_input_facade(bound)
     runtime = SessionMultiAgentRuntime(
         control=MultiAgentControl(agent_types=agent_types),
@@ -1006,7 +1092,84 @@ def compose_multiagent_before_release(
     return before_release
 
 
+class AgentSessionHistorySource:
+    def __init__(self, manager, blobs, *, detach_message, error_type=ValueError):
+        self.manager, self.blobs = manager, blobs
+        self.error_type = error_type
+        self.detach_message = detach_message
+
+    def records_to(self, record_id):
+        records = self.manager.get_branch(record_id)
+        if not records or records[-1].record_id != record_id:
+            raise self.error_type("inherited history watermark unavailable")
+        profile = AgentTranscriptProfile.default()
+        if any(
+            (r.kind, r.payload_version) not in profile.payload_codecs.registered_keys
+            for r in records
+        ):
+            raise self.error_type("unsupported inherited Transcript record")
+        projection = profile.replay_projection(records)
+        selected = []
+        for item in projection.items:
+            hydrated = hydrate_session_message_images(item, self.blobs)
+            content = getattr(item, "content", None)
+            if isinstance(content, list):
+                after = getattr(hydrated, "content", ())
+                if any(
+                    isinstance(part, SessionImagePart)
+                    and not isinstance(after[index], ImagePart)
+                    for index, part in enumerate(content)
+                ):
+                    raise self.error_type("inherited image could not be preserved")
+            message = context_item_to_model_message(hydrated)
+            if message is None:
+                raise self.error_type("unsupported inherited context message")
+            # Original codecs detach nested mutable tool arguments/content too.
+            detached = self.detach_message(message)
+            selected.append(
+                MappedHistoryMessage(detached, isinstance(detached, UserMessage))
+            )
+        return tuple(selected)
+
+
+def build_agent_context_plan(
+    *,
+    session,
+    blobs,
+    choice,
+    system_prompt,
+    allowed_tools,
+    detach_message,
+    watermark=None,
+    error_type=ValueError,
+):
+    """Read the exact parent history through the existing fork/context factory."""
+    manager = session.session_manager
+    if manager.header.conversation_id != session.session_id:
+        raise error_type("parent history Session identity mismatch")
+    if choice.mode == "inherit":
+        watermark = watermark or manager.get_leaf_id()
+        if not watermark:
+            raise error_type("inherit requires a committed parent watermark")
+    else:
+        watermark = None
+    plan = SubagentContextFactory(
+        source=AgentSessionHistorySource(
+            manager, blobs, error_type=error_type, detach_message=detach_message
+        ),
+        mapper=lambda value: (value,),
+    ).build(
+        tier=choice.tier,
+        watermark=TranscriptWatermark(watermark) if watermark else None,
+        system_prompt=system_prompt,
+        allowed_tools=allowed_tools,
+    )
+    return plan, watermark
+
+
 __all__ = [
+    "AgentSessionHistorySource",
+    "build_agent_context_plan",
     "AgentInputActivity",
     "AgentInputActivityPort",
     "AgentInputFacade",

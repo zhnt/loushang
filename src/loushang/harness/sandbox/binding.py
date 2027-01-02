@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from loushang.harness.environment import (
+from loushang.foundation.host_environment import (
     HostEnvironmentProbe,
     LocalHostEnvironmentProbe,
 )

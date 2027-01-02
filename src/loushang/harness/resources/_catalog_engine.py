@@ -23,6 +23,8 @@ from loushang.harness.resources._catalog_records import (
     build_merge_policy_snapshot,
     catalog_snapshot_fingerprint,
 )
+from loushang.harness.resources._skill_discovery_evidence import source_skill_coverage
+from loushang.harness.resources.skill_discovery import skill_rank
 
 _SOURCE_PRIORITY = {
     "temporary": 0,
@@ -103,6 +105,15 @@ def compose_resource_catalog(
         diagnostic for candidate in candidates for diagnostic in candidate.diagnostics
     )
 
+    coverage = tuple(
+        item for source in canonical_sources for item in source_skill_coverage(source)
+    )
+    barriers = [
+        item.rank for item in coverage if item.status != "complete_within_policy"
+    ]
+    barrier = min(barriers) if barriers else None
+    scoped_skills = bool(coverage)
+
     grouped: dict[ResourceIdentity, list[ResourceCandidateSummary]] = defaultdict(list)
     for candidate in candidates:
         grouped[candidate.identity].append(candidate)
@@ -122,12 +133,35 @@ def compose_resource_catalog(
                 f"No merge policy exists for Resource kind '{identity.resource_kind}'."
             ) from exc
 
-        ordered = tuple(sorted(grouped[identity], key=_candidate_precedence_key))
+        scoped = scoped_skills and identity.resource_kind == "skill"
+        ordered = tuple(
+            sorted(
+                grouped[identity],
+                key=(
+                    (
+                        lambda candidate: (
+                            skill_rank(
+                                candidate.source_class, candidate.source_root_order
+                            ),
+                            *_candidate_precedence_key(candidate),
+                        )
+                    )
+                    if scoped
+                    else _candidate_precedence_key
+                ),
+            )
+        )
         enabled = tuple(
             candidate
             for candidate in ordered
             if candidate.invocation_policy.enabled
             and candidate.identity not in disabled_identities
+            and not (
+                scoped
+                and barrier is not None
+                and skill_rank(candidate.source_class, candidate.source_root_order)
+                >= barrier
+            )
         )
         all_fingerprints = tuple(
             candidate.candidate_fingerprint for candidate in ordered
@@ -143,7 +177,11 @@ def compose_resource_catalog(
                     rejected=False,
                     policy_revision=merge_policy.policy_revision,
                     reason=(
-                        "activation_disabled"
+                        "skill_discovery_incomplete"
+                        if scoped
+                        and barrier is not None
+                        and identity not in disabled_identities
+                        else "activation_disabled"
                         if identity in disabled_identities
                         else "no_enabled_candidates"
                     ),
@@ -155,11 +193,20 @@ def compose_resource_catalog(
         winner: ResourceCandidateSummary | None
         rejected = False
         if strategy == "strict_exclusive":
-            top_rank = _SOURCE_PRIORITY[enabled[0].source_class]
+            top_rank = (
+                skill_rank(enabled[0].source_class, enabled[0].source_root_order)
+                if scoped
+                else (_SOURCE_PRIORITY[enabled[0].source_class], 0)
+            )
             top_tier = tuple(
                 candidate
                 for candidate in enabled
-                if _SOURCE_PRIORITY[candidate.source_class] == top_rank
+                if (
+                    skill_rank(candidate.source_class, candidate.source_root_order)
+                    if scoped
+                    else (_SOURCE_PRIORITY[candidate.source_class], 0)
+                )
+                == top_rank
             )
             if len(top_tier) > 1:
                 selected = ()

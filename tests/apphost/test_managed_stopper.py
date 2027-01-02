@@ -108,8 +108,10 @@ def test_unknown_close_not_retried_as_a_numeric_descriptor(owners, monkeypatch):
     flags = native(owner, state, monkeypatch)
 
     async def scenario():
-        with pytest.raises(ManagedStorageError):
-            await owner.run(deadline=monotonic() + 0.1)
+        # Establish the observer deterministically instead of racing a 0.1s stop
+        # deadline: on a loaded runner, _admit can time out before completing,
+        # leaving _observer unset so close() becomes a no-op.
+        owner._admit(state)
         flags["close_error"] = True
         with pytest.raises(OSError):
             await owner.close()

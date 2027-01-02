@@ -5,6 +5,10 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
+from loushang.harness.capabilities.contracts import (
+    CapabilityDefinition,
+    CapabilityRequirement,
+)
 from loushang.harness.capabilities.providers import (
     CapabilityBundleProvider,
     _capability_bundle_provider_to_dict,
@@ -37,9 +41,26 @@ from loushang.harness.resources.plugins.symbol_reference import (
     PLUGIN_SYMBOL_REFERENCE_VERSION,
     PluginSymbolReference,
 )
+from loushang.plugin.protocol.declarations import matches_reservation
 
 CAPABILITY_PROVIDER_PAYLOAD_VERSION = 2
 PLUGIN_PROVIDER_SELECTION_RULE = "Plugin declaration candidate"
+
+
+def describe_plugin_capability_provider(
+    definition: CapabilityDefinition,
+    *,
+    plugin_id: str,
+    requirements: tuple[CapabilityRequirement, ...],
+    required_authorities: frozenset[str],
+    implementation_version: int = 1,
+) -> CapabilityBundleProvider:
+    """Describe a provider whose ID is the declaring Plugin's ID."""
+    return CapabilityBundleProvider.for_definition(
+        definition, provider_id=plugin_id, implementation_version=implementation_version,
+        requirements=requirements, required_authorities=required_authorities,
+        source_id=f"plugin:{plugin_id}", selection_rule=PLUGIN_PROVIDER_SELECTION_RULE,
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -312,15 +333,7 @@ def _validate_capability_provider_declaration_reservation(
         raise ValueError(
             "Capability Provider declaration must match its package identity"
         )
-    if (
-        declaration.contribution_id != contribution.contribution_id
-        or declaration.kind != contribution.kind
-        or declaration.owner != contribution.owner
-        or declaration.reservation_fingerprint != contribution.fingerprint
-        or declaration.source_descriptor_fingerprint
-        != contribution.source_descriptor_fingerprint
-        or declaration.source_kind != contribution.declaration_source.kind
-    ):
+    if not matches_reservation(declaration, plugin_id, contribution):
         raise ValueError(
             "Capability Provider declaration must match its reservation envelope"
         )

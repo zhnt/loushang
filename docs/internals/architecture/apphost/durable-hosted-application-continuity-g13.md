@@ -86,11 +86,26 @@ move continuity authority into Hosting or AppServer.
 | --- | --- | --- |
 | `loushang.appservice.continuity` | immutable desired-state values, strict codec, store/lease ports, exact-root JSON adapter and record listing | Product generation, Session storage, AppHost routing, process/service records, attachments or UI |
 | `loushang.appservice.runtime` | optional commit-before-publish coordination, all-or-nothing restore, process-local live MuxSpace/Session owners | path discovery, file-lock mechanics, Product lookup, process continuity or transport |
-| `loushang.apphost.continuity` optional G13 edge | continuity activation, published recovery-attempt owner, lease lifetime, recoverable AppService construction and settlement after G12 owners | record schema, Product recovery policy, Hosting, listener or presentation |
+| `loushang.apphost.continuity` and private `integrations._continuity_preparation` optional G13 edge | continuity activation, published catalog-preparation/recovery attempts, shared fixed attempt control, lease lifetime and dependency-ordered settlement | record schema, Product recovery policy, Hosting, listener or presentation |
 | Product integration edge | current Product generation admission plus canonical resume implementation | generic continuity schema, mux policy, store path resolution or daemon control |
 | Product/Harness Session owner | transcript, Blob, Session and execution recovery truth | MuxSpace/application registry or store lease |
 | AppServer | future connection/listener owner | continuity store, recovery orchestration or process lifetime |
 | Hosting | future process/service mechanism | application record, AppService recovery or Session truth |
+
+A179 keeps the Product catalog-preparation and application-recovery attempts as
+two resource scopes on their original instances. The private optional
+`apphost.integrations._continuity_preparation` implements the preparation scope;
+it adds no owner instance, and `continuity` does not import it. The actual
+Runtime, inner attempt and shared fixed open/close controls remain in
+`continuity`. Product profiles retain exact request admission,
+workspace-readiness qualification and registration/resolver construction. The
+Core `_ownership` primitive settles complete failed construction; optional
+callers explicitly supply the original failure-first borrowed-Task join. Core
+retains its standard-library-only dependency boundary, and both concrete
+attempts retain their original fourteen slots and public signatures.
+The existing application/continuity module budgets and core dependency boundary
+remain unchanged. The old private Core void-join loop now uses the original
+Foundation cancellation-preserving primitive directly through shared close.
 
 The persistent directory is a catalog of desired records, not a service
 locator or a live application registry. “Several applications” means several
@@ -380,10 +395,11 @@ contract/evidence views found eight medium risks across the implementation
 pass and retained platform gate. All were fixed before closure:
 
 - **Architecture and authority:** the first Coding composition admitted its
-  AppHost catalog before acquiring the application lease. Coding now acquires
-  the exact lease as its first effect and transfers that capability into the
+  AppHost catalog before acquiring the application lease. The preparation owner
+  now acquires the exact lease before catalog admission and transfers it into the
   Product-neutral AppHost continuity attempt; Session recovery and every
-  mutation therefore occur only behind the one-writer fence.
+  application mutation therefore occur behind the one-writer fence. Workspace
+  metadata readiness can precede this lease and remains a separate owner call.
 - **Architecture and authority:** the continuity runtime constructor could be
   invoked without passing the explicit activation-bearing attempt. Runtime
   construction is now token-guarded, while AppHost's core facade, Hosting,
@@ -448,3 +464,24 @@ library composition. It does not authorize AppServer transport, a local
 listener, Hosting service control, an OS-detached process, an installed daemon
 or attach command, default-path migration, active-execution crash continuation,
 multi-client takeover, or Current deletion.
+
+## 逻辑工作区与 Transcript 归属
+
+以 `67ff66339` 为本批基线，使用本地架构方法 `0f9bd3f` 复核。AppHost 的现有
+Canonical Catalog 同时持有按路径和按逻辑工作区索引的子 Catalog。注册加载、默认
+路径查询、工作区变更、历史删除及关闭继续通过原 Workspace Registry 和 Transcript
+组件执行。按路径和按 ID 的检查使用同一个工作区结果投影。
+
+AppService 继续串行化客户端工作区请求，并在带历史删除前结算已挂接的 Session。
+AppHost 只从已登记的 scope 枚举历史，在原 Transcript 维护权限内执行清理，再关闭
+子 Catalog 并退出登记。Coding 继续选择实际 Transcript 构造器、平台存储布局、执行
+路径、模型与 Mux 命名。原存储路径、协议字段及历史 ID 保持兼容。
+
+生产 Python 为 Coding −218 行、其他生产代码 +232 行，Harness 和 Hosting 不变，
+系统合计 +14 行。路由直接复用协议字段表，沿用既有 AppService 依赖边界和协议预算。
+
+组合回归中 147 项通过。3 项从工作区连续性启动路径触发的私有祖先目录拒绝，在干净
+基线上逐项复现。另行启动的本地 Registry 与 Transcript 烟测在基线和候选上均通过，
+覆盖创建、改绑、预览、重开、历史保留与精确删除，并验证另一工作区的历史仍可访问。
+最终候选的 4 项依赖边界、协议预算和实际 Catalog 入口复验通过。Ruff、mypy、生成依赖
+事实和文档检查通过。

@@ -1,0 +1,17 @@
+"""Compatibility exports for worker.windows.history_sources."""
+
+from .worker.windows import history_sources as _impl
+from .worker.windows.history_sources import (
+    review_coding_windows_worker_settled_history_sources as review_coding_windows_worker_settled_history_sources,
+)
+
+CodingWindowsWorkerGcHistoryAuthority = _impl.CodingWindowsWorkerGcHistoryAuthority
+CodingWindowsWorkerHistorySemanticReadV1 = _impl.CodingWindowsWorkerHistorySemanticReadV1
+CodingWindowsWorkerHistorySourceFileV1 = _impl.CodingWindowsWorkerHistorySourceFileV1
+CodingWindowsWorkerHistorySourceSnapshotV1 = _impl.CodingWindowsWorkerHistorySourceSnapshotV1
+WINDOWS_WORKER_BASE_STAGE_NAMES = _impl.WINDOWS_WORKER_BASE_STAGE_NAMES
+_CodingWindowsHistorySources = _impl._CodingWindowsHistorySources
+_HISTORY_SOURCES = _impl._HISTORY_SOURCES
+bind_windows_worker_history_sources = _impl.bind_windows_worker_history_sources
+capture_coding_windows_worker_history_sources = _impl.capture_coding_windows_worker_history_sources
+read_coding_windows_worker_history_semantics = _impl.read_coding_windows_worker_history_semantics

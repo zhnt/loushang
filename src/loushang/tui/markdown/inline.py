@@ -1,8 +1,7 @@
 from __future__ import annotations
 
 import re
-
-from markdown_it.token import Token
+from typing import TYPE_CHECKING
 
 from loushang.tui.markdown.style import _apply_markdown_style, _resolve_style
 from loushang.tui.markdown.types import _InlineToken
@@ -12,6 +11,9 @@ from loushang.tui.theme import (
     ThemeStyle,
     apply_theme_style,
 )
+
+if TYPE_CHECKING:
+    from markdown_it.token import Token
 
 _LINK_RE = re.compile(r"\[([^\]]+)\]\(([^)]+)\)")
 _BARE_LINK_RE = re.compile(

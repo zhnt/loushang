@@ -13,6 +13,7 @@ from loushang.ai.errors import AIProviderError
 from loushang.ai.event_stream.stream import AssistantMessageEventStream
 from loushang.ai.model import Capabilities, Model
 from loushang.ai.types import AssistantMessage, TextPart, ToolCall, Usage
+from loushang.apphost.integrations.session_control import CodingHostedSessionV1
 from loushang.appserver.protocol import (
     AckV1,
     AppErrorCodeV1,
@@ -20,17 +21,17 @@ from loushang.appserver.protocol import (
     SessionEventKindV1,
     SessionIdentityV1,
     SessionScopeV1,
+    TranscriptRecordKindV1,
 )
 from loushang.appservice.execution_contract import (
     ExecutionRequestV1,
     ExecutionStatusV1,
     InterruptModeV1,
 )
-from loushang.coding.appservice_adapter import CodingHostedSessionV1
-from loushang.coding.hosted_execution import CodingHostedExecutionSessionV1
-from loushang.coding.hosted_session import CodingRealHostedSessionV1
+from loushang.coding.hosted.execution import CodingHostedExecutionSessionV1
+from loushang.coding.hosted.session import CodingRealHostedSessionV1
 from loushang.coding.session.agent_session import AgentSession
-from loushang.coding.session_manager import SessionManager
+from loushang.coding.session.manager import SessionManager
 from loushang.harness.approval import DenyApprovalResolver, InteractiveApprovalResolver
 from loushang.harness.events.session import ToolPolicyAuditEvent
 from loushang.harness.extensions.agent import (
@@ -89,9 +90,14 @@ async def _binding(
     *,
     command=None,
     stream_fn=_stream,
+    agent_factory=Agent,
     tools=(),
     persist=False,
     manager=None,
+    settings_manager=None,
+    allowed_tool_names=None,
+    model_available=True,
+    model_registry=None,
 ):
     runner = None
     if command is not None:
@@ -109,7 +115,7 @@ async def _binding(
     for tool in tools:
         registry.register_tool(tool)
     session = AgentSession(
-        agent=Agent(
+        agent=agent_factory(
             initial_state={
                 "model": Model(
                     id="faux",
@@ -119,7 +125,7 @@ async def _binding(
                     capabilities=Capabilities(
                         input=("text",), context_window=128000, max_tokens=4096
                     ),
-                )
+                ) if model_available else None
             },
             stream_fn=stream_fn,
         ),
@@ -129,10 +135,13 @@ async def _binding(
             cwd=str(tmp_path),
             persist=persist,
         ),
+        settings_manager=settings_manager,
+        model_registry=model_registry,
         extension_runner=runner,
         approval_resolver=approval,
         tool_registry=registry,
         active_tool_names=[tool.name for tool in tools],
+        **({"allowed_tool_names": allowed_tool_names} if allowed_tool_names is not None else {}),
     )
     session.set_auto_retry_enabled(False)
     session.set_auto_compaction_enabled(False)
@@ -148,6 +157,41 @@ async def _binding(
 
 def _run(scenario, *, timeout: int = 20):
     asyncio.run(asyncio.wait_for(scenario, timeout))
+
+
+def test_initial_projection_failure_releases_hosted_execution_owner(tmp_path, monkeypatch):
+    async def scenario():
+        binding, session = await _binding(tmp_path)
+        try:
+            with monkeypatch.context() as patch:
+                subscriptions = set()
+                subscribe = type(session).subscribe_runtime_events
+
+                def track_subscription(self, listener):
+                    unsubscribe = subscribe(self, listener)
+                    subscriptions.add(listener)
+
+                    def release():
+                        subscriptions.remove(listener)
+                        unsubscribe()
+
+                    return release
+
+                def reject_snapshot(self):
+                    raise RuntimeError("projection failed")
+
+                patch.setattr(type(session), "subscribe_runtime_events", track_subscription)
+                patch.setattr(type(binding), "project_snapshot", reject_snapshot)
+                with pytest.raises(RuntimeError, match="projection failed"):
+                    CodingHostedExecutionSessionV1(binding)
+            assert not subscriptions
+            assert not binding.execution_claimed
+            hosted = CodingHostedExecutionSessionV1(binding)
+            await hosted.close()
+        finally:
+            await binding.close()
+
+    _run(scenario())
 
 
 def test_real_command_is_accepted_before_entry_and_succeeds_without_agent(tmp_path):
@@ -180,6 +224,7 @@ def test_real_command_is_accepted_before_entry_and_succeeds_without_agent(tmp_pa
 
 def test_real_execution_service_closes_apphost_lease_after_whole_execution_settlement(tmp_path):
     from loushang.apphost import SessionBindingKeyV1
+    from loushang.apphost.integrations.session_control import _LeasedForegroundBinding
     from loushang.appserver.protocol import (
         MuxAttachV1,
         MuxCreateV1,
@@ -191,8 +236,7 @@ def test_real_execution_service_closes_apphost_lease_after_whole_execution_settl
     )
     from loushang.appservice.client_scope import ScopedAppServiceV1
     from loushang.appservice.runtime import AppServiceV1
-    from loushang.coding.hosted_application import _LeasedCodingHostedBinding
-    from loushang.coding.hosted_execution import create_coding_execution_service_binding
+    from loushang.coding.hosted.execution import create_coding_execution_service_binding
 
     async def scenario():
         entered, cleanup_entered, cleanup_release = (asyncio.Event() for _ in range(3))
@@ -222,7 +266,7 @@ def test_real_execution_service_closes_apphost_lease_after_whole_execution_settl
                 events.append("runtime-close")
                 await binding.close()
 
-        leased = _LeasedCodingHostedBinding(runtime=Runtime(), lease=Lease(), binding=binding)
+        leased = _LeasedForegroundBinding(runtime=Runtime(), lease=Lease(), binding=binding)
         hosted = CodingHostedExecutionSessionV1(binding, owner=leased)
 
         class Resolver:
@@ -306,9 +350,12 @@ def test_real_provider_failure_is_not_successful_coroutine_return(tmp_path):
             result = await hosted.wait_execution("A")
             assert result.status is ExecutionStatusV1.FAILED
             assert result.error_code == "assistant_response_error"
-            assert (
-                await hosted.snapshot_execution()
-            ).observation.status is result.status
+            snapshot = await hosted.snapshot_execution()
+            assert snapshot.observation.status is result.status
+            assert [(r.kind, r.text) for r in snapshot.source.records[-2:]] == [
+                (TranscriptRecordKindV1.USER, "hello"),
+                (TranscriptRecordKindV1.ERROR, "Assistant response failed."),
+            ]
         finally:
             await hosted.close()
 
@@ -450,6 +497,8 @@ def test_real_model_interrupt_and_legacy_scope(tmp_path, mode):
             assert cancelled.is_set()
             assert result.status is ExecutionStatusV1.INTERRUPTED
             assert not session.is_streaming
+            notice = (await hosted.snapshot_execution()).source.records[-1]
+            assert (notice.kind, notice.text) == (TranscriptRecordKindV1.STATUS, "Turn interrupted.")
             assert hosted.execution_state.interrupt_requested == (
                 mode is InterruptModeV1.WHOLE_EXECUTION
             )
@@ -673,7 +722,7 @@ def test_automatic_retry_stays_in_same_execution_until_second_run_settles(
             return None
 
         monkeypatch.setattr(
-            "loushang.coding.session.agent_session.sleep_for_retry", immediate_retry
+            "loushang.harness.session.composition.sleep_for_retry", immediate_retry
         )
 
         @synthetic_model_transport

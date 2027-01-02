@@ -1,0 +1,20 @@
+"""Compatibility exports for migration.coding.snapshot_member."""
+
+from .migration.coding import snapshot_member as _impl
+from .migration.coding.snapshot_member import __all__ as __all__
+
+CodingFencedEpochRuntime = _impl.CodingFencedEpochRuntime
+CodingFirstBLegacyStateObserver = _impl.CodingFirstBLegacyStateObserver
+CodingLegacyEvidenceDomain = _impl.CodingLegacyEvidenceDomain
+CodingLegacyInventoryDomain = _impl.CodingLegacyInventoryDomain
+CodingLegacySnapshotError = _impl.CodingLegacySnapshotError
+CodingPackagePreBCutover = _impl.CodingPackagePreBCutover
+CodingPreBSnapshotPreparation = _impl.CodingPreBSnapshotPreparation
+_EVIDENCE_DOMAINS = _impl._EVIDENCE_DOMAINS
+_INVENTORY_DOMAINS = _impl._INVENTORY_DOMAINS
+_LegacyInventoryOnlyDomain = _impl._LegacyInventoryOnlyDomain
+_snapshot_reader = _impl._snapshot_reader
+bind_coding_fresh_product_bootstrap = _impl.bind_coding_fresh_product_bootstrap
+list_coding_first_b_snapshot_domain_members = _impl.list_coding_first_b_snapshot_domain_members
+read_coding_first_b_snapshot_member = _impl.read_coding_first_b_snapshot_member
+resolve_coding_plugin_lifecycle_state_layout = _impl.resolve_coding_plugin_lifecycle_state_layout

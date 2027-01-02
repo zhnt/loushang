@@ -14,37 +14,37 @@ from loushang.ai.json_codec import serialize_message
 from loushang.ai.model import Auth, Capabilities, Model
 from loushang.ai.prepared_request import PreparedModelRequest
 from loushang.ai.types import UserMessage
-from loushang.coding.bootstrap import _create_resume_agent_session
-from loushang.coding.composition_sets import resolve_coding_composition_set
-from loushang.coding.resume_activation_attempt import (
+from loushang.coding.composition.bootstrap import _create_resume_agent_session
+from loushang.coding.composition.sets import resolve_coding_composition_set
+from loushang.coding.resume.activation_plan import build_session_activation_plan
+from loushang.coding.session.manager import SessionManager
+from loushang.harness.approval import DenyApprovalResolver, InteractiveApprovalResolver
+from loushang.harness.conversation import StoreCommitOutcomeUnknown
+from loushang.harness.session._coding_resume_history import read_coding_resume_snapshot
+from loushang.harness.session.bash import UserBashRequest
+from loushang.harness.transcript import user_message_text
+from loushang.harness.transcript._coding_resume_attempt import (
     CodingActivationAttemptV1,
     CodingResumeRecoveryRequired,
     prepare_coding_activation_attempt_record,
 )
-from loushang.coding.resume_activation_plan import build_session_activation_plan
-from loushang.coding.resume_binding import (
+from loushang.harness.transcript._coding_resume_binding import (
     CodingRuntimeBindingV1,
     coding_user_payload_digest,
 )
-from loushang.coding.resume_history import read_coding_resume_snapshot
-from loushang.coding.resume_input_lookup import (
+from loushang.harness.transcript._coding_resume_input_lookup import (
     CodingResumeInputLookupQueryV1,
     coding_resume_input_record_digest,
 )
-from loushang.coding.resume_permission_confirmation import (
+from loushang.harness.transcript.committer import PrebuiltUserMessageLookupResult
+from tests.coding.owned_transcript_support import (
+    bind_owned_session_manager,
+    create_owned_session_factory,
+)
+from tests.coding.resume_permission_support import (
     CodingResumePermissionConfirmation,
     coding_resume_permission_request,
 )
-from loushang.coding.session_manager import (
-    SessionManager,
-    _bind_owned_session_manager,
-    _create_owned_session_factory,
-)
-from loushang.harness.approval import DenyApprovalResolver, InteractiveApprovalResolver
-from loushang.harness.conversation import StoreCommitOutcomeUnknown
-from loushang.harness.session.bash import UserBashRequest
-from loushang.harness.transcript import user_message_text
-from loushang.harness.transcript.committer import PrebuiltUserMessageLookupResult
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Linux owned Coding Writer")
 
@@ -60,7 +60,7 @@ pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Linux owned Cod
     "durable_lookup_unknown", "revoked_during_lookup",
     "durable_input_changed", "publication_cancelled",
     "dispatch_completed", "dispatch_error", "dispatch_queued", "dispatch_revoked",
-    "dispatch_revoked_at_barrier", "dispatch_cancelled",
+    "dispatch_revoked_at_barrier", "dispatch_cancelled", "dispatch_interrupted",
     "dispatch_aborted",
 ])
 def test_resume_publication_requires_exact_commit_current_graph_and_owner_checks(tmp_path, monkeypatch, mode):
@@ -68,7 +68,7 @@ def test_resume_publication_requires_exact_commit_current_graph_and_owner_checks
 
     async def scenario():
         if mode.startswith("published_preflight") or mode.startswith("preflight_"):
-            skill = tmp_path / "skills" / "review" / "SKILL.md"
+            skill = tmp_path / ".agents" / "skills" / "review" / "SKILL.md"
             skill.parent.mkdir(parents=True)
             skill.write_text("---\nname: review\ndescription: Review changes\n---\nReview actual source bytes.\n")
             (tmp_path / "AGENTS.md").write_text("Project guidance\n")
@@ -86,8 +86,8 @@ def test_resume_publication_requires_exact_commit_current_graph_and_owner_checks
         plan = build_session_activation_plan(
             read_coding_resume_snapshot(path, max_bytes=1024 * 1024), composition, workspace_root=tmp_path,
         )
-        factory = _create_owned_session_factory()
-        manager_type = _bind_owned_session_manager(factory)
+        factory = create_owned_session_factory()
+        manager_type = bind_owned_session_manager(factory)
         manager = None
         attempt = CodingActivationAttemptV1(
             attempt_id="attempt-1", request_id="input-1", session_id=header.conversation_id,
@@ -177,7 +177,7 @@ def test_resume_publication_requires_exact_commit_current_graph_and_owner_checks
                         prepared.payload_for_transport()
                         assert request.attempt == 1
                         requests.append(request.context)
-                        if mode in {"dispatch_cancelled", "dispatch_aborted"}:
+                        if mode in {"dispatch_cancelled", "dispatch_aborted", "dispatch_interrupted"}:
                             transport_entered.set()
                             await transport_release.wait()
                         if mode == "dispatch_error":
@@ -431,14 +431,14 @@ def test_resume_publication_requires_exact_commit_current_graph_and_owner_checks
 
                 monkeypatch.setattr(manager, "lookup_prebuilt_user_message", observe_input)
             if mode == "receipt_changed":
-                build = session._build_current_coding_composition_receipt
+                build = session._build_resume_composition_receipt
 
-                def changed_receipt():
-                    receipt = build()
+                def changed_receipt(*, prepared_catalog_snapshot=None):
+                    receipt = build(prepared_catalog_snapshot=prepared_catalog_snapshot)
                     receipt["catalogSelectionFingerprint"] = "c" * 64
                     return receipt
 
-                monkeypatch.setattr(session, "_build_current_coding_composition_receipt", changed_receipt)
+                monkeypatch.setattr(session, "_build_resume_composition_receipt", changed_receipt)
             if mode == "publication_cancelled":
                 entered, release = asyncio.Event(), asyncio.Event()
                 lookup = manager.lookup_prebuilt_user_message
@@ -513,9 +513,10 @@ def test_resume_publication_requires_exact_commit_current_graph_and_owner_checks
                         assert not requests
                         assert path.read_bytes() == before
                     else:
-                        if mode in {"dispatch_cancelled", "dispatch_aborted"}:
+                        if mode in {"dispatch_cancelled", "dispatch_aborted", "dispatch_interrupted"}:
                             task = asyncio.create_task(session._run_published_resume_input(
                                 attempt_id=attempt.attempt_id, input_record_id="record-1",
+                                interrupt_requested=lambda: mode == "dispatch_interrupted",
                             ))
                             waiting = asyncio.create_task(transport_entered.wait())
                             try:
@@ -523,7 +524,7 @@ def test_resume_publication_requires_exact_commit_current_graph_and_owner_checks
                                 if not transport_entered.is_set():
                                     await task
                                     pytest.fail("run returned before transport")
-                                if mode == "dispatch_cancelled":
+                                if mode in {"dispatch_cancelled", "dispatch_interrupted"}:
                                     assert task.cancel()
                                     transport_release.set()
                                     with pytest.raises(asyncio.CancelledError):
@@ -549,7 +550,7 @@ def test_resume_publication_requires_exact_commit_current_graph_and_owner_checks
                         snapshots = [r.payload for r in manager.get_entries() if r.kind == "model.input.prepared"]
                         assert len(snapshots) == 1
                         assert snapshots[0].source_leaf_id == "record-1"
-                        from loushang.coding.resume_model_outcome import (
+                        from loushang.harness.session._coding_resume_model_outcome import (
                             observe_coding_resume_model_outcome,
                         )
 
@@ -568,6 +569,7 @@ def test_resume_publication_requires_exact_commit_current_graph_and_owner_checks
                             "dispatch_error": "observed_failed",
                             "dispatch_revoked_at_barrier": "unknown",
                             "dispatch_cancelled": "observed_cancelled",
+                            "dispatch_interrupted": "observed_cancelled",
                             "dispatch_aborted": "observed_cancelled",
                         }[mode]
                         assert manager.rebuild_model_input(snapshots[0].snapshot_id).snapshot.purpose == "main"
@@ -575,7 +577,7 @@ def test_resume_publication_requires_exact_commit_current_graph_and_owner_checks
                         with pytest.raises(CodingResumeRecoveryRequired, match="model.dispatch_already_claimed"):
                             await session._run_published_resume_input(attempt_id=attempt.attempt_id, input_record_id="record-1")
                         assert len(requests) == (0 if mode == "dispatch_revoked_at_barrier" else 1)
-                        assert session.execution_available == (mode == "dispatch_completed")
+                        assert session.execution_available == (mode in {"dispatch_completed", "dispatch_interrupted"})
                     assert session.agent.call_options is options_before
                     assert not session._composition.session_runtime._committed_input_recovery_suppressed
                     return

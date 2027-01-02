@@ -8,16 +8,16 @@ import pytest
 
 from loushang.ai.model import Capabilities, Model
 from loushang.ai.types import TextPart, UserMessage
-from loushang.coding._plugin_lifecycle import (
-    resolve_coding_plugin_lifecycle_state_layout,
-)
-from loushang.coding.bootstrap import create_agent_session, create_services
+from loushang.coding.composition.bootstrap import create_agent_session, create_services
 from loushang.coding.control import SettingsManager
-from loushang.coding.package_epoch_layout import resolve_coding_package_epoch_layout
-from loushang.coding.package_product_runtime import (
+from loushang.coding.package.product_runtime import (
     CodingFencedProductApplicationSelection,
 )
-from loushang.coding.session_manager import SessionManager
+from loushang.coding.session.manager import SessionManager
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_package_epoch_layout,
+    resolve_coding_plugin_lifecycle_state_layout,
+)
 
 
 def _model() -> Model:

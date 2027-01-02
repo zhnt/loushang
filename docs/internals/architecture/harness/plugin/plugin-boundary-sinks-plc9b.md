@@ -16,7 +16,8 @@ and the synthetic bypass cases remain checked.
 
 | Component | Boundary owner and responsibility |
 | --- | --- |
-| Ten lifecycle journal JSON helpers | Their respective journal owns strict duplicate-key decoding and its input read. |
+| Nine lifecycle journal JSON helpers | Their respective journal owns strict duplicate-key decoding and its input read. |
+| Store settlement journal | The original journal loader collects duplicate keys during decoding. The Store owner rejects them after the configured load and tail repair. |
 | Quarantine acquisition | Quarantine native boundary owns artifact and verified tree handles. |
 | POSIX/Windows role stores | Platform role store owns verified materialization handles and receipts. |
 | POSIX/Windows epoch cutover | Platform cutover owner owns pinned roots and ancestor traversal. |

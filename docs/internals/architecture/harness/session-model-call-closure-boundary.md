@@ -207,16 +207,18 @@ and Transcript usage remain owned by their original components. This is an
 MC-07 adapter, not an additional sampling purpose or an independent transport.
 
 Current-Session Goal attach also imports `loushang.ai.api.stream` in
-`src/loushang/coding/adapters/goal.py::CodingGoal._attach` solely to compare
+`src/loushang/coding/adapters/goal.py::_ordinary_goal_transport` solely to compare
 the original Session transport by identity. The delivered
 [Current-Session integration](../goal-method-work/current-session-implementation-review.md)
 retains that transport and accepts either the standard stream or a
 prepared-request-conformant delegate. This identity reference does not invoke
 the model or add a sampling entrypoint.
 
-The direct-import inventory therefore records both exact Product modules in
-addition to the three shared modules, distinguishing delegation from the
-identity-only reference. Existing checks in
+The shared Work allowance also recognizes the standard stream by identity in
+`src/loushang/harness/session/call_allowance.py::conforming_default_stream`.
+Only that built-in transport receives the standard prepared-request wrapper.
+Other delegates retain their own conformance. The direct-import inventory
+records these exact references. Existing checks in
 `tests/coding/test_work_shell.py` cover transparent delegation, Work-level
 allowance exhaustion, sticky cancellation, and the original Work/Session
 pipeline. Registering this adapter does not authorize other Product call sites.
@@ -348,3 +350,45 @@ and AI barrier evidence remains
 - no persistence of provider credentials or arbitrary runtime objects;
 - no forced migration of v1 compaction records; and
 - no PR9 explain/diff/DOT or multi-Product aggregation work.
+
+## Bound Product Profile Retirement (A176)
+
+`AgentProductSession._retire_session_profile_owners` owns the complete optional
+profile retirement program. Coding's existing override supplies six literal
+attribute-name bindings and its diagnostic label. The program reads the same
+owner references at their original points; it does not capture an early context
+or introduce a registry, Task, phase grammar, mirror state or default Core rule.
+The default Core constructor and original profile-close method remain unchanged.
+
+The original Core method still owns its model-call/Graph retirement Task and
+cancellation-atomic join. The new program calls that actual method through
+`AgentProductSession._dispose_session_runtime_profile(self)` at the original
+late point. A lexical `super()` from this new location would skip that wrapper;
+a virtual call on `self` would recurse into the Product adapter. Neither is used.
+The current concrete MRO and existing Core class-method patch seam are preserved;
+arbitrary new multiple inheritance and private reflection locations are outside
+this implementation-placement proof.
+
+The existing deferred slot closes before any parent retirement. Failed child
+close retains every later dependency. After successful child close, a narrow
+Coding hook clears its access field and returns the existing management cleanup;
+Core invokes that callback at the original point, and a cleanup failure still
+stops later retirement. Worker registration rollback/disposal then precedes the
+original Core close. Worker/Core errors retain identity and notes, while the
+remaining evidence and Sandbox cleanup follow their original failure barriers.
+
+Base publication retirement requires no prior failure and the original lease,
+receipt and retirement predicates. Capability evidence closes even with a prior
+failure, but publication/qualification/management/private-state release requires
+a clean result. Only after all of those succeed does the second Coding hook
+clear the two original domain access/capture fields. Base evidence and Sandbox
+are still attempted after later failures. Qualification reads the live Core
+Graph and owner-generation fields at the original point.
+
+The actual RegistrationLease, OwnerPublication, published-composition cleanup,
+Graph and Sandbox owners are reused. One readonly base-evidence role contains
+only management-lease presence and close. Deferred-slot typing erases its
+candidate parameter locally only for `close`; no candidate is read, written,
+activated or newly admitted. Coding's BaseAssembly `close` implementation remains
+an existing dependency and is not credited as migrated by A176. The broader
+P1–P4 convergence and its remaining domain/owner boundaries stay open.

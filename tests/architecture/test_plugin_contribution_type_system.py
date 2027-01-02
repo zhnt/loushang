@@ -25,7 +25,7 @@ from loushang.harness.resources.plugins.declarations import (
 from loushang.plugin import CapabilityProviderSpec, ResourceItemSpec
 
 CONTRIBUTION_TYPES = Path(
-    "src/loushang/harness/resources/plugins/contribution_types.py"
+    "src/loushang/plugin/protocol/contribution_types.py"
 )
 
 
@@ -58,13 +58,16 @@ def test_contribution_kinds_have_one_canonical_closed_definition() -> None:
     definitions = tuple(definitions)
     assert definitions == (CONTRIBUTION_TYPES,)
 
-    for path in (
-        Path("src/loushang/harness/session/product_composition_assembly.py"),
-        Path("src/loushang/coding/_resource_catalog_adapter.py"),
-    ):
-        source = path.read_text(encoding="utf-8")
-        assert "_EXTERNAL_CONTRIBUTION_KINDS" not in source
-        assert "PLUGIN_OWNER_CONTRIBUTION_KINDS" in source
+    owner_source = Path(
+        "src/loushang/harness/session/_product_composition/contributions.py"
+    ).read_text(encoding="utf-8")
+    product_source = Path(
+        "src/loushang/coding/composition/product_capability_plugins.py"
+    ).read_text(encoding="utf-8")
+    assert "_EXTERNAL_CONTRIBUTION_KINDS" not in owner_source
+    assert "_EXTERNAL_CONTRIBUTION_KINDS" not in product_source
+    assert "PLUGIN_OWNER_CONTRIBUTION_KINDS" in owner_source
+    assert "project_product_owner_candidates(" in owner_source
 
 
 def test_wire_owner_is_only_an_inert_exact_id_and_records_reject_locator_fields() -> None:

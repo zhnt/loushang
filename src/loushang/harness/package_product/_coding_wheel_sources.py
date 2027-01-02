@@ -1,0 +1,35 @@
+"""Compatibility exports for application.wheel_sources."""
+
+from .application import wheel_sources as _impl
+
+CODING_PACKAGE_PRODUCT_POLICY_REVISION = _impl.CODING_PACKAGE_PRODUCT_POLICY_REVISION
+CodingExternalDataWheelBindingV1 = _impl.CodingExternalDataWheelBindingV1
+CodingExternalDataWheelCatalog = _impl.CodingExternalDataWheelCatalog
+CodingExternalDataWheelError = _impl.CodingExternalDataWheelError
+CodingExternalDependencyWheelBindingV1 = _impl.CodingExternalDependencyWheelBindingV1
+CodingExternalDependencyWheelCatalog = _impl.CodingExternalDependencyWheelCatalog
+CodingExternalDependencyWheelError = _impl.CodingExternalDependencyWheelError
+CodingExternalWorkerWheelBindingV1 = _impl.CodingExternalWorkerWheelBindingV1
+CodingExternalWorkerWheelCatalog = _impl.CodingExternalWorkerWheelCatalog
+CodingExternalWorkerWheelError = _impl.CodingExternalWorkerWheelError
+CodingLegacyBindingError = _impl.CodingLegacyBindingError
+CodingLegacyLocalBindingCatalog = _impl.CodingLegacyLocalBindingCatalog
+CodingLegacyLocalBindingV1 = _impl.CodingLegacyLocalBindingV1
+CodingLegacyLocalWheelCandidateV1 = _impl.CodingLegacyLocalWheelCandidateV1
+CodingWindowsExternalWorkerWheelCatalog = _impl.CodingWindowsExternalWorkerWheelCatalog
+LEGACY_LOCAL_DATA_TRUST_CLASSES = _impl.LEGACY_LOCAL_DATA_TRUST_CLASSES
+PackageProductLocalWorkerAdmissionV1 = _impl.PackageProductLocalWorkerAdmissionV1
+_BINDINGS_JOURNAL = _impl._BINDINGS_JOURNAL
+_CodingWindowsWorkerWheelSource = _impl._CodingWindowsWorkerWheelSource
+_CodingWorkerWheelSource = _impl._CodingWorkerWheelSource
+_DIRECTORY = _impl._DIRECTORY
+_INSPECTION_BUDGET = _impl._INSPECTION_BUDGET
+_MAX_WHEEL_BYTES = _impl._MAX_WHEEL_BYTES
+_MAX_WHEEL_FILENAME = _impl._MAX_WHEEL_FILENAME
+_MAX_WINDOWS_RECORD_BYTES = _impl._MAX_WINDOWS_RECORD_BYTES
+_PRODUCT_SOURCE_IDENTITY = _impl._PRODUCT_SOURCE_IDENTITY
+_WORKER_WHEEL_NAME = _impl._WORKER_WHEEL_NAME
+_worker_source_files = _impl._worker_source_files
+bind_coding_fenced_source_catalogs = _impl.bind_coding_fenced_source_catalogs
+bind_coding_installed_wheels = _impl.bind_coding_installed_wheels
+trust_class_for_legacy_data_resource = _impl.trust_class_for_legacy_data_resource

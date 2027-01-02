@@ -22,6 +22,10 @@ OFFLINE_MARKERS = (
     "not live and not requires_host_runtime and not tui_render_contract "
     "and not tui_terminal_backend and not tui_terminal_contract and not tui_tmux_integration"
 )
+_ALREADY_CHECKED_HARNESS = "--deselect=tests/harness/"
+# Modules whose complete source tree passes strict import-following mypy.
+# Keep this ratchet in sync as additional packages establish a clean baseline.
+MYPY_CLEAN_MODULES = frozenset({"agent", "foundation"})
 HOST_RUNTIME_PR_CASES = {
     "coding": (
         "tests/coding/test_plugin_author_smoke.py::"
@@ -41,6 +45,8 @@ HOST_RUNTIME_PR_CASES = {
 def commands(
     scope: str, *, root: Path = ROOT, plan: dict | None = None,
     shard: int = 0, shards: int = 1,
+    harness_already_checked: bool = False,
+    apphost_already_checked: bool = False,
 ) -> list[list[str]]:
     if shards < 1 or not 0 <= shard < shards:
         raise ValueError(f"invalid regression shard {shard}/{shards}")
@@ -91,6 +97,14 @@ def commands(
             f"--deselect={nodeid}"
             for nodeid in module_targeted_nodeids(package, root=root)
         ]
+        if (
+            harness_already_checked and scope == "unit_harness"
+            and "tests/harness" in inventories["HARNESS_TEST_PATHS"]
+            and any(not Path(path).is_relative_to("tests/harness") for path in paths + extras)
+        ):
+            # Keep the original strict collection and lint. Only execute cases
+            # outside of the full Harness Make target, such as the examples.
+            deselect_args.append(_ALREADY_CHECKED_HARNESS)
         # Ordinary and risk routes share the complete offline inventory. When
         # the plan schedules a separate E2E job, that job owns the canary.
         markers = OFFLINE_MARKERS
@@ -106,6 +120,8 @@ def commands(
         ]
         if classified is not None and module_is_fully_classified(package, root=root):
             result.insert(0, [python, "-m", "ruff", "check", f"src/loushang/{package}", *paths])
+            if package in MYPY_CLEAN_MODULES:
+                result.insert(1, [python, "-m", "mypy", "--follow-imports=silent", f"src/loushang/{package}"])
         return result
     if scope == "e2e_smoke":
         cases = [
@@ -154,17 +170,20 @@ def commands(
             paths += coding_ignores
         return [pytest + paths + ["-m", "requires_host_runtime and not live", "-q"]]
     if scope in {"agent", "foundation"}:
-        # Existing packages do not all have established package-wide mypy/lint
-        # baselines. Start with their offline regression suites, without inventing
-        # new lint thresholds as part of CI routing.
+        # These packages have package-wide ruff/mypy baselines; keep them green
+        # alongside their offline regression suites.
         shard_args = (
             ["-p", "pytest_shard", "--ci-shard-index", str(shard),
              "--ci-shard-count", str(shards)]
             if shards > 1 else []
         )
-        return [pytest + (coding_ignores if scope == "coding" else [])
-                + [f"tests/{scope}", "-m", OFFLINE_MARKERS,
-                   "--skip-host-runtime", "-q", *shard_args]]
+        return [
+            [python, "-m", "ruff", "check", f"src/loushang/{scope}", f"tests/{scope}"],
+            [python, "-m", "mypy", "--follow-imports=silent", f"src/loushang/{scope}"],
+            pytest + (coding_ignores if scope == "coding" else [])
+            + [f"tests/{scope}", "-m", OFFLINE_MARKERS,
+               "--skip-host-runtime", "-q", *shard_args],
+        ]
     if scope == "tui_unit":
         return [
             pytest + ["tests/tui", "-m", OFFLINE_MARKERS, "--skip-host-runtime", "-q"]
@@ -239,19 +258,36 @@ def commands(
         "tui_playback": "test-tui-render-contract",
     }
     if scope in targets:
+        if scope == "appservice" and apphost_already_checked:
+            return [["make", "check-appservice-after-apphost"]]
         return [["make", targets[scope]]]
     raise ValueError(f"scope {scope!r} requires its platform-specific workflow")
 
 
-def run(scope: str, *, plan: dict | None = None, shard: int = 0, shards: int = 1) -> None:
+def run(
+    scope: str, *, plan: dict | None = None, shard: int = 0, shards: int = 1,
+    harness_already_checked: bool = False,
+    apphost_already_checked: bool = False,
+) -> None:
     env = os.environ.copy()
     env["PYTHONPATH"] = os.pathsep.join(
         part for part in (str(ROOT / "src"), str(ROOT / "scripts" / "ci"),
                           env.get("PYTHONPATH")) if part
     )
-    for command in commands(scope, plan=plan, shard=shard, shards=shards):
+    for command in commands(
+        scope, plan=plan, shard=shard, shards=shards,
+        harness_already_checked=harness_already_checked,
+        apphost_already_checked=apphost_already_checked,
+    ):
         print("Running:", " ".join(command), flush=True)
         completed = subprocess.run(command, cwd=ROOT, env=env, check=False)
+        if completed.returncode == 5 and _ALREADY_CHECKED_HARNESS in command:
+            # A caller's pytest selectors can leave only already-passed tests.
+            # Confirm the original route collected cases before accepting that.
+            original = [arg for arg in command if arg != _ALREADY_CHECKED_HARNESS]
+            completed = subprocess.run(
+                [*original, "--collect-only"], cwd=ROOT, env=env, check=False,
+            )
         if (
             scope == "host_runtime"
             and plan is not None

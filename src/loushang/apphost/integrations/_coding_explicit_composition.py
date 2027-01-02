@@ -1,0 +1,222 @@
+"""Explicit default-dark production composition for the Coding AppHost path."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from functools import partial
+from typing import Literal, Protocol
+
+from loushang.apphost import (
+    AdmissionGenerationSourceV1,
+    AppHostRuntimeV1,
+    AppHostShutdownBudgetV1,
+    ProductCandidateValidatorV1,
+    ProfileRegistrationV1,
+    SessionIdentityCatalogPortV1,
+)
+from loushang.apphost import AppHostShutdownReportV1 as AppHostShutdownReportV1
+from loushang.apphost._ownership import (
+    _construct_explicit_product_host,
+    _ExplicitProductAppHostLifecycle,
+    _validate_explicit_product_ports,
+)
+from loushang.apphost.integrations._coding_explicit_product import (
+    CodingAppHostProductFactoryV1,
+    CodingAppHostWorkerAttemptFactoryV1,
+    coding_apphost_product_registration,
+)
+from loushang.apphost.integrations._explicit_canary_state import (
+    CODING_APPHOST_MAX_ACTIVE_ATTEMPT_FINGERPRINTS,
+    CODING_APPHOST_ROLLBACK_REPORT_VERSION,
+    CodingAppHostRollbackLatchV1,
+    CodingAppHostSettlementReportV1,
+)
+from loushang.apphost.integrations._explicit_canary_state import (
+    CodingAppHostSettlementMode as CodingAppHostSettlementMode,
+)
+from loushang.apphost.integrations._explicit_canary_state import (
+    CodingAppHostSettlementPhase as CodingAppHostSettlementPhase,
+)
+from loushang.harness.runtime import await_owned_task as _await_owned_task
+from loushang.harness.sdk_surface import _restore_identity
+
+CODING_PRODUCT_ID = "coding"
+
+CODING_APPHOST_COMPOSITION_VERSION = 1
+
+_STABLE_CODE = re.compile(r"[a-z0-9](?:[a-z0-9._-]{0,127})\Z")
+_CONSTRUCTION_TOKEN = object()
+
+
+class CodingAppHostCompositionError(RuntimeError):
+    """Stable Product-owned failure for explicit composition control."""
+
+    def __init__(self, *, code: str) -> None:
+        if not isinstance(code, str) or _STABLE_CODE.fullmatch(code) is None:
+            raise ValueError("Coding AppHost composition error code is invalid")
+        self.code = code
+        super().__init__(code)
+
+
+@dataclass(frozen=True, slots=True)
+class CodingAppHostCompositionActivationV1:
+    """Explicit selection token; constructing the composition is the opt-in."""
+
+    owner: Literal["hosting"] = "hosting"
+    activation_version: int = CODING_APPHOST_COMPOSITION_VERSION
+
+    def __post_init__(self) -> None:
+        if self.owner != "hosting":
+            raise ValueError("Coding AppHost composition requires Hosting")
+        if (
+            type(self.activation_version) is not int
+            or self.activation_version != CODING_APPHOST_COMPOSITION_VERSION
+        ):
+            raise ValueError("Coding AppHost composition activation is unsupported")
+
+
+class CodingAppHostRollbackControlV1(Protocol):
+    """Product-owned durable control; never exposed through an AppHost profile."""
+
+    async def latch_future_attempts(self) -> CodingAppHostRollbackLatchV1: ...
+
+
+@dataclass(frozen=True, slots=True)
+class CodingAppHostCompositionRequestV1:
+    """Complete trusted-composition input with no discovery or defaulting."""
+
+    activation: CodingAppHostCompositionActivationV1
+    generation_id: str
+    product_version: str
+    compatibility_id: str
+    product_admission_source: AdmissionGenerationSourceV1 = field(repr=False)
+    candidate_validator: ProductCandidateValidatorV1 = field(repr=False)
+    attempt_factory: CodingAppHostWorkerAttemptFactoryV1 = field(repr=False)
+    profiles: tuple[ProfileRegistrationV1, ...]
+    sessions: SessionIdentityCatalogPortV1 = field(repr=False)
+    rollback_control: CodingAppHostRollbackControlV1 = field(repr=False)
+    shutdown_budget: AppHostShutdownBudgetV1
+
+    def __post_init__(self) -> None:
+        if type(self.activation) is not CodingAppHostCompositionActivationV1:
+            raise TypeError("Coding AppHost composition requires explicit activation")
+        _validate_explicit_product_ports(
+            identifiers=(
+                ("generation_id", self.generation_id),
+                ("product_version", self.product_version),
+                ("compatibility_id", self.compatibility_id),
+            ),
+            profiles=self.profiles, admission_source=self.product_admission_source,
+            candidate_validator=self.candidate_validator, attempt_factory=self.attempt_factory,
+            sessions=self.sessions, rollback_control=self.rollback_control,
+            shutdown_budget=self.shutdown_budget, label="Coding AppHost",
+        )
+
+
+class CodingAppHostCompositionV1(
+    _ExplicitProductAppHostLifecycle[
+        CodingAppHostRollbackLatchV1, CodingAppHostSettlementReportV1
+    ]
+):
+    """Sole process-scoped owner of the explicit Coding AppHost composition."""
+
+    _product_id = CODING_PRODUCT_ID
+    _rollback_latch_type = CodingAppHostRollbackLatchV1
+    _settlement_report_type = CodingAppHostSettlementReportV1
+
+    __slots__ = ("_activation",)
+
+    def __init__(
+        self,
+        *,
+        activation: CodingAppHostCompositionActivationV1,
+        generation_id: str,
+        runtime: AppHostRuntimeV1,
+        product_factory: CodingAppHostProductFactoryV1,
+        rollback_control: CodingAppHostRollbackControlV1,
+        shutdown_budget: AppHostShutdownBudgetV1,
+        _construction_token: object,
+    ) -> None:
+        if _construction_token is not _CONSTRUCTION_TOKEN:
+            raise TypeError("Coding AppHost composition requires its factory")
+        self._activation = activation
+        self._initialize_lifecycle(
+            runtime, product_factory, rollback_control, shutdown_budget,
+            generation_id=generation_id,
+        )
+
+    def _composition_error(self, code: str) -> CodingAppHostCompositionError:
+        return CodingAppHostCompositionError(code=f"coding_apphost_composition_{code}")
+
+    @property
+    def activation(self) -> CodingAppHostCompositionActivationV1:
+        return self._activation
+
+    async def rollback(self) -> CodingAppHostSettlementReportV1:
+        return await self._rollback()
+
+
+async def create_coding_apphost_composition(
+    request: CodingAppHostCompositionRequestV1,
+) -> CodingAppHostCompositionV1:
+    """Construct the sole explicit Coding Product/AppHost composition."""
+
+    if type(request) is not CodingAppHostCompositionRequestV1:
+        raise TypeError("Coding AppHost composition request is invalid")
+    return await _construct_explicit_product_host(
+        request.generation_id,
+        request.profiles,
+        register=partial(
+            coding_apphost_product_registration,
+            generation_id=request.generation_id,
+            product_version=request.product_version,
+            compatibility_id=request.compatibility_id,
+            admission_source=request.product_admission_source,
+            candidate_validator=request.candidate_validator,
+        ),
+        sessions=request.sessions,
+        product_factory=CodingAppHostProductFactoryV1(request.attempt_factory),
+        bind=partial(
+            CodingAppHostCompositionV1,
+            activation=request.activation,
+            generation_id=request.generation_id,
+            rollback_control=request.rollback_control,
+            shutdown_budget=request.shutdown_budget,
+            _construction_token=_CONSTRUCTION_TOKEN,
+        ),
+        cleanup_failure=CodingAppHostCompositionError(
+            code="coding_apphost_composition_cleanup_incomplete"
+        ),
+        construction_failure=CodingAppHostCompositionError(
+            code="coding_apphost_composition_unavailable"
+        ),
+        join_owned=_await_owned_task,
+    )
+
+
+__all__ = [
+    "CODING_APPHOST_COMPOSITION_VERSION",
+    "CODING_APPHOST_MAX_ACTIVE_ATTEMPT_FINGERPRINTS",
+    "CODING_APPHOST_ROLLBACK_REPORT_VERSION",
+    "CodingAppHostCompositionActivationV1",
+    "CodingAppHostCompositionError",
+    "CodingAppHostCompositionRequestV1",
+    "CodingAppHostCompositionV1",
+    "CodingAppHostRollbackControlV1",
+    "CodingAppHostRollbackLatchV1",
+    "CodingAppHostSettlementReportV1",
+    "create_coding_apphost_composition",
+]
+
+
+_seen: set[int] = set()
+for _value in (
+    CodingAppHostCompositionError,
+    CodingAppHostCompositionActivationV1,
+    CodingAppHostRollbackControlV1,
+    CodingAppHostCompositionRequestV1,
+    CodingAppHostCompositionV1,
+    create_coding_apphost_composition,
+):
+    _restore_identity(_value, __name__, "loushang.coding.apphost_composition", _seen)

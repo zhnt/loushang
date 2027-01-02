@@ -1,5 +1,86 @@
 # Execution Service Delivery — #576
 
+## GUI Goal integration review
+
+Codex, as the implementation agent, reviewed the Workspace and native
+recovery seams on the GUI integration baseline `ea580afcd`. AppHost owns the
+Workspace registry port and its implementation. Hosting reports unconfirmed
+native observer rollback through `HostingError.cleanup_incomplete` while
+preserving the original error category. AppHost retains the connection or
+stop operation's cleanup debt when that flag is set. Lifecycle recovery reads
+only native process-scope observations from Hosting before attempting journal
+retirement. The checked dependency lists name those paths and imports exactly.
+The optional Goal port consumes the existing AppServer wire types directly.
+
+Codex accepts the Workspace registry, native cleanup status, and Goal split
+design in the implementation-agent role for this task. The reviewed candidate
+is the task worktree diff against `ea580afcd` for AppHost, Hosting, AppServer,
+AppService and Coding. The split preserves negotiated operations, exact value
+types and the original attachment and Session owners. Goal has its own budgets.
+The Linux capture and Hosted recovery regressions, ownership assertions, and
+Python, Rust and TypeScript contract probe verify these boundaries.
+
+| Owner | GUI baseline and existing budget | Measured split and limits |
+| --- | --- | --- |
+| AppServer | Execution transport 1,580 / 1,200 lines, with `model.py` 709 / 400 | Base transport 1,196 / 1,200 and model 398 / 400. Goal values, codec, client contracts and dispatch are counted separately, 547 / 560, with individual ceilings. |
+| AppService | `execution_service.py` 349 / 250 lines | Base service 246 / 250. Scoped Goal handler 151 / 160. The handler uses the same Session resolver, current-controller check and registry. |
+| Coding | G14 group 2,173 / 2,109 lines, with `hosted_session.py` 916 / 714 | G14 is 1,959 / 2,109; Session is 702 / 714 and the execution adapter is 354 / 354. Goal coordination, execution adaptation, commands, review and recovery are counted once in a separate group, 749 / 765. |
+
+Transport and Coding inventories count each file exactly once. AppService
+keeps its base service and optional handler separately bounded. The existing
+G11 protocol and core owners also account for the unrelated GUI business
+choice, Workspace model query and history deletion delta: 126 protocol/client
+lines and 48 scoped AppService lines relative to main. Read-only Workspace
+inspection adds another 20 lines to the existing protocol model and codec,
+covered by the workspace inspection review below. Cold Goal recovery
+continues to project persisted facts without obtaining authority to resume.
+Linux contract probes cover Python, Rust and TypeScript. Windows native
+observer evidence remains a separate platform check.
+
+## G14 Hosted Session budget review
+
+Codex, acting as the implementation agent for the #936 integration, reviewed
+`src/loushang/coding/hosted_session.py` at `794156c3b` against its current
+`hosted/session.py` owner at `d718054aa`. The net 51 lines cover the logical
+Workspace and resource bindings, attached-directory policy, Goal and user
+choice coordination, persisted model and reasoning settings, and bounded
+Transcript snapshots.
+
+The Session factory composes the workspace view and policy for each Session.
+AppHost owns the Workspace registry; Hosted resources own reference resolution
+and reads. Session Goal and user choice retain their separate owners. Session
+control resolves approval outcomes, and the Hosted binding reuses the shared
+AppHost approval and event projections. The Session manager owns persisted
+settings and canonical history. The current binding has no material ownership
+or duplication finding that calls for production changes.
+
+Codex accepts the measured Session ceiling of 765 lines (formerly 714) for
+this revision. G14 measures 1,858 / 2,109 lines. The catalog and CLI ceilings
+remain 1,221 and 290, and the partition still counts every source file once.
+
+The same regression test then exposed G16's existing Mux CLI overage.
+Managed Workspace attachment had grown `cli/mux.py` to 300 lines. Codex
+reviewed the adjacent service boundary and accepted consolidating systemd
+argument registration, notification socket admission and foreground startup
+in the existing `cli/mux_service.py` owner. Attachment scope resolution stays
+in the Mux CLI. Both systemd entry points share notification socket validation.
+The CLI returns to its existing 277-line ceiling; no other ceiling changes.
+
+## GUI integration review (2026-11-12)
+
+Codex, acting as the implementation agent for PR #889, reviewed the managed
+startup and Workspace seams at `2ef8ace84`. The AppHost starter may use the
+Hosting Windows process owner through `loushang.hosting.service_windows`;
+the existing POSIX route continues to use `service_process`. The two
+architecture assertions enumerate those exact dependencies.
+
+The Coding terminal attaches to its existing Mux and registers a Workspace
+only to obtain its scope. Opening a project through the GUI still provisions
+its own Mux. After a busy admission read, AppHost releases the original
+read context before yielding and refuses to retry through persistent
+cleanup debt. The regression cases exercise both transient and persistent
+contention and the terminal's single-Mux selection.
+
 ## Status and scope
 
 - Design status: accepted for this implementation, by the 2026-09-09 request
@@ -129,7 +210,7 @@ application instance; create a fresh instance ID after application restart.
 G13 recovery restores desired Session membership, never the execution ledger.
 
 Coding composition can call `create_coding_execution_service_binding` from
-`loushang.coding.hosted_execution`, then pass the result as `execution` in
+`loushang.coding.hosted.execution`, then pass the result as `execution` in
 `CodingForegroundHostedApplicationRequestV1`. This selects the real execution
 adapter on the canonical AppHost resolver. The adapter retains the exact
 AppHost lease owner, so cleanup completes before profile detach and runtime
@@ -903,7 +984,7 @@ workspace permissions.
 Validation commands include `npm --prefix gui run check:full`, pinned-toolchain
 `cargo test --offline --locked --manifest-path src-tauri/Cargo.toml --lib`
 (from `gui/`), and `uv run --no-sync --offline python -m pytest` over
-`test_gui_local_host.py`, `test_managed_execution_process.py`,
+`test_managed_service.py`, `test_managed_execution_process.py`,
 `test_managed_stop_execution.py`, and `test_managed_gui_client.py` in
 `tests/coding/`. React has 97 passing tests, Rust 31; the process regression
 passed 11 tests, followed by 2 passing management tests after adding a real
@@ -936,3 +1017,121 @@ provider, not installed-package, Windows/macOS lifecycle or external-model
 acceptance. The graphical clicks were not automated. Submission recovery remains
 in-process and service-instance scoped. Offline approval behavior, TUI migration,
 tray, remote Hosts and crash recovery remain outside G1.
+
+## AppServer over a protected port forward — 2026-11-11
+
+The AppHost delivery implementer reviewed the AppServer, AppHost lifecycle,
+and desktop changes on the `feature/gui-apphost-delivery` branch based on
+`0c3793ba8`. The accepted deployment uses an optional AppHost loopback listener
+with an independently provisioned application credential. OpenSSH supplies
+machine authentication and encryption between machines. AppServer uses its
+existing authenticated frames, capability handshake and application handlers.
+The local management record and stop authority stay on the AppHost machine.
+Both listeners share AppHost readiness, peer limits and shutdown.
+
+Linux tests exercised a Rust client through a forwarded port, rejected the
+local management credential and remote stop mode, and verified that the same
+OpenSSH forward reconnects after AppHost restarts. The desktop route and
+configuration are covered by the Tauri tests. On Windows 10 x64, the native
+workspace probe and release Tauri GUI built from `bd1c58358` authenticated
+through an SSH reverse forward and opened a Linux Workspace. The desktop
+displayed the selected Session and a connected status. After a graceful Linux
+AppHost stop and restart, the same window recovered the same Session ID under
+the new service instance, without refreshing the WebView. The test used an
+isolated connection and credentials and made no model calls.
+
+The major-version toolchain configuration at `1b128df31` was verified on the
+same Windows machine. Node 24.19.0 and npm 11.17.0 completed `npm ci` from the
+existing package cache and passed `npm run doctor`.
+
+Native Windows AppHost acceptance also ran on Windows 10 x64. Independent
+`lmux` processes started the Host, reused the running instance, read recorded
+status, stopped it gracefully and started a new instance. The Host stayed
+available after its launching SSH session ended. An isolated interactive Tauri
+window connected through the local AppServer record, registered and opened a
+Windows Workspace, and displayed its Session. The same window observed the
+Host stop and recovered the same Session under the restarted service's new
+AppServer identity. The check used separate frontend and Host directories and
+made no model calls.
+
+After retiring the duplicate packaged Workspace entry point, the complete
+offline AppService gate passed with 2,587 tests and 16 skips.
+
+
+### Local service management through loushang-mux
+
+`loushang-mux service` owns user-initiated lifecycle actions. On Windows and in
+the portable Linux Host package it composes the existing managed AppHost
+admission, coordinator and stopper. The Debian package uses its installed
+systemd user unit. The TUI service command delegates to the same CLI. Tauri and
+the loopback Web BFF share a Rust command client and use the authenticated
+AppServer record for business operations. Stopping or restarting a managed
+instance requires the instance identity shown in the UI.
+
+Implementation review for the GUI/AppHost boundary was performed by the
+implementing Codex agent on `feature/gui-mux-service`. The reviewed scope is
+local lifecycle delegation and authenticated record discovery. Workspace and
+Session operations stay on the existing AppServer protocol.
+
+## Read-only desktop workspace inspection
+
+Codex, acting as the implementation reviewer for the HarnessGUI, AppServer,
+and Coding boundary, reviewed the workspace inspection change on
+`feature/gui-session-inspection` against `lane/gui` revision `ea580afcd`.
+That design placed Git inspection and project toolchain discovery in Coding.
+The current implementation uses Harness Workspace for the bounded Git
+observation. Coding selects the registered project and discovers its
+toolchains. The existing workspace operation accepts an explicit `inspect`
+action and returns a bounded report for a registered project. Ordinary
+workspace listings keep their existing response shape. The GUI verifies the
+returned workspace fingerprint against the selected Session before displaying
+the report. Protocol round trips and inspection of a linked worktree cover
+these boundaries.
+
+Git review compares the index with HEAD and the working tree with the index.
+The display identifies those comparisons and lists untracked files separately.
+For projects without Git, a request that names a Session can read the
+successful write and edit receipts from its selected transcript in that
+workspace. The panel identifies these as recorded Session operations.
+Recorded edit patches provide line counts. A write without a comparison
+baseline provides a file status. Missing evidence produces an empty state.
+
+The native desktop opens a workspace folder or a supported relative document
+only after the user clicks. The desktop verifies a local registered workspace,
+the Session scope fingerprint, and the canonical target before handing the
+path to the operating system. A tunneled connection has no local file-open
+action. The GUI displays diff and Markdown content as text.
+
+## GUI resource and Hosted command integration review
+
+Codex, acting as implementation reviewer for the AppHost, AppService,
+AppServer, Coding and Hosted TUI boundary, reviewed GUI integration candidate
+`b55ae4c7c` against `main` at `862888481`. Acceptance covers the existing
+logical Workspace, Session resource and Hosted command delivery, including the
+following ownership boundaries.
+
+- AppHost resolves registered Workspace paths and owns membership. Coding
+  maps that authority to the Session's existing catalog and authorizes
+  resource access. AppServer carries typed resource and Workspace values.
+- AppService retains the original submission ledger and execution guard.
+  Coding supplies a Session command adapter against that guard. Hosted TUI
+  uses the negotiated client contract for completion and command submission.
+- The existing architecture checks account for exact contract imports and
+  source inventories. Size budgets account for measured additions to each
+  affected group, with per-owner limits for transport and execution files.
+
+The review used the resource and command protocol round trips, managed
+Workspace continuity and approval regressions, Hosted command and recovery
+tests, and the import and size checks in the AppHost architecture suite.
+
+The implementing Codex agent rechecked the G16 integration budgets against
+`d718054aa`. The four-file Hosted TUI shell total grew from 1,123 to 1,171
+lines in `bb5ba7903` and `b74a99709`. The additions route Session commands
+and completions and present command details and model choices. Execution
+and authorization remain behind AppClient, and the same four files remain
+subject to dependency and native I/O checks. The aggregate now reflects
+1,171 lines. The picker and conversation binding keep their individual limits.
+
+Model reasoning selection added one line to the AppServer local adapter.
+Shutdown now reuses its existing listener fence after joining owned startup
+phases, preserving the 561-line cap and the two-phase shutdown boundary.

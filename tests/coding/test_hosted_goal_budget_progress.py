@@ -8,11 +8,16 @@ from types import SimpleNamespace
 
 import pytest
 
+from loushang.apphost.integrations.session_control import (
+    _HostedGoalCloseout,
+    _HostedGoalInvocation,
+)
+from loushang.appserver.execution.codec import encode_response
+from loushang.appserver.execution.model import ExecutionResponseV1
 from loushang.appserver.goal import GoalServiceError
-from loushang.appserver.protocol import AppServiceError
+from loushang.appserver.protocol import AppErrorCodeV1, AppServiceError
 from loushang.appservice.execution_contract import ExecutionOutcomeV1, ExecutionStatusV1
-from loushang.coding._hosted_goal_config import CodingHostedGoalV1, HostedGoalSetup
-from loushang.coding._hosted_goal_work import GoalInvocation
+from loushang.coding.hosted._goal_config import CodingHostedGoalV1, HostedGoalSetup
 from loushang.harnesswork.goal import GoalError
 from loushang.harnesswork.goal.records import plain
 
@@ -112,6 +117,17 @@ def test_budget_material_and_cheap_progress_preserve_full_validation(tmp_path, m
                 uncertain = await client.progress(control, submitted.handle)
                 assert uncertain.observation.validity == "unknown"
                 assert uncertain.observation.execution_unresolved
+                reader = scope.goal_execution_observer
+                projected = await reader.goal_progress(control, client.service_instance_id, submitted.handle.execution_id)
+                wire = encode_response(ExecutionResponseV1("1", projected))
+                assert str(tmp_path).encode() not in wire
+                summary = json.loads(wire)["result"]["batches"]
+                assert [row["batchId"] for row in summary] == [b.batch_id for b in uncertain.observation.batches]
+                assert all(set(row) == {"batchId", "workStatus", "recordingAvailable", "cancellationStatus",
+                                        "observationUnavailable"} for row in summary)
+                assert all(row["workStatus"] == "completed" and not row["recordingAvailable"]
+                           and row["cancellationStatus"] is None and row["observationUnavailable"] for row in summary)
+                assert b"work_recording_unavailable" not in wire and b"work_cancellation_unavailable" not in wire
 
             with monkeypatch.context() as patch:
                 history = core.history
@@ -121,6 +137,10 @@ def test_budget_material_and_cheap_progress_preserve_full_validation(tmp_path, m
                 pending = await client.progress(control, submitted.handle)
                 assert pending.observation.execution_unresolved
                 assert pending.observation.batches[0].work is None
+                observed = await reader.goal_progress(control, client.service_instance_id, submitted.handle.execution_id)
+                first = observed.batches[0]
+                assert first.work_status is None and first.cancellation_status is None
+                assert not first.recording_available and first.observation_unavailable
 
             # Budget metadata cannot be silently ignored by business admission.
             with monkeypatch.context() as patch:
@@ -129,7 +149,7 @@ def test_budget_material_and_cheap_progress_preserve_full_validation(tmp_path, m
                 patch.setattr(core, "_history", replace(core.history, goals={
                     "repository": replace(state, metadata=metadata)}))
                 with pytest.raises(GoalError, match="hosted execution limits"):
-                    owner._policy._current_inputs(core._basis("repository"))
+                    owner._policy._current_inventory(core._basis("repository"))
 
             (task.root / "target.py").write_text("VALUE = 99\n")
             assert (await client.progress(control, submitted.handle)).observation.validity == "not_checked"
@@ -140,7 +160,7 @@ def test_budget_material_and_cheap_progress_preserve_full_validation(tmp_path, m
 
 
 def test_model_deadline_cancels_original_work_and_retry_only_settles(tmp_path, monkeypatch):
-    from loushang.coding import _hosted_goal_work as module
+    from loushang.apphost.integrations import session_control as module
 
     async def scenario():
         launch, config, task = package(tmp_path, closeout_reserve_seconds=30)
@@ -163,7 +183,7 @@ def test_model_deadline_cancels_original_work_and_retry_only_settles(tmp_path, m
             _, binding = await client._execution._resolve(control, client.service_instance_id)
             invocation = binding.port._invocation
             clock = invocation.model_deadline
-            monkeypatch.setattr(module, "time", SimpleNamespace(monotonic=lambda: clock))
+            monkeypatch.setattr(module, "_hosted_goal_clock", lambda: clock)
             invocation._timer.reschedule(asyncio.get_running_loop().time())
             result = await client.wait(control, submitted.handle)
             assert result.execution.state.status is ExecutionStatusV1.FAILED
@@ -173,9 +193,9 @@ def test_model_deadline_cancels_original_work_and_retry_only_settles(tmp_path, m
             assert len(result.observation.batches) == 1
             assert result.observation.batches[0].work.status in {"cancelled", "failed"}
             before = (invocation.model_deadline, invocation.deadline)
-            await client.retry_settlement(control, submitted.handle)
+            settled = await client.retry_settlement(control, submitted.handle)
             assert (invocation.model_deadline, invocation.deadline) == before
-            assert binding.port._setup.allowance.total_calls == 1
+            assert settled.observation.model_calls == 1
         finally:
             release.set()
             await app.close()
@@ -211,7 +231,26 @@ def test_progress_optional_capability_and_revocation_during_delivery(tmp_path, m
                 return value
 
             monkeypatch.setattr(port, "progress_goal", delayed)
-            reading = asyncio.create_task(client.progress(control, submitted.handle))
+            reader = scope.goal_execution_observer
+
+            def read_progress():
+                return asyncio.create_task(reader.goal_progress(
+                    control, client.service_instance_id, submitted.handle.execution_id,
+                ))
+
+            reading = read_progress()
+            await entered.wait()
+            with monkeypatch.context() as patch:
+                patch.setattr(type(port), "goal_capability", property(lambda self:
+                              replace(capability, supports_progress=False)))
+                release.set()
+                with pytest.raises(AppServiceError) as rejected:
+                    await reading
+                assert rejected.value.code is AppErrorCodeV1.OPERATION_UNAVAILABLE
+
+            entered.clear()
+            release.clear()
+            reading = read_progress()
             await entered.wait()
             await scope.close()
             release.set()
@@ -224,7 +263,7 @@ def test_progress_optional_capability_and_revocation_during_delivery(tmp_path, m
 
 
 def test_late_completed_repair_does_not_admit_verification(tmp_path, monkeypatch):
-    from loushang.coding import _hosted_goal_work as module
+    from loushang.apphost.integrations import session_control as module
     from loushang.harnesswork.runtime import WorkRuntime
 
     async def scenario():
@@ -242,7 +281,7 @@ def test_late_completed_repair_does_not_admit_verification(tmp_path, monkeypatch
                 owner = binding.port._goal
                 if runtime is owner._work and owner.controller.history.batches[-1].source.get("phase") == "repair":
                     clock = invocation.model_deadline
-                    monkeypatch.setattr(module, "time", SimpleNamespace(monotonic=lambda: clock))
+                    monkeypatch.setattr(module, "_hosted_goal_clock", lambda: clock)
                 return result
 
             monkeypatch.setattr(WorkRuntime, "wait", late)
@@ -260,16 +299,25 @@ def test_late_completed_repair_does_not_admit_verification(tmp_path, monkeypatch
     asyncio.run(scenario())
 
 
+def _deadline_invocation(setup, execution_id, clock):
+    return _HostedGoalInvocation(
+        None, None, execution_id, clock=clock, cancel_requested=lambda: False,
+        goal_id=setup.goal_id, profile_id=setup.profile_id, limits=setup.config,
+        allowance=setup.allowance, tool_policy=setup.policy, provider_attempts=1,
+        closeout=_HostedGoalCloseout(None, None, "", None),
+    )
+
+
 @pytest.mark.parametrize("reserve", [0, 30])
 def test_original_invocation_checks_model_and_total_deadlines(tmp_path, monkeypatch, reserve):
-    from loushang.coding import _hosted_goal_work as module
+    from loushang.apphost.integrations import session_control as module
 
     async def scenario():
         _, config, _ = package(tmp_path, closeout_reserve_seconds=reserve)
         setup = HostedGoalSetup(config, repository=SimpleNamespace(tool_policy=lambda root: None))
-        invocation = GoalInvocation(None, None, setup, "time", lambda: False)
+        invocation = _deadline_invocation(setup, "time", lambda: module._hosted_goal_clock())
         clock = [100.0]
-        monkeypatch.setattr(module, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+        monkeypatch.setattr(module, "_hosted_goal_clock", lambda: clock[0])
 
         async def drive():
             clock[0] = invocation.model_deadline
@@ -291,14 +339,14 @@ def test_original_invocation_checks_model_and_total_deadlines(tmp_path, monkeypa
 
 
 def test_closeout_changes_original_timer_without_extending_total_deadline(tmp_path, monkeypatch):
-    from loushang.coding import _hosted_goal_work as module
+    from loushang.apphost.integrations import session_control as module
 
     async def scenario():
         _, config, _ = package(tmp_path, closeout_reserve_seconds=30)
         setup = HostedGoalSetup(config, repository=SimpleNamespace(tool_policy=lambda root: None))
-        invocation = GoalInvocation(None, None, setup, "closeout", lambda: False)
+        invocation = _deadline_invocation(setup, "closeout", lambda: module._hosted_goal_clock())
         clock = [100.0]
-        monkeypatch.setattr(module, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+        monkeypatch.setattr(module, "_hosted_goal_clock", lambda: clock[0])
 
         async def drive():
             original_timer = invocation._timer
@@ -324,14 +372,14 @@ def test_closeout_changes_original_timer_without_extending_total_deadline(tmp_pa
 
 @pytest.mark.parametrize("later", ["cancel", "error"])
 def test_late_interruption_preserves_locked_deadline_reason(tmp_path, monkeypatch, later):
-    from loushang.coding import _hosted_goal_work as module
+    from loushang.apphost.integrations import session_control as module
 
     async def scenario():
         _, config, _ = package(tmp_path, closeout_reserve_seconds=30)
         setup = HostedGoalSetup(config, repository=SimpleNamespace(tool_policy=lambda root: None))
-        invocation = GoalInvocation(None, None, setup, "late-stop", lambda: False)
+        invocation = _deadline_invocation(setup, "late-stop", lambda: module._hosted_goal_clock())
         clock = [100.0]
-        monkeypatch.setattr(module, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+        monkeypatch.setattr(module, "_hosted_goal_clock", lambda: clock[0])
         observed = asyncio.Event()
 
         async def drive():

@@ -6,24 +6,39 @@ import asyncio
 import json
 import os
 import sys
+import time
 from dataclasses import replace
 from io import StringIO
 from types import SimpleNamespace
 
 import pytest
 
-from loushang.coding.cli.hosted_client import (
-    CodingHostedTuiCommandV1,
-    _launch_request,
-    _LaunchPreparation,
-    main,
+from loushang.apphost.integrations import _foreground_client_control as control
+from loushang.apphost.integrations._foreground_client_control import _LaunchPreparation
+from loushang.apphost.integrations._foreground_launch import (
+    build_foreground_execution_child_request,
 )
-from loushang.coding.hosted_bootstrap import CodingHostedLaunchV1
+from loushang.coding.cli.hosted_client import main
+from loushang.coding.hosted.bootstrap import CodingHostedLaunchV1
+from loushang.harnesstui.mux.launch import bind_foreground_terminal_presentation
 
 
 def _launch(root):
     return CodingHostedLaunchV1(
         root, root / "application", "coding.default", root / "cwd", root / "home"
+    )
+
+
+def _build_command(launch, mux_name, started_at):
+    return control._ForegroundClientControl.for_launch(
+        launch, module="loushang.coding.cli.hosted", mux_name=mux_name, started_at=started_at,
+        product_id="coding", bind_presentation=bind_foreground_terminal_presentation,
+    )
+
+
+def _request(root):
+    return build_foreground_execution_child_request(
+        _launch(root), module="loushang.coding.cli.hosted",
     )
 
 
@@ -51,8 +66,20 @@ def test_G17_COMMAND_help_describe_and_non_tty_have_no_state_effects(tmp_path, c
     assert not tuple(tmp_path.iterdir())
 
 
-def test_G17_ADMISSION_request_preserves_venv_and_uses_isolated_fixed_child(tmp_path):
-    request = _launch_request(_launch(tmp_path))
+def test_G17_ADMISSION_request_preserves_venv_and_uses_isolated_fixed_child(tmp_path, monkeypatch):
+    from loushang.apphost import launcher
+    from loushang.hosting import runtime
+
+    requests = []
+
+    def record_request(request, **_options):
+        requests.append(request)
+        return SimpleNamespace()
+
+    monkeypatch.setattr(launcher, "HostedForegroundClientV1", record_request)
+    monkeypatch.setattr(runtime, "create_process_host", lambda **_options: object())
+    _build_command(_launch(tmp_path), "main", time.monotonic())
+    (request,) = requests
     assert request.argv[:4] == (
         sys.executable, "-I", "-m", "loushang.coding.cli.hosted"
     )
@@ -60,12 +87,34 @@ def test_G17_ADMISSION_request_preserves_venv_and_uses_isolated_fixed_child(tmp_
     assert request.cwd == str(tmp_path)
 
 
+def test_installed_entry_runs_the_apphost_command_owner(tmp_path, monkeypatch):
+    from loushang.apphost import launcher
+    from loushang.hosting import runtime
+
+    class Tty(StringIO):
+        def isatty(self):
+            return True
+
+    def execute(command, output):
+        assert type(command) is control._ForegroundClientControl
+        assert output is sys.stdout
+        return 0
+
+    monkeypatch.setattr(sys, "stdin", Tty())
+    monkeypatch.setattr(sys, "stdout", Tty())
+    monkeypatch.setattr(runtime, "create_process_host", lambda **_options: object())
+    monkeypatch.setattr(launcher, "HostedForegroundClientV1", lambda *_args, **_options: object())
+    monkeypatch.setattr(control, "execute_foreground_command", execute)
+
+    assert main(_argv(tmp_path)) == 0
+
+
 @pytest.mark.parametrize("field", ["argv", "cwd", "effective_environment", "streams"])
 def test_G17_ADMISSION_preparation_rejects_changed_complete_request(tmp_path, field):
     from loushang.hosting.contracts import ProcessStderrMode
 
     async def scenario():
-        request = _launch_request(_launch(tmp_path))
+        request = _request(tmp_path)
         port = _LaunchPreparation(request)
         changes = {
             "argv": (*request.argv, "--describe"),
@@ -86,11 +135,23 @@ def test_G17_ADMISSION_preparation_rejects_changed_complete_request(tmp_path, fi
     asyncio.run(scenario())
 
 
-def test_G17_COMMAND_budget_exhausted_before_construction_cannot_start_host(tmp_path):
+def test_G17_COMMAND_budget_exhausted_before_construction_cannot_start_host(tmp_path, monkeypatch):
     import time
 
+    from loushang.apphost.integrations import _foreground_client_control
+
+    def unexpected_request(*_args, **_kwargs):
+        pytest.fail("an expired startup may not build a process request")
+
+    monkeypatch.setattr(
+        _foreground_client_control, "build_foreground_execution_child_request", unexpected_request,
+    )
     with pytest.raises(TimeoutError):
-        CodingHostedTuiCommandV1(_launch(tmp_path), started_at=time.monotonic() - 31)
+        _build_command(_launch(tmp_path), "main", time.monotonic() - 31)
+
+
+def _foreground_control(command):
+    return getattr(command, "_control", command)
 
 
 def _fake_command(tmp_path, monkeypatch, *, read_error=None, create_error=None):
@@ -147,7 +208,7 @@ def _fake_command(tmp_path, monkeypatch, *, read_error=None, create_error=None):
     monkeypatch.setattr(runtime, "create_process_host", lambda **kwargs: object())
     monkeypatch.setattr(shell, "HostedMuxShellV1", Shell)
     monkeypatch.setattr(terminal, "run_hosted_mux_shell", run_terminal)
-    return CodingHostedTuiCommandV1(_launch(tmp_path)), calls
+    return _build_command(_launch(tmp_path), "main", time.monotonic()), calls
 
 
 @pytest.mark.parametrize("missing", [False, True])
@@ -167,6 +228,10 @@ def test_G17_COMMAND_selects_one_authoritative_mux_id_without_creating_session(
         assert options["selector"].mux_space_id == ("created-id" if missing else "selected-id")
         assert options["selector"].name is None
         assert options["exit_ends_application"] is True
+        owner = _foreground_control(command)._owner
+        assert options["execution_client"] is owner.execution_client
+        assert options["discovery_client"] is owner.discovery_client
+        assert options["scopes"] == tuple((scope.scope, scope.fingerprint) for scope in _launch(tmp_path).scopes)
         assert calls.count("close") == 1 and calls.count("detach") == 1
         assert not command.cleanup_pending
 
@@ -188,7 +253,7 @@ def test_G17_COMMAND_unknown_mutation_or_read_failure_never_retries(tmp_path, mo
         with pytest.raises((TimeoutError, AppServiceError)):
             await command.run(stdin=StringIO(), stdout=StringIO())
         assert calls.count("read") == 1 and calls.count("create") == int(failed_create)
-        assert "terminal" not in calls and command._shell is None
+        assert "terminal" not in calls and _foreground_control(command)._shell is None
         assert not command.cleanup_pending
 
     asyncio.run(scenario())
@@ -198,7 +263,7 @@ def test_G17_COMMAND_close_fences_cancel_resistant_late_mux_response(tmp_path, m
     async def scenario():
         command, calls = _fake_command(tmp_path, monkeypatch)
         entered, release = asyncio.Event(), asyncio.Event()
-        read = command._owner.client.read_mux
+        read = _foreground_control(command)._owner.client.read_mux
 
         async def late_read(request):
             entered.set()
@@ -208,7 +273,7 @@ def test_G17_COMMAND_close_fences_cancel_resistant_late_mux_response(tmp_path, m
                 await release.wait()
             return await read(request)
 
-        command._owner.client.read_mux = late_read
+        _foreground_control(command)._owner.client.read_mux = late_read
         running = asyncio.create_task(command.run(stdin=StringIO(), stdout=StringIO()))
         await asyncio.wait_for(entered.wait(), 1)
         closing = asyncio.create_task(command.close())
@@ -216,7 +281,7 @@ def test_G17_COMMAND_close_fences_cancel_resistant_late_mux_response(tmp_path, m
         release.set()
         await asyncio.wait_for(closing, 1)
         await asyncio.gather(running, return_exceptions=True)
-        assert command._shell is None and "terminal" not in calls
+        assert _foreground_control(command)._shell is None and "terminal" not in calls
         assert calls.count("close") == 1 and calls.count("create") == 0
         assert not command.cleanup_pending
 
@@ -227,13 +292,13 @@ def test_G17_COMMAND_close_fences_cancel_resistant_late_mux_response(tmp_path, m
 def test_G17_COMMAND_exit_result_is_computed_after_settlement(tmp_path, monkeypatch, exit_code, forced):
     async def scenario():
         command, _ = _fake_command(tmp_path, monkeypatch)
-        close = command._owner.close
+        close = _foreground_control(command)._owner.close
 
         async def settle(**kwargs):
             await close(**kwargs)
-            command._owner.diagnostics = SimpleNamespace(exit_code=exit_code, forced_exit=forced)
+            _foreground_control(command)._owner.diagnostics = SimpleNamespace(exit_code=exit_code, forced_exit=forced)
 
-        command._owner.close = settle
+        _foreground_control(command)._owner.close = settle
         result = await command.run(stdin=StringIO(), stdout=StringIO())
         assert result == int(forced or exit_code != 0)
 
@@ -283,13 +348,13 @@ def test_G17_COMMAND_real_child_ignores_workspace_and_pythonpath_shadow(tmp_path
     monkeypatch.setattr(terminal, "run_hosted_mux_shell", fake_terminal)
 
     async def scenario():
-        command = CodingHostedTuiCommandV1(_launch(tmp_path))
+        command = _build_command(_launch(tmp_path), "main", time.monotonic())
         try:
             assert await command.run(stdin=StringIO(), stdout=StringIO()) == 0
         except BaseException as error:
             # Test-owned, bounded lifecycle facts only: no stderr, argv, env
             # or exception messages from the Product enter the diagnostic.
-            owner = command._owner
+            owner = _foreground_control(command)._owner
             phases = {}
             for name in ("detach", "client", "eof", "drain", "terminate", "lease", "host"):
                 task = owner._phases.get(name)
@@ -300,7 +365,7 @@ def test_G17_COMMAND_real_child_ignores_workspace_and_pythonpath_shadow(tmp_path
                 )
             error.add_note(f"Hosted settlement phases: {phases}; forced={owner.forced_exit}")
             raise
-        assert not command.cleanup_pending and not command._owner.cleanup_pending
+        assert not command.cleanup_pending and not _foreground_control(command)._owner.cleanup_pending
         assert events == ["enter", "restore"]
         assert not (tmp_path / "shadow-executed").exists()
 
@@ -317,8 +382,8 @@ def test_G17_COMMAND_mux_phase_uses_remaining_startup_budget(tmp_path, monkeypat
             calls.append("read")
             await asyncio.Event().wait()
 
-        command._owner.client.read_mux = pending
-        command._started_at = time.monotonic() - 29.98
+        _foreground_control(command)._owner.client.read_mux = pending
+        _foreground_control(command)._started_at = time.monotonic() - 29.98
         with pytest.raises(TimeoutError):
             await command.run(stdin=StringIO(), stdout=StringIO())
         assert calls == ["start", "read", "close"]
@@ -331,7 +396,7 @@ def test_G17_ADMISSION_changed_executable_identity_is_rejected_at_spawn_check(tm
     async def scenario():
         executable = tmp_path / "admitted-python"
         executable.write_bytes(b"original")
-        request = _launch_request(_launch(tmp_path))
+        request = _request(tmp_path)
         request = replace(request, argv=(str(executable), *request.argv[1:]))
         port = _LaunchPreparation(request)
         prepared = await port.prepare(request)
@@ -368,7 +433,6 @@ def test_G17_COMMAND_deferred_import_failure_is_pathless(tmp_path, monkeypatch, 
 
 
 def test_G17_RECLAIM_outer_runner_keeps_existing_cleanup_alive_even_with_stdin_eof(monkeypatch, capsys):
-    from loushang.coding.cli import hosted_client
 
     events = []
 
@@ -391,8 +455,8 @@ def test_G17_RECLAIM_outer_runner_keeps_existing_cleanup_alive_even_with_stdin_e
         raise AssertionError("must not abandon physical owner")
 
     monkeypatch.setattr(sys, "stdin", StringIO())
-    monkeypatch.setattr(hosted_client.os, "_exit", forbidden_exit)
-    assert hosted_client._execute(Command(), StringIO()) == 1
+    monkeypatch.setattr(control.os, "_exit", forbidden_exit)
+    assert control.execute_foreground_command(Command(), StringIO()) == 1
     assert events == ["physical-reclaimed"]
     output = capsys.readouterr().err
     assert "controller retained" in output and "private" not in output
@@ -402,7 +466,6 @@ def test_G17_RECLAIM_outer_runner_keeps_existing_cleanup_alive_even_with_stdin_e
 def test_G17_RECLAIM_control_c_is_explicit_retry_not_owner_abandonment(monkeypatch, second_signal):
     import signal
 
-    from loushang.coding.cli import hosted_client
 
     events = []
 
@@ -440,8 +503,8 @@ def test_G17_RECLAIM_control_c_is_explicit_retry_not_owner_abandonment(monkeypat
     sink = InterruptingSink()
     previous = signal.getsignal(signal.SIGINT)
     monkeypatch.setattr(sys, "stderr", sink)
-    monkeypatch.setattr(hosted_client.os, "_exit", lambda code: pytest.fail("abandoned owner"))
-    assert hosted_client._execute(command, StringIO()) == 1
+    monkeypatch.setattr(control.os, "_exit", lambda code: pytest.fail("abandoned owner"))
+    assert control.execute_foreground_command(command, StringIO()) == 1
     assert events == [("retry", 20), ("retry", 20)]
     assert sink.signals == (2 if second_signal == "output" else 1)
     assert "controller retained" in sink.getvalue()
@@ -450,7 +513,6 @@ def test_G17_RECLAIM_control_c_is_explicit_retry_not_owner_abandonment(monkeypat
 
 @pytest.mark.parametrize("failure", [BrokenPipeError, ValueError])
 def test_G17_RECLAIM_failed_diagnostic_sink_cannot_discard_owner(monkeypatch, failure):
-    from loushang.coding.cli import hosted_client
 
     class Command:
         cleanup_pending = process_cleanup_pending = True
@@ -471,9 +533,9 @@ def test_G17_RECLAIM_failed_diagnostic_sink_cannot_discard_owner(monkeypatch, fa
             raise failure("diagnostic unavailable")
 
     monkeypatch.setattr(sys, "stderr", Sink())
-    monkeypatch.setattr(hosted_client.os, "_exit", lambda code: pytest.fail("abandoned owner"))
+    monkeypatch.setattr(control.os, "_exit", lambda code: pytest.fail("abandoned owner"))
     command = Command()
-    assert hosted_client._execute(command, StringIO()) == 1
+    assert control.execute_foreground_command(command, StringIO()) == 1
     assert not command.process_cleanup_pending
 
 

@@ -1,8 +1,11 @@
 """Language-extensible semantic code intelligence for the Coding product."""
 
-from loushang.coding.lsp.binding import CodingLspBinding
-from loushang.coding.lsp.catalog import LspCatalog
-from loushang.coding.lsp.client import LspClient
+from loushang.coding.composition.capability_metadata import (
+    _SESSION_COMMAND_NAME as _SESSION_COMMAND_NAME,
+)
+from loushang.coding.composition.capability_metadata import (
+    _SESSION_DISABLED_MESSAGE as _SESSION_DISABLED_MESSAGE,
+)
 from loushang.coding.lsp.discovery import (
     LspAdmissionRecord,
     LspCatalogSnapshot,
@@ -13,44 +16,6 @@ from loushang.coding.lsp.discovery import (
     discover_lsp_catalog,
     product_default_lsp_definitions,
 )
-from loushang.coding.lsp.documents import DocumentSnapshot, LspDocumentManager
-from loushang.coding.lsp.model import (
-    CodeDiagnostic,
-    CodeHover,
-    CodeLocation,
-    CodePosition,
-    CodeQueryResult,
-    CodeRange,
-    CodeSymbol,
-    DocumentOutlineResult,
-    LspError,
-    LspInvalidInputError,
-    LspProtocolError,
-    LspServerDefinition,
-    LspServerKey,
-    LspServerSelection,
-    LspUnavailableError,
-)
-from loushang.coding.lsp.ports import (
-    AuthorizedProcessLauncher,
-    ProcessExit,
-    ProcessHandle,
-    ProcessLaunchRequest,
-    ProcessStderrTail,
-)
-from loushang.coding.lsp.runtime import (
-    CodingLspRuntime,
-    ProcessLauncherBinder,
-    bind_coding_lsp_runtime,
-)
-from loushang.coding.lsp.selector import LspSelector
-from loushang.coding.lsp.status import (
-    LspServerRuntimeState,
-    LspServerRuntimeStatus,
-    LspSessionStatus,
-    disabled_lsp_session_status,
-)
-from loushang.coding.lsp.supervisor import LspRuntimeHandle, LspServerSupervisor
 from loushang.coding.lsp.tools import (
     DOCUMENT_OUTLINE_TOOL_NAME,
     INSPECT_SYMBOL_TOOL_NAME,
@@ -61,6 +26,45 @@ from loushang.coding.lsp.tools import (
     CodingLspTools,
     create_document_outline_tool_definition,
     create_inspect_symbol_tool_definition,
+)
+from loushang.harness.workspace.process import (
+    AuthorizedProcessLauncher,
+    ProcessExit,
+    ProcessHandle,
+    ProcessLaunchRequest,
+    ProcessStderrTail,
+)
+from loushang.harness.workspace.process.lsp_contracts import (
+    CodeDiagnostic,
+    CodeHover,
+    CodeLocation,
+    CodePosition,
+    CodeQueryResult,
+    CodeRange,
+    CodeSymbol,
+    CodingLspBinding,
+    CodingLspRuntime,
+    DocumentOutlineResult,
+    DocumentSnapshot,
+    LspCatalog,
+    LspClient,
+    LspDocumentManager,
+    LspError,
+    LspInvalidInputError,
+    LspProtocolError,
+    LspRuntimeHandle,
+    LspSelector,
+    LspServerDefinition,
+    LspServerKey,
+    LspServerRuntimeState,
+    LspServerRuntimeStatus,
+    LspServerSelection,
+    LspServerSupervisor,
+    LspSessionStatus,
+    LspUnavailableError,
+    ProcessLauncherBinder,
+    bind_coding_lsp_runtime,
+    disabled_lsp_session_status,
 )
 
 __all__ = [

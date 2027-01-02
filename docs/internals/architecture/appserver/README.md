@@ -1,5 +1,39 @@
 # Loushang AppServer Architecture
 
+[ARD-040 · Product Composition Selection](../decisions/accepted/ARD-040-product-composition-selection.md) · [Components](../harness/product-selection-design.md) · [Review](../harness/product-selection-review.md)
+
+[ARD-038 · Harness responsibilities and cross-Product execution](../decisions/accepted/ARD-038-harness-overall-architecture.md) · [Review](../harness/overall-review.md)
+
+## First-message model selection (2026-11-17)
+
+Codex, acting as the implementation agent, accepts the AppServer, AppService,
+Coding and GUI boundary for the first-message model selection change based on
+`5c4f38d55`. The managed connection's read-only `workspace/models` operation
+returns the existing `sessionModels` value for a registered Workspace path or
+for the global configuration used by a fresh temporary Workspace. The request
+holds no Mux or Session authority. AppService delegates the lookup and Coding
+resolves the model from its own settings and catalog.
+
+The GUI keeps the choice with the unsent draft. On submission it binds to the
+confirmed Session, confirms or applies the choice through the existing Session
+controls, and then submits. The GUI regressions exercise a rejected model
+selection and a retry against the same Session. A local Chromium and managed
+AppHost run checks the project/global defaults, absence of a temporary Workspace
+before send, and the selected model ID in the first streaming HTTP request.
+
+## GUI integration review (2026-11-11)
+
+Codex, acting as the implementation agent for PR #885, reviewed the GUI
+integration at `1a8c7b840` and accepts the following bounded architecture updates.
+The Coding adapter remains the owner of model validation and serialized model
+selection. Its 12 additional lines reject unconfirmed models and persistence
+failures, bringing the reviewed adapter budget to 510 lines without moving code
+out of the measured group. The Web gateway uses AppServer local connection and
+record APIs to probe an externally managed Host and releases the probe in
+`finally`. It does not acquire Host lifecycle ownership. The architecture
+consumer list now includes this explicit gateway dependency. Focused model,
+gateway, hosted-application and architecture regressions validate these seams.
+
 [Architecture](../README.md) ·
 [AppHost](../apphost/README.md) ·
 [G11 In-Process Hosted Application](hosted-application-g11.md) ·
@@ -249,3 +283,9 @@ links the accepted platform evidence. The G14 foreground contract is unchanged.
   verified properties, not conclusions inferred from report names. Gate
   implementation is distinct from the observed platform results recorded in
   the [final delivery record](detachable-local-workspace-g16.md#final-delivery-acceptance).
+
+## Command execution target
+
+[ARD-022](../decisions/accepted/ARD-022-command-execution-lifetime.md) · [Delivery goal](../harness/command-execution-goal.md)
+
+Negotiate capabilities and encode bounded values. Design accepted. See [implementation evidence and gaps](../harness/command-execution-progress.md).

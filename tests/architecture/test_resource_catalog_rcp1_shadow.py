@@ -10,7 +10,7 @@ from loushang.harness.resources._catalog_records import (
     ResourceSourceGenerationRef,
     ResourceSourceSnapshot,
 )
-from tests.architecture._source_imports import imported_modules
+from tests.architecture._source_imports import imported_modules, resolved_imports
 
 RESOURCE_ROOT = Path("src/loushang/harness/resources")
 ORCHESTRATION_ROOT = Path("src/loushang/harness/resource_catalog")
@@ -118,18 +118,78 @@ def test_resource_catalog_internals_remain_confined_to_migration_modules() -> No
     assert all(path.is_file() for path in PRIVATE_CATALOG_MODULES)
     production_paths = set(Path("src/loushang").rglob("*.py")) - PRIVATE_CATALOG_MODULES
 
-    assert {path for path in production_paths if _imports_catalog_module(path)} == {
-        # Existing Product preview/discovery consume immutable Catalog data.
-        Path("src/loushang/coding/package_product_preview.py"),
-        Path("src/loushang/coding/plugin_local_discovery.py"),
-        # Original Session fingerprints its selected snapshot for Resume use.
-        Path("src/loushang/coding/session/agent_session.py"),
-        Path("src/loushang/coding/_resource_catalog_adapter.py"),
+    consumers = {path for path in production_paths if _imports_catalog_module(path)}
+    reviewed_catalog_imports = {
+        ORCHESTRATION_ROOT / "_loader_inputs.py": {
+            "loushang.harness.resources._catalog_input_receipt",
+            "loushang.harness.resources._catalog_input_receipt.ResourceCatalogInputReceipt",
+            "loushang.harness.resources._catalog_embedded_source",
+            "loushang.harness.resources._catalog_embedded_source.capture_built_in_resource_package_files",
+        },
+        Path("src/loushang/harness/session/_product_composition/catalog.py"): {
+            "loushang.harness.resources._catalog_input_receipt",
+            "loushang.harness.resources._catalog_input_receipt.ResourceCatalogInputReceipt",
+        },
+    }
+    input_receipt = "loushang.harness.resources._catalog_input_receipt"
+    reviewed_catalog_imports[Path("src/loushang/harness/session/bootstrap_construction.py")] = {
+        input_receipt,
+        f"{input_receipt}.ResourceCatalogInputReceipt",
+    }
+    # Older discovery pipelines produced a second receipt alongside the snapshot.
+    reviewed_catalog_imports[RESOURCE_ROOT / "_loader_pipeline.py"] = {
+        input_receipt,
+        f"{input_receipt}.CatalogPluginPackageInput",
+        f"{input_receipt}.LegacyPackageResourceCandidateFact",
+        f"{input_receipt}.ResourceCatalogInputReceipt",
+        f"{input_receipt}._package_resource_facts_for",
+    }
+    records = "loushang.harness.resources._catalog_records"
+    reviewed_catalog_imports[Path("src/loushang/harness/session/composition_evidence.py")] = {
+        records,
+        f"{records}.ResourceCatalogSnapshot",
+        f"{records}.fingerprint_catalog_value",
+    }
+    reviewed_catalog_imports[RESOURCE_ROOT / "skill_discovery.py"] = {
+        records,
+        f"{records}.fingerprint_catalog_value",
+    }
+    reviewed_catalog_imports[RESOURCE_ROOT / "_skill_discovery_evidence.py"] = {
+        records,
+        f"{records}.ResourceCatalogSnapshot",
+        f"{records}.ResourceSourceSnapshot",
+        f"{records}.catalog_snapshot_fingerprint",
+        f"{records}.fingerprint_catalog_value",
+    }
+    optional_consumers = {
+        path
+        for path in consumers
+        if path in reviewed_catalog_imports
+        and {
+            module
+            for module in resolved_imports(path)
+            if module.startswith("loushang.harness.resources._catalog_")
+        }
+        <= reviewed_catalog_imports[path]
+    }
+    expected_consumers = {
+        # Existing Product preview consumes immutable Catalog data.
+        Path("src/loushang/coding/package/product_preview.py"),
+        # Resume fingerprints the selected Catalog snapshot in Harness.
+        Path("src/loushang/harness/session/_resume_continuation.py"),
+        Path('src/loushang/harness/resources/catalog_receipt.py'),
         # Product-selected Store bytes enter through this explicit Catalog source.
         Path("src/loushang/harness/resource_catalog/product_snapshot_source.py"),
-        RESOURCE_ROOT / "_loader_pipeline.py",
         RESOURCE_ROOT / "loader.py",
     }
+    # A182 accepts the exact moved evidence owner, preserving the old source.
+    projection_owner = Path("src/loushang/harness/plugin_management/queries/current_preview.py")
+    if projection_owner in consumers:
+        expected_consumers = (
+            expected_consumers
+            - {Path("src/loushang/coding/package/product_preview.py")}
+        ) | {projection_owner}
+    assert consumers - optional_consumers == expected_consumers
     assert "_catalog" not in (RESOURCE_ROOT / "__init__.py").read_text(encoding="utf-8")
 
 

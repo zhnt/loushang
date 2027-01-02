@@ -1013,3 +1013,24 @@ def _clear_image_protocol_env(monkeypatch: Any) -> None:
         "LOUSHANG_TUI_TMUX_PASSTHROUGH",
     ):
         monkeypatch.delenv(name, raising=False)
+
+
+def test_command_keeps_clock_and_editable_draft_during_mixed_batch():
+    from time import perf_counter
+
+    from loushang.harnesstui.conversation.jobs import format_jobs
+
+    app = _app()
+    app.state.active_started_at = 1.0
+    app.state.command_summary = lambda: format_jobs({"commands": [{
+        "id": "active", "status": "running", "elapsed": 3, "timeout": 60,
+        "quiet": 2, "batch_pending": True,
+    }]}, active_only=True)
+    playback = ScreenTuiInputPlayback(app, columns=128)
+    start = perf_counter()
+    steps = playback.play([PlaybackEvent.input("reviewx"), PlaybackEvent.input("\x7f")])
+    lines = "\n".join(_plain_lines(steps[-1].diagnostics))
+    assert "› review" in lines and app.composer.value == "review"
+    assert perf_counter() - start < 0.25
+    assert "3s/60s" in lines and "awaiting other tools" in lines
+    assert "9.00s" in lines

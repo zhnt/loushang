@@ -6,29 +6,26 @@ from pathlib import Path
 
 import pytest
 
-import loushang.coding.package_private_data_deletion_owner as deletion_module
-from loushang.coding._plugin_lifecycle import (
-    resolve_coding_plugin_lifecycle_state_layout,
-)
-from loushang.coding.package_installation_private_data import (
-    coding_arch_installation_private_data_root,
-    prepare_coding_product_arch_private_data_root,
-)
-from loushang.coding.package_pre_b_snapshot import (
-    cutover_and_bootstrap_coding_package_product,
-)
-from loushang.coding.package_private_data_deletion_journal import (
-    CodingArchPrivateDataDeletionJournal,
-)
-from loushang.coding.package_private_data_deletion_owner import (
-    CodingArchPrivateDataDeletionOwner,
-)
-from loushang.coding.package_product_runtime import (
+from loushang.coding.package.product_runtime import (
+    _FRESH_BOOTSTRAP,
     open_coding_fenced_product_application_owner,
     open_coding_package_product_state,
 )
-from loushang.coding.session_manager import SessionManager
+from loushang.coding.session.manager import SessionManager
 from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_plugin_lifecycle_state_layout,
+)
+from loushang.harness.package_product._coding_posix_private_deletion import (
+    CodingArchPrivateDataDeletionOwner,
+)
+from loushang.harness.package_product._coding_posix_private_deletion_journal import (
+    CodingArchPrivateDataDeletionJournal,
+)
+from loushang.harness.package_product._coding_private_installation import (
+    coding_arch_installation_private_data_root,
+    prepare_coding_product_arch_private_data_root,
+)
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeRequestV1,
 )
@@ -41,6 +38,7 @@ from loushang.harness.plugin_management.private_data_deletion import (
     PluginPrivateDataDeletionCoordinator,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
+from loushang.harness.resources.packages._private_tree_posix import PrivatePosixTreeIO
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX private-data owner")
@@ -55,13 +53,14 @@ def test_product_arch_private_data_deletion_requires_remove_and_replays_receipt(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         layout,
         settings,
         workspace=workspace,
         namespace_id="a" * 64,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     app = open_coding_fenced_product_application_owner(
         layout,
@@ -206,13 +205,14 @@ def test_product_arch_deletion_recovers_exact_started_target(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         layout,
         settings,
         workspace=workspace,
         namespace_id="a" * 64,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     app = open_coding_fenced_product_application_owner(
         layout,
@@ -290,8 +290,8 @@ def test_product_arch_deletion_recovers_exact_started_target(
             raise RuntimeError("injected deletion interruption")
 
         if interruption in {"after_rename", "tampered_tombstone"}:
-            original = deletion_module._remove_members
-            monkeypatch.setattr(deletion_module, "_remove_members", interrupt)
+            original = PrivatePosixTreeIO.remove_members
+            monkeypatch.setattr(PrivatePosixTreeIO, "remove_members", interrupt)
         else:
             original = CodingArchPrivateDataDeletionJournal.record_completion
             monkeypatch.setattr(
@@ -300,7 +300,7 @@ def test_product_arch_deletion_recovers_exact_started_target(
         with pytest.raises(RuntimeError, match="injected deletion interruption"):
             coordinator.delete(plan, confirmation)
         if interruption in {"after_rename", "tampered_tombstone"}:
-            monkeypatch.setattr(deletion_module, "_remove_members", original)
+            monkeypatch.setattr(PrivatePosixTreeIO, "remove_members", original)
         else:
             monkeypatch.setattr(
                 CodingArchPrivateDataDeletionJournal, "record_completion", original
@@ -312,7 +312,7 @@ def test_product_arch_deletion_recovers_exact_started_target(
     finally:
         app.close()
 
-    from loushang.coding.package_private_data_read_owner import (
+    from loushang.harness.package_product._coding_posix_private_read import (
         CodingArchPrivateDataReadOwner,
     )
 

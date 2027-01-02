@@ -31,8 +31,8 @@ WINDOWS_LPAC_BACKEND_CODE_MEMBERS = (
     "loushang/hosting/runtime.py",
     "loushang/harness/worker/_native_profile_bridge.py",
     "loushang/harness/worker/product_activation.py",
-    "loushang/coding/package_product_worker_windows_provisioning.py",
-    "loushang/coding/package_product_worker_windows_provisioning_journal.py",
+    "loushang/harness/package_product/_coding_windows_worker_retirement.py",
+    "loushang/harness/worker/_windows_provisioning_journal.py",
 )
 WINDOWS_LPAC_PLATFORM_IMPORTS = (
     "ADVAPI32.DLL",

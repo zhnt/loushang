@@ -9,10 +9,12 @@ from typing import Any
 
 import pytest
 
-import loushang.coding.package_product_worker_windows_crash_stage_review as stage_review
-from loushang.coding.package_product_worker_windows_crash_stage_review import (
+import loushang.harness.package_product._coding_windows_worker_retirement as retirement
+import loushang.harness.package_product.worker.windows.recovery as recovery_owner
+from loushang.harness.package_product._coding_windows_worker_retirement import (
     CodingWindowsWorkerCrashStageReviewV1,
 )
+from loushang.harness.package_product.worker.history import windows_proof
 
 
 @pytest.mark.parametrize("supervisor_revision", [None, 4])
@@ -145,30 +147,34 @@ def test_windows_crash_stage_review_requires_quiescence_and_current_native_ident
         def assert_root_gc_authority_current(self) -> None:
             events.append("root.check")
 
-    monkeypatch.setattr(stage_review, "WindowsLocalWheelProductSessionOwner", Product)
-    monkeypatch.setattr(stage_review, "os", SimpleNamespace(name="nt"))
+    monkeypatch.setattr(windows_proof, "WindowsLocalWheelProductSessionOwner", Product)
+    monkeypatch.setattr(recovery_owner, "os", SimpleNamespace(name="nt"))
+    monkeypatch.setattr(windows_proof, "os", recovery_owner.os)
     monkeypatch.setattr(
-        stage_review, "_review_under_gc_guard", lambda *_a, **_k: joined
+        recovery_owner.WindowsProductWorkerHistoryJournals,
+        "capture_orphan_runtime",
+        lambda *_a, **_k: joined
     )
     monkeypatch.setattr(
-        stage_review,
+        recovery_owner,
         "_crash_settled_history_matches",
         lambda _r, *, repaired_lease: repaired_lease,
     )
-    monkeypatch.setattr(stage_review, "_read_intent_under_gc_guard", lambda *_a: intent)
+    operations = retirement._CRASH_STAGE
     monkeypatch.setattr(
-        stage_review,
-        "inspect_coding_windows_product_worker_provisioning_attempts",
-        lambda _p: (state["native"],),
+        type(operations.reviews.histories.intent_records), "read_under_guard", lambda *_: intent
     )
     monkeypatch.setattr(
-        stage_review,
+        type(operations.reviews.histories), "inspect_native", lambda *_: (state["native"],)
+    )
+    monkeypatch.setattr(
+        recovery_owner,
         "_rebuild_windows_lpac_cleanup_spec",
         lambda **_k: events.append("spec.check"),
     )
     monkeypatch.setattr(
-        stage_review,
-        "_capture_stage_bytes",
+        recovery_owner,
+        "capture_windows_product_worker_stage",
         lambda *_a, **_k: (
             events.append("stage.capture")
             or SimpleNamespace(
@@ -185,7 +191,7 @@ def test_windows_crash_stage_review_requires_quiescence_and_current_native_ident
     product = Product()
     state["active"] = ("active",)
     with pytest.raises(ValueError, match="active leases"):
-        stage_review.review_coding_windows_product_worker_crash_stage(
+        retirement._CRASH_STAGE.review_offline(
             product, attempt_id=attempt_id
         )
     assert "stage.capture" not in events
@@ -193,7 +199,7 @@ def test_windows_crash_stage_review_requires_quiescence_and_current_native_ident
     events.clear()
     state["native"] = SimpleNamespace(**{**vars(native), "state_revision": 9})
     with pytest.raises(ValueError, match="native identity changed"):
-        stage_review.review_coding_windows_product_worker_crash_stage(
+        retirement._CRASH_STAGE.review_offline(
             product, attempt_id=attempt_id
         )
     assert "stage.capture" not in events
@@ -201,13 +207,13 @@ def test_windows_crash_stage_review_requires_quiescence_and_current_native_ident
     events.clear()
     state["repaired"] = ()
     with pytest.raises(ValueError, match="lease repair is unverified"):
-        stage_review.review_coding_windows_product_worker_crash_stage(
+        retirement._CRASH_STAGE.review_offline(
             product, attempt_id=attempt_id
         )
     assert "stage.capture" not in events
     state["repaired"] = (repaired,)
     events.clear()
-    reviewed = stage_review.review_coding_windows_product_worker_crash_stage(
+    reviewed = retirement._CRASH_STAGE.review_offline(
         product, attempt_id=attempt_id
     )
     assert reviewed.supervisor_revision is None

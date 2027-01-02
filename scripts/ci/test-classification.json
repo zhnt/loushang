@@ -500,6 +500,8 @@
           "category": "contract",
           "assertion": "temporary-file and injected sink runtime contexts restore borrowed/global configuration across success and failure"
         },
+        "tests/foundation/environment/test_paths.py": {"category": "unit", "assertion": "platform path resolution: home/data/state/cache/runtime roots and environment variable overrides"},
+        "tests/foundation/environment/test_probe.py": {"category": "unit", "assertion": "host environment detection: OS family normalization, WSL detection, platform/architecture injection"},
         "tests/foundation/observability/test_sinks.py": {
           "category": "contract",
           "assertion": "temporary debug/trace sinks: routing, scope filters, exact safe wire/text shapes, latest links and failure containment"

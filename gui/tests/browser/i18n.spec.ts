@@ -41,14 +41,11 @@ for (const width of [700, 1100, 1440]) {
         return element.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
       })).toBe(true);
     };
-    if (width <= 760) await page.getByRole("button", { name: "切换侧边栏" }).click();
     await checkBounds();
     await page.getByRole("button", { name: "打开工作面板" }).click();
     await checkBounds();
     await page.screenshot({ path: `test-results/layout/i18n-zh-${width}.png`, fullPage: true });
-    if (width <= 760) await page.getByRole("button", { name: "切换侧边栏" }).click();
     await changeLanguage(page, "en-US");
-    if (width <= 760) await page.getByRole("button", { name: "Toggle sidebar" }).click();
     await expect(input).toHaveValue("Draft remains unchanged 世界");
     await checkBounds();
     await page.reload();
@@ -87,7 +84,7 @@ test("expanded translations keep the primary action reachable", async ({ page })
   const pane = (await page.locator(".conversation-pane").boundingBox())!;
   const environment = (await page.locator(".work-dock").boundingBox())!;
   expect(environment.x).toBeGreaterThanOrEqual(pane.x + pane.width - 1);
-  for (const selector of [".composer", ".change-card", ".activity-summary"]) {
+  for (const selector of [".composer", ".change-card", ".execution-summary"]) {
     const box = (await page.locator(selector).boundingBox())!;
     expect(box.x + box.width, selector).toBeLessThanOrEqual(pane.x + pane.width + 1);
   }
@@ -118,6 +115,7 @@ test("open panels and raw documents survive language changes through complete pl
   page.on("pageerror", (error) => errors.push(error.message));
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
+  await page.getByRole("button", { name: "Toggle sidebar" }).click();
   await page.getByRole("textbox").fill("保留 draft 世界");
   await page.locator(".change-files button").first().click();
   const rawDiff = await page.locator(".quick-look pre").innerText();
@@ -127,7 +125,7 @@ test("open panels and raw documents survive language changes through complete pl
   await page.getByRole("button", { name: "打开完整审阅 →" }).click();
   await expect(page.getByRole("button", { name: "提交或推送" })).toBeDisabled();
   await expect(page.locator(".review-panel pre")).toHaveText(rawDiff);
-  await page.locator(".dock-tabs").getByRole("button", { name: "任务", exact: true }).click();
+  await page.locator(".dock-tabs").getByRole("button", { name: "执行", exact: true }).click();
   const taskTitle = await page.locator(".selection-detail h2").innerText();
   await changeLanguage(page, "en-US");
   await expect(page.locator(".selection-detail h2")).toHaveText(taskTitle);

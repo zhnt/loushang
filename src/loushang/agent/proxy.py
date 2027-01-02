@@ -6,9 +6,13 @@ import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from math import isfinite
-from typing import Any
+from typing import Any, Literal, TypeVar, cast
 
-from loushang.agent.types import ProxyAssistantMessageEvent, ProxyStreamOptions
+from loushang.agent.types import (
+    ProxyAssistantMessageEvent,
+    ProxyErrorEvent,
+    ProxyStreamOptions,
+)
 from loushang.ai.event_stream.stream import AssistantMessageEventStream
 from loushang.ai.model import Model
 from loushang.ai.model.registry import resolve_model_api
@@ -17,13 +21,27 @@ from loushang.ai.types import (
     AssistantMessage,
     AssistantMessageEvent,
     Context,
+    ErrorEvent,
     ImagePart,
+    StartEvent,
+    StopReason,
+    TextDeltaEvent,
+    TextEndEvent,
     TextPart,
+    TextStartEvent,
+    ThinkingDeltaEvent,
+    ThinkingEndEvent,
     ThinkingPart,
+    ThinkingStartEvent,
     ToolCall,
+    ToolCallDeltaEvent,
+    ToolCallEndEvent,
+    ToolCallStartEvent,
     Usage,
     UsageCost,
 )
+
+_ContentPartT = TypeVar("_ContentPartT", TextPart, ThinkingPart, ToolCall)
 
 
 @dataclass
@@ -62,7 +80,7 @@ class _MutablePartialMessage:
             model=self.model,
             response_id=self.response_id,
             usage=self.usage,
-            stop_reason=self.stop_reason,  # type: ignore[arg-type]
+            stop_reason=cast(StopReason, self.stop_reason),
             error_message=self.error_message,
             timestamp=self.timestamp,
         )
@@ -159,26 +177,28 @@ def stream_proxy(
             if getattr(options.signal, "aborted", False):
                 partial.stop_reason = "aborted"
                 partial.error_message = "Request aborted by user"
-                await stream.emit(
-                    {
-                        "type": "error",
-                        "reason": "aborted",
-                        "error": partial.snapshot(),
-                    }
-                )
+                abort_event: ProxyErrorEvent = {
+                    "type": "error",
+                    "reason": "aborted",
+                    "usage": partial.usage,
+                    "error_message": partial.error_message,
+                }
+                await stream.emit(_assistant_error_event(abort_event, partial))
                 return
             raise
         except Exception as error:
-            reason = "aborted" if getattr(options.signal, "aborted", False) else "error"
+            reason: Literal["aborted", "error"] = (
+                "aborted" if getattr(options.signal, "aborted", False) else "error"
+            )
             partial.stop_reason = reason
             partial.error_message = str(error)
-            await stream.emit(
-                {
-                    "type": "error",
-                    "reason": reason,
-                    "error": partial.snapshot(),
-                }
-            )
+            error_event: ProxyErrorEvent = {
+                "type": "error",
+                "reason": reason,
+                "usage": partial.usage,
+                "error_message": partial.error_message,
+            }
+            await stream.emit(_assistant_error_event(error_event, partial))
         finally:
             remove_abort_listener()
             if owned_client is not None:
@@ -201,161 +221,190 @@ async def _proxy_error_message(response: Any) -> str:
     return message
 
 
+def _assistant_error_event(
+    proxy_event: ProxyErrorEvent, partial: _MutablePartialMessage
+) -> ErrorEvent:
+    return {
+        "type": "error",
+        "reason": proxy_event["reason"],
+        "error": partial.snapshot(),
+    }
+
+
 def _process_proxy_event(
     proxy_event: ProxyAssistantMessageEvent | dict[str, Any],
     partial: _MutablePartialMessage,
 ) -> AssistantMessageEvent | None:
-    event_type = proxy_event["type"]
+    # Keep the direct subscript so malformed payloads raise KeyError/TypeError
+    # exactly as before; mypy narrows the TypedDict union on each check below.
+    typed_event = cast(ProxyAssistantMessageEvent, proxy_event)
 
-    if event_type == "start":
-        return {"type": "start", "partial": partial.snapshot()}
+    if typed_event["type"] == "start":
+        event: StartEvent = {"type": "start", "partial": partial.snapshot()}
+        return event
 
-    if event_type == "text_start":
-        content_index = proxy_event["content_index"]
+    if typed_event["type"] == "text_start":
+        content_index = typed_event["content_index"]
         _set_content(partial, content_index, TextPart(type="text", text=""))
-        return {
+        text_start: TextStartEvent = {
             "type": "text_start",
             "content_index": content_index,
             "partial": partial.snapshot(),
         }
+        return text_start
 
-    if event_type == "text_delta":
-        content_index = proxy_event["content_index"]
-        content = _require_content_type(partial, content_index, TextPart, "text_delta")
-        updated = replace(content, text=content.text + proxy_event["delta"])
-        _set_content(partial, content_index, updated)
-        return {
+    if typed_event["type"] == "text_delta":
+        content_index = typed_event["content_index"]
+        delta = typed_event["delta"]
+        text_content = _require_content_type(
+            partial, content_index, TextPart, "text_delta"
+        )
+        updated_text = replace(text_content, text=text_content.text + delta)
+        _set_content(partial, content_index, updated_text)
+        text_delta: TextDeltaEvent = {
             "type": "text_delta",
             "content_index": content_index,
-            "delta": proxy_event["delta"],
+            "delta": delta,
             "partial": partial.snapshot(),
         }
+        return text_delta
 
-    if event_type == "text_end":
-        content_index = proxy_event["content_index"]
-        content = _require_content_type(partial, content_index, TextPart, "text_end")
-        updated = replace(content, text_signature=proxy_event.get("content_signature"))
-        _set_content(partial, content_index, updated)
-        return {
+    if typed_event["type"] == "text_end":
+        content_index = typed_event["content_index"]
+        text_end_content = _require_content_type(
+            partial, content_index, TextPart, "text_end"
+        )
+        updated_text_end = replace(
+            text_end_content, text_signature=typed_event.get("content_signature")
+        )
+        _set_content(partial, content_index, updated_text_end)
+        text_end: TextEndEvent = {
             "type": "text_end",
             "content_index": content_index,
-            "content": updated.text,
+            "content": updated_text_end.text,
             "partial": partial.snapshot(),
         }
+        return text_end
 
-    if event_type == "thinking_start":
-        content_index = proxy_event["content_index"]
+    if typed_event["type"] == "thinking_start":
+        content_index = typed_event["content_index"]
         _set_content(partial, content_index, ThinkingPart(type="thinking", thinking=""))
-        return {
+        thinking_start: ThinkingStartEvent = {
             "type": "thinking_start",
             "content_index": content_index,
             "partial": partial.snapshot(),
         }
+        return thinking_start
 
-    if event_type == "thinking_delta":
-        content_index = proxy_event["content_index"]
-        content = _require_content_type(
+    if typed_event["type"] == "thinking_delta":
+        content_index = typed_event["content_index"]
+        delta = typed_event["delta"]
+        thinking_content = _require_content_type(
             partial, content_index, ThinkingPart, "thinking_delta"
         )
-        updated = replace(content, thinking=content.thinking + proxy_event["delta"])
-        _set_content(partial, content_index, updated)
-        return {
+        updated_thinking = replace(
+            thinking_content, thinking=thinking_content.thinking + delta
+        )
+        _set_content(partial, content_index, updated_thinking)
+        thinking_delta: ThinkingDeltaEvent = {
             "type": "thinking_delta",
             "content_index": content_index,
-            "delta": proxy_event["delta"],
+            "delta": delta,
             "partial": partial.snapshot(),
         }
+        return thinking_delta
 
-    if event_type == "thinking_end":
-        content_index = proxy_event["content_index"]
-        content = _require_content_type(
+    if typed_event["type"] == "thinking_end":
+        content_index = typed_event["content_index"]
+        thinking_end_content = _require_content_type(
             partial, content_index, ThinkingPart, "thinking_end"
         )
-        updated = replace(
-            content, thinking_signature=proxy_event.get("content_signature")
+        updated_thinking_end = replace(
+            thinking_end_content, thinking_signature=typed_event.get("content_signature")
         )
-        _set_content(partial, content_index, updated)
-        return {
+        _set_content(partial, content_index, updated_thinking_end)
+        thinking_end: ThinkingEndEvent = {
             "type": "thinking_end",
             "content_index": content_index,
-            "content": updated.thinking,
+            "content": updated_thinking_end.thinking,
             "partial": partial.snapshot(),
         }
+        return thinking_end
 
-    if event_type == "toolcall_start":
-        content_index = proxy_event["content_index"]
+    if typed_event["type"] == "toolcall_start":
+        content_index = typed_event["content_index"]
         partial._toolcall_partial_json[content_index] = ""
         _set_content(
             partial,
             content_index,
             ToolCall(
                 type="toolCall",
-                id=proxy_event["id"],
-                name=proxy_event["tool_name"],
+                id=typed_event["id"],
+                name=typed_event["tool_name"],
                 arguments={},
             ),
         )
-        return {
+        toolcall_start: ToolCallStartEvent = {
             "type": "toolcall_start",
             "content_index": content_index,
             "partial": partial.snapshot(),
         }
+        return toolcall_start
 
-    if event_type == "toolcall_delta":
-        content_index = proxy_event["content_index"]
-        content = _require_content_type(
+    if typed_event["type"] == "toolcall_delta":
+        content_index = typed_event["content_index"]
+        delta = typed_event["delta"]
+        tool_call_content = _require_content_type(
             partial, content_index, ToolCall, "toolcall_delta"
         )
         partial_json = (
-            partial._toolcall_partial_json.get(content_index, "") + proxy_event["delta"]
+            partial._toolcall_partial_json.get(content_index, "") + delta
         )
         partial._toolcall_partial_json[content_index] = partial_json
-        arguments = _parse_streaming_json(partial_json) or content.arguments
-        _set_content(partial, content_index, replace(content, arguments=arguments))
-        return {
+        arguments = _parse_streaming_json(partial_json) or tool_call_content.arguments
+        _set_content(partial, content_index, replace(tool_call_content, arguments=arguments))
+        toolcall_delta: ToolCallDeltaEvent = {
             "type": "toolcall_delta",
             "content_index": content_index,
-            "delta": proxy_event["delta"],
+            "delta": delta,
             "partial": partial.snapshot(),
         }
+        return toolcall_delta
 
-    if event_type == "toolcall_end":
-        content_index = proxy_event["content_index"]
-        content = _require_content_type(
+    if typed_event["type"] == "toolcall_end":
+        content_index = typed_event["content_index"]
+        tool_call_end_content = _require_content_type(
             partial, content_index, ToolCall, "toolcall_end"
         )
         full_arguments = (
             _parse_streaming_json(partial._toolcall_partial_json.get(content_index, ""))
-            or content.arguments
+            or tool_call_end_content.arguments
         )
-        final_call = replace(content, arguments=full_arguments)
+        final_call = replace(tool_call_end_content, arguments=full_arguments)
         _set_content(partial, content_index, final_call)
         partial._toolcall_partial_json.pop(content_index, None)
-        return {
+        toolcall_end: ToolCallEndEvent = {
             "type": "toolcall_end",
             "content_index": content_index,
             "tool_call": final_call,
             "partial": partial.snapshot(),
         }
+        return toolcall_end
 
-    if event_type == "done":
-        partial.stop_reason = proxy_event["reason"]
-        partial.usage = _usage_from_proxy_value(proxy_event["usage"])
+    if typed_event["type"] == "done":
+        partial.stop_reason = typed_event["reason"]
+        partial.usage = _usage_from_proxy_value(typed_event["usage"])
         return {
             "type": "done",
-            "reason": proxy_event["reason"],
+            "reason": typed_event["reason"],
             "message": partial.snapshot(),
         }
 
-    if event_type == "error":
-        partial.stop_reason = proxy_event["reason"]
-        partial.usage = _usage_from_proxy_value(proxy_event["usage"])
-        partial.error_message = proxy_event.get("error_message")
-        return {
-            "type": "error",
-            "reason": proxy_event["reason"],
-            "error": partial.snapshot(),
-        }
+    if typed_event["type"] == "error":
+        partial.stop_reason = typed_event["reason"]
+        partial.usage = _usage_from_proxy_value(typed_event["usage"])
+        partial.error_message = typed_event.get("error_message")
+        return _assistant_error_event(typed_event, partial)
 
     return None
 
@@ -425,7 +474,7 @@ def _cost_number(
 
 def _int_value(value: object) -> int:
     try:
-        return int(value)  # type: ignore[arg-type]
+        return int(cast(Any, value))
     except (TypeError, ValueError):
         return 0
 
@@ -471,8 +520,11 @@ def _set_content(
 
 
 def _require_content_type(
-    partial: _MutablePartialMessage, index: int, expected_type: type, event_name: str
-):
+    partial: _MutablePartialMessage,
+    index: int,
+    expected_type: type[_ContentPartT],
+    event_name: str,
+) -> _ContentPartT:
     try:
         content = partial.content[index]
     except IndexError as exc:

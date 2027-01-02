@@ -1,0 +1,74 @@
+"""Private Product policy for same-distribution first-party Plugins."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from loushang.harness.resources.packages.materializer import (
+    ExactSourceDependencyGrantResolver,
+)
+from loushang.harness.resources.plugins.distribution_evidence import (
+    InstalledPythonDistributionEvidenceResolver,
+)
+
+_CODING_LSP_PLUGIN_ID = "coding.lsp.default"
+_CODING_ARCH_PLUGIN_ID = "coding.arch.default"
+_LOUSHANG_DISTRIBUTION = "loushang"
+_SOURCE_LABEL = "Coding Plugin"
+
+
+def coding_lsp_default_plugin_root() -> Path:
+    """Return the installed source granted the reserved LSP Plugin id."""
+    from loushang.coding.package.builtin_wheel import _INSTALLED_WHEELS
+
+    return _INSTALLED_WHEELS.capability_source_root(_CODING_LSP_PLUGIN_ID)
+
+
+def coding_arch_default_plugin_root() -> Path:
+    """Return the installed source granted the reserved Arch Plugin id."""
+    from loushang.coding.package.builtin_wheel import _INSTALLED_WHEELS
+
+    return _INSTALLED_WHEELS.capability_source_root(_CODING_ARCH_PLUGIN_ID)
+
+
+def coding_plugin_distribution_evidence_resolver() -> (
+    InstalledPythonDistributionEvidenceResolver
+):
+    """Create Coding's explicit evidence policy for its own editable checkout."""
+
+    return InstalledPythonDistributionEvidenceResolver(allow_editable=True)
+
+
+class CoDistributedPluginDependencyGrantResolver(ExactSourceDependencyGrantResolver):
+    """Recognize only Coding's exact checked-in executable Plugin sources."""
+
+    def __init__(
+        self,
+        *,
+        coding_lsp_source: str | Path,
+        coding_arch_source: str | Path | None = None,
+    ) -> None:
+        sources = {
+            _CODING_LSP_PLUGIN_ID: (
+                coding_lsp_source,
+                "coding_lsp_plugin_source_mismatch",
+            ),
+        }
+        if coding_arch_source is not None:
+            sources[_CODING_ARCH_PLUGIN_ID] = (
+                coding_arch_source,
+                "coding_arch_plugin_source_mismatch",
+            )
+        super().__init__(
+            sources,
+            distribution=_LOUSHANG_DISTRIBUTION,
+            source_label=_SOURCE_LABEL,
+        )
+
+
+__all__ = [
+    "CoDistributedPluginDependencyGrantResolver",
+    "coding_arch_default_plugin_root",
+    "coding_lsp_default_plugin_root",
+    "coding_plugin_distribution_evidence_resolver",
+]

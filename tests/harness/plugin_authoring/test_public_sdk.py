@@ -11,6 +11,7 @@ import pytest
 
 import loushang.plugin as plugin_sdk
 from loushang.harness.capabilities.contracts import CapabilityRequirement
+from loushang.harness.plugin_authoring.resource_item import pack_authored_resource_wheel
 from loushang.harness.resources.plugins._strict_json import StrictPluginJsonCodec
 from loushang.harness.resources.plugins.declarations import (
     PluginDeclarationDocument,
@@ -39,7 +40,6 @@ from loushang.plugin import (
     write_package_tree,
 )
 from loushang.plugin.__main__ import main as plugin_cli_main
-from loushang.plugin._coding_data_skill_wheel import _build_resource_wheel
 
 _FIXTURES = Path(__file__).parent / "fixtures"
 _AUTHOR_GUIDE = Path(
@@ -416,14 +416,21 @@ def test_coding_data_wheel_cli_rejects_non_wheel_and_unsupported_kind(
     assert rejected["valid"] is False
     assert rejected["diagnostics"][0]["code"] == "coding_data_wheel_profile_unsupported"
 
-    misplaced = _build_resource_wheel(
-        plugin_id="reviewpack",
+    compiled = package(
+        id="reviewpack",
         version="2",
-        resource_spec=resource.skill(
-            contribution_id="review-skill", locator="other/review"
+        contributions=(
+            resource.skill(contribution_id="review-skill", locator="other/review"),
         ),
+    )
+    misplaced = pack_authored_resource_wheel(
+        ((item.path, item.content) for item in compiled.artifacts),
+        plugin_id=compiled.plugin_id,
+        version=compiled.version,
         body_path="other/review/SKILL.md",
         body=b"# Review\n",
+        tree_limit=(1024 * 1024, "Test wheel tree is too large"),
+        artifact_limit=(2 * 1024 * 1024, "Test wheel is too large"),
     )
     misplaced_path = tmp_path / "reviewpack-2-py3-none-any.whl"
     misplaced_path.write_bytes(misplaced)
@@ -589,6 +596,24 @@ def test_package_compiler_emits_runtime_ir_and_one_skill_resource_document(
     result = validate_package(tmp_path)
     assert result.valid
     assert result.diagnostics == ()
+
+    other = resource.skill(contribution_id="other-skill", locator="skills/other")
+    pair = package(
+        id="org.example.review", version="1.0.0", contributions=(skill, other)
+    )
+    for artifact in pair.artifacts:
+        (tmp_path / artifact.path).write_bytes(artifact.content)
+    other_dir = skill_dir.parent / "other"
+    other_dir.mkdir()
+    (other_dir / "SKILL.md").write_text("# Other")
+    assert validate_package(tmp_path).valid
+    (skill_dir / "actions.json").rename(other_dir / "actions.json")
+    errors = [
+        (item.contribution_id, item.code)
+        for item in validate_package(tmp_path).diagnostics
+    ]
+    assert ("other-skill", "plugin_skill_action_document_undeclared") in errors
+    assert ("review-skill", "plugin_skill_action_document_missing") in errors
 
 
 def test_validation_is_inert_and_engine_versions_are_explicit() -> None:
@@ -875,6 +900,13 @@ def test_execution_conformance_is_a_separate_explicit_command(
         encoding="utf-8",
     )
     marker = tmp_path / "executed"
+    shadow = tmp_path / "nested"
+    shadow.mkdir()
+    (shadow / "definition.py").write_text("raise AssertionError('wrong base')")
+    manifest = tmp_path / "plugin.json"
+    manifest.write_text(
+        json.dumps(dict(json.loads(manifest.read_bytes()), packageRoot="nested"))
+    )
 
     assert plugin_cli_main(("validate", str(tmp_path))) == 0
     assert not marker.exists()
@@ -900,3 +932,246 @@ def test_production_plugin_packages_satisfy_stable_engine_contract(
     result = validate_package(root)
 
     assert result.valid, result.diagnostics
+
+
+def test_agreement_uses_revision_root_and_full_document_identity(
+    tmp_path: Path,
+) -> None:
+    from loushang.plugin.artifacts.wheels.resources import (
+        data_wheel_required_files,
+        read_document_group,
+    )
+
+    spec = package(
+        id="review",
+        version="1",
+        contributions=tuple(
+            resource.prompt(
+                contribution_id=f"{name}-prompt", locator=f"prompts/{name}.md"
+            )
+            for name in ("one", "two")
+        ),
+    )
+    files = {path: b"data" for path in data_wheel_required_files("review", "1")}
+    files.update({f"review/{item.path}": item.content for item in spec.artifacts})
+    for name in ("one", "two"):
+        files[f"review/prompts/{name}.md"] = b"# Prompt"
+
+    def reject():
+        raise ValueError("refused")
+
+    def group():
+        return read_document_group(
+            files, plugin_id="review", version="1", reject=reject
+        )
+
+    assert len(group()) == 2
+    key = "review/declarations/resources.json"
+    original = files[key]
+    document = PluginDeclarationDocumentCodec.decode_bytes(original)
+    first, second = document.declarations
+    for items in ((first,), (replace(first, plugin_id="aaa"), first, second)):
+        files[key] = PluginDeclarationDocumentCodec.encode_bytes(
+            replace(document, declarations=items)
+        )
+        with pytest.raises(ValueError, match="refused"):
+            group()
+    files[key] = original
+    manifest = json.loads(files["review/plugin.json"])
+    del manifest["engine"], manifest["manifestVersion"]
+    files["review/plugin.json"] = json.dumps(manifest).encode()
+    with pytest.raises(ValueError, match="refused"):
+        group()
+    for path, body in files.items():
+        if path.startswith("review/"):
+            target = tmp_path / path.removeprefix("review/")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(body)
+    assert validate_package(tmp_path).valid
+    nested = tmp_path / "nested"
+    (nested / "declarations").mkdir(parents=True)
+    (nested / "declarations/resources.json").write_bytes(b"{")
+    manifest["packageRoot"] = "nested"
+    (tmp_path / "plugin.json").write_text(json.dumps(manifest))
+    assert validate_package(tmp_path).valid
+    (tmp_path / "prompts").rename(nested / "prompts")
+    assert [d.code for d in validate_package(tmp_path).diagnostics] == [
+        "plugin_resource_locator_unreadable"
+    ] * 2
+    (tmp_path / "declarations/resources.json").unlink()
+    (nested / "declarations/resources.json").write_bytes(original)
+    assert not validate_package(tmp_path).valid
+
+
+@pytest.mark.parametrize("change", ["delete", "edit", "replace"])
+def test_manifest_handoff_requires_captured_version(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, change: str
+) -> None:
+    from loushang.plugin.artifacts.packages import validation
+    from loushang.plugin.authoring import conformance
+
+    path = tmp_path / "plugin.json"
+    path.write_bytes(b"{}")
+    capture = validation.capture_contained_regular_file
+
+    def changed(*args, **kwargs):
+        snapshot = capture(*args, **kwargs)
+        if change == "delete":
+            path.unlink()
+        elif change == "edit":
+            path.write_bytes(b"{ }")
+        else:
+            replacement = tmp_path / "replacement"
+            replacement.write_bytes(b"{}")
+            replacement.replace(path)
+        return snapshot
+
+    with monkeypatch.context() as patch:
+        patch.setattr(validation, "capture_contained_regular_file", changed)
+        assert [d.code for d in validate_package(tmp_path).diagnostics] == [
+            "plugin_package_changed"
+        ]
+    path.write_bytes(b"{}")
+
+    def validate_then_delete(root):
+        result = validate_package(root)
+        path.unlink()
+        return result
+
+    monkeypatch.setattr(conformance, "validate_package", validate_then_delete)
+    with pytest.raises(conformance.PluginExecutionConformanceError, match="missing"):
+        conformance.run_execution_conformance(tmp_path, execution_approved=True)
+    assert PluginManifestParser().parse(tmp_path).manifest_path is None
+
+
+def test_numeric_failures_are_structured(tmp_path: Path) -> None:
+    import sys
+
+    path = tmp_path / "plugin.json"
+    path.write_bytes(b'{"value":[1e999]}')
+    assert (
+        validate_package(tmp_path).diagnostics[0].code
+        == "plugin_declaration_field_value_mismatch"
+    )
+    if limit := sys.get_int_max_str_digits():
+        path.write_bytes(b"1" * (limit + 1))
+        assert (
+            validate_package(tmp_path).diagnostics[0].code
+            == "plugin_declaration_invalid_json"
+        )
+
+
+@pytest.mark.parametrize("count", [1, 4, 8])
+def test_document_snapshot_is_local_to_one_validation(
+    tmp_path: Path, count: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from collections import Counter
+
+    from loushang.plugin.artifacts.packages import validation
+    from loushang.plugin.protocol.declaration import matching
+
+    names = [f"prompt{i}" for i in range(count)]
+    spec = package(
+        id="review",
+        version="1",
+        contributions=tuple(
+            resource.prompt(contribution_id=name, locator=f"prompts/{name}.md")
+            for name in names
+        ),
+    )
+    for item in spec.artifacts:
+        target = tmp_path / item.path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(item.content)
+    (tmp_path / "prompts").mkdir()
+    for name in names:
+        (tmp_path / "prompts" / f"{name}.md").write_text("# OK")
+    document = tmp_path / "declarations/resources.json"
+    original = document.read_bytes()
+    capture = validation.capture_contained_regular_file
+    match = matching.matches_reservation
+    counts = Counter()
+    unreadable = False
+
+    def counted_capture(root, relative_path, **options):
+        counts[relative_path] += 1
+        if unreadable and relative_path == "declarations/resources.json":
+            raise OSError("read failed after resolution")
+        return capture(root, relative_path, **options)
+
+    def counted_match(*args):
+        counts["match"] += 1
+        return match(*args)
+
+    monkeypatch.setattr(validation, "capture_contained_regular_file", counted_capture)
+    monkeypatch.setattr(matching, "matches_reservation", counted_match)
+    for failure in [
+        None,
+        "plugin_declaration_invalid_json",
+        "plugin_declaration_document_unreadable",
+        None,
+    ]:
+        counts.clear()
+        unreadable = failure == "plugin_declaration_document_unreadable"
+        document.write_bytes(
+            b"{" if failure == "plugin_declaration_invalid_json" else original
+        )
+        result = validate_package(tmp_path)
+        assert [(item.code, item.contribution_id) for item in result.diagnostics] == (
+            [(failure, name) for name in names] if failure else []
+        )
+        assert counts["plugin.json"] == counts["declarations/resources.json"] == 1
+        assert counts["match"] == (0 if failure else count)
+
+
+@pytest.mark.parametrize("extra", [0, 1])
+def test_small_data_wheel_inspection_threshold(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, extra: int
+) -> None:
+    from collections import Counter
+
+    from loushang.plugin.artifacts.wheels.archive import pack_wheel_archive
+    from loushang.plugin.artifacts.wheels.inspection import InspectionLimits
+    from loushang.plugin.artifacts.wheels.validation import (
+        DataWheelFacts,
+        check_data_wheel,
+    )
+    from loushang.plugin.authoring.coding.validation import _options
+
+    body = build_coding_data_prompt_wheel(
+        plugin_id="promptpack",
+        version="1",
+        contribution_id="review-prompt",
+        prompt_name="review",
+        prompt_document=b"# Review",
+    )
+    with ZipFile(BytesIO(body)) as archive:
+        files = {name: archive.read(name) for name in archive.namelist()}
+    target = 1024 * 1024 + extra
+    member = "promptpack/prompts/review.md"
+    for _ in range(3):
+        files[member] = b"x" * (
+            target - sum(map(len, files.values())) + len(files[member])
+        )
+        files.pop("promptpack-1.dist-info/RECORD")
+        body = pack_wheel_archive(files, dist_info="promptpack-1.dist-info")
+    assert sum(map(len, files.values())) == target
+    path = tmp_path / "promptpack-1-py3-none-any.whl"
+    path.write_bytes(body)
+    opened = Counter()
+    original = ZipFile.open
+
+    def track(archive, info, *args, **kwargs):
+        opened[info.filename] += 1
+        return original(archive, info, *args, **kwargs)
+
+    monkeypatch.setattr(ZipFile, "open", track)
+    options = _options()
+    options["maximum_bytes"] = len(body)
+    options["inspection_budget"] = InspectionLimits(
+        max_total_expanded_bytes=target, max_metadata_bytes=4096
+    )
+    result = check_data_wheel(path, **options)
+    assert isinstance(result, DataWheelFacts)
+    assert result.identity.digest == sha256(body).hexdigest()
+    assert opened == {name: 1 + extra for name in files}

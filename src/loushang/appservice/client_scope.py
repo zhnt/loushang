@@ -33,6 +33,7 @@ from loushang.appserver.protocol import (
     MuxCreateV1,
     MuxDetachV1,
     MuxListResultV1,
+    MuxListV1,
     MuxMemberCloseV1,
     MuxMemberOpenV1,
     MuxReadV1,
@@ -44,13 +45,16 @@ from loushang.appserver.protocol import (
     SessionSnapshotV1,
     TurnInterruptV1,
     TurnTextV1,
+    WorkspaceModelsRequestV1,
+    WorkspaceRequestV1,
+    WorkspaceResultV1,
 )
 
 from ._operations import _observe, _OwnedAppOperations
 from ._scope_interactions import _ScopeInteractions
 from .execution_registry import ExecutionErrorCodeV1, ExecutionServiceErrorV1
 from .execution_service import ScopedExecutionClientV1
-from .goal import ScopedGoalClientV1
+from .goal import ScopedGoalClientV1, ScopedGoalExecutionObserverV1
 from .method_work import ScopedMethodWorkClientV1
 from .resume_ports import (
     _current_resume_subject,
@@ -270,6 +274,11 @@ class AppClientScopeV1:
         return self._goal_client
 
     @property
+    def goal_execution_observer(self) -> ScopedGoalExecutionObserverV1 | None:
+        goal = self.goal_client
+        return None if goal is None else ScopedGoalExecutionObserverV1(goal)
+
+    @property
     def discovery_client(self) -> SessionDiscoveryViewV1 | None:
         self._require_open()
         return self._discovery
@@ -340,9 +349,9 @@ class AppClientScopeV1:
         task.add_done_callback(release)
         return await asyncio.shield(task)
 
-    async def list_muxes(self) -> MuxListResultV1:
+    async def list_muxes(self, request: MuxListV1 = MuxListV1()) -> MuxListResultV1:
         self._require_open()
-        return await self._service.list_muxes()
+        return await self._service.list_muxes(request)
 
     async def read_mux(self, request: MuxReadV1) -> MuxSpaceV1:
         self._require_open()
@@ -362,6 +371,14 @@ class AppClientScopeV1:
         if controller.operation is not None and not controller.operation.done():
             raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
         return controller
+
+    async def workspace(self, request: WorkspaceRequestV1) -> WorkspaceResultV1:
+        self._require_open()
+        return await self._service.workspace(request)
+
+    async def workspace_models(self, request: WorkspaceModelsRequestV1) -> SessionModelsV1:
+        self._require_open()
+        return await self._service.workspace_models(request)
 
     async def attach_mux(self, request: MuxAttachV1) -> MuxAttachmentV1:
         self._service._require_request(request, MuxAttachV1)
@@ -597,7 +614,7 @@ class AppClientScopeV1:
         session = await self._session(
             request.attachment_id, request.controller_generation, request.member_id
         )
-        session.steer_turn(request.text)
+        session.steer_turn(request.text, request.observed_cursor)
         return AckV1()
 
     async def follow_up_turn(self, request: TurnTextV1) -> AckV1:

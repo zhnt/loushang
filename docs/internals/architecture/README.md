@@ -1,5 +1,11 @@
 # Internal Architecture
 
+[11H1 · 托管长任务整体规划](harness/hosted-execution-overview-r2.md) · [复审与技术接受](hosted-execution-review.md)
+
+[ARD-041 · Session plugin activation](decisions/accepted/ARD-041-session-plugin-activation.md) · [Review](harness/plugin-activation-review.md)
+
+[ARD-040 · Product Composition Selection](decisions/accepted/ARD-040-product-composition-selection.md) · [Components](harness/product-selection-design.md) · [Review](harness/product-selection-review.md)
+
 [Internals](../README.md)
 
 ## Status
@@ -15,6 +21,19 @@ history. Their authority is intentionally different.
 
 Loushang's architecture governance rules are recorded in the
 [Architecture Governance Profile](governance-profile.md).
+
+For a design change, follow [Design Review And Evolution](governance-profile.md#design-review-and-evolution).
+Use the scope index to find the effective component contract, surviving clauses
+and acceptance evidence. Read delivery records for migration history and
+verification. Check observed behavior against source and tests.
+
+## Command execution across local and hosted sessions
+
+[ARD-022](decisions/accepted/ARD-022-command-execution-lifetime.md) · [Delivery goal](harness/command-execution-goal.md) · [Design review](command-execution-review.md) · [Implementation review and validation](harness/command-execution-progress.md)
+
+## Harness overall architecture
+
+[ARD-038](decisions/accepted/ARD-038-harness-overall-architecture.md) · [Baseline and independent goals](harness/overall-roadmap.md) · [Review](harness/overall-review.md)
 
 ## Start Here
 
@@ -79,6 +98,7 @@ The top-level scopes are:
 - [Agent](agent/README.md)
 - [Channel](channel/README.md)
 - [Coding](coding/README.md)
+- [PPT](ppt/README.md)
 - [Harness](harness/README.md)
 - [Harness TUI](harnesstui/README.md)
 - [HarnessWork](harnesswork/README.md)

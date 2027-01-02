@@ -46,12 +46,14 @@ from loushang.ai.types import (
     Usage,
     UserMessage,
 )
+from loushang.foundation._owned_tasks import (
+    _observe_task_result,
+)
 from loushang.foundation.json import JSONValue, require_json_mapping, require_json_value
 from loushang.harness.capabilities import (
     CapabilityBundleProvider,
     CapabilityBundleProviderBinding,
     CapabilityBundleValue,
-    CapabilityContractRange,
     CapabilityDependencyBinding,
     CapabilityFacetBinding,
     CapabilityProviderContext,
@@ -1120,10 +1122,7 @@ class _CurrentSessionCommitter(
         self._sealed_verification_task = task
         task.add_done_callback(self._finish_sealed_verification)
 
-    @staticmethod
-    def _finish_sealed_verification(task: asyncio.Task[None]) -> None:
-        if not task.cancelled():
-            task.exception()
+    _finish_sealed_verification = staticmethod(_observe_task_result)
 
     async def commit_prepared_request(self, request: PreparedModelRequest) -> None:
         if self._sealed_verification_task is not None:
@@ -1351,12 +1350,10 @@ def build_session_model_call_capability_binding(
     if not isinstance(resolved_conversation_id, str) or not resolved_conversation_id:
         raise ValueError("model-call binding requires a conversation id")
 
-    provider = CapabilityBundleProvider(
-        capability_id=MODEL_INPUT_CAPABILITY_DEFINITION.capability_id,
+    provider = CapabilityBundleProvider.for_definition(
+        MODEL_INPUT_CAPABILITY_DEFINITION,
         provider_id="harness.model_input.standard",
         implementation_version=1,
-        compatible_contract=CapabilityContractRange.exact(1),
-        facets=MODEL_INPUT_CAPABILITY_DEFINITION.facets,
         requirements=(
             (SESSION_TRANSCRIPT_REQUIREMENT,) if session_provider is not None else ()
         ),

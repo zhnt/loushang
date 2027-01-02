@@ -44,8 +44,8 @@ This ensures downstream recovery logic always sees a normal terminal assistant m
 
 Relevant references:
 
-- [pi/packages/agent/src/harness/agent-harness.ts](/home/dev/workspace/pi/packages/agent/src/harness/agent-harness.ts:502)
-- [pi/packages/agent/src/harness/agent-harness.ts](/home/dev/workspace/pi/packages/agent/src/harness/agent-harness.ts:522)
+- pi/packages/agent/src/harness/agent-harness.ts (`/home/dev/workspace/pi/packages/agent/src/harness/agent-harness.ts:502`)
+- pi/packages/agent/src/harness/agent-harness.ts (`/home/dev/workspace/pi/packages/agent/src/harness/agent-harness.ts:522`)
 
 ### 2. Overflow Recovery Removes The Trailing Error Message, Compacts, Then Continues
 
@@ -62,8 +62,8 @@ This resumes from the compacted context instead of re-sending the user message.
 
 Relevant references:
 
-- [pi/packages/coding-agent/src/core/agent-session.ts](/home/dev/workspace/pi/packages/coding-agent/src/core/agent-session.ts:1795)
-- [pi/packages/coding-agent/src/core/agent-session.ts](/home/dev/workspace/pi/packages/coding-agent/src/core/agent-session.ts:1865)
+- pi/packages/coding-agent/src/core/agent-session.ts (`/home/dev/workspace/pi/packages/coding-agent/src/core/agent-session.ts:1795`)
+- pi/packages/coding-agent/src/core/agent-session.ts (`/home/dev/workspace/pi/packages/coding-agent/src/core/agent-session.ts:1865`)
 
 ### 3. Pre-Prompt Check Covers Stale Overflow/Error State
 
@@ -71,7 +71,7 @@ Before accepting a fresh user prompt, `pi-coding-agent` checks the last assistan
 
 Relevant reference:
 
-- [pi/packages/coding-agent/src/core/agent-session.ts](/home/dev/workspace/pi/packages/coding-agent/src/core/agent-session.ts:1010)
+- pi/packages/coding-agent/src/core/agent-session.ts (`/home/dev/workspace/pi/packages/coding-agent/src/core/agent-session.ts:1010`)
 
 ## Loushang Design Summary
 

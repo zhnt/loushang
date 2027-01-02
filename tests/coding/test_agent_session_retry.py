@@ -72,11 +72,19 @@ def test_agent_session_retryable_error_starts_retry_and_removes_error_message(
     from loushang.agent import AbortSignal, Agent
     from loushang.coding.control import ControlConfig, RetrySettings, SettingsManager
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     manager = asyncio.run(
         SessionManager.new(session_dir=tmp_path, cwd="/tmp/project", persist=False)
     )
+    async def _instant_sleep(delay_ms, signal):
+        del delay_ms, signal
+        return None
+
+    monkeypatch.setattr(
+        "loushang.harness.session.composition.sleep_for_retry", _instant_sleep
+    )
+
     session = AgentSession(
         agent=Agent(
             initial_state={
@@ -98,17 +106,10 @@ def test_agent_session_retryable_error_starts_retry_and_removes_error_message(
     error_message = _assistant_error_message("503 service unavailable")
     session.agent.state.messages.append(error_message)
 
-    async def _instant_sleep(delay_ms, signal):
-        del delay_ms, signal
-        return None
-
     async def _fake_continue_run(*, model_call_purpose="continuation"):
         assert model_call_purpose == "retry"
         continued.append("continued")
 
-    monkeypatch.setattr(
-        "loushang.coding.session.agent_session.sleep_for_retry", _instant_sleep
-    )
     monkeypatch.setattr(
         session._composition.session_runtime,
         "schedule_continue_run",
@@ -145,11 +146,19 @@ def test_agent_session_retry_success_emits_end_event_and_resolves_waiter(
     from loushang.agent import AbortSignal, Agent
     from loushang.coding.control import ControlConfig, RetrySettings, SettingsManager
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     manager = asyncio.run(
         SessionManager.new(session_dir=tmp_path, cwd="/tmp/project", persist=False)
     )
+    async def _instant_sleep(delay_ms, signal):
+        del delay_ms, signal
+        return None
+
+    monkeypatch.setattr(
+        "loushang.harness.session.composition.sleep_for_retry", _instant_sleep
+    )
+
     session = AgentSession(
         agent=Agent(
             initial_state={
@@ -171,17 +180,10 @@ def test_agent_session_retry_success_emits_end_event_and_resolves_waiter(
     success_message = _assistant_success_message()
     session.agent.state.messages.append(error_message)
 
-    async def _instant_sleep(delay_ms, signal):
-        del delay_ms, signal
-        return None
-
     async def _fake_continue_run(*, model_call_purpose="continuation"):
         assert model_call_purpose == "retry"
         return None
 
-    monkeypatch.setattr(
-        "loushang.coding.session.agent_session.sleep_for_retry", _instant_sleep
-    )
     monkeypatch.setattr(
         session._composition.session_runtime,
         "schedule_continue_run",
@@ -221,11 +223,19 @@ def test_agent_session_retry_preserves_queued_messages_until_retry_continues(
     from loushang.agent import AbortSignal, Agent
     from loushang.coding.control import ControlConfig, RetrySettings, SettingsManager
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     manager = asyncio.run(
         SessionManager.new(session_dir=tmp_path, cwd="/tmp/project", persist=False)
     )
+    async def _instant_sleep(delay_ms, signal):
+        del delay_ms, signal
+        return None
+
+    monkeypatch.setattr(
+        "loushang.harness.session.composition.sleep_for_retry", _instant_sleep
+    )
+
     session = AgentSession(
         agent=Agent(
             initial_state={
@@ -247,19 +257,12 @@ def test_agent_session_retry_preserves_queued_messages_until_retry_continues(
     error_message = _assistant_error_message("503 service unavailable")
     session.agent.state.messages.append(error_message)
 
-    async def _instant_sleep(delay_ms, signal):
-        del delay_ms, signal
-        return None
-
     async def _fake_continue_run(*, model_call_purpose="continuation"):
         assert model_call_purpose == "retry"
         continued_states.append(
             (session.get_steering_messages(), session.get_follow_up_messages())
         )
 
-    monkeypatch.setattr(
-        "loushang.coding.session.agent_session.sleep_for_retry", _instant_sleep
-    )
     monkeypatch.setattr(
         session._composition.session_runtime,
         "schedule_continue_run",
@@ -296,11 +299,24 @@ def test_agent_session_abort_retry_ends_retry_with_failure(
     from loushang.agent import AbortSignal, Agent
     from loushang.coding.control import ControlConfig, RetrySettings, SettingsManager
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     manager = asyncio.run(
         SessionManager.new(session_dir=tmp_path, cwd="/tmp/project", persist=False)
     )
+    started = asyncio.Event()
+
+    async def _blocking_sleep(delay_ms, signal):
+        del delay_ms
+        started.set()
+        while not signal.aborted:
+            await asyncio.sleep(0)
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(
+        "loushang.harness.session.composition.sleep_for_retry", _blocking_sleep
+    )
+
     session = AgentSession(
         agent=Agent(
             initial_state={
@@ -320,21 +336,10 @@ def test_agent_session_abort_retry_ends_retry_with_failure(
     events: list[object] = []
     error_message = _assistant_error_message("socket hang up")
     session.agent.state.messages.append(error_message)
-    started = asyncio.Event()
-
-    async def _blocking_sleep(delay_ms, signal):
-        del delay_ms
-        started.set()
-        while not signal.aborted:
-            await asyncio.sleep(0)
-        raise asyncio.CancelledError
 
     async def _fake_continue_run(*, model_call_purpose="continuation"):
         raise AssertionError("continue_run should not be called after retry abort")
 
-    monkeypatch.setattr(
-        "loushang.coding.session.agent_session.sleep_for_retry", _blocking_sleep
-    )
     monkeypatch.setattr(
         session._composition.session_runtime,
         "schedule_continue_run",
@@ -373,12 +378,20 @@ def test_agent_session_retry_max_retries_emits_final_failure(
     from loushang.agent import AbortSignal, Agent
     from loushang.coding.control import ControlConfig, RetrySettings, SettingsManager
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.diagnostics import DiagnosticsService
 
     manager = asyncio.run(
         SessionManager.new(session_dir=tmp_path, cwd="/tmp/project", persist=False)
     )
+    async def _instant_sleep(delay_ms, signal):
+        del delay_ms, signal
+        return None
+
+    monkeypatch.setattr(
+        "loushang.harness.session.composition.sleep_for_retry", _instant_sleep
+    )
+
     session = AgentSession(
         agent=Agent(
             initial_state={
@@ -400,17 +413,10 @@ def test_agent_session_retry_max_retries_emits_final_failure(
     error_message = _assistant_error_message("provider returned error")
     session.subscribe(events.append)
 
-    async def _instant_sleep(delay_ms, signal):
-        del delay_ms, signal
-        return None
-
     async def _fake_continue_run(*, model_call_purpose="continuation"):
         assert model_call_purpose == "retry"
         return None
 
-    monkeypatch.setattr(
-        "loushang.coding.session.agent_session.sleep_for_retry", _instant_sleep
-    )
     monkeypatch.setattr(
         session._composition.session_runtime,
         "schedule_continue_run",
@@ -469,7 +475,7 @@ def test_agent_session_records_non_retryable_assistant_error_as_provider_diagnos
 ) -> None:
     from loushang.agent import AbortSignal, Agent
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
     from loushang.harness.diagnostics import DiagnosticsService
 
     manager = asyncio.run(
@@ -513,7 +519,7 @@ def test_agent_session_overflow_routes_to_compaction_instead_of_retry(
     from loushang.agent import AbortSignal, Agent
     from loushang.coding.control import ControlConfig, RetrySettings, SettingsManager
     from loushang.coding.session import AgentSession
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     manager = asyncio.run(
         SessionManager.new(session_dir=tmp_path, cwd="/tmp/project", persist=False)

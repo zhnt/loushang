@@ -1,0 +1,40 @@
+"""Frozen Coding module routes for the SDK compatibility importer."""
+
+from __future__ import annotations
+
+from loushang.harness.sdk_surface import (
+    SdkModuleFacade,
+    SdkModuleImports,
+    install_sdk_module_imports,
+)
+
+from ._compat.root_names import ALIASES as _SOURCE_ALIASES
+from ._compat.root_names import NAMES as _ROOT_NAMES
+
+
+def install() -> SdkModuleImports:
+    return install_sdk_module_imports(
+        "loushang.coding",
+        aliases=_ROOT_NAMES,
+        source_aliases=_SOURCE_ALIASES,
+        bootstrap_marker="_coding_import_bootstrap",
+        facades={
+            "loushang.coding.plugin_management_cli": SdkModuleFacade.with_compatibility_imports(
+                "Compatibility exports for Coding Plugin management bindings.",
+                (
+                    ("loushang.harness.cli._coding_plugin_management", (), ("CODING_WORKSPACE_PLUGIN_MANAGEMENT",)),
+                    ("loushang.harness.plugin_management.configured_sources",
+                     ("CodingConfiguredPluginSourceProjection", "CodingConfiguredPluginSourceSettingsPort",
+                      "CodingPluginManagementCliError"), ()),
+                ),
+            ),
+            "loushang.coding.plugin_management_command_sdk": SdkModuleFacade.from_owner(
+                "Coding SDK names for the fenced Plugin command client.",
+                "loushang.harness.cli._coding_plugin_management",
+                ("CodingPluginManagementCommandClientV1", "CodingPluginManagementCommandSdkError",
+                 "open_coding_plugin_management_command_client", "open_coding_plugin_management_tui_command_client"),
+                compatibility_names=("CODING_WORKSPACE_PLUGIN_MANAGEMENT", "CodingPluginLifecycleStateLayout",
+                                     "resolve_coding_plugin_lifecycle_state_layout"),
+            ),
+        },
+    )

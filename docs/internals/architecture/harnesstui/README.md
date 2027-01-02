@@ -1,5 +1,21 @@
 # Loushang Harness TUI
 
+[ARD-041 · Session plugin activation](../decisions/accepted/ARD-041-session-plugin-activation.md) · [Review](../harness/plugin-activation-review.md)
+
+[ARD-040 · Product Composition Selection](../decisions/accepted/ARD-040-product-composition-selection.md) · [Components](../harness/product-selection-design.md) · [Review](../harness/product-selection-review.md)
+
+[ARD-039 · Harness consumer contracts](../decisions/accepted/ARD-039-harness-consumer-contracts.md) · [Review](../harness/consumer-review.md)
+
+[ARD-038 · Harness responsibilities and cross-Product execution](../decisions/accepted/ARD-038-harness-overall-architecture.md) · [Review](../harness/overall-review.md)
+
+[Local Plugin diagnostics](../decisions/accepted/ARD-030-plugin-diagnostics.md)
+
+[Plugin selection and browser](../decisions/accepted/ARD-029-plugin-session-awareness.md)
+
+[Local Session reload](../decisions/accepted/ARD-028-local-session-reload.md)
+
+[Local Plugin management](../decisions/accepted/ARD-027-plugin-management-center.md)
+
 `loushang.harnesstui` is the product-neutral composition layer between Harness
 conversation contracts and the generic terminal UI framework. Its dependency
 direction is:
@@ -7,7 +23,6 @@ direction is:
 ```text
 `loushang.coding.ui` -> `loushang.harnesstui` -> `loushang.tui`
 `loushang.coding.interaction.*` -> `loushang.harnesstui`
-`loushang.coding.model_selection_tui` -> `loushang.harnesstui`
 `loushang.coding.presentation.tui.*` -> `loushang.harnesstui`
 `loushang.harnesstui` -> `loushang.harness`
 
@@ -520,8 +535,8 @@ repository manual runner is `scripts/run_tui_playback.py`; none of this product
 test support is part of the installed Coding Python package. The temporary
 `loushang.coding.ui.playback*` and `loushang.coding.ui.perf_probe` compatibility
 paths were retired after their consumers moved to the canonical testing Python
-packages. Persisted Coding Session materialization remains in
-`loushang.coding.presentation.tui.history`.
+packages. The performance example passes Coding’s `SessionManager.load` directly to
+`loushang.harnesstui.conversation.agent_binding`.
 
 ## Prepared Conversation Application Hosts
 
@@ -563,7 +578,7 @@ directly:
   `tests/coding/tui_support`, invoked through
   `scripts/run_tui_playback.py`;
 - persisted-session transcript loading from
-  `loushang.coding.presentation.tui.history`.
+  `loushang.harnesstui.conversation.agent_binding`.
 
 `loushang.coding.ui.cli` remains the product console entrypoint, while real
 Coding UI adapters that own product policy, copy, or runtime binding remain in
@@ -708,3 +723,9 @@ The deterministic render-performance contract remains a separate gate. Run
 `make test-tui-render-contract` independently when changing render-path code or
 moving a marked contract test; `check-harnesstui` does not change or duplicate
 its thresholds.
+
+## Command execution target
+
+[ARD-022](../decisions/accepted/ARD-022-command-execution-lifetime.md) · [Delivery goal](../harness/command-execution-goal.md)
+
+Route local actions and present the selected Session without owning its child processes. Design accepted. See [implementation evidence and gaps](../harness/command-execution-progress.md).

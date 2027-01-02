@@ -6,6 +6,7 @@ use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
+use std::num::NonZeroU16;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tauri::Url;
@@ -20,19 +21,17 @@ type Result<T> = std::result::Result<T, &'static str>;
 #[serde(rename_all = "camelCase")]
 struct SavedDirectory {
     version: u8,
-    #[serde(default)]
-    default_workspace: String,
     default_connection: Option<String>,
     servers: Vec<SavedServer>,
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct SavedServer {
     id: String,
-    url: String,
+    tunnel_port: NonZeroU16,
+    web_url: Option<String>,
     name: Option<String>,
-    #[serde(default)]
-    workspace: String,
 }
 
 #[derive(Serialize)]
@@ -43,7 +42,8 @@ struct Entry {
     kind: &'static str,
     selected: bool,
     web_url: Option<Url>,
-    workspace: String,
+    #[serde(skip)]
+    tunnel_port: Option<NonZeroU16>,
 }
 
 pub(crate) struct Directory {
@@ -71,21 +71,24 @@ impl Directory {
             kind: LOCAL,
             selected: selected == LOCAL,
             web_url: local_url(root),
-            workspace: saved.default_workspace,
+            tunnel_port: None,
         }];
         let mut ids = HashSet::new();
         for server in saved.servers {
             if !valid_id(&server.id) || !ids.insert(server.id.clone()) {
                 return Err(CONFIG_ERROR);
             }
-            let url = parse_web_url(&server.url).ok_or(CONFIG_ERROR)?;
+            let web_url = match server.web_url {
+                Some(url) => Some(parse_web_url(&url).ok_or(CONFIG_ERROR)?),
+                None => None,
+            };
             entries.push(Entry {
                 selected: server.id == selected,
                 name: server.name.unwrap_or_else(|| server.id.clone()),
                 id: server.id,
                 kind: "remote",
-                web_url: Some(url),
-                workspace: server.workspace,
+                web_url,
+                tunnel_port: Some(server.tunnel_port),
             });
         }
         let directory = Self { selected, entries };
@@ -104,8 +107,8 @@ impl Directory {
             .ok_or("unknown_connection")
     }
 
-    pub(crate) fn endpoint(&self, id: &str) -> Result<Url> {
-        self.entry(id)?.web_url.clone().ok_or("host_unavailable")
+    pub(crate) fn tunnel_port(&self, id: &str) -> Result<Option<NonZeroU16>> {
+        Ok(self.entry(id)?.tunnel_port)
     }
 
     pub(crate) fn listing(self) -> Value {
@@ -121,7 +124,7 @@ impl Directory {
         let mut directory = Self::from_document(root, document.clone())?;
         directory.entry(id)?;
         update_selection(&mut document, id)?;
-        write_document(root, &document).map_err(|_| CONFIG_ERROR)?;
+        write_document(&root.join("connections.json"), &document).map_err(|_| CONFIG_ERROR)?;
         directory.selected = id.into();
         for entry in &mut directory.entries {
             entry.selected = entry.id == id;
@@ -160,7 +163,7 @@ fn valid_id(id: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_')
 }
 
-fn read_optional<T: DeserializeOwned>(path: PathBuf) -> Result<Option<T>> {
+pub(crate) fn read_optional<T: DeserializeOwned>(path: PathBuf) -> Result<Option<T>> {
     let file = match File::open(path) {
         Ok(file) => file,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
@@ -188,7 +191,7 @@ fn read_document(root: &Path) -> Result<Value> {
     )
 }
 
-fn create_private_dirs(path: &Path) -> io::Result<()> {
+pub(crate) fn create_private_dirs(path: &Path) -> io::Result<()> {
     let mut builder = fs::DirBuilder::new();
     builder.recursive(true);
     #[cfg(unix)]
@@ -199,14 +202,13 @@ fn create_private_dirs(path: &Path) -> io::Result<()> {
     builder.create(path)
 }
 
-fn write_document(root: &Path, document: &Value) -> io::Result<()> {
+pub(crate) fn write_document(path: &Path, document: &Value) -> io::Result<()> {
+    let root = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
     let mut temporary = tempfile::NamedTempFile::new_in(root)?;
     serde_json::to_writer(temporary.as_file_mut(), document)?;
     temporary.write_all(b"\n")?;
     temporary.as_file().sync_all()?;
-    temporary
-        .persist(root.join("connections.json"))
-        .map_err(|error| error.error)?;
+    temporary.persist(path).map_err(|error| error.error)?;
     Ok(())
 }
 
@@ -253,9 +255,14 @@ fn configured_local_url(root: &Path) -> Option<Url> {
         .ok()?
         .unwrap_or_default()
         .web;
+    use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
     let bind = match config.bind.as_deref() {
-        None | Some("localhost" | "0.0.0.0") => "127.0.0.1",
-        Some(bind) => bind,
+        None | Some("localhost") => Ipv4Addr::LOCALHOST.into(),
+        Some(bind) => match bind.parse::<IpAddr>().ok()? {
+            IpAddr::V4(ip) if ip.is_unspecified() => Ipv4Addr::LOCALHOST.into(),
+            IpAddr::V6(ip) if ip.is_unspecified() => Ipv6Addr::LOCALHOST.into(),
+            ip => ip,
+        },
     };
     let scheme = if config.certificate.is_some_and(|cert| !cert.is_empty()) {
         "https"
@@ -263,7 +270,7 @@ fn configured_local_url(root: &Path) -> Option<Url> {
         "http"
     };
     let port = config.port.unwrap_or(1422);
-    parse_web_url(&format!("{scheme}://{bind}:{port}")).filter(|url| url.path() == "/")
+    parse_web_url(&format!("{scheme}://{}", SocketAddr::new(bind, port)))
 }
 
 #[cfg(test)]
@@ -275,9 +282,9 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let root = home.path();
         let mut document = json!({ "version": 1, "defaultWorkspace": "/saved",
-            "servers": [{ "id": "office", "url": "https://office.example/base", "extra": 42 }],
+            "servers": [{ "id": "office", "webUrl": "https://office.example/base", "tunnelPort": 24420, "extra": 42 }],
             "extension": ["preserve me"] });
-        write_document(root, &document).unwrap();
+        write_document(&root.join("connections.json"), &document).unwrap();
         fs::write(root.join("host.json"), "invalid json").unwrap();
         let listing = Directory::read(root).unwrap().listing();
         assert_eq!(listing["connections"][0]["webUrl"], Value::Null);
@@ -312,12 +319,12 @@ mod tests {
         fs::write(root.join("host.json"), r#"{"web":{"port":0}}"#).unwrap();
         let record = root.join("state/web/endpoint.json");
         fs::write(&record, r#"{"url":"http://127.0.0.1:42000"}"#).unwrap();
-        let active = Directory::read(root).unwrap().endpoint(LOCAL).unwrap();
+        let active = Directory::read(root).unwrap().entries[0]
+            .web_url
+            .clone()
+            .unwrap();
         assert_eq!(active.port(), Some(42000));
         fs::write(&record, r#"{"url":"http://example.test:42000"}"#).unwrap();
-        assert_eq!(
-            Directory::read(root).unwrap().endpoint(LOCAL),
-            Err("host_unavailable")
-        );
+        assert_eq!(Directory::read(root).unwrap().entries[0].web_url, None);
     }
 }

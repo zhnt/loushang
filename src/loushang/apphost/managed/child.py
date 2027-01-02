@@ -16,6 +16,10 @@ from functools import partial
 from threading import Event
 from typing import Any, Literal, Protocol, TypeVar
 
+from loushang.foundation._owned_tasks import (
+    _task_failed_or_cancelled as _failed,
+)
+
 from .contracts import ManagedHandoffPhaseV1
 from .handoff import ManagedChildControlV1
 from .lifecycle import ManagedServiceStateV1
@@ -173,6 +177,7 @@ class ManagedChildApplicationV1:
                         break
                     self._emit("starting")
                     self._prepare_task = _spawn(self._application.prepare(deadline=self._startup_deadline))
+                    self._prepare_task.add_done_callback(lambda _: self._wakeup.set())
                 if state.handoff.phase is ManagedHandoffPhaseV1.COMMITTED:
                     self._committed = True
             if self._prepare_task is not None and self._prepare_task.done():
@@ -206,9 +211,12 @@ class ManagedChildApplicationV1:
                     if _failed(self._wait_task):
                         failure = "activation_failed"
                     break
+            # Give the original prepare task time to take the lifecycle fence.
+            # Its completion wakes this driver before the next stop poll.
+            preparing = self._prepare_task is not None and not self._prepare_task.done()
             self._wakeup.clear()
             with suppress(TimeoutError):
-                await asyncio.wait_for(self._wakeup.wait(), 0.25 if self.accepting else 0.05)
+                await asyncio.wait_for(self._wakeup.wait(), 0.25 if self.accepting or preparing else 0.05)
         if failure is not None:
             raise ManagedChildError(failure)
 
@@ -537,10 +545,6 @@ class ManagedChildApplicationV1:
 def _budget(value: float) -> None:
     if type(value) not in (int, float) or not 0 < value <= 30:
         raise ValueError("invalid managed child budget")
-
-
-def _failed(task: asyncio.Task[Any]) -> bool:
-    return task.done() and (task.cancelled() or task.exception() is not None)
 
 
 async def _wait(task: asyncio.Task[Any], deadline: float, *, ignore_failure: bool = False) -> None:

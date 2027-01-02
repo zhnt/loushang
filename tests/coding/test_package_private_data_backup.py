@@ -1,58 +1,52 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import shutil
 from pathlib import Path
 
 import pytest
 
-import loushang.coding.package_private_data_backup as backup_module
-import loushang.coding.package_private_data_backup_expiry as expiry_module
-import loushang.coding.package_private_data_restore as restore_module
-from loushang.coding._plugin_lifecycle import (
-    resolve_coding_plugin_lifecycle_state_layout,
-)
-from loushang.coding.package_installation_private_data import (
-    coding_arch_installation_private_data_root,
-    prepare_coding_product_arch_private_data_root,
-)
-from loushang.coding.package_pre_b_snapshot import (
-    cutover_and_bootstrap_coding_package_product,
-)
-from loushang.coding.package_private_data_backup import (
-    CodingArchPrivateDataBackupOwner,
-    CodingArchPrivateDataBackupReceiptV1,
-)
-from loushang.coding.package_private_data_backup_expiry import (
-    CodingArchPrivateDataBackupExpiryOwner,
-    CodingArchPrivateDataBackupExpiryPlanV1,
-)
-from loushang.coding.package_private_data_backup_expiry_journal import (
-    CodingArchPrivateDataBackupExpiryJournal,
-)
-from loushang.coding.package_private_data_deletion_owner import (
-    CodingArchPrivateDataDeletionOwner,
-)
-from loushang.coding.package_private_data_restore import (
-    CodingArchPrivateDataRestoreOwner,
-    CodingArchPrivateDataRestorePlanV1,
-)
-from loushang.coding.package_private_data_restore_confirmation import (
-    CodingArchPrivateDataRestoreConfirmationJournal,
-)
-from loushang.coding.package_private_data_restore_journal import (
-    CodingArchPrivateDataRestoreJournal,
-)
-from loushang.coding.package_product_management_cli import (
-    build_coding_fenced_product_management_cli_ports,
-)
-from loushang.coding.package_product_runtime import (
+import loushang.harness.plugin_management.private_data.expiry_posix as expiry_module
+from loushang.coding.package.product_runtime import (
+    _FRESH_BOOTSTRAP,
     open_coding_fenced_product_application_owner,
     open_coding_package_product_state,
 )
-from loushang.coding.session_manager import SessionManager
+from loushang.coding.session.manager import SessionManager
 from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_plugin_lifecycle_state_layout,
+)
+from loushang.harness.package_product._coding_posix_private_archive import (
+    CodingArchPrivateDataBackupOwner,
+    CodingArchPrivateDataBackupReceiptV1,
+    _private_io,
+)
+from loushang.harness.package_product._coding_posix_private_deletion import (
+    CodingArchPrivateDataDeletionOwner,
+)
+from loushang.harness.package_product._coding_posix_private_expiry import (
+    CodingArchPrivateDataBackupExpiryOwner,
+    CodingArchPrivateDataBackupExpiryPlanV1,
+)
+from loushang.harness.package_product._coding_posix_private_restore import (
+    CodingArchPrivateDataRestoreOwner,
+    CodingArchPrivateDataRestorePlanV1,
+)
+from loushang.harness.package_product._coding_private_backup_records import backup_id
+from loushang.harness.package_product._coding_private_installation import (
+    coding_arch_installation_private_data_root,
+    prepare_coding_product_arch_private_data_root,
+)
+from loushang.harness.package_product._coding_private_snapshot import (
+    CodingArchPrivateDataTargetSnapshotV1,
+    _capture_target_snapshot,
+)
+from loushang.harness.package_product._coding_product_state import (
+    CodingFencedProductManagementApplication as _ProductCliOwner,
+)
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeRequestV1,
 )
@@ -61,23 +55,195 @@ from loushang.harness.plugin_management import (
     PluginManagementCommandV1,
     PluginManagementQueryV1,
 )
+from loushang.harness.plugin_management._arch_private_data_records import (
+    CodingArchPrivateDataBackupExpiryJournal,
+    CodingArchPrivateDataRestoreConfirmationJournal,
+    CodingArchPrivateDataRestoreJournal,
+)
 from loushang.harness.plugin_management.ledger import PluginDesiredStateSnapshotV1
 from loushang.harness.plugin_management.private_data_deletion import (
     PluginPrivateDataDeletionConfirmationV1,
     PluginPrivateDataDeletionCoordinator,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
+from loushang.harness.resources.packages.plugin_lifecycle.records import (
+    canonical_json_bytes,
+)
+
+
+def test_private_data_v1_manifest_and_ids_remain_compatible() -> None:
+    fixture = json.loads(
+        (Path(__file__).parent / "fixtures" / "private_data_v1.json").read_text()
+    )
+    source = CodingArchPrivateDataTargetSnapshotV1.from_dict(fixture["source"])
+    receipt = CodingArchPrivateDataBackupReceiptV1.from_dict(fixture["receipt"])
+    absent = CodingArchPrivateDataTargetSnapshotV1.from_dict(fixture["absent"])
+    assert source.target_id == fixture["target_id"]
+    assert absent.target_id == fixture["absent_target_id"]
+    assert (
+        backup_id(receipt.installation_key, source) == receipt.backup_id
+    )
+    assert (
+        canonical_json_bytes(
+            {"receipt": receipt.to_dict(), "source": source.to_dict()}
+        )
+        + b"\n"
+        == fixture["manifest_utf8"].encode()
+    )
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX private tree")
+def test_private_tree_preserves_explicit_empty_directories_and_metadata(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "source"
+    root.mkdir(mode=0o700)
+    (root / "empty").mkdir(mode=0o700)
+    (root / "data").write_bytes(b"abc")
+    (root / "data").chmod(0o600)
+    snapshot = _capture_target_snapshot(root, private_base=tmp_path)
+    assert [(item.relative_path, item.kind) for item in snapshot.members] == [
+        ("data", "file"),
+        ("empty", "directory"),
+    ]
+    for item in snapshot.members:
+        metadata = (root / item.relative_path).lstat()
+        assert item.identity == (
+            metadata.st_dev,
+            metadata.st_ino,
+            metadata.st_mode,
+            metadata.st_size,
+            metadata.st_mtime_ns,
+        )
+    descriptor = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        _private_io.verify_tree(descriptor, snapshot.members)
+        (root / "empty").rmdir()
+        with pytest.raises(ValueError, match="backup is incomplete"):
+            _private_io.verify_tree(descriptor, snapshot.members)
+    finally:
+        os.close(descriptor)
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX private archive errors")
+@pytest.mark.parametrize(
+    ("content", "later_damage", "message"),
+    [
+        (b"CORRUPT", "missing_file", "backup content changed"),
+        (b"short", "missing_directory", "backup file size changed"),
+        (b"CORRUPT", "unsafe_file", "backup content changed"),
+    ],
+)
+def test_archive_file_error_precedes_later_tree_failure(
+    tmp_path: Path, content: bytes, later_damage: str, message: str
+) -> None:
+    root = tmp_path / "archive"
+    root.mkdir(mode=0o700)
+    for name in ("a", "b"):
+        (root / name).write_bytes(b"correct")
+        (root / name).chmod(0o600)
+    (root / "empty").mkdir(mode=0o700)
+    source = _capture_target_snapshot(root, private_base=tmp_path)
+    _, _, file_order, _ = next(os.fwalk(root))
+    first, second = file_order
+    (root / first).write_bytes(content)
+    if later_damage == "missing_file":
+        (root / second).unlink()
+    elif later_damage == "missing_directory":
+        (root / "empty").rmdir()
+    else:
+        (root / second).chmod(0o644)
+    descriptor = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        with pytest.raises(ValueError, match=message):
+            _private_io.verify_tree(descriptor, source.members)
+    finally:
+        os.close(descriptor)
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX private archive errors")
+def test_archive_content_error_precedes_post_read_metadata_change(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "archive"
+    root.mkdir(mode=0o700)
+    path = root / "a"
+    path.write_bytes(b"correct")
+    path.chmod(0o600)
+    source = _capture_target_snapshot(root, private_base=tmp_path)
+    path.write_bytes(b"CORRUPT")
+    inode = path.stat().st_ino
+    original_read = os.read
+
+    def mutate_after_read(descriptor: int, maximum: int) -> bytes:
+        chunk = original_read(descriptor, maximum)
+        if chunk and os.fstat(descriptor).st_ino == inode:
+            os.fchmod(descriptor, 0o400)
+        return chunk
+
+    descriptor = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(os, "read", mutate_after_read)
+            with pytest.raises(ValueError, match="backup content changed"):
+                _private_io.verify_tree(descriptor, source.members)
+    finally:
+        os.close(descriptor)
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX private archive errors")
+def test_archive_directory_symlink_rejected_before_corrupted_regular_file(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "archive"
+    root.mkdir(mode=0o700)
+    (root / "a").write_bytes(b"correct")
+    (root / "a").chmod(0o600)
+    (root / "z").mkdir(mode=0o700)
+    source = _capture_target_snapshot(root, private_base=tmp_path)
+    (root / "a").write_bytes(b"CORRUPT")
+    (root / "z").rmdir()
+    outside = tmp_path / "other"
+    outside.mkdir(mode=0o700)
+    (root / "z").symlink_to(outside, target_is_directory=True)
+    descriptor = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        with pytest.raises(ValueError, match="backup directory changed"):
+            _private_io.verify_tree(descriptor, source.members)
+    finally:
+        os.close(descriptor)
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX fwalk observation")
+def test_private_capture_keeps_observed_directory_when_child_open_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "source"
+    root.mkdir(mode=0o700)
+    (root / "blocked").mkdir(mode=0o700)
+    (root / "blocked" / "file").write_bytes(b"private")
+    original_open = os.open
+
+    def unavailable(path, flags, mode=0o777, *, dir_fd=None):
+        if path == "blocked":
+            raise PermissionError("injected unavailable child")
+        return original_open(path, flags, mode, dir_fd=dir_fd)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "open", unavailable)
+        snapshot = _capture_target_snapshot(root, private_base=tmp_path)
+    assert [(item.relative_path, item.kind) for item in snapshot.members] == [
+        ("blocked", "directory")
+    ]
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX Arch private backup")
 def test_interrupted_backup_refuses_nonmatching_staged_bytes(tmp_path: Path) -> None:
     directory_fd = os.open(tmp_path, os.O_RDONLY | os.O_DIRECTORY)
     try:
-        backup_module._write_or_verify_file(directory_fd, "cache.json", b"wrong")
+        _private_io.write_file(directory_fd, "cache.json", b"wrong")
         with pytest.raises(ValueError, match="existing content changed"):
-            backup_module._write_or_verify_file(
-                directory_fd, "cache.json", b"private content"
-            )
+            _private_io.write_file(directory_fd, "cache.json", b"private content")
         assert (tmp_path / "cache.json").read_bytes() == b"wrong"
     finally:
         os.close(directory_fd)
@@ -89,13 +255,13 @@ def test_backup_write_refuses_zero_progress(
 ) -> None:
     directory_fd = os.open(tmp_path, os.O_RDONLY | os.O_DIRECTORY)
     try:
-        backup_module._write_or_verify_file(directory_fd, "partial", b"pri")
+        _private_io.write_file(directory_fd, "partial", b"pri")
         with monkeypatch.context() as patch:
-            patch.setattr(backup_module.os, "write", lambda fd, content: 0)
+            patch.setattr(os, "write", lambda fd, content: 0)
             with pytest.raises(OSError, match="made no progress"):
-                backup_module._write_or_verify_file(directory_fd, "new", b"private")
+                _private_io.write_file(directory_fd, "new", b"private")
             with pytest.raises(OSError, match="made no progress"):
-                backup_module._write_or_verify_file(directory_fd, "partial", b"private")
+                _private_io.write_file(directory_fd, "partial", b"private")
         assert (tmp_path / "new").read_bytes() == b""
         assert (tmp_path / "partial").read_bytes() == b"pri"
     finally:
@@ -117,13 +283,14 @@ def test_arch_backup_retention_survives_source_deletion_and_detects_tampering(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         layout,
         settings,
         workspace=workspace,
         namespace_id="a" * 64,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     app = open_coding_fenced_product_application_owner(
         layout,
@@ -169,18 +336,18 @@ def test_arch_backup_retention_survives_source_deletion_and_detects_tampering(
             )
             with pytest.raises(ValueError, match="no Product history"):
                 backup.retain(key)
-        original_write = backup_module._write_or_verify_file
+        original_write = _private_io.write_file
 
-        def interrupt_copy(parent_fd: int, name: str, content: bytes) -> None:
+        def interrupt_copy(_io, parent_fd: int, name: str, content: bytes) -> None:
             if name == "cache.json":
                 original_write(parent_fd, name, content[:3])
                 raise RuntimeError("injected backup interruption")
             original_write(parent_fd, name, content)
 
-        monkeypatch.setattr(backup_module, "_write_or_verify_file", interrupt_copy)
-        with pytest.raises(RuntimeError, match="injected backup interruption"):
-            backup.retain(key)
-        monkeypatch.setattr(backup_module, "_write_or_verify_file", original_write)
+        with monkeypatch.context() as patch:
+            patch.setattr(type(_private_io), "write_file", interrupt_copy)
+            with pytest.raises(RuntimeError, match="injected backup interruption"):
+                backup.retain(key)
         assert backup.snapshot().records[0].status == "unknown"
         receipt = backup.retain(key)
         with pytest.raises(ValueError, match="removed Installation"):
@@ -192,9 +359,7 @@ def test_arch_backup_retention_survives_source_deletion_and_detects_tampering(
         )
         assert backup.retain(key) == receipt
         assert backup.snapshot().records[0].status == "retained"
-        projection = build_coding_fenced_product_management_cli_ports(
-            layout
-        ).queries.snapshot(
+        projection = _ProductCliOwner(layout).bind_ports().queries.snapshot(
             PluginManagementQueryV1(
                 correlation_id="arch-backup-retention",
                 product_id="coding",
@@ -290,9 +455,7 @@ def test_arch_backup_retention_survives_source_deletion_and_detects_tampering(
         assert backup.snapshot().records[0].status == "unknown"
         with pytest.raises(ValueError, match="backup file size changed"):
             restore.restore(key, receipt.backup_id)
-        projection = build_coding_fenced_product_management_cli_ports(
-            layout
-        ).queries.snapshot(
+        projection = _ProductCliOwner(layout).bind_ports().queries.snapshot(
             PluginManagementQueryV1(
                 correlation_id="arch-backup-tamper",
                 product_id="coding",
@@ -312,16 +475,14 @@ def test_arch_backup_retention_survives_source_deletion_and_detects_tampering(
         with pytest.raises(ValueError, match="foreign staging debt"):
             restore.restore(key, receipt.backup_id)
         foreign_stage.rmdir()
-        original_restore_write = restore_module._write_or_verify_file
-
-        def interrupt_restore(parent_fd: int, name: str, content: bytes) -> None:
+        def interrupt_restore(_io, parent_fd: int, name: str, content: bytes) -> None:
             if name == "cache.json":
-                original_restore_write(parent_fd, name, content[:3])
+                original_write(parent_fd, name, content[:3])
                 raise RuntimeError("injected restore interruption")
-            original_restore_write(parent_fd, name, content)
+            original_write(parent_fd, name, content)
 
         with monkeypatch.context() as patch:
-            patch.setattr(restore_module, "_write_or_verify_file", interrupt_restore)
+            patch.setattr(type(_private_io), "write_file", interrupt_restore)
             with pytest.raises(RuntimeError, match="injected restore interruption"):
                 restore.restore(key, receipt.backup_id)
         assert not source_root.exists()
@@ -447,12 +608,12 @@ def test_arch_backup_retention_survives_source_deletion_and_detects_tampering(
             assert not archive.exists()
             assert backup.snapshot().records[0].status == "expiry_pending"
 
-            def interrupt_before_remove(*_args):
+            def interrupt_before_remove(*_args, **_kwargs):
                 raise RuntimeError("injected expiry removal failure")
 
             with monkeypatch.context() as patch:
                 patch.setattr(
-                    expiry_module, "_remove_tombstone", interrupt_before_remove
+                    expiry_module, "remove_expiry_tombstone", interrupt_before_remove
                 )
                 with pytest.raises(RuntimeError, match="removal failure"):
                     expiry.expire(expiry_plan, expiry_confirmation)
@@ -463,9 +624,7 @@ def test_arch_backup_retention_survives_source_deletion_and_detects_tampering(
             retention = backup.snapshot().records[0]
             assert retention.status == "expired"
             assert retention.expiry_receipt_id == expiry_receipt.receipt_id
-            projected = build_coding_fenced_product_management_cli_ports(
-                layout
-            ).queries.snapshot(
+            projected = _ProductCliOwner(layout).bind_ports().queries.snapshot(
                 PluginManagementQueryV1(
                     correlation_id="arch-backup-expired",
                     product_id="coding",

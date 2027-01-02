@@ -16,6 +16,9 @@ from hashlib import sha256
 from pathlib import Path
 from typing import Literal
 
+from loushang.harness.resources.packages._file_consumption import (
+    open_relative_directory,
+)
 from loushang.harness.resources.packages.plugin_lifecycle import _materialization_shared
 from loushang.harness.resources.packages.plugin_lifecycle._file_sinks import (
     VerifiedFileSink as _WindowsFileSink,
@@ -920,20 +923,10 @@ def _open_directory(
 
 
 def _open_relative_directory(root_fd: int, parts: tuple[str, ...]) -> int:
-    current_fd = os.dup(root_fd)
-    try:
-        for part in parts:
-            child_fd = _open_directory(
-                part,
-                dir_fd=current_fd,
-                writable=True,
-            )
-            os.close(current_fd)
-            current_fd = child_fd
-        return current_fd
-    except Exception:
-        os.close(current_fd)
-        raise
+    return open_relative_directory(
+        root_fd, parts,
+        open_child=lambda parent, name: _open_directory(name, dir_fd=parent, writable=True),
+    )
 
 
 def _entry_exists(directory_fd: int, name: str) -> bool:

@@ -5,9 +5,12 @@ from __future__ import annotations
 import inspect
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, field
+from hashlib import sha256
 from pathlib import Path
 
-from loushang.harness.capabilities.contracts import CapabilityContractRange
+from loushang.harness.authorization import (
+    EffectiveExecutionProfile,
+)
 from loushang.harness.capabilities.provider_binding import (
     CapabilityBundleProviderBinding,
     CapabilityBundleValue,
@@ -24,7 +27,10 @@ from loushang.harness.capabilities.workspace_contracts import (
     WORKSPACE_SEARCH_FACET,
     WORKSPACE_WRITE_FACET,
 )
-from loushang.harness.workspace.operations import OperationResult, ToolOperations
+from loushang.harness.workspace.operations import (
+    OperationResult,
+    ToolOperations,
+)
 from loushang.harness.workspace.process import (
     AuthorizedProcessLauncher,
     ProcessHandle,
@@ -162,6 +168,25 @@ class _AuthorizedProcessLaunchFacet:
         )
 
 
+def workspace_profile_binding_fingerprint(
+    profile: EffectiveExecutionProfile, *, namespace: str
+) -> str:
+    """Fingerprint the effective workspace and process ceiling in owner order."""
+    return sha256(
+        "\0".join(
+            (
+                namespace,
+                *(str(path) for path in profile.readable_roots),
+                "--writable--",
+                *(str(path) for path in profile.writable_roots),
+                "--denied--",
+                *(str(path) for path in profile.denied_roots),
+                f"network:{profile.network}",
+            )
+        ).encode("utf-8")
+    ).hexdigest()
+
+
 def workspace_capability_provider_binding(
     *,
     operations: ToolOperations,
@@ -178,14 +203,10 @@ def workspace_capability_provider_binding(
     approval gateways, sandbox backends, and credentials never enter the Bundle.
     """
 
-    provider = CapabilityBundleProvider(
-        capability_id=WORKSPACE_CAPABILITY_DEFINITION.capability_id,
+    provider = CapabilityBundleProvider.for_definition(
+        WORKSPACE_CAPABILITY_DEFINITION,
         provider_id=provider_id,
         implementation_version=1,
-        compatible_contract=CapabilityContractRange.exact(
-            WORKSPACE_CAPABILITY_DEFINITION.contract_version
-        ),
-        facets=WORKSPACE_CAPABILITY_DEFINITION.facets,
         required_authorities=frozenset({"filesystem", "process"}),
         source_id=source_id,
         selection_rule="Product workspace selection",

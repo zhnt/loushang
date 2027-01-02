@@ -11,9 +11,9 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
-from copy import deepcopy
 from dataclasses import replace
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from threading import Event
 from typing import TYPE_CHECKING, Generic, TypeVar
@@ -42,7 +42,9 @@ from loushang.harness.transcript.export.bundle import (
 from loushang.harness.transcript.jsonl_file import (
     _read_stable_regular_file,
     decode_agent_transcript_bytes,
+    load_agent_transcript_file,
     load_agent_transcript_header,
+    snapshot_transcript_records,
 )
 from loushang.harness.transcript.lifecycle import (
     AgentTranscriptLifecycle,
@@ -94,6 +96,23 @@ class AgentTranscriptSessionFactory(Generic[BindingInputT, ProductBindingT]):
     header metadata, and compatibility validation.
     """
 
+    @staticmethod
+    def require_ownership_flags(owned_transcripts: bool, enroll_legacy_shared_store: bool = False) -> None:
+        if type(owned_transcripts) is not bool or type(enroll_legacy_shared_store) is not bool:
+            raise TypeError("invalid owned transcript activation")
+
+    @staticmethod
+    def require_application_store(
+        owned_transcripts: bool, store_state_root: Path | None, *,
+        current_session: object | None = None, enroll_legacy_shared_store: bool = False,
+    ) -> None:
+        if owned_transcripts and current_session is not None:
+            raise ValueError("owned runtime must construct its own initial Session")
+        if store_state_root is not None and not owned_transcripts:
+            raise ValueError("store admission requires owned transcripts")
+        if enroll_legacy_shared_store and store_state_root is None:
+            raise ValueError("legacy store enrollment requires store admission")
+
     def __init__(
         self,
         *,
@@ -143,6 +162,66 @@ class AgentTranscriptSessionFactory(Generic[BindingInputT, ProductBindingT]):
         self._pending: dict[TranscriptWriterPreparation[BindingInputT, ProductBindingT], None] = {}
         self._loop: asyncio.AbstractEventLoop | None = None
         self._closing = False
+
+    def _for_layout(
+        self,
+        *,
+        session_file_factory: SessionFileFactory | None = None,
+        lifecycle: AgentTranscriptLifecycle[BindingInputT, ProductBindingT] | None = None,
+        index_writable: bool = True,
+        owned_product_id: str | None = None,
+        store_state_root: Path | None = None,
+        store_root_observed: Event | None = None,
+        enroll_legacy_shared_store: bool = False,
+    ) -> AgentTranscriptSessionFactory[BindingInputT, ProductBindingT]:
+        """Reuse a Product template's codecs with independent factory state."""
+        if self.owns_persistent_sessions:
+            raise ValueError("an owned Writer factory cannot configure another layout")
+        lifecycle = self._lifecycle if lifecycle is None else lifecycle
+        if owned_product_id is not None and session_file_factory is None:
+            session_file_factory = lifecycle.default_jsonl_session_file
+        return AgentTranscriptSessionFactory(
+            lifecycle=lifecycle,
+            resolve_binding_input=self._resolve_binding_input,
+            header_metadata=self._header_metadata,
+            validate_restored_header=self._validate_restored_header,
+            session_file_factory=session_file_factory,
+            conversation_version=self._conversation_version,
+            clock=self._clock,
+            conversation_id_factory=self._conversation_id_factory,
+            index_writable=index_writable,
+            owned_product_id=owned_product_id,
+            store_state_root=store_state_root,
+            store_root_observed=store_root_observed,
+            enroll_legacy_shared_store=enroll_legacy_shared_store,
+        )
+
+    def _for_owned_catalog(
+        self,
+        product_id: str,
+        *,
+        store_state_root: Path | None,
+        store_root_observed: Event | None,
+    ) -> AgentTranscriptSessionFactory[BindingInputT, ProductBindingT]:
+        """Open an independent Writer factory with this Catalog's file layout."""
+        return self._for_layout(
+            owned_product_id=product_id,
+            session_file_factory=self._session_file_factory,
+            store_state_root=store_state_root,
+            store_root_observed=store_root_observed,
+        )
+
+    def _for_read_only_transients(
+        self,
+    ) -> AgentTranscriptSessionFactory[BindingInputT, ProductBindingT]:
+        return self._for_layout(
+            lifecycle=AgentTranscriptLifecycle(
+                bind_runtime=self._lifecycle._bind_runtime,
+                header_loader=partial(load_agent_transcript_header, read_only=True),
+                snapshot_loader=partial(load_agent_transcript_file, read_only=True),
+            ),
+            index_writable=False,
+        )
 
     @property
     def pending_preparations(self) -> tuple[TranscriptWriterPreparation[BindingInputT, ProductBindingT], ...]:
@@ -277,12 +356,17 @@ class AgentTranscriptSessionFactory(Generic[BindingInputT, ProductBindingT]):
             await self._discard_failed_owned(owner, error)
             raise
 
+    def _restored_binding_input(self, header: ConversationHeader, *, persist: bool) -> BindingInputT:
+        """Apply the writer's original profile admission without opening a transcript."""
+        binding_input = self._resolve_binding_input(persist)
+        self._validate_restored_header(header, binding_input, persist)
+        return binding_input
+
     @asynccontextmanager
     async def _owned_source(
         self, context: AgentTranscriptLifecycleContext,
     ) -> AsyncIterator[AgentTranscriptLifecycleSession[ProductBindingT]]:
-        binding_input = self._resolve_binding_input(True)
-        self._validate_restored_header(context.header, binding_input, True)
+        binding_input = self._restored_binding_input(context.header, persist=True)
         owner = self._prepare_owned(context, binding_input)
         try:
             source = await owner.restore()
@@ -381,8 +465,7 @@ class AgentTranscriptSessionFactory(Generic[BindingInputT, ProductBindingT]):
         if type(context) is not AgentTranscriptLifecycleContext:
             raise TypeError("invalid transcript lifecycle context")
         self._accepting(persist=context.persist)
-        binding_input = self._resolve_binding_input(context.persist)
-        self._validate_restored_header(context.header, binding_input, context.persist)
+        binding_input = self._restored_binding_input(context.header, persist=context.persist)
         if self._owned_product_id is not None:
             return await self._construct_owned(context, binding_input, restore=True, _projection=_projection)
         return await self._lifecycle.restore(context, binding_input)
@@ -519,6 +602,38 @@ class AgentTranscriptSessionFactory(Generic[BindingInputT, ProductBindingT]):
             persist=persist, _projection=_projection,
         )
 
+    async def import_copy(
+        self, source_file: Path, *, session_dir: Path, cwd: str, binding_input: BindingInputT,
+        conversation_id: str | None,
+        additional_header_metadata: Mapping[str, JSONValue] | None,
+        _projection: Callable[[AgentTranscriptLifecycleSession[ProductBindingT]], None] | None = None,
+    ) -> AgentTranscriptLifecycleSession[ProductBindingT]:
+        """Copy an uploaded transcript into a fresh, locally bound Session.
+
+        An upload never grants authority over the original Session, its private
+        blobs, workspace or runtime selection. Only a bundle can supply blobs.
+        """
+        self._accepting(persist=True)
+        raw = _read_stable_regular_file(source_file, max_bytes=81 * 1024 * 1024)
+        if source_file.suffix == ".zip":
+            bundle = decode_agent_transcript_bundle(raw)
+        else:
+            original, rows = decode_agent_transcript_bytes(raw, source_path=source_file)
+            if collect_agent_transcript_session_blobs(
+                rows, expected_session_id=session_blob_authority_id(original.conversation_id),
+            ):
+                raise ValueError("a bundle is required for attachments")
+            bundle = AgentTranscriptBundle(header=original, records=tuple(rows), blobs=())
+        self._restored_binding_input(bundle.header, persist=True)
+        if bundle.blobs and not self.owns_persistent_sessions:
+            raise ValueError("attachment import requires a persistent writer")
+        return await self._create(
+            session_dir=session_dir, cwd=cwd, persist=True, binding_input=binding_input,
+            records=bundle.records, initial_blobs=bundle.blobs, conversation_id=conversation_id,
+            additional_header_metadata=additional_header_metadata,
+            defer_materialization=False, _projection=_projection,
+        )
+
     async def import_transcript(
         self,
         source_file: str | Path,
@@ -581,8 +696,7 @@ class AgentTranscriptSessionFactory(Generic[BindingInputT, ProductBindingT]):
             raise ValueError(
                 "bundle import with blobs requires persistent session storage"
             )
-        binding_input = self._resolve_binding_input(persist)
-        self._validate_restored_header(bundle.header, binding_input, persist)
+        binding_input = self._restored_binding_input(bundle.header, persist=persist)
         cwd = (
             str(cwd_override)
             if cwd_override is not None
@@ -666,6 +780,7 @@ class AgentTranscriptSessionFactory(Generic[BindingInputT, ProductBindingT]):
         *,
         leaf_id: str,
         binding_input: BindingInputT,
+        conversation_id: str | None = None,
         additional_header_metadata: Mapping[str, JSONValue] | None = None,
         _projection: Callable[[AgentTranscriptLifecycleSession[ProductBindingT]], None] | None = None,
     ) -> AgentTranscriptLifecycleSession[ProductBindingT]:
@@ -677,7 +792,7 @@ class AgentTranscriptSessionFactory(Generic[BindingInputT, ProductBindingT]):
             frozen = _freeze_owned_source(source, leaf_id=leaf_id)
         source_context = source.context
         header = self._new_header(
-            conversation_id=None,
+            conversation_id=conversation_id,
             cwd=source_context.cwd,
             parent_conversation_id=source_context.header.conversation_id,
             parent_session=(
@@ -864,9 +979,9 @@ def _freeze_owned_source(
     if source._writer_owner is None or source.blob_file_io is None:
         raise ValueError("owned fork requires a source with retained transcript and blob ports")
     with source.sync_operation_scope():
-        records = deepcopy(tuple(
+        records = snapshot_transcript_records(
             source.transcript.records if leaf_id is None else source.transcript.records_for_fork(leaf_id)
-        ))
+        )
         references = collect_agent_transcript_session_blobs(
             records, expected_session_id=source.context.header.conversation_id,
         )

@@ -1,0 +1,20 @@
+"""Compatibility exports for migration.coding.local_acceptance."""
+
+from .migration.coding import local_acceptance as _impl
+from .migration.coding.local_acceptance import __all__ as __all__
+
+CodingLegacyLocalAcceptanceError = _impl.CodingLegacyLocalAcceptanceError
+CodingLegacyLocalAcceptanceV1 = _impl.CodingLegacyLocalAcceptanceV1
+CodingLegacyLocalAdoptionReviewV1 = _impl.CodingLegacyLocalAdoptionReviewV1
+Literal = _impl.Literal
+_ACCEPTANCE_CODEC_ERROR_CODE = _impl._ACCEPTANCE_CODEC_ERROR_CODE
+_ACCEPTANCE_LABEL = _impl._ACCEPTANCE_LABEL
+_BUILTINS = _impl._BUILTINS
+_PRODUCT_ID = _impl._PRODUCT_ID
+_acceptance = _impl._acceptance
+_acceptance_protocol = _impl._acceptance_protocol
+accept_coding_legacy_installed_local_review = _impl.accept_coding_legacy_installed_local_review
+read_coding_legacy_installed_local_acceptance = _impl.read_coding_legacy_installed_local_acceptance
+reopen_coding_legacy_installed_local_acceptance = _impl.reopen_coding_legacy_installed_local_acceptance
+resolve_coding_package_epoch_layout = _impl.resolve_coding_package_epoch_layout
+review_coding_legacy_installed_local_source = _impl.review_coding_legacy_installed_local_source

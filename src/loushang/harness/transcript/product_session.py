@@ -97,6 +97,7 @@ from loushang.harness.transcript.types import (
     ApplicationMessage,
     SessionImagePart,
 )
+from loushang.harness.workspace.hosted import HostedWorkspace
 
 BindingInputT = TypeVar("BindingInputT")
 ProductBindingT = TypeVar("ProductBindingT")
@@ -116,6 +117,8 @@ class ProductTranscriptSession(
     provide the immutable binding input used when branching an existing
     transcript.
     """
+
+    _hosted_workspace: HostedWorkspace | None = None
 
     def __init__(
         self,
@@ -281,6 +284,24 @@ class ProductTranscriptSession(
         raise NotImplementedError("Product transcript sessions must bind a factory")
 
     @classmethod
+    def _bind_application_session_type(
+        cls,
+        factory: AgentTranscriptSessionFactory[BindingInputT, ProductBindingT],
+        *,
+        template: AgentTranscriptSessionFactory[BindingInputT, ProductBindingT],
+    ) -> type[Self]:
+        """Give one application its owned Writer and transient transcript factories."""
+        application_type = cast(
+            "type[_ApplicationProductTranscriptSession[BindingInputT, ProductBindingT]]",
+            type(
+                "ApplicationSessionManager",
+                (_ApplicationProductTranscriptSession, cls),
+                {"__module__": cls.__module__},
+            ),
+        )
+        return cast(type[Self], application_type._bind_owned_factories(factory, template=template))
+
+    @classmethod
     def _factory_for_persistence(
         cls, persist: bool,
     ) -> AgentTranscriptSessionFactory[BindingInputT, ProductBindingT]:
@@ -299,6 +320,7 @@ class ProductTranscriptSession(
     async def _construct_product(
         cls, factory: AgentTranscriptSessionFactory[BindingInputT, ProductBindingT],
         operation: Callable[..., Awaitable[AgentTranscriptLifecycleSession[ProductBindingT]]],
+        *, prepare_owned: Callable[[Self], None] | None = None,
     ) -> Self:
         if not factory.owns_persistent_sessions:
             return cls(lifecycle_session=await operation())
@@ -309,6 +331,8 @@ class ProductTranscriptSession(
             # Synchronous construction only: do not publish or transfer Graph
             # ownership before the factory completes its original handoff.
             value = cls(lifecycle_session=session)
+            if prepare_owned is not None:
+                prepare_owned(value)
             value._creation_factory = factory
             projected = value
 
@@ -430,10 +454,15 @@ class ProductTranscriptSession(
         if not catalog.index_path.exists():
             return
         try:
-            await catalog.upsert_summary(
-                self._get_session_index_summary(),
-                source_revision=revision,
+            changed = await settled_io(
+                catalog.stage_local_summary,
+                source_path=self.session_file,
+                header=self.header,
+                records=tuple(self.entries),
+                leaf_id=self.leaf_id,
             )
+            if not changed:
+                return
         except Exception:
             # The index is an auxiliary cache; the durable transcript already won.
             return
@@ -574,7 +603,20 @@ class ProductTranscriptSession(
         return self.session_file
 
     def get_cwd(self) -> str:
+        if self._hosted_workspace is not None:
+            return str(self._hosted_workspace.available_cwd())
         return self.cwd
+
+    def _bind_hosted_workspace(self, workspace: HostedWorkspace | None) -> None:
+        self._hosted_workspace = workspace
+
+    def package_product_workspace(self) -> Path:
+        if self._hosted_workspace is not None:
+            return self._hosted_workspace.anchor
+        return Path(self.get_cwd())
+
+    def legacy_plugin_workspace(self) -> Path | None:
+        return self._hosted_workspace.legacy_plugin_origin if self._hosted_workspace is not None else None
 
     def is_persisted(self) -> bool:
         return self.persist and self.session_file is not None and self.is_materialized
@@ -643,6 +685,15 @@ class ProductTranscriptSession(
         record_id = await self.append_conversation_name(name)
         await self.publish_index_summary()
         return record_id
+
+    async def import_copy(self, source_file: Path) -> Self:
+        """Create a sibling from client-provided bytes without replacing this writer."""
+        factory = self._creation_factory or self._factory_for_persistence(True)
+        return await type(self)._construct_product(factory, partial(
+            factory.import_copy, source_file, session_dir=self.session_dir, cwd=self.cwd, conversation_id=None,
+            binding_input=self._fork_binding_input(),
+            additional_header_metadata=self._fork_header_metadata(),
+        ))
 
     async def fork(self, leaf_id: str) -> Self:
         factory = self._creation_factory if self._creation_factory is not None else self._factory_for_persistence(self.persist)
@@ -912,6 +963,70 @@ class ProductTranscriptSession(
         query: SessionQuery | None = None,
     ) -> builtins.list[SessionSummary]:
         return find_all_indexed_agent_transcript_session_summaries(sessions_root, query)
+
+
+# Fixed application binding over the existing factory's sole resource authority.
+class _ApplicationProductTranscriptSession(
+    ProductTranscriptSession[BindingInputT, ProductBindingT],
+):
+    _application_factory: AgentTranscriptSessionFactory[BindingInputT, ProductBindingT]
+    _transient_factory: AgentTranscriptSessionFactory[BindingInputT, ProductBindingT]
+
+    @classmethod
+    def _bind_owned_factories(
+        cls,
+        factory: AgentTranscriptSessionFactory[BindingInputT, ProductBindingT],
+        *,
+        template: AgentTranscriptSessionFactory[BindingInputT, ProductBindingT],
+    ) -> type[Self]:
+        """Pair the application's Writer factory with its read-only transient binding."""
+        cls._transient_factory = template._for_read_only_transients()
+        cls._application_factory = factory
+        return cls
+
+    @classmethod
+    def _factory_for_persistence(
+        cls,
+        persist: bool,
+    ) -> AgentTranscriptSessionFactory[BindingInputT, ProductBindingT]:
+        # The runtime owns admission/cleanup; this class is only a binding.
+        factory = cls._application_factory
+        factory._accepting()
+        return factory if persist else cls._transient_factory
+
+    @classmethod
+    async def rename_session(
+        cls, session_file: str | Path, name: str | None
+    ) -> SessionSummary:
+        factory = cls._application_factory
+        factory._accepting()
+        context = factory._discover_owned_context(session_file)
+        async with factory._owned_source(context) as source:
+            manager = cls(lifecycle_session=source)
+            await manager.append_session_info(name)
+            return manager.get_session_summary()
+
+    @classmethod
+    async def delete_session(
+        cls,
+        session_file: str | Path,
+        *,
+        current_session_file: str | Path | None = None,
+        maintenance_owner: TranscriptDeletionOwner | None = None,
+    ) -> bool:
+        # Transcript deletion is writer-owned. Attachments remain recoverable
+        # for explicit maintenance, never deleted through a pathname fallback.
+        factory = cls._application_factory
+        if maintenance_owner is not None and maintenance_owner is not factory:
+            raise ValueError(
+                "application transcript maintenance belongs to its original factory"
+            )
+        return await factory.delete_transcript(
+            session_file, current_session_file=current_session_file
+        )
+
+    async def create_branched_session(self, leaf_id: str) -> Path | None:
+        raise ValueError("owned branching requires the Session-returning fork API")
 
 
 __all__ = ["ProductTranscriptSession"]

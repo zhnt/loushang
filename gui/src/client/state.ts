@@ -8,7 +8,7 @@ import type {
 } from "./model";
 import { liveSelectionKey } from "./sessionSelection";
 
-export type DockTab = "environment" | "tasks" | "agents" | "review";
+export type DockTab = "environment" | "tasks" | "agents" | "review" | "attachments";
 
 type SessionView = Pick<LocalState, "selectedTaskId" | "selectedAgentRunId" | "dockTab" | "dockOpen" | "taskListOpen" | "transcriptScrollTop">;
 
@@ -88,6 +88,7 @@ export type GuiAction =
   | { readonly type: "transcript.scrolled"; readonly sessionId: string; readonly scrollTop: number | null }
   | { readonly type: "snapshot.installed"; readonly snapshot: ClientSnapshot }
   | { readonly type: "session.selected"; readonly sessionId: string }
+  | { readonly type: "session.created"; readonly sessionId: string }
   | { readonly type: "workspace.toggled"; readonly workspaceId: string }
   | { readonly type: "activity.toggled"; readonly activityGroupId: string }
   | { readonly type: "task-list.toggled" }
@@ -98,7 +99,7 @@ export type GuiAction =
   | { readonly type: "quick-look.opened"; readonly documentId: string }
   | { readonly type: "quick-look.closed" }
   | {
-      readonly type: "draft.changed";
+      readonly type: "draft.changed" | "draft.restored";
       readonly sessionId: string;
       readonly value: string;
     }
@@ -154,7 +155,13 @@ export function guiReducer(state: GuiState, action: GuiAction): GuiState {
     case "connection.changed":
       return {
         ...state,
-        remote: { ...state.remote, connection: action.connection },
+        remote: {
+          ...state.remote,
+          connection: action.connection,
+          sessions: Object.fromEntries(Object.entries(state.remote.sessions).map(([id, session]) => [
+            id, session.pendingApprovals?.length ? { ...session, pendingApprovals: [] } : session,
+          ])),
+        },
         diagnostic: action.message,
       };
     case "transcript.scrolled":
@@ -164,18 +171,25 @@ export function guiReducer(state: GuiState, action: GuiAction): GuiState {
       return { ...state, local: { ...state.local, transcriptScrollTop: action.scrollTop === null ? null : Math.max(0, action.scrollTop) } };
     case "snapshot.installed":
       return installSnapshot(state, action.snapshot);
-    case "session.selected": {
+    case "session.selected":
+    case "session.created": {
       const session = state.remote.sessions[action.sessionId];
       if (!session) return state;
-      if (state.local.selectedSessionId === action.sessionId) return state;
+      const dockOpen = action.type === "session.created" ? false : undefined;
+      if (state.local.selectedSessionId === action.sessionId) {
+        return dockOpen === undefined || state.local.dockOpen === dockOpen ? state
+          : { ...state, local: { ...state.local, dockOpen } };
+      }
       const previous = state.local.selectedSessionId ? state.remote.sessions[state.local.selectedSessionId] : undefined;
       const views = { ...state.local.sessionViews };
       if (previous) views[viewKey(previous)] = sessionView(previous, state.local);
+      const view = sessionView(session, views[viewKey(session)]);
       return {
         ...state,
         local: {
           ...state.local,
-          ...sessionView(session, views[viewKey(session)]),
+          ...view,
+          dockOpen: dockOpen ?? view.dockOpen,
           sessionViews: views,
           selectedSessionId: action.sessionId,
           quickLookDocumentId: null,
@@ -243,12 +257,15 @@ export function guiReducer(state: GuiState, action: GuiAction): GuiState {
       };
     case "quick-look.closed":
       return { ...state, local: { ...state.local, quickLookDocumentId: null } };
+    case "draft.restored":
     case "draft.changed":
       return {
         ...state,
         local: {
           ...state.local,
-          drafts: { ...state.local.drafts, [action.sessionId]: action.value },
+          drafts: { ...state.local.drafts, [action.sessionId]: action.type === "draft.restored"
+            ? [action.value, state.local.drafts[action.sessionId]].filter(Boolean).join("\n\n")
+            : action.value },
         },
       };
     case "draft.submitted":
@@ -285,7 +302,12 @@ function installSnapshot(state: GuiState, snapshot: ClientSnapshot): GuiState {
     snapshot.sessions.map((session) => [session.id, session]),
   );
   const sessionIds = snapshot.sessions.map((session) => session.id);
-  const drafts = retainKeys(state.local.drafts, sessionIds, "");
+  const previousSource = state.remote.source;
+  const sameHost = previousSource.kind === "live" && snapshot.source.kind === "live"
+    && previousSource.connectionId === snapshot.source.connectionId;
+  const sameInstance = sameHost && previousSource.serviceInstanceId === snapshot.source.serviceInstanceId;
+  const drafts = sameInstance ? state.local.drafts
+    : retainKeys(previousSource.kind === "live" && snapshot.source.kind === "live" && !sameHost ? {} : state.local.drafts, sessionIds, "");
   const unread: Record<string, boolean> = { ...retainKeys(state.local.unread, sessionIds, false) };
   const expandedWorkspaces = Object.fromEntries(
     workspaceIds.map((workspaceId) => [
@@ -340,7 +362,7 @@ function installSnapshot(state: GuiState, snapshot: ClientSnapshot): GuiState {
     local: {
       ...state.local,
       ...(selectedSession ? sessionView(selectedSession, retainedViews[viewKey(selectedSession)]) : {}),
-      sessionViews: retainedViews,
+      sessionViews: sameInstance ? { ...views, ...retainedViews } : retainedViews,
       selectedSessionId,
       drafts,
       selectedDocuments,

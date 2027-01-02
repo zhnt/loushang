@@ -8,10 +8,10 @@
 - Authority: generated — Current package/import fact
 - Design status: not-applicable
 - Implementation status: not-applicable
-- Sources: `loushang.coding.arch`, `src/loushang/**/*.py`, `pyproject.toml`
+- Sources: `loushang.harness.tools.workspace.import_graph`, `src/loushang/**/*.py`, `pyproject.toml`
 
 This document records physical Python packages and source-observed import
-dependency edges classified by `coding.arch`.
+dependency edges classified by the Harness workspace import graph.
 It is not the semantic runtime sequence and
 does not make an observed dependency architecturally desirable. Intended
 and forbidden direction remains governed by architecture tests and accepted
@@ -41,26 +41,31 @@ graph TD
     PKG_METHOD["loushang.method"]
     PKG_ONTOLOGY["loushang.ontology"]
     PKG_PLUGIN["loushang.plugin"]
-    PKG_RESOURCE["loushang.resource"]
+    PKG_PPT["loushang.ppt"]
     PKG_TUI["loushang.tui"]
     PKG_WORK["loushang.work"]
 
     PKG_AGENT --> PKG_AI
     PKG_AGENT --> PKG_FOUNDATION
     PKG_AI --> PKG_FOUNDATION
+    PKG_APPHOST --> PKG_AGENT
+    PKG_APPHOST --> PKG_AI
     PKG_APPHOST --> PKG_APPSERVER
     PKG_APPHOST --> PKG_APPSERVICE
     PKG_APPHOST --> PKG_FOUNDATION
     PKG_APPHOST --> PKG_HARNESS
+    PKG_APPHOST --> PKG_HARNESSWORK
     PKG_APPHOST --> PKG_HOSTING
+    PKG_APPHOST --> PKG_METHOD
+    PKG_APPSERVER --> PKG_FOUNDATION
     PKG_APPSERVICE --> PKG_APPSERVER
+    PKG_APPSERVICE --> PKG_FOUNDATION
     PKG_CHANNEL --> PKG_FOUNDATION
     PKG_CHANNEL --> PKG_HARNESS
     PKG_CHANNEL --> PKG_HARNESSWORK
     PKG_CODING --> PKG_AGENT
     PKG_CODING --> PKG_AI
     PKG_CODING --> PKG_APPHOST
-    PKG_CODING --> PKG_APPSERVER
     PKG_CODING --> PKG_APPSERVICE
     PKG_CODING --> PKG_CHANNEL
     PKG_CODING --> PKG_FOUNDATION
@@ -75,19 +80,20 @@ graph TD
     PKG_HARNESS --> PKG_AI
     PKG_HARNESS --> PKG_FOUNDATION
     PKG_HARNESS --> PKG_HOSTING
+    PKG_HARNESS --> PKG_PLUGIN
     PKG_HARNESSTUI --> PKG_AGENT
     PKG_HARNESSTUI --> PKG_APPSERVER
     PKG_HARNESSTUI --> PKG_FOUNDATION
     PKG_HARNESSTUI --> PKG_HARNESS
     PKG_HARNESSTUI --> PKG_TUI
     PKG_HARNESSWORK --> PKG_AGENT
-    PKG_HARNESSWORK --> PKG_AI
     PKG_HARNESSWORK --> PKG_FOUNDATION
     PKG_HARNESSWORK --> PKG_HARNESS
+    PKG_HOSTING --> PKG_FOUNDATION
     PKG_METHOD --> PKG_HARNESS
     PKG_ONTOLOGY --> PKG_FOUNDATION
-    PKG_PLUGIN --> PKG_HARNESS
-    PKG_RESOURCE --> PKG_HARNESS
+    PKG_PPT --> PKG_APPSERVER
+    PKG_PPT --> PKG_HARNESS
     PKG_TUI --> PKG_FOUNDATION
     PKG_WORK --> PKG_HARNESSWORK
 ```
@@ -98,20 +104,20 @@ graph TD
 | --- | --- |
 | `loushang.agent` | `loushang.ai`, `loushang.foundation` |
 | `loushang.ai` | `loushang.foundation` |
-| `loushang.apphost` | `loushang.appserver`, `loushang.appservice`, `loushang.foundation`, `loushang.harness`, `loushang.hosting` |
-| `loushang.appserver` | None |
-| `loushang.appservice` | `loushang.appserver` |
+| `loushang.apphost` | `loushang.agent`, `loushang.ai`, `loushang.appserver`, `loushang.appservice`, `loushang.foundation`, `loushang.harness`, `loushang.harnesswork`, `loushang.hosting`, `loushang.method` |
+| `loushang.appserver` | `loushang.foundation` |
+| `loushang.appservice` | `loushang.appserver`, `loushang.foundation` |
 | `loushang.channel` | `loushang.foundation`, `loushang.harness`, `loushang.harnesswork` |
-| `loushang.coding` | `loushang.agent`, `loushang.ai`, `loushang.apphost`, `loushang.appserver`, `loushang.appservice`, `loushang.channel`, `loushang.foundation`, `loushang.harness`, `loushang.harnesstui`, `loushang.harnesswork`, `loushang.hosting`, `loushang.method`, `loushang.plugin`, `loushang.tui` |
+| `loushang.coding` | `loushang.agent`, `loushang.ai`, `loushang.apphost`, `loushang.appservice`, `loushang.channel`, `loushang.foundation`, `loushang.harness`, `loushang.harnesstui`, `loushang.harnesswork`, `loushang.hosting`, `loushang.method`, `loushang.plugin`, `loushang.tui` |
 | `loushang.foundation` | None |
-| `loushang.harness` | `loushang.agent`, `loushang.ai`, `loushang.foundation`, `loushang.hosting` |
+| `loushang.harness` | `loushang.agent`, `loushang.ai`, `loushang.foundation`, `loushang.hosting`, `loushang.plugin` |
 | `loushang.harnesstui` | `loushang.agent`, `loushang.appserver`, `loushang.foundation`, `loushang.harness`, `loushang.tui` |
-| `loushang.harnesswork` | `loushang.agent`, `loushang.ai`, `loushang.foundation`, `loushang.harness` |
-| `loushang.hosting` | None |
+| `loushang.harnesswork` | `loushang.agent`, `loushang.foundation`, `loushang.harness` |
+| `loushang.hosting` | `loushang.foundation` |
 | `loushang.method` | `loushang.harness` |
 | `loushang.ontology` | `loushang.foundation` |
-| `loushang.plugin` | `loushang.harness` |
-| `loushang.resource` | `loushang.harness` |
+| `loushang.plugin` | None |
+| `loushang.ppt` | `loushang.appserver`, `loushang.harness` |
 | `loushang.tui` | `loushang.foundation` |
 | `loushang.work` | `loushang.harnesswork` |
 
@@ -121,16 +127,16 @@ graph TD
 | --- | --- |
 | `lmux` | `loushang.coding.cli.lmux:main` |
 | `loushang` | `loushang.coding.cli.__main__:main` |
-| `loushang-coding-extension` | `loushang.coding.extension_author:main` |
-| `loushang-coding-plugin-smoke` | `loushang.coding.plugin_author_smoke:main` |
-| `loushang-coding-plugin-status` | `loushang.coding.plugin_support_status:main` |
+| `loushang-coding-extension` | `loushang.coding.authoring.extension:main` |
+| `loushang-coding-plugin-smoke` | `loushang.coding.authoring.plugin_smoke:main` |
+| `loushang-coding-plugin-status` | `loushang.coding.plugin_manager.support_status:main` |
 | `loushang-hosted` | `loushang.coding.cli.hosted:main` |
 | `loushang-hosted-tui` | `loushang.coding.cli.hosted_client:main` |
 | `loushang-mux` | `loushang.coding.cli.mux:main` |
 | `loushang-package-cutover` | `loushang.coding.cli.package_cutover:main` |
 | `loushang-package-gc` | `loushang.coding.cli.package_gc:main` |
 | `loushang-package-repair` | `loushang.coding.cli.package_repair:main` |
-| `loushang-plugin` | `loushang.plugin.__main__:main` |
+| `loushang-plugin` | `loushang.coding.authoring.plugin_cli:main` |
 | `loushang-plugin-private-data` | `loushang.coding.cli.plugin_private_data:main` |
 | `loushang-tui` | `loushang.coding.ui.cli:main` |
 | `loushang-worker-native` | `loushang.coding.cli.package_worker_native:main` |

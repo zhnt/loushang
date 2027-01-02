@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
-from typing import cast
+from typing import TypeVar, cast
 
 from loushang.agent.types import AgentMessage
 from loushang.ai.types import (
@@ -20,6 +20,7 @@ from loushang.harness.context.conversation import (
     ConversationPreviousSummary,
     ConversationRecordPorts,
 )
+from loushang.harness.conversation import BranchMode, ConversationRepository
 from loushang.harness.conversation.jsonl_codec import (
     ConversationPayloadCodec,
     ConversationPayloadCodecRegistry,
@@ -32,6 +33,7 @@ from loushang.harness.conversation.replay import (
 )
 from loushang.harness.conversation.types import (
     CommandExecutionRecord,
+    ConversationHeader,
     ConversationRecord,
     OpaquePayload,
 )
@@ -79,6 +81,27 @@ from loushang.harness.transcript.types import (
     ThinkingSelectionSnapshot,
     application_message_content_blocks,
 )
+
+_TranscriptHeaderT = TypeVar("_TranscriptHeaderT", bound=ConversationHeader | None)
+
+
+def create_transcript_branch_repository(
+    *,
+    header: _TranscriptHeaderT,
+    records: Sequence[AgentTranscriptRecord],
+    mode: BranchMode,
+    leaf_id: str | None = None,
+) -> ConversationRepository[_TranscriptHeaderT, AgentTranscriptRecord]:
+    """Build the native parent-linked repository with an explicit integrity mode."""
+    return ConversationRepository.create(
+        header=header,
+        records=records,
+        record_id=lambda record: record.record_id,
+        parent_id=lambda record: record.parent_id,
+        mode=mode,
+        leaf_id=leaf_id,
+    )
+
 
 ContextProjector = Callable[[AgentTranscriptRecord], AgentMessage | None]
 StateReducer = Callable[
@@ -604,7 +627,24 @@ def _replace_message_images(message: Message, *, placeholder: TextPart) -> Messa
     return replace(message, content=filtered)
 
 
-def _payload_as_agent_message(record: AgentTranscriptRecord) -> AgentMessage:
+RESTORE_RECEIPT = "session.restore.v1"
+
+
+def is_restore_receipt(record: AgentTranscriptRecord) -> bool:
+    """Only the tagged command receipt is non-conversational, never a plain user prompt."""
+    message = record.payload
+    return (
+        record.metadata.get(RESTORE_RECEIPT) is True and isinstance(message, UserMessage)
+        and (message.content == "/restore" or (
+            isinstance(message.content, list) and len(message.content) == 1
+            and getattr(message.content[0], "text", None) == "/restore"
+        ))
+    )
+
+
+def _payload_as_agent_message(record: AgentTranscriptRecord) -> AgentMessage | None:
+    if is_restore_receipt(record):
+        return None
     return cast(AgentMessage, record.payload)
 
 

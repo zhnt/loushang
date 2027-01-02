@@ -4,18 +4,23 @@ from __future__ import annotations
 
 import pytest
 
-from loushang.coding.package_product_worker_history_checkpoint import (
+from loushang.harness.package_product._linux_worker_history import (
     CodingWorkerHistoryCheckpointV1,
 )
-from loushang.coding.package_product_worker_history_segments import (
-    CodingWorkerSegmentedHistoryV1,
-)
-from loushang.coding.package_product_worker_history_stream_snapshot import (
+from loushang.harness.package_product._posix_worker_snapshots import (
     CODING_WORKER_HISTORY_STREAM_STEMS,
     CodingWorkerHistoryStreamSnapshotV1,
 )
-from loushang.coding.package_product_worker_receipt import (
-    CodingWorkerProductReceiptOwner,
+from loushang.harness.worker._segmented_history import (
+    CodingWorkerSegmentedHistoryV1,
+)
+from loushang.harness.worker.history._checkpoint_history import (
+    _CODING_CHECKPOINT_HISTORY as _CHECKPOINT_HISTORY,
+)
+from loushang.harness.worker.history._receipt_store import (
+    assert_checkpoint_fingerprint_fresh,
+)
+from loushang.harness.worker.history._receipts import (
     CodingWorkerReceiptError,
 )
 
@@ -52,8 +57,12 @@ def test_receipt_checkpoint_source_requires_exact_old_bytes() -> None:
         manifest=None, segments=(original + appended,)
     )
     assert (
-        CodingWorkerProductReceiptOwner._assert_checkpoint_source(
-            (checkpoint,), history
+        _CHECKPOINT_HISTORY.verify_source_revision(
+            (checkpoint,),
+            history,
+            stream_index=1,
+            error_type=CodingWorkerReceiptError,
+            code="coding_worker_receipt_checkpoint_source_changed",
         )
         == 1
     )
@@ -63,13 +72,17 @@ def test_receipt_checkpoint_source_requires_exact_old_bytes() -> None:
         segments=(b'{"journalRevision":9}\n' + appended,),
     )
     with pytest.raises(CodingWorkerReceiptError) as changed:
-        CodingWorkerProductReceiptOwner._assert_checkpoint_source(
-            (checkpoint,), rewritten
+        _CHECKPOINT_HISTORY.verify_source_revision(
+            (checkpoint,),
+            rewritten,
+            stream_index=1,
+            error_type=CodingWorkerReceiptError,
+            code="coding_worker_receipt_checkpoint_source_changed",
         )
     assert changed.value.code == "coding_worker_receipt_checkpoint_source_changed"
 
     with pytest.raises(CodingWorkerReceiptError) as retired:
-        CodingWorkerProductReceiptOwner._assert_checkpoint_fingerprint_fresh(
-            (checkpoint,), "b" * 64
+        assert_checkpoint_fingerprint_fresh(
+            (checkpoint,), "b" * 64, error_type=CodingWorkerReceiptError
         )
     assert retired.value.code == "coding_worker_receipt_fingerprint_retired"

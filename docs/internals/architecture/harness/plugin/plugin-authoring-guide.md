@@ -52,6 +52,318 @@ same-process path. The old raw `--extension`/`-e` CLI arguments are removed;
 use native discovery. A declared executable Extension in a Wheel does not
 inherit this native route's Product admission.
 
+## Publish a signed local release in one build
+
+Install the current host package to pick up the updated
+`loushang-plugin` console entry. Run `loushang-plugin --help` for the
+offline and signed release tools. The SDK and `python -m loushang.plugin`
+retain their original offline commands. The standalone signing module
+below remains supported.
+
+1. Generate the key once with
+   `loushang-plugin keygen ~/.team-key.pem --json`. Keep the file private,
+   outside the workspace and publication directory. Share only the public
+   key and verify its ID independently. Configure publisher trust on the
+   author machine as described below before releasing.
+2. Create an editable project with
+   `loushang-plugin init ./toolkit --template bundle --version 1.0`.
+   Edit the Markdown. For individual resources choose skill or prompt.
+3. Run the following commands with unused output directories.
+
+```sh
+loushang-plugin release ./toolkit ./snapshot --key-file ~/.team-key.pem --publisher team --json
+loushang-plugin verify ./snapshot/toolkit-1.0-py3-none-any.whl --json
+loushang-plugin publish ./combined ./snapshot/toolkit-1.0-py3-none-any.whl --json
+```
+
+Release builds once, checks actual use in a disposable offline Product,
+then signs and verifies that exact Wheel during local publication.
+Verify checks the artifact and signature. Publish accepts up to 32 signed
+Wheels and their adjacent proofs, including output from release. To sign
+an existing checked Wheel use
+`loushang-plugin sign ~/.team-key.pem team FILE.whl --json`. Signing alone
+does not establish trust. Every consumer selects its own publisher policy.
+Deploy a complete directory separately. These commands never upload it.
+
+The five additional verbs accept `--json`. Valid requests produce one
+schemaVersion 1 report with command and status. A successful keygen gives
+publicKey and kid. Artifact reports give evidence and an artifacts array
+with pluginId, version and sha256. Exit 0 means success. Exit 1 gives a
+failedStage and hint. Exit 2 indicates invalid syntax. After a failure,
+inspect any partial destination. The publication point is index.json,
+which may already be present after late cleanup errors. Do not deploy
+partial results. Retry with a new directory.
+
+## Sign a release and choose trusted publishers
+
+Use the POSIX host installation with the locked dependencies. Keep the
+author key on a protected author machine. Generate it once in a private
+directory outside your workspace. The exclusive file is unencrypted
+PKCS8 PEM with mode 0600. Back it up securely and keep it out of the
+repository, snapshots, shell arguments that contain key text and logs.
+
+```sh
+python -m loushang.coding.authoring.plugin_sign keygen ~/.team-key.pem
+loushang-plugin init ./toolkit --template bundle --version 1.0
+# Edit the documents, then build once and keep the verified release.
+loushang-plugin check ./toolkit --output-dir ./dist --json
+python -m loushang.coding.authoring.plugin_sign sign ~/.team-key.pem team ./dist/toolkit-1.0-py3-none-any.whl
+```
+
+Distribute the public key through a separately authenticated channel.
+Confirm the printed kid (SHA256 of the raw public key). Signing writes
+a detached compact JWS at the Wheel path with `.jws` appended. Send
+both files together for local use. The Wheel bytes stay unchanged.
+Releases bind the publisher name, plugin ID, exact version and SHA256
+using [JWS](https://www.rfc-editor.org/rfc/rfc7515) and
+[Ed25519](https://www.rfc-editor.org/rfc/rfc9864).
+
+On publishing and consuming accounts, atomically install a private
+0600 regular file at `~/.loushang-plugin-trust.json`. Replace the example
+publicKey with the 64 lowercase hexadecimal characters from keygen. Set
+a real validity interval in UTC epoch seconds. This example permits
+unsigned local releases for one pre-existing Theme.
+
+```json
+{
+  "schemaVersion": 1,
+  "plugins": {"toolkit": "team"},
+  "unsignedLocal": ["oldtheme"],
+  "keys": [{
+    "publisher": "team",
+    "publicKey": "REPLACE_WITH_PUBLIC_KEY",
+    "notBefore": 1767225600,
+    "expires": 1798761600,
+    "revoked": false
+  }]
+}
+```
+
+Check the release from the terminal with
+`/plugins verify ./dist/toolkit-1.0-py3-none-any.whl`. This checks local
+bytes and user policy. Product checks workspace history separately on
+submission. Use the normal browse, apply and enable commands. Inspect
+`/plugins rollbacks toolkit` for current and historical eligibility.
+A key must be valid at the time of each decision. To rotate, distribute
+a second key for the same publisher before issuing a new version. Keep
+the first key valid for planned rollbacks or revoke it immediately if
+compromised. Set revoked to true on every account. Revocation, expiry
+or removal blocks new use of every release signed with that key. Running
+Sessions retain their pins. Close them to retire old content.
+
+### Migration and recovery
+
+- Back up host and state together before migration. Older hosts can
+  reject signed source records. Keep both at compatible versions.
+- Without policy, pre-existing local unsigned data and older captured
+  6A records remain usable. Install policy before first use to prevent
+  acceptance of unsigned copies. With policy, explicitly list allowed
+  unsigned local IDs, including Themes. Missing proof for a managed ID
+  gives signature_required. A supplied invalid proof always fails.
+- A signed capture permanently closes unsigned admission for that ID
+  in the Product catalog. Even if an update subsequently fails, an
+  earlier unsigned version can remain Desired while absent from a fresh
+  Session. Publish a new authorized signed version to recover. Preserve
+  an eligible signed rollback target. Avoid editing the catalog.
+- invalid_policy means check permissions, schema and key uniqueness.
+  For release_identity_mismatch or invalid_signature, reacquire the
+  complete release and verify the publisher. For untrusted_key,
+  revoked_key or expired_key, check current provisioning and obtain
+  another authorized release. A disabled plugin needs fresh permission
+  to enable. Removal and cleanup remain available.
+- An already accepted operation can finish after revocation. Check its
+  operation ID before retrying. Fresh selection still uses current policy.
+  Unaccepted repairs require authorization. Offline decisions rely on
+  the local clock and operator-provisioned keys. No transparency log,
+  freshness guarantee, content safety audit or remote revocation feed.
+
+## Distribute through a team HTTPS repository
+
+Use separate POSIX workspaces. In the author workspace, keep the signed
+output and adjacent .jws file from the preceding steps. Configure the
+trusted publisher on both accounts. Then create a new static snapshot.
+
+```text
+/plugins publish ./release-1 ./dist/toolkit-1.0-py3-none-any.whl
+```
+
+Supply up to 32 Wheel paths. Use a private staging parent you control.
+Each copied Wheel passes inert inspection. The version 2 index embeds
+each verified proof. Mixed signed and unsigned files are refused.
+Unsigned snapshots are version 1 for legacy readers only. Current remote
+commands can list them but refuse installation before downloading bytes. Only a complete directory
+has `index.json`. Discard incomplete output and retry in a new directory.
+Deploy the complete snapshot with your existing HTTPS hosting tools,
+grant the service read access and switch the served route as a unit.
+Serve exact files with Content-Length and no redirects or compression.
+
+In each consumer account create `~/.loushang-plugin-repositories.json`
+outside source control with owner-only permissions (0600). Configure
+up to eight names. For example, a public read endpoint can use
+
+```json
+{"team":{"url":"https://plugins.example.org/releases"}}
+```
+
+Use a lowercase DNS hostname with no trailing slash on the base URL.
+For restricted access add a `token` string to that endpoint object
+in the private file. Use a scoped read-only bearer credential. Keep
+secrets out of the URL, commands, logs and repository. Environment
+proxies and redirects are disabled. Only configure servers you intend
+to contact. The command uses the standard HTTPX certificate authorities.
+
+```text
+/plugins remotes
+/plugins remote team
+/plugins remote-apply install team PIN SHA256
+/plugins enable toolkit
+```
+
+Copy the index pin and the chosen digest from the report. Use update
+in place of install for an installed package. Requery if the index or
+base URL changes. Each request permits 15 seconds with 5 seconds of
+inactivity, 256 KiB for the index and 2 MiB for a Wheel. Only explicit
+remote queries and submissions connect. Local check-updates stays offline.
+TLS authenticates the server. Signed statements bind release identity
+and bytes. The server can still withhold or replay valid releases.
+Resource names in listings are claims until the Wheel is inspected.
+
+If access fails, check endpoint settings and permissions. On interruption
+check /plugins list and the operation before retrying from the same base.
+A same-named file previously captured from another path may be refused
+even with the same digest. Removing an endpoint leaves installed releases
+and retained rollback intact. If interrupted staging blocks a retry, while
+idle check the private `~/.loushang-plugin-stage` directory and move
+aside only confirmed abandoned transfers. Product holds its own copies.
+
+## Release several commands together
+
+On POSIX, create the editable project and review its four Markdown files.
+
+```text
+loushang-plugin init ./toolkit --template bundle --version 1.0
+loushang-plugin check ./toolkit --output-dir ./dist --json
+```
+
+In `loushang-plugin.json`, schemaVersion 2 accepts 2 to 8 resources.
+Each entry has a kind (`skill` or `prompt`) and a unique name within
+that kind (`resourceName`, lowercase ASCII kebab case up to 64 characters).
+Keep each Skill at `skills/<name>/SKILL.md` and each Prompt at
+`prompts/<name>.md`. Match frontmatter names to the project. Only declared
+documents are packaged. The expanded tree must fit in 1 MiB. Check the
+per-item results in `resources` and correct the first failure before export.
+A failure withholds the entire Wheel. Leave single-resource projects on v1.
+
+Use `/plugins browse ./dist`, apply the displayed file and digest, then
+`/plugins enable toolkit`. Open a fresh Coding Session. Try both
+`/skill:toolkit-review` and `/toolkit-review example`, then the corresponding
+plan commands. If a command collides with another enabled package, disable
+the conflicting package or rename the item and release a new version.
+Recheck command availability alongside native resources. Changing version,
+disabling and rolling back affect every command in the package together.
+Running Sessions keep their selected release. Before returning to an older
+host, switch to a compatible single-resource version while still on this host.
+
+## Verify a single resource project
+
+```sh
+loushang-plugin init ./reviewpack --template skill --resource-name review
+# Edit reviewpack/skills/review/SKILL.md
+loushang-plugin check ./reviewpack --output-dir ./dist
+loushang-plugin init ./rewritepack --template prompt --resource-name rewrite
+# Edit rewritepack/prompts/rewrite.md
+loushang-plugin check ./rewritepack --json
+```
+
+The optional `--plugin-id` defaults to the directory name, the resource name
+defaults to that ID and `--version` defaults to 1. Use a fresh directory.
+To opt an existing Skill scaffold into check, add `loushang-plugin.json`
+with exactly these fields and adjust them to match your resource.
+
+```json
+{"schemaVersion":1,"pluginId":"reviewpack","version":"1","kind":"skill","resourceName":"review"}
+```
+
+Only the matching `skills/NAME/SKILL.md` or `prompts/NAME.md` is packaged.
+Use regular UTF-8 files and real directories. Metadata is limited to 16 KiB.
+The 1 MiB extracted tree budget includes generated files as well as Markdown.
+The author owns the local source and destination directories. Avoid
+concurrent edits. The command never runs a project-supplied executable.
+
+Install Coding in the same Python environment. The disposable POSIX check
+uses isolated Python with a 180-second smoke timeout and an offline model.
+A passing result proves prepared input only in that workspace. Check the
+target separately. By default temporary bytes are discarded. Explicit export
+uses the exact verified bytes and refuses to overwrite. To keep a revised
+build, increment the version in the metadata or choose a fresh output directory.
+
+The version 1 JSON report contains `stages`, `artifactSha256`, `artifactPath`,
+`failedStage`, `errorCode`, `hint` and `cleanupFailed`. Exit zero indicates
+success. On failure start with the first reported stage. A verification failure
+means Product evidence was unavailable or inconsistent. A verification pass
+can accompany a Product refusal. Later stages stay `not_checked`. For a
+selection failure inspect the resource name and frontmatter. For a use failure
+check the document body and Prompt expansion. If cleanup failed, inspect
+temporary storage before retrying. A failed export may leave a partial file.
+
+## Share a verified Wheel with a workspace
+
+Give the recipient the exported Wheel and its SHA-256 through a channel
+they can verify independently. A digest copied from an untrusted directory
+only detects subsequent changes. In a local Coding terminal on POSIX, use
+a trusted directory or mounted share. Quote paths containing spaces.
+
+```text
+/plugins browse "/mnt/team releases"
+/plugins source-add team "/mnt/team releases"
+/plugins sources
+/plugins browse-source team
+/plugins check-updates
+/plugins apply install "/mnt/team releases/reviewpack-1-py3-none-any.whl" SHA256
+/plugins enable reviewpack
+```
+
+Replace SHA256 with the full lowercase digest. Open a new Session and try
+`/skill:review` or `/review change` as appropriate. For an upgrade, check again
+and use `apply update` with the new file and digest. Old Sessions retain
+their selections. Check `/plugins info reviewpack` and the operation ID on
+failure before retrying. Existing install and update commands still take
+an unpinned path. Product writes require a fenced POSIX workspace.
+
+Discovery inspects direct children only. It stops after 512 entries per
+directory or 64 Wheels per request. An incomplete result can hide updates.
+Narrow the directory or reconnect a missing share and recheck. Resolve
+conflicting archives with the author before choosing. A changed file
+requires a new check. Use `/plugins source-remove team` even when offline.
+Removing the name leaves installed packages and shared files intact.
+The optional workspace file `.loushang/plugin-sources.json` holds up to
+eight named directories. Restore a damaged file from a known good copy.
+Explicit browse and existing commands remain independent of this file.
+
+## Return to a retained release
+
+In a fenced POSIX workspace, run `/plugins rollbacks reviewpack`. Check
+the current selection, the target version and its full archive digest.
+Copy the printed `/plugins rollback reviewpack TOKEN` command for that
+release. Use `/plugins versions reviewpack` for instance and lease evidence.
+The original author directory can be offline.
+
+A listing shows the latest 32 distinct historical choices. It can include
+unavailable entries. The token binds the observed inventory revision and
+a specific committed release. After any change, list again. Only retained,
+self-contained data Wheels with current Product evidence qualify. The
+operation rechecks the physical root and runs normal update admission.
+Cleaned, reserved, unsupported or unverified versions cannot be restored
+this way. Running Sessions keep their choices. Verify the effective enabled
+version in a fresh Session and try the actual resource.
+
+If an update stops, check `/plugins doctor reviewpack` and
+`/plugins explain OPERATION_ID` in the original workspace. Follow the
+reported repair action before another change. Check the selection again
+after repair. A missing response alone does not establish whether the
+operation committed. If the failure occurred before an operation started,
+correct the source or selection and repeat the read before retrying.
+
 ## Short Skill/Prompt Author Journey
 
 For a reusable document-only Resource, scaffold source, edit the Markdown,
@@ -769,6 +1081,63 @@ and Product handoff evidence by Package operation ID. It reports the joined
 status and missing owner evidence as a partial read; it does not repair A2 or
 claim that a new Session selected the result.
 
+### Inspect and change a local data Wheel
+
+In an idle local Coding Session, enter `/plugins help` to see the commands.
+Use `/plugins info ID` for the Desired selection, version and content digest.
+Use `/plugins versions ID` for the same selection and up to eight observed
+instances with their lease counts. Missing instance evidence appears as
+unknown. The selected version can differ from what this Session is using.
+
+Use `/plugins list` or `/plugins info ID` to compare the workspace package
+with the current Session. The comparison includes content, dependency lock
+and source identity. A rebuild with the same version can show
+`Update pending`. `Still pinned` after disabling or removing a Plugin
+records the Session's selection only. Execution remains subject to policy.
+An incomplete legacy or deferred selection may show `Unknown`.
+Use `/plugins manage` for a searchable full-screen list or a plain summary.
+Choosing an action prepares an editable command. Review it before submitting.
+
+Use `/plugins doctor [ID]` to check the first eight rows or focus on one ID.
+Session declarations come from the held package, which may be older than
+the workspace selection. A lease alone cannot provide a declaration list.
+The report preserves this uncertainty and does not activate a deferred slot.
+
+For a local Skill or Prompt, use `/plugins inspect PATH.whl` before changing
+the workspace. The read-only author profile rejects extras and distribution
+dependencies. Compare the archive digest with your build output. The package
+content digest in info covers different data. The diff compares contribution
+IDs, kinds and resource labels against the Session. An unchanged label can
+hide a changed body. Potential name conflicts omit aliases, native resources
+and unobserved packages. Product policy and actual use remain unchecked.
+Other profiles, including Theme and Worker, are outside this inspection route.
+
+In an already fenced POSIX workspace, use a validated local data Wheel.
+Quote paths with spaces. Relative paths start at the Session workspace.
+For example, with two builds of a Plugin named `reviewpack`, run these
+commands individually, checking each result before continuing.
+
+```text
+/plugins install "my wheels/reviewpack-1-py3-none-any.whl"
+/plugins info reviewpack
+/plugins enable reviewpack
+/plugins update "my wheels/reviewpack-2-py3-none-any.whl"
+/plugins versions reviewpack
+```
+
+The Wheel identifies the Plugin. Update requires the file and never
+searches a registry. The running Session stays pinned. In a saved local conversation,
+use `/reload session` when idle to reopen the same history. Alternatively,
+exit and use `loushang --resume <session-id-or-path>`
+on a compatible saved conversation. This opens a new runtime under
+current policy. Call the Skill again to use its newly selected content.
+You can also start a fresh conversation.
+
+If a command is interrupted or fails, inspect `/plugins list` and use
+`/plugins explain OPERATION_ID` when available before retrying.
+Source capture or a Desired
+change may have persisted. These commands never migrate an old workspace.
+
 ## Local Management SDK
 
 The local Coding management SDK is separate from the Plugin author SDK. It
@@ -861,6 +1230,12 @@ file collisions before writing, and returns inert validation diagnostics. It
 does not make the generic package Product-compatible; use the Coding data wheel
 recipe for that narrower installed artifact route.
 
+Resolve each declaration, Definition, Worker entry and Resource from the
+directory containing `plugin.json`. A nested `packageRoot` does not move
+these paths. Declare actions on the exact Skill that supplies
+`actions.json`. A sibling Skill cannot supply that file on its behalf.
+Composite data Wheels require both `manifestVersion` and `engine`.
+
 `SKILL.md` remains the Resource identity; the generated `actions.json` is only
 its managed-action sidecar. Environment literals have an author-enforced
 non-secret precondition—validation does not classify arbitrary strings or
@@ -896,3 +1271,82 @@ loushang-plugin conformance ./my-plugin --approve-execution
 The conformance command executes package Python. Use it only for code you
 trust. It is not activation Approval, containment, or a substitute for the
 runtime Plugin lifecycle.
+
+## Reproduce a project environment
+
+In a local Coding terminal, choose the exact release files for the team.
+For a signed repository named team, run the following in a clean author
+workspace with a configured publisher policy.
+
+```text
+/plugins project export remote team dist/notes-1-py3-none-any.whl dist/review-2-py3-none-any.whl
+```
+
+For a folder use `project export local team` followed by the Wheel paths.
+Use the actual canonical filenames from the verification reports. Quote
+paths containing spaces. Export defaults to enabled. Review the ID, source
+alias and enabled flag in `.loushang/plugins.toml`, then review version,
+SHA256, publisher and resource claims in `.loushang/plugins.lock`. A null
+publisher identifies unsigned local input under existing user policy.
+Project data cannot authorize a publisher or grant a permission.
+
+Commit only these two files together. If the project ignores .loushang,
+use `git add -f -- .loushang/plugins.toml .loushang/plugins.lock` after
+review. Keep the local registry, endpoints, keys and trust policy private.
+Export never overwrites. For a revision, export in a clean workspace and
+replace both tracked files. Restore both after an interrupted export.
+
+In a separate fenced POSIX consumer workspace, configure your own trust
+policy and the named repository, or use `/plugins source-add team DIR`
+for the local variant. Verify the directory mapping independently before
+planning. For the signed repository review the endpoint with
+`/plugins remotes`. The following commands run only when requested.
+
+```text
+/plugins project status
+/plugins project plan
+/plugins project sync SHA256
+```
+
+Status reads local project and Product state offline. Plan can contact
+named remote repositories for pending releases. Read the full diff
+and copy the exact sync command from the report. Sync checks the plan
+again and verifies every pending artifact before the first change.
+A stale confirmation requires a new plan. An already matching environment
+needs no source access. Other installations remain untouched. To downgrade,
+review `/plugins rollbacks ID` independently. A retained filename with a
+different recorded source or proof may require a new release.
+
+Each installation, update, enable and disable is a separate operation.
+A failure can leave earlier steps committed. Even a signed capture before
+installation can bar unsigned rollback. Check the listed operation with
+`/plugins explain OPERATION_ID`, follow the indicated repair command when
+applicable, inspect private staging if cleanup failed, then plan again.
+A saved conversation retains its selection. Use `/reload session` when
+idle or start a fresh Session and try the actual commands. Use
+`/plugins doctor ID` to investigate unresolved conflicts.
+
+## Explain differences in the management center
+
+Run `/plugins manage` to open the local browser. Filter for **Team
+overview** or open a plugin and select **Team details**. Enter prepares
+an editable command. Review and submit it separately. The same commands
+work directly in a local Coding terminal.
+
+| Command | What to check |
+| --- | --- |
+| `/plugins manage overview` | Compare named sources, project claims, Desired selection and held versions offline. If the summary omits an ID, open its detail directly. |
+| `/plugins manage detail toolkit` | Compare claimed, inspected and held contributions. Only this view inspects the selected trusted Wheel. A missing Wheel or rejected trust leaves its contents unverified. |
+| `/plugins browse-source team` or `/plugins remote team` | Inspect local candidates or explicitly contact the named remote for releases and trust evidence. A source alias alone proves no origin. |
+| `/plugins project plan` | Review intended changes. Use the exact sync command from a fresh plan. |
+| `/plugins doctor toolkit` and `/plugins versions toolkit` | Check selection, unknown evidence, pending work and instances. Use explain with the operation ID before repair. |
+| `/plugins rollbacks toolkit` | Review eligible earlier releases. Confirm with the displayed rollback command after checking retention and trust. A rollback may leave the project and local state different. |
+
+A matching selection alone cannot prove a command ran. A disabled
+installation needs explicit enablement before new selection. A rejected
+publisher requires a policy or release decision, never a grant from
+project data. An updated installation or rollback leaves a running
+Session on the version it holds. In an idle saved conversation use
+`/reload session` to re-evaluate, or open a new Session. Verify the actual
+Skill or Prompt with its own command. On an older unfenced workspace
+continue using existing commands when team evidence is unavailable.

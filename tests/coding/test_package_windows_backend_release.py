@@ -12,7 +12,7 @@ from importlib.metadata import version
 
 import pytest
 
-from loushang.coding.package_product_worker_windows_backend_release import (
+from loushang.harness.package_product._coding_worker_windows_backend_release import (
     inspect_coding_windows_worker_backend_candidate,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.wheel import (
@@ -26,8 +26,8 @@ _MODULES = (
     "loushang/hosting/runtime.py",
     "loushang/harness/worker/_native_profile_bridge.py",
     "loushang/harness/worker/product_activation.py",
-    "loushang/coding/package_product_worker_windows_provisioning.py",
-    "loushang/coding/package_product_worker_windows_provisioning_journal.py",
+    "loushang/harness/package_product/_coding_windows_worker_retirement.py",
+    "loushang/harness/worker/_windows_provisioning_journal.py",
 )
 
 
@@ -89,7 +89,9 @@ def test_backend_candidate_binds_wheel_and_python_images_without_approval() -> N
 def test_backend_candidate_refuses_missing_code_and_changed_record() -> None:
     with pytest.raises(ValueError, match="members are incomplete"):
         inspect_coding_windows_worker_backend_candidate(
-            loushang_wheel=_backend_wheel(omit=_MODULES[0]),
+            loushang_wheel=_backend_wheel(
+                omit="loushang/harness/package_product/_coding_windows_worker_retirement.py"
+            ),
             python_executable_sha256="a" * 64,
             python_runtime_dll_sha256="b" * 64,
         )

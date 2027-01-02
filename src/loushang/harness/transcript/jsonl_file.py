@@ -11,14 +11,20 @@ import importlib
 import json
 import os
 import stat as stat_module
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import AbstractContextManager, contextmanager, nullcontext
+from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NoReturn, TypeVar, cast
 
+from loushang.foundation.file_identity import file_status_fingerprint
+from loushang.foundation.file_identity import (
+    regular_file_status_no_follow as _status_is_regular_no_follow,
+)
+from loushang.foundation.file_identity import same_file_status as _same_file_status
 from loushang.foundation.json import validate_json_value
 from loushang.harness.conversation import (
     ConversationHeader,
@@ -53,7 +59,10 @@ from loushang.harness.transcript.model_input_v2_types import (
     MODEL_INPUT_V2_PROJECTION_VERSION,
     MODEL_INPUT_V2_SCHEMA_VERSION,
 )
-from loushang.harness.transcript.profile import AgentTranscriptProfile
+from loushang.harness.transcript.profile import (
+    AgentTranscriptProfile,
+    create_transcript_branch_repository,
+)
 from loushang.harness.transcript.types import AgentTranscriptRecord
 
 if TYPE_CHECKING:
@@ -97,7 +106,7 @@ def publish_owned_transcript_projection(
             return False
         item = project(before)
         with file_io.bind(index_path) as target:
-            return index.upsert_rooted(item, target)
+            return index.stage_rooted(item, target)
 
 
 class AgentTranscriptFileError(ValueError):
@@ -115,6 +124,22 @@ _RECORD_CODEC = cast(
     JournalRecordCodec[AgentTranscriptRecord],
     ConversationJsonlRecordCodec(_PROFILE.payload_codecs),
 )
+
+
+def snapshot_transcript_records(
+    records: Sequence[AgentTranscriptRecord],
+) -> tuple[AgentTranscriptRecord, ...]:
+    """Detach writable payloads while retaining immutable model evidence.
+
+    The canonical codec reconstructs read-only mappings which cannot themselves
+    be deep-copied. Copy only the encoded values before decoding the snapshot.
+    """
+    return tuple(
+        _RECORD_CODEC.decode_record(deepcopy(_RECORD_CODEC.encode_record(record)))
+        for record in records
+    )
+
+
 _READ_LOAD_POLICY = JournalLoadPolicy(
     header="required",
     invalid_record="raise",
@@ -193,14 +218,10 @@ def write_agent_transcript_export(
 def create_agent_transcript_repository(
     *,
     header: ConversationHeader,
-    records: list[AgentTranscriptRecord],
+    records: Sequence[AgentTranscriptRecord],
 ) -> ConversationRepository[ConversationHeader, AgentTranscriptRecord]:
-    return ConversationRepository.create(
-        header=header,
-        records=records,
-        record_id=lambda record: record.record_id,
-        parent_id=lambda record: record.parent_id,
-        mode="compatible",
+    return create_transcript_branch_repository(
+        header=header, records=records, mode="compatible"
     )
 
 
@@ -217,7 +238,7 @@ def load_agent_transcript_repository(
                 path=path,
                 code="missing_conversation_header",
             )
-        return _create_detached_repository(
+        return create_agent_transcript_repository(
             header=snapshot.header,
             records=snapshot.records,
         )
@@ -230,9 +251,11 @@ def load_agent_transcript_file(
     *,
     max_bytes: int | None = None,
     read_only: bool = False,
+    expected_source_fingerprint: str | None = None,
 ) -> tuple[ConversationHeader, list[AgentTranscriptRecord]]:
     content = _read_agent_transcript_file_content(
         path, max_bytes=max_bytes, read_only=read_only,
+        expected_source_fingerprint=expected_source_fingerprint,
     )
     return decode_agent_transcript_bytes(content, source_path=path)
 
@@ -257,6 +280,7 @@ def _read_agent_transcript_file_content(
     *,
     max_bytes: int | None,
     read_only: bool,
+    expected_source_fingerprint: str | None = None,
 ) -> bytes:
     target = Path(path)
     if type(read_only) is not bool:
@@ -265,7 +289,10 @@ def _read_agent_transcript_file_content(
         raise ValueError("transcript read limit must be positive")
     try:
         with nullcontext() if read_only else agent_transcript_file_lock(target, "shared"):
-            content = _read_stable_regular_file(target, max_bytes=max_bytes)
+            content = _read_stable_regular_file(
+                target, max_bytes=max_bytes,
+                expected_source_fingerprint=expected_source_fingerprint,
+            )
     except OSError as exc:
         raise AgentTranscriptFileError(
             "Transcript file could not be read safely",
@@ -314,6 +341,7 @@ def load_agent_transcript_header(
     path: Path, *, blocking: bool = True, create_lock: bool = True,
     read_only: bool = False,
     file_io: RootedFileIO | None = None,
+    expected_source_fingerprint: str | None = None,
 ) -> ConversationHeader:
     """Read a header; read_only uses a stable snapshot without creating locks."""
 
@@ -321,6 +349,8 @@ def load_agent_transcript_header(
         raise TypeError("read_only must be a built-in bool")
     if file_io is not None and not read_only:
         raise ValueError("managed header reads require the read-only projection")
+    if file_io is not None and expected_source_fingerprint is not None:
+        raise ValueError("Local fingerprint checks require a direct file")
     target = Path(path)
     try:
         lock: AbstractContextManager[None]
@@ -333,8 +363,15 @@ def load_agent_transcript_header(
                 target, "shared", blocking=blocking, create_lock=create_lock,
             )
         with lock:
-            prefix = (file_io.read_prefix(target, _MAX_HEADER_BYTES) if file_io is not None
-                      else _read_stable_regular_prefix(target, max_bytes=_MAX_HEADER_BYTES))
+            prefix = (
+                file_io.read_prefix(target, _MAX_HEADER_BYTES)
+                if file_io is not None
+                else _read_stable_regular_prefix(
+                    target,
+                    max_bytes=_MAX_HEADER_BYTES,
+                    expected_source_fingerprint=expected_source_fingerprint,
+                )
+            )
             line_bytes = next(
                 (line for line in prefix.splitlines() if line.strip()),
                 b"",
@@ -406,6 +443,7 @@ class AgentTranscriptFileLayout:
     filename_for_key: FilenameForKey | None = None
     _known_paths: dict[ConversationKey, Path] = field(default_factory=dict)
     file_io: RootedFileIO | None = None
+    excluded_candidate_name: Callable[[str], bool] | None = None
 
     def __post_init__(self) -> None:
         if self.file_io is None:
@@ -486,6 +524,16 @@ class AgentTranscriptFileLayout:
 
         return self.scan_candidate_path_snapshot(namespace).paths
 
+    def _is_candidate_name(self, path: Path) -> bool:
+        return self._accept_candidate_name(path.name)
+
+    def _accept_candidate_name(self, name: str) -> bool:
+        return (
+            name.endswith(".jsonl") and name != ".jsonl"
+            and not name.endswith("-export.jsonl")
+            and (self.excluded_candidate_name is None or not self.excluded_candidate_name(name))
+        )
+
     def scan_candidate_path_snapshot(
         self,
         namespace: str,
@@ -493,6 +541,7 @@ class AgentTranscriptFileLayout:
         max_candidates: int | None = None,
         should_stop: Callable[[], bool] | None = None,
         raise_on_error: bool = False,
+        _observations: dict[Path, os.stat_result] | None = None,
     ) -> AgentTranscriptCandidateScan:
         """Return bounded candidates and whether the directory was exhausted."""
 
@@ -521,7 +570,7 @@ class AgentTranscriptFileLayout:
                     complete = False
                     break
                 path = self.root / name
-                if path.suffix == ".jsonl" and not path.name.endswith("-export.jsonl") and self._is_file(path):
+                if self._is_candidate_name(path) and self._is_file(path):
                     if len(candidates) == candidate_limit:
                         complete = False
                         break
@@ -536,14 +585,21 @@ class AgentTranscriptFileLayout:
                         complete = False
                         break
                     path = Path(entry.path)
-                    if path.suffix == ".jsonl" and not path.name.endswith(
-                        "-export.jsonl"
-                    ):
+                    if self._is_candidate_name(path):
                         if len(candidates) >= candidate_limit:
                             complete = False
                             break
-                        if _is_regular_file_no_follow(path):
+                        try:
+                            status = path.lstat()
+                        except OSError:
+                            if raise_on_error:
+                                raise
+                            complete = False
+                            continue
+                        if _status_is_regular_no_follow(status):
                             candidates.append(path)
+                            if _observations is not None:
+                                _observations[path] = status
         except OSError:
             if raise_on_error:
                 raise
@@ -701,20 +757,6 @@ def _load_agent_transcript_readonly_snapshot(
     )
 
 
-def _create_detached_repository(
-    *,
-    header: ConversationHeader,
-    records: tuple[AgentTranscriptRecord, ...],
-) -> ConversationRepository[ConversationHeader, AgentTranscriptRecord]:
-    return ConversationRepository.create(
-        header=header,
-        records=records,
-        record_id=lambda record: record.record_id,
-        parent_id=lambda record: record.parent_id,
-        mode="compatible",
-    )
-
-
 def _agent_transcript_file_error(error: JournalFileError) -> AgentTranscriptFileError:
     code = {
         "empty_journal": "empty_session_file",
@@ -771,16 +813,6 @@ def _is_directory_no_follow(path: Path) -> bool:
     )
 
 
-def _status_is_regular_no_follow(status: os.stat_result) -> bool:
-    return stat_module.S_ISREG(status.st_mode) and not (
-        stat_module.S_ISLNK(status.st_mode)
-        or bool(
-            getattr(status, "st_file_attributes", 0)
-            & getattr(stat_module, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
-        )
-    )
-
-
 def _absolute_path_preserving_leaf(path: str | Path) -> Path:
     absolute = Path(os.path.abspath(Path(path).expanduser()))
     return absolute.parent.resolve(strict=False) / absolute.name
@@ -793,10 +825,7 @@ def _read_stable_regular_file(
     expected_source_fingerprint: str | None = None,
 ) -> bytes:
     before = path.lstat()
-    fingerprint = (
-        f"stat-v1:{before.st_dev}:{before.st_ino}:{before.st_size}:"
-        f"{before.st_mtime_ns}:{before.st_ctime_ns}"
-    )
+    fingerprint = file_status_fingerprint(before)
     if expected_source_fingerprint is not None and fingerprint != expected_source_fingerprint:
         raise OSError("transcript source identity changed before import")
     if not _status_is_regular_no_follow(before):
@@ -835,8 +864,15 @@ def _read_stable_regular_file(
     return b"".join(chunks)
 
 
-def _read_stable_regular_prefix(path: Path, *, max_bytes: int) -> bytes:
+def _read_stable_regular_prefix(
+    path: Path, *, max_bytes: int, expected_source_fingerprint: str | None = None,
+) -> bytes:
     before = path.lstat()
+    if (
+        expected_source_fingerprint is not None
+        and file_status_fingerprint(before) != expected_source_fingerprint
+    ):
+        raise OSError("transcript source changed before opening")
     if not _status_is_regular_no_follow(before):
         raise OSError("transcript source must be a regular file")
     flags = os.O_RDONLY | getattr(os, "O_BINARY", 0)
@@ -919,22 +955,6 @@ def _open_file_no_follow(path: Path, *, flags: int) -> tuple[int, int]:
             _close_read_descriptors(-1, parent, primary=exc)
             raise
     return os.open(path, flags), -1
-
-
-def _same_file_status(left: os.stat_result, right: os.stat_result) -> bool:
-    return (
-        left.st_dev,
-        left.st_ino,
-        left.st_size,
-        left.st_mtime_ns,
-        left.st_ctime_ns,
-    ) == (
-        right.st_dev,
-        right.st_ino,
-        right.st_size,
-        right.st_mtime_ns,
-        right.st_ctime_ns,
-    )
 
 
 def _reject_json_constant(token: str) -> NoReturn:

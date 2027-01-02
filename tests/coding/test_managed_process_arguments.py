@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from loushang.apphost.managed import bootstrap as managed_bootstrap
 from loushang.apphost.managed.contracts import (
     ManagedContractError,
     ManagedInstanceRefV1,
@@ -17,8 +18,8 @@ from loushang.apphost.managed.contracts import (
 )
 from loushang.apphost.managed.invocation import ManagedChildInvocationV1
 from loushang.apphost.managed.paths import resolve_managed_paths
-from loushang.coding import managed_local
-from loushang.coding import managed_process as module
+from loushang.coding.hosted.managed import local as managed_local
+from loushang.coding.hosted.managed import process as module
 
 
 @pytest.mark.parametrize("frontend", [False, True])
@@ -26,15 +27,15 @@ def test_launch_material_does_not_import_backend(tmp_path, frontend):
     selected = invocation(tmp_path)
     script = """
 import sys
-from loushang.coding.managed_process import coding_managed_process_request
+from loushang.coding.hosted.managed.process import coding_managed_process_request
 from loushang.apphost.managed.invocation import ManagedChildInvocationV1
-assert 'loushang.coding.managed_local' not in sys.modules
+assert 'loushang.coding.hosted.managed.local' not in sys.modules
 request = coding_managed_process_request(
     ManagedChildInvocationV1.from_json(sys.argv[1]), 7,
     executable=sys.executable, environment={},
 )
-assert request.argv[2] == 'loushang.coding.managed_process'
-assert 'loushang.coding.managed_local' not in sys.modules
+assert request.argv[2] == 'loushang.coding.hosted.managed.process'
+assert 'loushang.coding.hosted.managed.local' not in sys.modules
 """
     if frontend:
         script = "import loushang.coding.cli.lmux_command\n" + script
@@ -58,14 +59,14 @@ def test_backend_import_failure_closes_adopted_endpoint(tmp_path, monkeypatch, c
     original_import = builtins.__import__
 
     def import_module(name, *args, **kwargs):
-        if name == "managed_local":
+        if name == "loushang.coding.hosted.managed.local":
             raise ImportError("private-backend-failure")
         return original_import(name, *args, **kwargs)
 
     for name in ("LOUSHANG_HOME", "LOUSHANG_RUNTIME_DIR", "LOUSHANG_TMPDIR"):
         monkeypatch.setenv(name, "test-original")
-    monkeypatch.setattr(module.socket, "socket", lambda **kwargs: Endpoint())
-    monkeypatch.setattr(module, "ManagedChildBootstrapV1", lambda *a, **k: pytest.fail("bootstrap before import"))
+    monkeypatch.setattr(managed_bootstrap.socket, "socket", lambda **kwargs: Endpoint())
+    monkeypatch.setattr(managed_bootstrap, "ManagedChildBootstrapV1", lambda *a, **k: pytest.fail("bootstrap before import"))
     monkeypatch.setattr(builtins, "__import__", import_module)
     assert module.main([selected.to_json(), str(tmp_path / "sessions"), "7"]) == 1
     assert closed == [True]
@@ -76,6 +77,7 @@ def test_backend_import_failure_closes_adopted_endpoint(tmp_path, monkeypatch, c
 
 @pytest.mark.parametrize("mode", ["disabled", "active", "expired"])
 def test_process_installs_only_unexpired_explicit_trace(tmp_path, monkeypatch, mode):
+    from loushang.apphost.integrations import _coding_launch
     from loushang.apphost.managed.trace_buffer import ManagedTraceBuffer
     from loushang.foundation.observability import get_log
     from loushang.foundation.observability._router import reset_observability
@@ -115,14 +117,14 @@ def test_process_installs_only_unexpired_explicit_trace(tmp_path, monkeypatch, m
                 self.record = self.trace.take()
     for name in ("LOUSHANG_HOME", "LOUSHANG_RUNTIME_DIR", "LOUSHANG_TMPDIR"):
         monkeypatch.setenv(name, "test-original")
-    monkeypatch.setattr(module, "monotonic", lambda: 100)
-    monkeypatch.setattr(module.socket, "socket", lambda **kwargs: object())
-    monkeypatch.setattr(module, "ManagedChildBootstrapV1", Bootstrap)
-    monkeypatch.setattr(managed_local, "create_coding_managed_local_launch", lambda *args, **kwargs: object())
+    monkeypatch.setattr(managed_bootstrap, "monotonic", lambda: 100)
+    monkeypatch.setattr(managed_bootstrap.socket, "socket", lambda **kwargs: object())
+    monkeypatch.setattr(managed_bootstrap, "ManagedChildBootstrapV1", Bootstrap)
+    monkeypatch.setattr(_coding_launch, "_prepare_managed_local_launch", lambda *args, **kwargs: object())
     monkeypatch.setattr(managed_local, "CodingManagedLocalCommandV1", lambda *args, **kwargs: object())
     reset_observability()
     try:
-        assert module._run([selected.to_json(), str(tmp_path / "sessions"), "7"]) == 0
+        assert module.main([selected.to_json(), str(tmp_path / "sessions"), "7"]) == 0
         assert instances[0].closed
         assert (instances[0].record is not None) == (mode == "active")
         if mode == "active":
@@ -147,11 +149,11 @@ def test_request_is_pure_and_freezes_environment_without_mutating_input(tmp_path
         selected = replace(selected, temporary_override=str(tmp_path / "scratch"))
     environment = {"LOUSHANG_HOME": "/other", "LOUSHANG_RUNTIME_DIR": "/elsewhere", "LOUSHANG_TMPDIR": "/mutable", "EMPTY": "", "LABEL": "中文"}
     original = dict(environment)
-    monkeypatch.setattr(module.socket, "socket", lambda *a, **k: pytest.fail("pure request opened socket"))
+    monkeypatch.setattr(managed_bootstrap.socket, "socket", lambda *a, **k: pytest.fail("pure request opened socket"))
     value = module.coding_managed_process_request(selected, 7, executable=sys.executable, environment=environment)
     assert environment == original
     assert value.argv == (
-        sys.executable, "-m", "loushang.coding.managed_process", selected.to_json(),
+        sys.executable, "-m", 'loushang.coding.hosted.managed.process', selected.to_json(),
         str(tmp_path / "platform/data/sessions"), "7",
     )
     assert dict(value.effective_environment) == {
@@ -169,7 +171,7 @@ def test_request_rejects_invalid_facts_without_io(tmp_path, monkeypatch, kind):
     descriptor = {"bool_fd": True, "stdin": 0, "huge_fd": 2**31}.get(kind, 7)
     from pathlib import Path
 
-    monkeypatch.setattr(module.socket, "socket", lambda *a, **k: pytest.fail("invalid request opened socket"))
+    monkeypatch.setattr(managed_bootstrap.socket, "socket", lambda *a, **k: pytest.fail("invalid request opened socket"))
     with pytest.raises(ManagedContractError):
         module.coding_managed_process_request(
             selected, descriptor, executable="relative" if kind == "executable" else sys.executable,
@@ -189,7 +191,7 @@ def test_invalid_entry_is_bounded_and_never_adopts_descriptor(tmp_path, monkeypa
     arguments = [payload, str(tmp_path / "sessions"), "０" if kind == "fd" else "7"]
     if kind == "count":
         arguments = []
-    monkeypatch.setattr(module.socket, "socket", lambda *a, **k: pytest.fail("invalid entry adopted fd"))
+    monkeypatch.setattr(managed_bootstrap.socket, "socket", lambda *a, **k: pytest.fail("invalid entry adopted fd"))
     assert module.main(arguments) == 1
     captured = capsys.readouterr()
     assert captured.out == "" and captured.err == "managed_process_failed\n"

@@ -1,0 +1,244 @@
+"""Private Product assembly for the data-only ``coding.base`` Plugin."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from functools import partial
+from pathlib import Path
+
+from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
+from loushang.coding.composition.base_owners import (
+    CodingBaseCommandOwner,
+    CodingBaseToolOwner,
+)
+from loushang.coding.composition.sets import CodingCompositionSetPlan
+from loushang.coding.resources.runtime import CodingPackageMaterializer
+from loushang.coding.resources.tool_pack import (
+    _WINDOWS_BUILTIN_TOOL_PACK_ID,
+    CODING_BUILTIN_TOOL_PACK,
+    CODING_WORKSPACE_TOOL_PROFILE,
+)
+from loushang.foundation.host_environment import (
+    HostEnvironment,  # noqa: F401 (retained assembly field annotation)
+    LocalHostEnvironmentProbe,
+)
+from loushang.harness.capabilities.contribution_admission import (
+    OwnerContributionKind,
+)
+from loushang.harness.plugin_management.assembly import (
+    _ManagedPluginErrors,
+)
+from loushang.harness.session.plugin_lifecycle.coding import (
+    CodingPluginLifecycle,
+    CodingPluginManagementChange,
+    CodingPluginSessionLease,
+)
+from loushang.harness.session.product_composition_assembly import (
+    BasePluginContributionSelection,
+    BoundBasePluginSession,
+    PreparedBasePluginSession,
+    ProductBasePluginPolicy,
+    _PreparedBasePluginComposition,
+)
+
+_PLUGIN_ID = "coding.base"
+_SOURCE_TRUST_CLASS = "host-equivalent-local"
+_SOURCE_TRUST_POLICY_REVISION = "coding-base-source-trust-v1"
+_ADMISSION_TTL_SECONDS = 300
+_OWNER_SPECS: tuple[tuple[str, OwnerContributionKind, str], ...] = (
+    ("commands.session", "command_pack", "harness.session.standard"),
+    ("resources.prompt", "resource_item", "loushang.resource.prompt"),
+    ("resources.skill", "resource_item", "loushang.resource.skill"),
+    ("resources.theme", "resource_item", "loushang.resource.theme"),
+    ("tools.workspace", "tool_pack", "harness.workspace.core"),
+)
+
+
+_BASE_PLUGIN: ProductBasePluginPolicy = ProductBasePluginPolicy(
+    product_id=CODING_PRODUCT_ID,
+    product_label="Coding",
+    plugin_id=_PLUGIN_ID,
+    trust_class=_SOURCE_TRUST_CLASS,
+    trust_revision=_SOURCE_TRUST_POLICY_REVISION,
+    owner_specs=_OWNER_SPECS,
+    owner_revision=lambda owner: f"coding-base-{owner}-owner-v1",
+    admission_ttl_seconds=_ADMISSION_TTL_SECONDS,
+    tool_owner_id="tools.workspace",
+    composition_type=CodingCompositionSetPlan,
+    missing_request=lambda: CodingBasePluginAssemblyError(
+        "The selected Coding composition set does not request coding.base",
+        code="coding_base_not_requested",
+    ),
+    invalid_request=lambda: CodingBasePluginAssemblyError(
+        "The Coding base request does not match the reserved Product policy",
+        code="coding_base_request_mismatch",
+    ),
+    legacy_materializer_type=CodingPackageMaterializer,
+    legacy_source_root=lambda: coding_base_plugin_root(),
+    detect_legacy_host=lambda: LocalHostEnvironmentProbe().detect(),
+    legacy_revision_namespace="coding-base-plc6-v1",
+    selected_store_revision_namespace="coding-base-plc9b-v1",
+)
+
+class _BaseContributions(BasePluginContributionSelection):
+    __slots__ = ()
+    # These are the host's in-memory command/tool registrations and catalog.
+    # The package pin still belongs to the managed Session family.
+    _session_local_registrations = True
+    _command = ("commands.session", "coding.standard")
+    _tool_claim = ("resources.prompt", "prompt-standard")
+    _skill = ("resources.skill", "skill-standard")
+    _tool = ("tools.workspace", CODING_BUILTIN_TOOL_PACK.name)
+    _windows_tool = ("tools.workspace", _WINDOWS_BUILTIN_TOOL_PACK_ID)
+
+    _tool_profile = CODING_WORKSPACE_TOOL_PROFILE
+
+
+class CodingBasePluginAssemblyError(RuntimeError):
+    """The selected Coding composition cannot form the exact base package."""
+
+    def __init__(self, message: str, *, code: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+@dataclass(slots=True)
+class CodingBasePluginAssembly(_PreparedBasePluginComposition[CodingPluginManagementChange]):
+    """Inert base package plan retained until whole-Product finalization."""
+
+    management_lease: CodingPluginSessionLease | None = field(default=None, repr=False)
+    _cleanup_label = "Coding base"
+
+
+CodingBasePluginAssembly.__annotations__ = {
+    **_PreparedBasePluginComposition.__annotations__, **CodingBasePluginAssembly.__annotations__,
+}
+
+
+@dataclass(frozen=True, slots=True)
+class CodingBasePluginSessionAssembly(BoundBasePluginSession):
+    """Base-only Product closure bound to one Session's host Providers."""
+
+
+@dataclass(frozen=True, slots=True)
+class CodingBasePluginSessionPreparation(
+    PreparedBasePluginSession[CodingBasePluginAssembly, CodingBasePluginSessionAssembly]
+):
+    """One base Product compilation awaiting the host workspace Provider."""
+
+    base: CodingBasePluginAssembly = field(repr=False, compare=False)
+    _workspace_label = "Coding base Session"
+    _bound_type = CodingBasePluginSessionAssembly
+    _base_type = CodingBasePluginAssembly
+    _base_policy = _BASE_PLUGIN
+
+
+@dataclass(frozen=True, slots=True)
+class CodingBasePluginOwners:
+    tool: CodingBaseToolOwner | None = field(repr=False)
+    command: CodingBaseCommandOwner | None = field(repr=False)
+
+
+_BIND_BASE_REGISTRATIONS = partial(
+    _BASE_PLUGIN.bind_registration_packs,
+    command_key=("commands.session", "command_pack", "coding.standard"),
+    label="Coding base",
+    tool_factory=CodingBaseToolOwner,
+    command_factory=CodingBaseCommandOwner,
+    make_owners=CodingBasePluginOwners,
+)
+
+
+def coding_base_plugin_root() -> Path:
+    """Return the exact checked-in source of the reserved ``coding.base`` id."""
+
+    from loushang.coding.package.builtin_wheel import _INSTALLED_WHEELS
+
+    return _INSTALLED_WHEELS.base_source_root()
+
+
+_MANAGED_ASSEMBLY_ERRORS = _ManagedPluginErrors(
+    facts={
+        "management_selection_incomplete": (
+            "Enabled Coding base selection lacks exact lifecycle evidence",
+            "coding_base_management_selection_incomplete",
+        ),
+        "binding_lock_replay_invalid": (
+            "Selected Coding base binding lock failed exact replay",
+            "coding_base_binding_replay_invalid",
+        ),
+        "binding_replay_unavailable": (
+            "Selected Coding base binding is unavailable for replay",
+            "coding_base_binding_replay_unavailable",
+        ),
+        "revision_replay_unavailable": (
+            "Selected Coding base revision failed exact replay",
+            "coding_base_revision_replay_unavailable",
+        ),
+        "revision_replay_integrity_failed": (
+            "Selected Coding base revision failed exact replay",
+            "coding_base_revision_replay_integrity_failed",
+        ),
+        "binding_replay_invalid": (
+            "Selected Coding base binding failed exact replay",
+            "coding_base_binding_replay_invalid",
+        ),
+        "selected_revision_mismatch": (
+            "Replayed Coding base package is not the selected revision",
+            "coding_base_selected_revision_mismatch",
+        ),
+        "session_lease_mismatch": (
+            "Coding base Session lease is outside the management snapshot",
+            "coding_base_session_lease_mismatch",
+        ),
+    },
+    make_error=lambda message, code: CodingBasePluginAssemblyError(message, code=code),
+    cleanup_notes={
+        "lease": "Coding base Session lease cleanup failed: {error}",
+        "revision": "Coding base revision cleanup failed: {error}",
+        "state": "Coding base state cleanup failed: {error}",
+    },
+)
+
+
+prepare_managed_coding_base_plugin_assembly = partial(
+    CodingBasePluginAssembly.prepare_managed_base,
+    policy=_BASE_PLUGIN,
+    lifecycle_type=CodingPluginLifecycle,
+    contribution_type=_BaseContributions,
+    errors=_MANAGED_ASSEMBLY_ERRORS,
+)
+
+
+prepare_coding_base_plugin_session = CodingBasePluginSessionPreparation.prepare
+
+
+prepare_coding_base_product_plan: partial = partial(
+    _BASE_PLUGIN.compile_store_plan,
+    contribution_type=_BaseContributions,
+    untrusted=partial(
+        CodingBasePluginAssemblyError, "Selected Coding base has no Product source trust decision",
+        code="coding_base_product_source_untrusted",
+    ),
+    mismatch=partial(
+        CodingBasePluginAssemblyError, "Selected Coding base Product evidence is not admissible",
+        code="coding_base_product_selection_mismatch",
+    ),
+    incomplete=partial(
+        CodingBasePluginAssemblyError, "Selected Coding base Product contributions are incomplete",
+        code="coding_base_product_selection_mismatch",
+    ),
+)
+
+
+__all__ = [
+    "CodingBasePluginAssembly",
+    "CodingBasePluginAssemblyError",
+    "CodingBasePluginOwners",
+    "CodingBasePluginSessionAssembly",
+    "CodingBasePluginSessionPreparation",
+    "coding_base_plugin_root",
+    "prepare_coding_base_product_plan",
+    "prepare_managed_coding_base_plugin_assembly",
+    "prepare_coding_base_plugin_session",
+]

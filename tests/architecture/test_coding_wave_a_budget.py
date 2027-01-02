@@ -4,25 +4,22 @@ from pathlib import Path
 
 G10_PRODUCT_SLICE = frozenset(
     {
-        "_apphost_canary_child.py",
-        "_apphost_canary_control.py",
-        "apphost_canary.py",
         "cli/apphost.py",
     }
 )
-G11_PRODUCT_SLICE = frozenset({"appservice_adapter.py"})
-G12_PRODUCT_SLICE = frozenset({"hosted_application.py"})
-G13_PRODUCT_SLICE = frozenset({"hosted_continuity.py"})
+G11_PRODUCT_SLICE: frozenset[str] = frozenset()
+G12_PRODUCT_SLICE = frozenset({'hosted/application.py'})
+G13_PRODUCT_SLICE = frozenset({'hosted/continuity.py'})
 G14_PRODUCT_SLICE = frozenset(
-    {"cli/hosted.py", "hosted_catalog.py", "hosted_session.py"}
+    {"cli/hosted.py", 'hosted/catalog.py', 'hosted/session.py'}
 )
-G16_PRODUCT_SLICE = frozenset({"hosted_bootstrap.py", "hosted_local.py", "cli/mux.py"})
+G16_PRODUCT_SLICE = frozenset({'hosted/bootstrap.py', 'hosted/local.py', "cli/mux.py"})
 G17_PRODUCT_SLICE = frozenset({"cli/hosted_client.py"})
 G18_FACADE_SLICE = frozenset({"__init__.py"})
-EXECUTION_PRODUCT_SLICE = frozenset({"hosted_execution.py", "_hosted_execution_work.py"})
+EXECUTION_PRODUCT_SLICE = frozenset({'hosted/execution.py'})
 LMUX_PRODUCT_SLICE = frozenset({
-    "managed_process.py", "managed_local.py", "managed_bootstrap.py", "managed_catalog.py",
-    "cli/lmux.py", "cli/lmux_command.py", "cli/lmux_stop_all.py",
+    'hosted/managed/process.py', 'hosted/managed/local.py', 'hosted/managed/catalog.py',
+    "cli/lmux.py", "cli/lmux_command.py", 'hosted/workspace_catalog.py',
 })
 
 APPROVED_SLICES = {
@@ -98,19 +95,24 @@ def test_coding_product_slices_stay_within_wave_a_budget() -> None:
     assert sum(groups["g14"].values()) <= 1_300 + 205 + 8 + 3 + 334 + 195 + 34 + 1 + 29, groups["g14"]
     for path, limit in {
         "cli/hosted.py": 290,
-        "hosted_catalog.py": 1_221,
-        "hosted_session.py": 569 + 29,
+        'hosted/catalog.py': 1_221,
+        # Reviewed d718054aa baseline: workspace, resource and policy binding,
+        # Session coordination, saved model/reasoning and transcript projection.
+        # See the G14 Session budget review in execution-service-delivery.md.
+        'hosted/session.py': 765,
     }.items():
         assert groups["g14"][path] <= limit, (path, groups["g14"][path], limit)
+    # The Hosted Goal profile is included in the existing G14 Session budget.
     # R2.1 extends the existing detachable owners with explicit execution
     # composition and admitted owned-root preparation. Exact net delta from
     # current main: mux +1, bootstrap +37 and local command +15.
     # Hosted SDK Method and bounded Goal integration add 29 bootstrap lines.
-    assert sum(groups["g16"].values()) <= 900 + 53 + 29, groups["g16"]
+    assert sum(groups["g16"].values()) <= 900 + 53 + 29 + 9, groups["g16"]
     for path, limit in {
-        "cli/mux.py": 258,
-        "hosted_bootstrap.py": 288 + 29,
-        "hosted_local.py": 402,
+        # Main 794156c3b adds systemd AppHost management to this owner.
+        "cli/mux.py": 277,
+        'hosted/bootstrap.py': 288 + 29 + 9,
+        'hosted/local.py': 402,
     }.items():
         assert groups["g16"][path] <= limit, (path, groups["g16"][path], limit)
     assert sum(groups["g17"].values()) <= 450, groups["g17"]
@@ -118,11 +120,12 @@ def test_coding_product_slices_stay_within_wave_a_budget() -> None:
     # Stage 1A adds exactly 73 lines to the existing adapter: resolver-sealed
     # identity projection, exact-owner checks and named port selection. See
     # execution-service-delivery.md, post-merge budget review (2026-11-09).
-    managed_execution_allowance = 73
-    assert sum(groups["execution"].values()) <= 400 + managed_execution_allowance, groups["execution"]
+    # Main 794156c3b contains 568 execution lines.
+    assert sum(groups["execution"].values()) <= 568, groups["execution"]
     # R2.1 deferred and read-only bindings add eight lines above the original
     # per-file ceiling; Hosted SDK Method integration adds another seven.
-    assert max(groups["execution"].values()) <= 258 + 7 + managed_execution_allowance, groups["execution"]
+    # Main 794156c3b's larger execution file has 354 lines.
+    assert max(groups["execution"].values()) <= 354, groups["execution"]
     # Exact reviewed optional Product composition baseline; not an exemption
     # for any future managed/CLI module, nor a general core-budget increase.
     # Reviewed single-candidate selection adds 13 lines to the same CLI owner.
@@ -144,11 +147,13 @@ def test_coding_product_slices_stay_within_wave_a_budget() -> None:
     assert sum(groups["lmux"].values()) <= (
         1_579 + 13 + managed_composition_allowance + creation_recovery_composition_allowance
         + child_import_boundary_allowance + plc9b_hosted_lmux_allowance
-        + r21_resume_lmux_allowance
+        + r21_resume_lmux_allowance + 150 + 18  # Host First: catalog and managed wiring
     ), groups["lmux"]
     for path, limit in {
-        "cli/lmux_command.py": 811,
-        "managed_local.py": 172,
+        # One line reports the connection root after confirmed Host startup.
+        "cli/lmux_command.py": 811 + 17 + 1,
+        # Nine lines admit and pass through the optional AppHost tunnel credential.
+        'hosted/managed/local.py': 172 + 1 + 9,
     }.items():
         assert groups["lmux"][path] <= limit, (path, groups["lmux"][path], limit)
 

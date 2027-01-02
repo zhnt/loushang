@@ -1,11 +1,11 @@
 import sys
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from io import StringIO
 from time import monotonic
 
 import pytest
 
+from loushang.apphost.integrations import _managed_mux_command
 from loushang.apphost.managed.contracts import (
     ManagedContractError,
     ManagedHandoffPhaseV1,
@@ -19,6 +19,7 @@ from loushang.coding.cli import lmux_command as module
 
 from .test_lmux_command import _failure_diagnostic
 from .test_lmux_command import managed_cli as managed_cli
+from .test_lmux_command import mux_workspace as mux_workspace
 
 
 def observation(name):
@@ -34,7 +35,7 @@ def committed_observation(name="dev"):
 
 def test_sole_committed_candidate_is_only_a_selection():
     item = committed_observation()
-    assert module._single_candidate((item,)) is item
+    assert _managed_mux_command._single_recorded_mux((item,), product_id="coding") is item
 
 
 @pytest.mark.parametrize("case", ["empty", "multiple", "pending", "provisional", "aborting", "stop", "clean", "product", "full_page"])
@@ -56,8 +57,8 @@ def test_automatic_selection_rejects_ineligible_observations(monkeypatch, case):
         page = (replace(item, reservation=replace(item.reservation, service=service),
                         instance=replace(item.instance, service_id=service.service_id)),)
     elif case == "full_page":
-        monkeypatch.setattr(module, "MAX_PAGE", 1)
-    assert module._single_candidate(page) is None
+        monkeypatch.setattr(_managed_mux_command, "MAX_PAGE", 1)
+    assert _managed_mux_command._single_recorded_mux(page, product_id="coding") is None
 
 
 def select(monkeypatch, text, observations):
@@ -66,7 +67,7 @@ def select(monkeypatch, text, observations):
         ManagedMuxProbeSnapshotV1,
     )
 
-    monkeypatch.setattr(module, "MAX_PAGE", 2)
+    monkeypatch.setattr(_managed_mux_command, "MAX_PAGE", 2)
     command = object.__new__(module.ManagedMuxCommand)
     command.stdin, command.stdout = StringIO(text), StringIO()
     command.deadline = 0.0
@@ -105,7 +106,7 @@ def test_invalid_selection_rejects_without_page_io(monkeypatch, text):
 def test_bare_pending_snapshot_cancel_never_creates_main(managed_cli, monkeypatch):
     _, commands = managed_cli
     with monkeypatch.context() as patch:
-        patch.setattr(module, "_execute", lambda *args, **kwargs: 1)
+        patch.setattr(_managed_mux_command, "run_local_mux_process", lambda *args, **kwargs: 1)
         assert lmux.main(["new", "-s", "pending"]) == 1
     monkeypatch.setattr(sys, "stdin", StringIO("\n"))
     assert lmux.main([]) == 0
@@ -122,7 +123,7 @@ def test_probe_selector_pages_only_frozen_values(monkeypatch):
         ManagedMuxProbeSnapshotV1,
     )
 
-    monkeypatch.setattr(module, "MAX_PAGE", 2)
+    monkeypatch.setattr(_managed_mux_command, "MAX_PAGE", 2)
     command = object.__new__(module.ManagedMuxCommand)
     command.stdin, command.stdout = StringIO("n\nr\nn\n1\n"), StringIO()
     monkeypatch.setattr(command, "_probe_snapshot", lambda: pytest.fail("paging must not probe"))
@@ -187,10 +188,10 @@ def test_single_candidate_reconnects_without_reading_selection(managed_cli, tmp_
     assert not list(elsewhere.iterdir())
 
 
-def test_only_live_mux_among_multiple_services_attaches_without_selector(managed_cli, tmp_path, monkeypatch):
+def test_only_open_mux_on_the_shared_host_attaches_without_selector(managed_cli, tmp_path, monkeypatch):
     from loushang.harnesstui.mux import terminal
 
-    _, commands = managed_cli
+    module, commands = managed_cli
     attached = []
 
     async def screen(shell, **kwargs):
@@ -199,27 +200,22 @@ def test_only_live_mux_among_multiple_services_attaches_without_selector(managed
         return 0
 
     monkeypatch.setattr(terminal, "run_hosted_mux_shell", screen)
-    assert lmux.main(["new", "-s", "live"]) == 0
-    live_process = commands[-1].creation._coordinator._starter._process
+    assert lmux.main(["new", "-s", "live"]) == 0, _failure_diagnostic(commands[-1])
+    first = commands[-1].creation
+    live_process = first._coordinator._starter._process
     other = tmp_path / "other"
     other.mkdir()
-    assert lmux.main(["new", "-s", "stopped", "--workspace", str(other)]) == 0, (
-        _failure_diagnostic(commands[-1])
-    )
-    stopped_process = commands[-1].creation._coordinator._starter._process
-    stopped_service = ManagedServiceKeyV1("coding", str(other)).service_id
-    # This test remains the original Popen parent. Reap its own child while the
-    # unrelated stop operation waits for the real process group to disappear.
-    with ThreadPoolExecutor(max_workers=1) as pool:
-        reaped = pool.submit(stopped_process._process.wait, 20)
-        assert lmux.main(["stop", "--server", stopped_service, "--yes"]) == 0, repr(commands[-1].failure)
-        assert reaped.result(timeout=2) == 0
+    assert lmux.main(["new", "-s", "closed", "--workspace", str(other)]) == 0
+    second = commands[-1].creation
+    assert second.result.instance_id == first.result.instance_id
+    assert second._coordinator._starter._process is None
+    assert lmux.main(["close", "-t", "closed", "--yes"]) == 0
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
     monkeypatch.chdir(elsewhere)
-    monkeypatch.setattr(module.ManagedMuxCommand, "_select_probe", lambda *a: pytest.fail("unique live mux opened selector"))
-    monkeypatch.setattr(module.ManagedMuxCommand, "_select_probe", lambda *a: pytest.fail("unique live mux opened selector"))
-    assert lmux.main(["attach"]) == 0, repr(commands[-1].failure)
+    monkeypatch.setattr(module.ManagedMuxCommand, "_select_probe", lambda *a: pytest.fail("unique open mux opened selector"))
+    # Both Workspaces are registered; choose a context only if this Mux is empty.
+    assert lmux.main(["attach", "--workspace", str(tmp_path)]) == 0, repr(commands[-1].failure)
     assert len(attached) == 3
     assert commands[-1].target == "live"
     assert commands[-1].creation is commands[-1].starter is None

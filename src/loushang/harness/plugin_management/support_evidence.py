@@ -1,0 +1,10 @@
+"""Compatibility exports for queries.support_evidence."""
+
+from .queries import support_evidence as _owner
+
+project_plugin_support_evidence = _owner.project_plugin_support_evidence
+read_plugin_support_evidence = _owner.read_plugin_support_evidence
+read_workspace_plugin_support_status = _owner.read_workspace_plugin_support_status
+_PluginSupportPreviewOwner = _owner._PluginSupportPreviewOwner
+_PluginSupportProjection = _owner._PluginSupportProjection
+_WorkspacePluginSupportReader = _owner._WorkspacePluginSupportReader

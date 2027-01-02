@@ -7,7 +7,10 @@ import os
 
 import pytest
 
-from loushang.harness.environment import HostEnvironment, LocalHostEnvironmentProbe
+from loushang.foundation.host_environment import (
+    HostEnvironment,
+    LocalHostEnvironmentProbe,
+)
 from loushang.harness.policy import shell_command_policy_subject
 from loushang.harness.workspace.exec import ExecRequest, ExecService
 from loushang.harness.workspace.shell import (

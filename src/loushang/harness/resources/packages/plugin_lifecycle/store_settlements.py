@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import json
 import re
+import sys
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, replace
 from hashlib import sha256
@@ -23,12 +23,19 @@ from loushang.harness.journal import (
     journal_file_read_lock,
     load_jsonl,
 )
+from loushang.harness.journal._lookup import (
+    interactive_session_start,
+    session_records_for,
+)
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     RecordField,
     RecordSchema,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.commit_records import (
     PluginRevisionRefV1,
+)
+from loushang.harness.resources.packages.plugin_lifecycle.records import (
+    _bool_checked_integer as _wire_int,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
@@ -475,6 +482,21 @@ class PackageStoreSettlementJournal:
         with self._exclusive():
             return self._load_events_unlocked()
 
+    def events_for_ref(self, ref_id: str) -> tuple[StoreJournalEvent, ...]:
+        """Read matching settlements and any tombstone at one journal revision."""
+        def matches(item: StoreJournalEvent) -> bool:
+            if isinstance(item, PackageStoreSettlementRecordV1):
+                return item.receipt.stable_ref.ref_id == ref_id
+            return item.stable_ref_id == ref_id
+
+        if sys.platform != "linux" or not interactive_session_start():
+            return tuple(item for item in self.capture_events() if matches(item))
+        with self._exclusive():
+            return session_records_for(
+                self._path, "settlements", (ref_id,), _STORE_EVENT_CODEC,
+                self._load_events_unlocked, matches,
+            )
+
     def validate_store_root(
         self,
         *,
@@ -486,8 +508,16 @@ class PackageStoreSettlementJournal:
             PackageStoreNativeIdentityV1.from_native(value) for value in root_identities
         )
         with self._exclusive():
+            # _validate_records proves all records for this Store have the
+            # same native root. One matching witness is sufficient thereafter.
+            records = session_records_for(
+                self._path, "settlements", (store_role, store_identity),
+                PACKAGE_STORE_SETTLEMENT_JOURNAL_CODEC, self._load_unlocked,
+                lambda item: item.store_role == store_role and item.store_identity == store_identity,
+                first_only=True,
+            )
             self._require_store_binding(
-                self._load_unlocked(),
+                records,
                 store_role=store_role,
                 store_identity=store_identity,
                 root_identities=expected,
@@ -898,10 +928,12 @@ class PackageStoreSettlementJournal:
                 record_codec=_STORE_EVENT_CODEC,
                 format_profile=SORTED_UNICODE_JSONL_FORMAT,
                 durability=self._unlocked_durability,
-                load_policy=load_policy or self._load_policy,
+                load_policy=replace(
+                    load_policy or self._load_policy, collect_duplicate_keys=True
+                ),
             )
+            snapshot.require_unique_keys("Package Store settlement record repeats a key")
             events = snapshot.records
-            _assert_no_duplicate_json_keys(self._path)
             _validate_events(events)
             return events
         except (JournalCodecError, JournalFileError, TypeError, ValueError) as exc:
@@ -1247,12 +1279,6 @@ def _wire_string(value: object, *, name: str) -> str:
     return value
 
 
-def _wire_int(value: object, *, name: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, int):
-        raise TypeError(f"{name} must be an integer")
-    return value
-
-
 def _wire_role(value: object) -> PackageStoreRole:
     if value == "dependency":
         return "dependency"
@@ -1298,21 +1324,6 @@ def _require_logical_path(value: str) -> None:
         or any(part in {"", ".", ".."} for part in value.split("/"))
     ):
         raise ValueError("Package Store entry logical path is invalid")
-
-
-def _assert_no_duplicate_json_keys(path: Path) -> None:
-    def reject(pairs: list[tuple[str, object]]) -> dict[str, object]:
-        document: dict[str, object] = {}
-        for key, value in pairs:
-            if key in document:
-                raise ValueError("Package Store settlement record repeats a key")
-            document[key] = value
-        return document
-
-    with path.open("r", encoding="utf-8") as handle:
-        for line in handle:
-            if line.strip():
-                json.loads(line, object_pairs_hook=reject)
 
 
 __all__ = [

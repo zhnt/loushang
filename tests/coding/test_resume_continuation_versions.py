@@ -8,26 +8,27 @@ from datetime import UTC, datetime
 import pytest
 
 from loushang.ai.types import UserMessage
-from loushang.coding.composition_sets import resolve_coding_composition_set
-from loushang.coding.resume_activation_attempt import CodingResumeRecoveryRequired
-from loushang.coding.resume_activation_attempt_v2 import (
+from loushang.coding.composition.sets import resolve_coding_composition_set
+from loushang.coding.resume.activation_plan import build_session_activation_plan
+from loushang.coding.resume.continuation import (
+    _CONTINUATION,
+    prepare_coding_resume_continuation,
+)
+from loushang.coding.session.manager import SessionManager
+from loushang.harness.session._coding_resume_history import read_coding_resume_snapshot
+from loushang.harness.transcript._coding_resume_attempt import (
+    CodingResumeRecoveryRequired,
+)
+from loushang.harness.transcript._coding_resume_attempt_v2 import (
     CodingActivationAttemptV2,
     CodingResumeEffectOwnerV1,
 )
-from loushang.coding.resume_activation_plan import build_session_activation_plan
-from loushang.coding.resume_binding_v2 import CodingRuntimeBindingV2
-from loushang.coding.resume_continuation import (
-    _prepare_v2_plugin_parents,
-    _require_v2_native_writer_protocols,
-    prepare_coding_resume_continuation,
-)
-from loushang.coding.resume_history import read_coding_resume_snapshot
-from loushang.coding.session_manager import (
-    SessionManager,
-    _bind_owned_session_manager,
-    _create_owned_session_factory,
-)
+from loushang.harness.transcript._coding_resume_binding_v2 import CodingRuntimeBindingV2
 from loushang.harness.worker import activation_state_journal
+from tests.coding.owned_transcript_support import (
+    bind_owned_session_manager,
+    create_owned_session_factory,
+)
 
 pytestmark = pytest.mark.skipif(
     sys.platform != "linux", reason="Linux owned Resume Writer"
@@ -53,17 +54,17 @@ def test_v2_worker_owner_requires_exact_selection_and_phases():
         effect_owners=(worker,),
     )
 
-    plugins, parent = _prepare_v2_plugin_parents(
-        attempt, worker_candidate_plugin_id="worker.example",
+    plugins, parent = _CONTINUATION.writer_admission.native_parents(
+        attempt, worker_plugin_id="worker.example",
     )
     assert plugins is None
     assert parent == attempt.parent_context(worker)
     with pytest.raises(CodingResumeRecoveryRequired):
-        _prepare_v2_plugin_parents(attempt, worker_candidate_plugin_id=None)
+        _CONTINUATION.writer_admission.native_parents(attempt, worker_plugin_id=None)
     with pytest.raises(CodingResumeRecoveryRequired):
-        _prepare_v2_plugin_parents(
+        _CONTINUATION.writer_admission.native_parents(
             replace(attempt, effect_owners=(replace(worker, phases=("start",)),)),
-            worker_candidate_plugin_id="worker.example",
+            worker_plugin_id="worker.example",
         )
 
 
@@ -76,7 +77,7 @@ def test_v2_capability_aggregation_refuses_missing_native_writer_without_io(
     )
 
     with pytest.raises(CodingResumeRecoveryRequired) as caught:
-        _require_v2_native_writer_protocols(SessionManager)
+        _CONTINUATION.writer_admission.require_native_writers(SessionManager)
 
     assert caught.value.reason_code == "writer.resume_protocol_unsupported"
     assert not (tmp_path / ".resume-protocol-probe").exists()
@@ -116,11 +117,11 @@ def test_v2_continuation_commits_one_bound_input_with_no_effect_owners(
             epoch_fingerprint="a" * 64,
             subject_digest="b" * 64,
         )
-        factory = _create_owned_session_factory()
+        factory = create_owned_session_factory()
         prepared = None
         try:
             prepared = await prepare_coding_resume_continuation(
-                manager_type=_bind_owned_session_manager(factory),
+                manager_type=bind_owned_session_manager(factory),
                 session_file=path,
                 plan=plan,
                 current_owner_inputs=(),
@@ -200,8 +201,8 @@ def test_v2_continuation_refuses_unsupported_owner_before_admission_writer_or_ta
             for item in tmp_path.rglob("*")
             if item.is_file()
         }
-        factory = _create_owned_session_factory()
-        manager_type = _bind_owned_session_manager(factory)
+        factory = create_owned_session_factory()
+        manager_type = bind_owned_session_manager(factory)
 
         def reject(*args, **kwargs):
             pytest.fail(

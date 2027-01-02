@@ -32,6 +32,7 @@ from loushang.appserver.protocol import (
     MuxCreateV1,
     MuxDetachV1,
     MuxListResultV1,
+    MuxListV1,
     MuxMemberCloseV1,
     MuxMemberOpenV1,
     MuxReadV1,
@@ -46,6 +47,14 @@ from loushang.appserver.protocol import (
     SessionSnapshotV1,
     TurnInterruptV1,
     TurnTextV1,
+    WorkspaceModelsRequestV1,
+    WorkspaceRequestV1,
+    WorkspaceResultV1,
+)
+from loushang.appserver.protocol.model import MAX_TITLE_CHARS
+from loushang.foundation._owned_tasks import _join_failure_first
+from loushang.foundation._owned_tasks import (
+    _observe_task_result as _observe_managed_close,
 )
 
 from .continuity import (
@@ -70,13 +79,23 @@ from .execution_registry import (
     ExecutionServiceErrorV1,
 )
 from .execution_service import HostedExecutionServiceBindingV1
-from .managed_mux import ManagedMuxAdmissionV1, ManagedMuxServiceBindingV1
+from .managed_mux import (
+    TEMPORARY_MUX,
+    ManagedMuxAdmissionV1,
+    ManagedMuxServiceBindingV1,
+    project_mux_name,
+)
 from .managed_mux_close import ManagedMuxCloseAdmissionV1, ManagedMuxCloseUseV1
 from .ports import (
+    HostedCompositionSelectionPort,
+    HostedSessionHistoryDeletionPort,
     HostedSessionPortV1,
     HostedSessionResolutionErrorV1,
     HostedSessionResolutionFailureV1,
     HostedSessionResolverV1,
+    HostedWorkspaceHistoryDeletionPort,
+    HostedWorkspaceModelsPort,
+    HostedWorkspacePort,
 )
 from .resume_ports import (
     ResumeInputLookupQueryV1,
@@ -257,6 +276,26 @@ class _SessionOwner:
     def remove_attachment(self, attachment: _Attachment) -> None:
         self._attachments.pop(attachment.attachment_id, None)
 
+    def display_title(self, fallback: str) -> str:
+        # The original Mux member label remains the fallback for continuity.
+        try:
+            project_title = getattr(self._port, "display_title", None)
+            title = project_title() if callable(project_title) else None
+        except Exception:
+            return fallback
+        return title if type(title) is str and len(title) <= MAX_TITLE_CHARS and title.strip() else fallback
+
+    def matches_text(self, query: str) -> bool | None:
+        """Unsupported, changing or unavailable history makes the search incomplete."""
+        if not self._accepting:
+            return None
+        try:
+            search = getattr(self._port, "matches_text", None)
+            value = search(query) if callable(search) else None
+            return value if type(value) is bool else None
+        except Exception:
+            return None
+
     async def snapshot(self) -> SessionSnapshotV1:
         if not self._accepting:
             raise _error(AppErrorCodeV1.SESSION_UNAVAILABLE)
@@ -291,10 +330,10 @@ class _SessionOwner:
         value = await self._invoke_async(callback, *args)
         if type(value) is not SessionModelsV1 or value.current_id != model_id:
             raise _error(AppErrorCodeV1.OPERATION_UNAVAILABLE)
-        if thinking_level is not None and (
-            value.thinking is None or value.thinking.current_level != thinking_level
-        ):
-            raise _error(AppErrorCodeV1.OPERATION_UNAVAILABLE)
+        if thinking_level is not None:
+            expected_level = None if thinking_level == "default" else thinking_level
+            if value.thinking is None or value.thinking.current_level != expected_level:
+                raise _error(AppErrorCodeV1.OPERATION_UNAVAILABLE)
         return value
 
     async def lookup_resume_input(
@@ -310,8 +349,13 @@ class _SessionOwner:
     async def start_turn(self, text: str) -> None:
         await self._invoke_async(self._port.start_turn, text)
 
-    def steer_turn(self, text: str) -> None:
-        self._invoke_sync(self._port.steer_turn, text)
+    def steer_turn(self, text: str, observed_cursor: int | None) -> None:
+        """Keep legacy ports separate from execution-backed turn admission."""
+        steer = getattr(self._port, "steer_observed_turn", None)
+        if steer is not None:
+            self._invoke_sync(steer, text, observed_cursor)
+        else:
+            self._invoke_sync(self._port.steer_turn, text)
 
     def follow_up_turn(self, text: str) -> None:
         self._invoke_sync(self._port.follow_up_turn, text)
@@ -461,7 +505,7 @@ class _MuxOwner:
                 MuxSpaceMemberV1(
                     member_id=member.member_id,
                     session=member.session.identity,
-                    title=member.title,
+                    title=member.session.display_title(member.title),
                     position=index,
                 )
                 for index, member in enumerate(self.members, 1)
@@ -494,6 +538,9 @@ class AppServiceV1:
         "_discovery",
         "_execution_config",
         "_execution_registry",
+        "_workspaces",
+        "_workspace_lock",
+        "_workspace_pending",
         "_continuity_application_id",
         "_continuity_lease",
         "_continuity_owner_epoch",
@@ -518,6 +565,7 @@ class AppServiceV1:
         self,
         *,
         product_id: str,
+        workspaces: HostedWorkspacePort | None = None,
         resolver: HostedSessionResolverV1,
         id_factory: Callable[[], str] | None = None,
         close_timeout_seconds: float = 10.0,
@@ -537,6 +585,9 @@ class AppServiceV1:
         ):
             raise ValueError("close_timeout_seconds must be in (0, 60]")
         self.product_id = product_id
+        self._workspaces = workspaces
+        self._workspace_lock = asyncio.Lock()
+        self._workspace_pending: dict[str, int] = {}
         if managed_mux is not None and type(managed_mux) is not ManagedMuxServiceBindingV1:
             raise TypeError("invalid managed Mux service binding")
         self._managed_mux = managed_mux
@@ -576,6 +627,103 @@ class AppServiceV1:
         self._continuity_application_id: str | None = None
         self._continuity_owner_epoch: str | None = None
         self._continuity_revision: int | None = None
+
+    async def workspace_models(self, request: WorkspaceModelsRequestV1) -> SessionModelsV1:
+        self._require_request(request, WorkspaceModelsRequestV1)
+        async with self._workspace_lock:
+            self._require_open()
+            owner = self._workspaces
+            if not isinstance(owner, HostedWorkspaceModelsPort):
+                raise _error(AppErrorCodeV1.OPERATION_UNAVAILABLE)
+            if request.workspace_id is not None:
+                return await owner.workspace_models(None, request.model_id, workspace_id=request.workspace_id)
+            if request.model_id is None:
+                return await owner.workspace_models(request.path)
+            return await owner.workspace_models(request.path, request.model_id)
+
+    async def workspace(self, request: WorkspaceRequestV1) -> WorkspaceResultV1:
+        async with self._workspace_lock:
+            return await self._workspace(request)
+
+    async def _workspace(self, request: WorkspaceRequestV1) -> WorkspaceResultV1:
+        self._require_open()
+        if type(request) is not WorkspaceRequestV1 or self._workspaces is None:
+            raise _error(AppErrorCodeV1.OPERATION_UNAVAILABLE)
+        if request.action == "delete-workspace-with-history":
+            await _join_failure_first(
+                _start_continuity_io(lambda: self._delete_workspace_with_history(request))
+            )
+            return WorkspaceResultV1(())
+        if request.action == "delete-workspace":
+            selected = await self._workspaces.workspace(WorkspaceRequestV1("open-workspace", workspace_id=request.workspace_id))
+            fingerprints = {item.scope_fingerprint for item in selected.workspaces}
+            owners = (*self._sessions.values(), *self._cleanup_debt)
+            if fingerprints.intersection(self._workspace_pending) or any(
+                session.identity.scope_fingerprint in fingerprints for session in owners
+            ):
+                raise _error(AppErrorCodeV1.OPERATION_UNAVAILABLE)
+        if request.action == "unregister":
+            listed = await self._workspaces.workspace(WorkspaceRequestV1("list"))
+            fingerprints = {w.scope_fingerprint for w in listed.workspaces if w.path == request.path}
+            owners = (*self._sessions.values(), *self._cleanup_debt)
+            if (fingerprints.intersection(self._workspace_pending)
+                    or any(s.identity.scope_fingerprint in fingerprints for s in owners)):
+                raise _error(AppErrorCodeV1.OPERATION_UNAVAILABLE)
+        result = await self._workspaces.workspace(request)
+        binding = self._managed_mux
+        if request.action in {"open", "open-workspace", "allocate-temporary"} and binding is not None and binding.ensure_named is not None:
+            if len(result.workspaces) != 1:
+                raise _error(AppErrorCodeV1.OPERATION_UNAVAILABLE)
+            try:
+                row = result.workspaces[0]
+                mux_name = (project_mux_name(row.path) if request.action == "open" else TEMPORARY_MUX)
+                if row.workspace is not None or request.action == "open-workspace":
+                    projected = row.workspace.get("muxName") if row.workspace is not None else None
+                    if type(projected) is not str:
+                        raise _error(AppErrorCodeV1.OPERATION_UNAVAILABLE)
+                    mux_name = projected
+                await binding.ensure_named(mux_name, self.create_managed_mux)
+            except AppServiceError:
+                raise
+            except Exception:
+                raise _error(AppErrorCodeV1.OPERATION_UNAVAILABLE) from None
+        return result
+
+    async def _delete_workspace_with_history(self, request: WorkspaceRequestV1) -> None:
+        owner = self._workspaces
+        if not isinstance(owner, HostedWorkspaceHistoryDeletionPort):
+            raise _error(AppErrorCodeV1.OPERATION_UNAVAILABLE)
+        assert request.workspace_id is not None
+        try:
+            fingerprints = await owner.workspace_deletion_scopes(request.workspace_id)
+        except AppServiceError as error:
+            if error.code is AppErrorCodeV1.NOT_FOUND:
+                return
+            raise
+        if fingerprints.intersection(self._workspace_pending):
+            raise _error(AppErrorCodeV1.OPERATION_UNAVAILABLE)
+        # The workspace lock prevents new opens while the original Mux
+        # continuity path removes these members and settles their writers.
+        async with self._state_lock:
+            members = tuple(
+                MuxMemberCloseV1(MuxSelectorV1(mux_space_id=mux.mux_space_id), member.member_id)
+                for mux in self._mux_by_id.values()
+                for member in mux.members
+                if member.session.identity.scope_fingerprint in fingerprints
+            )
+        for member in members:
+            try:
+                await self._close_member(member)
+            except AppServiceError as error:
+                if error.code is not AppErrorCodeV1.NOT_FOUND:
+                    raise
+        async with self._state_lock:
+            unsettled = tuple(
+                session for session in {*self._sessions.values(), *self._cleanup_debt}
+                if session.identity.scope_fingerprint in fingerprints
+            )
+        await self._close_sessions(unsettled)
+        await owner.workspace(request)
 
     @property
     def continuity_enabled(self) -> bool:
@@ -958,10 +1106,33 @@ class AppServiceV1:
             raise cancellation
         return projection
 
-    async def list_muxes(self) -> MuxListResultV1:
+    async def list_muxes(self, request: MuxListV1 = MuxListV1()) -> MuxListResultV1:
         async with self._state_lock:
             self._require_open()
             muxes = tuple(sorted(self._mux_by_id.values(), key=lambda item: item.name))
+        if request.query is not None:
+            # Only current members of this client's directory can contribute hits.
+            remaining = set(request.session_ids)
+            matches = []
+            complete = True
+            for mux in muxes:
+                async with mux.lock:
+                    if mux.closed:
+                        continue
+                    for member in mux.members:
+                        session_id = member.session.identity.session_id
+                        if session_id not in remaining:
+                            continue
+                        remaining.remove(session_id)
+                        hit = member.session.matches_text(request.query)
+                        if hit:
+                            matches.append(session_id)
+                        if hit is None:
+                            complete = False
+                if not remaining:
+                    break
+                await asyncio.sleep(0)
+            return MuxListResultV1((), tuple(matches), complete and not remaining)
         projections: list[MuxSpaceV1] = []
         for mux in muxes:
             async with mux.lock:
@@ -1078,22 +1249,37 @@ class AppServiceV1:
 
     async def open_member(self, request: MuxMemberOpenV1) -> MuxSpaceV1:
         self._require_request(request, MuxMemberOpenV1)
+        if self._workspaces is None:
+            return await self._open_member(request)
+        fingerprint = request.session.scope_fingerprint
+        async with self._workspace_lock:
+            self._workspace_pending[fingerprint] = self._workspace_pending.get(fingerprint, 0) + 1
+        try:
+            return await self._open_member(request)
+        finally:
+            pending = self._workspace_pending[fingerprint] - 1
+            if pending:
+                self._workspace_pending[fingerprint] = pending
+            else:
+                del self._workspace_pending[fingerprint]
+
+    async def _open_member(self, request: MuxMemberOpenV1) -> MuxSpaceV1:
         if request.session.product_id != self.product_id:
             raise _error(AppErrorCodeV1.PRODUCT_MISMATCH)
         mux = await self._resolve_mux(request.selector)
         try:
+            choice = request.session.composition_set
+            if choice is not None and (
+                not isinstance(self._resolver, HostedCompositionSelectionPort)
+                or self._resolver.admits_composition(choice) is not True
+            ):
+                raise _error(AppErrorCodeV1.SESSION_UNAVAILABLE)
             port = await self._resolver.open_session(request.session)
         except asyncio.CancelledError:
             raise
-        except HostedSessionResolutionErrorV1 as error:
-            code = (
-                AppErrorCodeV1.NOT_FOUND
-                if type(error) is HostedSessionResolutionErrorV1
-                and error.reason is HostedSessionResolutionFailureV1.MISSING
-                else AppErrorCodeV1.SESSION_UNAVAILABLE
-            )
-            raise _error(code) from None
-        except BaseException:
+        except BaseException as error:
+            if type(error) is HostedSessionResolutionErrorV1 and error.reason is HostedSessionResolutionFailureV1.MISSING:
+                raise _error(AppErrorCodeV1.NOT_FOUND) from None
             raise _error(AppErrorCodeV1.SESSION_UNAVAILABLE) from None
         try:
             session = _SessionOwner(port)
@@ -1103,10 +1289,7 @@ class AppServiceV1:
             close = getattr(port, "close", None)
             if inspect.iscoroutinefunction(close):
                 try:
-                    await asyncio.wait_for(
-                        close(),
-                        timeout=self._close_timeout_seconds,
-                    )
+                    await asyncio.wait_for(close(), timeout=self._close_timeout_seconds)
                 except BaseException:
                     raise _error(AppErrorCodeV1.CLEANUP_INCOMPLETE) from None
             raise
@@ -1128,9 +1311,7 @@ class AppServiceV1:
                     raise _error(AppErrorCodeV1.ALREADY_EXISTS)
                 async with mux.lock:
                     self._require_mux_open(mux)
-                    if len(mux.members) >= MAX_MEMBERS:
-                        raise _error(AppErrorCodeV1.OPERATION_UNAVAILABLE)
-                    if any(item.member_id == member.member_id for item in mux.members):
+                    if len(mux.members) >= MAX_MEMBERS or any(item.member_id == member.member_id for item in mux.members):
                         raise _error(AppErrorCodeV1.OPERATION_UNAVAILABLE)
                     staged_members = (*mux.members, member)
                     cancellation = await self._commit_continuity(
@@ -1159,6 +1340,20 @@ class AppServiceV1:
 
     async def close_member(self, request: MuxMemberCloseV1) -> MuxSpaceV1:
         self._require_request(request, MuxMemberCloseV1)
+        if not request.delete_history:
+            return await self._close_member(request)
+        owner = self._workspaces
+        if not isinstance(owner, HostedSessionHistoryDeletionPort):
+            raise _error(AppErrorCodeV1.OPERATION_UNAVAILABLE)
+        # Prevent an open from acquiring the selected transcript while it is
+        # being closed and removed by its storage owner.
+        async with self._workspace_lock:
+            return await self._close_member(request, delete_history=owner.delete_session_history)
+
+    async def _close_member(
+        self, request: MuxMemberCloseV1, *,
+        delete_history: Callable[[SessionIdentityV1], Awaitable[None]] | None = None,
+    ) -> MuxSpaceV1:
         if self.continuity_enabled and not request.close_session:
             raise _error(AppErrorCodeV1.OPERATION_UNAVAILABLE)
         mux = await self._resolve_mux(request.selector)
@@ -1176,6 +1371,8 @@ class AppServiceV1:
                 )
                 if selected is None:
                     raise _error(AppErrorCodeV1.NOT_FOUND)
+                if delete_history is not None and selected.session.identity.scope_fingerprint in self._workspace_pending:
+                    raise _error(AppErrorCodeV1.OPERATION_UNAVAILABLE)
                 prior_members = tuple(mux.members)
                 staged_members = tuple(
                     item for item in mux.members if item is not selected
@@ -1196,6 +1393,11 @@ class AppServiceV1:
                 projection = mux.projection()
         if request.close_session:
             await self._close_sessions((selected.session,))
+            if delete_history is not None:
+                try:
+                    await delete_history(selected.session.identity)
+                except Exception:
+                    raise _error(AppErrorCodeV1.CLEANUP_INCOMPLETE) from None
         elif self._execution_registry is not None and selected.session._execution is not None:
             await self._execution_registry.close_binding(selected.session._execution)
         if cancellation is not None:
@@ -1233,8 +1435,6 @@ class AppServiceV1:
         return await session.select_model(request.model_id, request.thinking_level)
 
     async def start_turn(self, request: TurnTextV1) -> AckV1:
-        self._require_request(request, TurnTextV1)
-        self._require_legacy_input()
         session = await self._resolve_text_session(request)
         if self._execution_registry is not None:
             try:
@@ -1249,15 +1449,11 @@ class AppServiceV1:
         return AckV1()
 
     async def steer_turn(self, request: TurnTextV1) -> AckV1:
-        self._require_request(request, TurnTextV1)
-        self._require_legacy_input()
         session = await self._resolve_text_session(request)
-        session.steer_turn(request.text)
+        session.steer_turn(request.text, request.observed_cursor)
         return AckV1()
 
     async def follow_up_turn(self, request: TurnTextV1) -> AckV1:
-        self._require_request(request, TurnTextV1)
-        self._require_legacy_input()
         session = await self._resolve_text_session(request)
         session.follow_up_turn(request.text)
         return AckV1()
@@ -1422,10 +1618,10 @@ class AppServiceV1:
         return selected.session
 
     async def _resolve_text_session(self, request: TurnTextV1) -> _SessionOwner:
+        self._require_request(request, TurnTextV1)
+        self._require_legacy_input()
         return await self._resolve_member_session(
-            request.attachment_id,
-            request.controller_generation,
-            request.member_id,
+            request.attachment_id, request.controller_generation, request.member_id,
         )
 
     async def _discard_attachment(
@@ -1608,11 +1804,7 @@ class AppServiceV1:
         self._continuity_revision = record.record_revision
         return cancellation
 
-    def _identity_matches(
-        self,
-        request: MuxMemberOpenV1,
-        identity: SessionIdentityV1,
-    ) -> bool:
+    def _identity_matches(self, request: MuxMemberOpenV1, identity: SessionIdentityV1) -> bool:
         spec = request.session
         return (
             identity.product_id == spec.product_id == self.product_id
@@ -1650,11 +1842,6 @@ class AppServiceV1:
     def _require_mux_open(mux: _MuxOwner) -> None:
         if mux.closed:
             raise _error(AppErrorCodeV1.NOT_FOUND)
-
-
-def _observe_managed_close(task: asyncio.Task[None]) -> None:
-    if not task.cancelled():
-        task.exception()
 
 
 _ContinuityResult = TypeVar("_ContinuityResult")

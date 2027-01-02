@@ -17,20 +17,22 @@ from loushang.ai.types import (
     Usage,
     UserMessage,
 )
-from loushang.coding._tool_authority import (
+from loushang.coding.resources.tool_authority import (
     CODING_ARCH_EXACT_OWNER_TOOL_NAMES,
     CODING_LSP_EXACT_OWNER_TOOL_NAMES,
 )
-from loushang.coding.multiagent import (
+from loushang.coding.resources.tool_pack import coding_workspace_tool_profile
+from loushang.coding.session.multiagent import (
     CodingSubagentFactory,
+    coding_agent_type_system_prompt,
     coding_agent_types,
     coding_multiagent_system_prompt,
     coding_read_only_agent_types,
-    coding_recipe_context_plan,
     install_coding_multiagent_session,
 )
-from loushang.coding.tool_pack import coding_workspace_tool_profile
-from loushang.harness.environment import HostEnvironment
+from loushang.foundation.host_environment import (
+    HostEnvironment,
+)
 from loushang.harness.multiagent import (
     AgentCaller,
     AgentInputMessage,
@@ -43,11 +45,13 @@ from loushang.harness.multiagent import (
     HostCaller,
     MultiAgentControl,
     MultiAgentError,
+    RecipeRole,
     SubagentContextPlan,
     WorkspaceLease,
     WorkspaceLeaseRequest,
     WorkspaceLeaseSnapshot,
 )
+from loushang.harness.multiagent.executor import bind_fresh_recipe_context
 from loushang.harness.runtime import HostInputQueue
 from loushang.harness.session.multiagent import SessionSubagentRequest
 from loushang.harness.tools.core import ToolDefinition
@@ -438,14 +442,14 @@ def test_coding_multiagent_prompt_projects_platform_tool_names() -> None:
 def test_coding_explorer_context_allows_investigative_bash_without_write_tools() -> (
     None
 ):
-    registry = coding_read_only_agent_types()
-
-    plan = coding_recipe_context_plan(
-        agent_type="explorer",
-        model=None,
-        agent_types=registry,
+    build_context = bind_fresh_recipe_context(
+        read_agent_types=coding_read_only_agent_types,
+        role_prompt=coding_agent_type_system_prompt,
+        product_label="Coding",
     )
+    plan = build_context(RecipeRole("explorer", "explorer"), None)
 
+    assert plan is not None
     assert plan.allowed_tools == ("bash", "read", "grep", "find", "ls")
     assert "Python analysis" in plan.system_prompt
     assert "curl-based network retrieval" in plan.system_prompt
@@ -591,10 +595,10 @@ def test_factory_filters_all_exact_owner_tools_from_peer_registry(
 def test_factory_builds_arch_exact_tool_through_child_product_composition(
     tmp_path: Path,
 ) -> None:
-    from loushang.coding import bootstrap as coding_bootstrap
     from loushang.coding.arch import INSPECT_IMPORT_GRAPH_TOOL_NAME
-    from loushang.coding.bootstrap import create_services
-    from loushang.coding.composition_sets import resolve_coding_composition_set
+    from loushang.coding.composition import bootstrap as coding_bootstrap
+    from loushang.coding.composition.bootstrap import create_services
+    from loushang.coding.composition.sets import resolve_coding_composition_set
     from loushang.coding.control import ControlConfig, SettingsManager
 
     workspace = tmp_path / "workspace"
@@ -917,14 +921,14 @@ def test_pending_child_approval_is_cleared_by_every_lifecycle_exit(
 
 
 def test_coding_recipe_context_is_fresh_read_only_and_role_specific() -> None:
-    registry = coding_read_only_agent_types()
-
-    plan = coding_recipe_context_plan(
-        agent_type="critic",
-        model="provider/critic-model",
-        agent_types=registry,
+    build_context = bind_fresh_recipe_context(
+        read_agent_types=coding_read_only_agent_types,
+        role_prompt=coding_agent_type_system_prompt,
+        product_label="Coding",
     )
+    plan = build_context(RecipeRole("critic", "critic"), "provider/critic-model")
 
+    assert plan is not None
     assert plan.model == "provider/critic-model"
     assert plan.history.effective_tier == ForkTier.none()
     assert plan.history.messages == ()
@@ -1304,6 +1308,14 @@ def test_installation_binds_root_input_to_the_existing_queue() -> None:
     assert payload.display is False
     assert session.multiagent_runtime is runtime
     assert session.multiagent_input.queue is session.runtime.queue.input_queue
+
+    with pytest.raises(RuntimeError, match="^Coding multi-agent runtime is already installed$"):
+        install_coding_multiagent_session(
+            session,  # type: ignore[arg-type]
+            child_factory=_UnusedFactory(),
+            agent_types=coding_read_only_agent_types(),
+        )
+    assert session.multiagent_runtime is runtime
 
 
 def test_coding_spawn_tool_describes_admitted_agent_types() -> None:

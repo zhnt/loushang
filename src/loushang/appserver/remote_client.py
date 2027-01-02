@@ -80,10 +80,13 @@ from .protocol import (
     SessionSnapshotV1,
     TurnInterruptV1,
     TurnTextV1,
+    WorkspaceModelsRequestV1,
+    WorkspaceRequestV1,
+    WorkspaceResultV1,
     decode_response,
     encode_request,
 )
-from .protocol.codec import _loads
+from .protocol.codec import _dumps, _loads
 from .protocol.connection_profile import (
     AppConnectionProfileV1,
     connection_hello,
@@ -120,11 +123,12 @@ class RemoteAppClientV1:
 
     def __init__(
         self, stream: AppMessageStreamV1, *, profile: AppConnectionProfileV1,
-        phase_timeout: float = 10.0,
+        phase_timeout: float = 10.0, session_thinking: bool = False,
     ) -> None:
         require_timeout(phase_timeout)
         self._hello = b"" if supports_execution(profile) else connection_hello(profile)
         self._profile = profile
+        self._session_thinking = session_thinking
         self._stream = stream
         self._timeout = phase_timeout
         self._reader: asyncio.Task[None] | None = None
@@ -220,7 +224,13 @@ class RemoteAppClientV1:
                     )
                 elif hello != self._hello:
                     raise InvalidAppMessageError()
-                await self._stream.send(self._hello)
+                if self._session_thinking and supports_execution(self._profile):
+                    self._hello = _dumps({**_loads(self._hello), "sessionThinking": True})
+                    await self._stream.send(self._hello)
+                    if await self._stream.receive() != self._hello:
+                        raise InvalidAppMessageError()
+                else:
+                    await self._stream.send(self._hello)
             self._ready = True
             self._reader = asyncio.create_task(self._receive_responses())
         except BaseException:
@@ -396,8 +406,14 @@ class RemoteAppClientV1:
     async def create_mux(self, request: MuxCreateV1) -> MuxSpaceV1:
         return await self._call(AppOperationV1.MUX_CREATE, request, MuxSpaceV1)
 
-    async def list_muxes(self) -> MuxListResultV1:
-        return await self._call(AppOperationV1.MUX_LIST, MuxListV1(), MuxListResultV1)
+    async def workspace(self, request: WorkspaceRequestV1) -> WorkspaceResultV1:
+        return await self._call(AppOperationV1.WORKSPACE, request, WorkspaceResultV1)
+
+    async def workspace_models(self, request: WorkspaceModelsRequestV1) -> SessionModelsV1:
+        return await self._call(AppOperationV1.WORKSPACE_MODELS, request, SessionModelsV1)
+
+    async def list_muxes(self, request: MuxListV1 = MuxListV1()) -> MuxListResultV1:
+        return await self._call(AppOperationV1.MUX_LIST, request, MuxListResultV1)
 
     async def read_mux(self, request: MuxReadV1) -> MuxSpaceV1:
         return await self._call(AppOperationV1.MUX_READ, request, MuxSpaceV1)

@@ -15,11 +15,19 @@ workspaces continue through their compatible ordinary Session owner.
 
 | Kind and entry | Artifact build/validation | Product admission | Selection and consumer evidence | Platform and default | Remaining gate |
 | --- | --- | --- | --- | --- | --- |
+| Signed author CLI | Installed keygen, sign, verify, publish and single-build release | Disposable Product verification during release | Signed local snapshot with adjacent proofs and v2 index | POSIX host installation | No automatic deployment or consumer trust |
 | Native Skill | `.loushang/skills/<name>/SKILL.md` | Native Resource discovery; no Wheel installation | New Coding Session selects the Skill; `/skill:<name>` injects its text into model input | Coding workspace; no package lifecycle | Verify a concrete Session when asserting use |
 | Native Prompt | `.loushang/prompts/<name>.md` | Native Resource discovery; no Wheel installation | New Coding Session expands `/<name>` into model input | Coding workspace; no package lifecycle | Verify a concrete Session when asserting use |
 | Native Extension | `.loushang/extensions/<name>.py` or `<name>/extension.py`; single-file `loushang-coding-extension init` | Native Resource/Extension discovery; trusted Python loaded in the Coding process | Can register hooks, tools, commands, flags, and dynamic resources; `loushang-coding-extension smoke` proves one Tool through an offline Session | Coding workspace; separate from Wheel Package lifecycle | No general self-service executable Wheel admission follows from this route |
 | Native Theme | `.loushang/themes/<name>.json` | Native Catalog discovery | Catalog visibility exists; native file alone does not change Coding Screen colors | Coding workspace | Screen selection/application remains Product controlled |
 | Native Method | `methods/<name>/SKILL.md` | Method loader, separate from Plugin Package | Non-interactive `--method` path; no TUI/RPC Method execution | Coding | No public Method Wheel profile |
+| Team center | /plugins manage overview and manage detail ID | Read-only Product observation, policy and controlled data Wheel evidence | Compare project intent, local selection and held Session. Actual use requires a separate check | Local POSIX Coding terminal | No activation from the view. Remote queries and changes require separate commands |
+| Project environment | Explicit export of one to eight Skill, Prompt or mixed Wheels | Existing Package and Desired operations after project plan and confirmation | Offline status compares the selected revision, user trust and enabled intent. Held Sessions keep their pins | Fenced POSIX Coding terminal | Named sources only, no group transaction, no automatic removals or downgrades |
+| Composite Skill and Prompt Wheel | init --template bundle, check v2, 2 to 8 documents | Whole group admitted or refused | One offline Session proves each command, fresh consumer sees one revision | Fenced POSIX Coding | Package-level lifecycle, commands subject to conflicts |
+| Retained releases | Explicit rollbacks for previously committed self-contained Skill and Prompt Wheels | Current Product update admission and GC checks | Held Sessions stay pinned, new Sessions observe enabled selection | Fenced POSIX terminal | Last 32 distinct historical choices, no recovery of cleaned roots |
+| Publisher trust | Detached Ed25519 JWS for Skill, Prompt and composite | Rechecked on capture, admission, enable and rollback | New Sessions omit refused releases, held Sessions retain content | POSIX Coding | User-managed keys and local clock, Theme via unsigned compatibility only |
+| Team HTTPS | publish complete static snapshot, remote reads index only | Explicit remote-apply verifies pinned choice and reuses local admission | Enable and check a fresh Session, retained releases work offline | Default fenced POSIX Coding terminal | Signed v2 required for new installs and updates, v1 listing only |
+| Local distribution | Explicit browse, named directories and update checks for Skill and Prompt | Digest-pinned apply uses the existing fenced owner | Enable and open a fresh Session to verify use | Local POSIX terminal, including mounted directories | Offline publisher policy on submission, no automatic updates |
 | Data Skill Wheel | `build-coding-skill` | Fenced Coding Product admits the constrained document-only profile | Enabled selected revision appears in a new Session; `/skill:<name>` reaches persisted prepared model input | Linux/POSIX Product path verified; not a default global Plugin selection | Per-workspace install/enable and exact Session proof |
 | Data Prompt Wheel | `build-coding-prompt` | Same constrained data profile | Enabled selected revision expands `/<name>` into persisted prepared model input | Linux/POSIX Product path verified | Per-workspace install/enable and exact Session proof |
 | Screen Theme Wheel | `init-coding-theme` then `build-coding-theme`; disposable Screen smoke | Explicit Coding Screen candidate profile | Exact selected revision and `theme: plugin:<name>` setting change a new Screen; no model-input use | Candidate route; Hosted Mux and live refresh excluded | Separate Product rollout decision |
@@ -77,7 +85,7 @@ those two plus optional `coding.arch.default`. The sets are Product policy;
 actual admission and new-Session selection still depend on the exact owner,
 Desired State, and Product gate. A new general-purpose profile system is not
 implied by these sets. See the
-[composition-set code](../../../../../src/loushang/coding/composition_sets.py).
+[composition-set code](../../../../../src/loushang/coding/composition/sets.py).
 
 For an ordinary new Coding Session, `loushang --composition-set coding-minimal`
 (or `coding-standard`/`coding-architecture`) selects one of these canonical
@@ -97,7 +105,7 @@ construction and startup are rechecked before the Session accepts input.
 An older persisted Session without the composition header has no verifiable
 set choice and cannot be resumed through this route; create a new Session.
 
-The durable [management service](../../../../../src/loushang/harness/plugin_management/service.py)
+The durable [management service](../../../../../src/loushang/harness/plugin_management/execution/service.py)
 owns desired-state operations. The fenced Coding Product exposes bounded
 CLI, optional Coding RPC, TUI `/plugins`, and local SDK query/command/repair
 adapters; the TUI command route currently supports enable, disable, remove,
@@ -111,9 +119,9 @@ Resource. The version 2 support-status projection joins this receipt with the
 management owner's exact Installation, selected Package and Instance revision,
 then retains `productUse=not_checked`. It marks policy, authority, settings, or
 Desired State drift as stale. See the
-[TUI command adapter](../../../../../src/loushang/coding/plugin_management_ui.py),
-[preview contract](../../../../../src/loushang/harness/plugin_management/current_preview.py),
-and [read SDK](../../../../../src/loushang/coding/plugin_management_read_sdk.py).
+[TUI command adapter](../../../../../src/loushang/harness/cli/_coding_plugin_management.py),
+[preview contract](../../../../../src/loushang/harness/plugin_management/queries/current_preview.py),
+and [read SDK](../../../../../src/loushang/coding/plugin_manager/read_sdk.py).
 
 The explicit `loushang-worker-windows-candidate` command is gated to Windows
 AMD64; its old `--windows-candidate` switch remains accepted but is optional.

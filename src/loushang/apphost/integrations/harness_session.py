@@ -36,6 +36,10 @@ from loushang.apphost.errors import (
     SessionCandidateStaleError,
     redacted_apphost_error,
 )
+from loushang.foundation._owned_tasks import (
+    _observe_task_result as _observe_background_result,
+)
+from loushang.foundation.file_identity import file_status_fingerprint
 from loushang.harness.conversation import ConversationJsonlHeaderCodec
 from loushang.harness.journal import DEFAULT_JSONL_FORMAT
 from loushang.harness.transcript.directory import AgentTranscriptDirectoryRuntime
@@ -666,11 +670,6 @@ async def _validate_canonical_candidate(
     return value  # type: ignore[return-value]
 
 
-def _observe_background_result(task: asyncio.Task[None]) -> None:
-    if not task.cancelled():
-        task.exception()
-
-
 async def _call_optional(callback: object, *args: object, **kwargs: object) -> object:
     try:
         return await callback(*args, **kwargs)  # type: ignore[operator]
@@ -823,10 +822,7 @@ def _reject_json_constant(_value: str) -> object:
 def _status_fingerprint(status: os.stat_result) -> str:
     if not stat.S_ISREG(status.st_mode):
         raise SessionCandidateStaleError()
-    return (
-        f"stat-v1:{status.st_dev}:{status.st_ino}:{status.st_size}:"
-        f"{status.st_mtime_ns}:{status.st_ctime_ns}"
-    )
+    return file_status_fingerprint(status)
 
 
 __all__ = [

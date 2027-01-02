@@ -8,17 +8,17 @@ from pathlib import Path
 
 import pytest
 
-from loushang.coding.package_product_backup_types import (
+from loushang.harness.package_product._coding_backup_topology import (
     CodingWorkerBackupReferenceObservationV1,
 )
-from loushang.coding.package_product_worker_windows_history_preparation import (
+from loushang.harness.package_product._coding_windows_worker_history_preparation import (
     CodingWindowsWorkerHistoryPreparationV1,
 )
-from loushang.coding.package_product_worker_windows_history_sources import (
-    _coding_windows_worker_desired_history_digest,
-)
-from loushang.coding.package_product_worker_windows_package_references import (
+from loushang.harness.package_product._coding_windows_worker_package_references import (
     CodingWindowsWorkerPackageReferenceReviewV1,
+)
+from loushang.harness.package_product._windows_worker_references import (
+    windows_worker_desired_history_digest as _coding_windows_worker_desired_history_digest,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
     PackageEpochRuntimeLeaseV1,

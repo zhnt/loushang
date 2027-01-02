@@ -11,7 +11,7 @@ SRC_ROOT = REPO_ROOT / "src"
 if str(SRC_ROOT) not in sys.path:
     sys.path.insert(0, str(SRC_ROOT))
 
-from loushang.coding.resource_runtime import (
+from loushang.coding.resources.runtime import (
     CodingResourceLoader as DefaultResourceLoader,
 )
 
@@ -102,6 +102,7 @@ def main() -> None:
         _write_skill(pkg_root, "shared", SKILL_PKG_SHARED)
         _write_skill(pkg_root, "package-only", SKILL_PKG_UNIQUE)
 
+        # Explicit legacy ResourceLoader example; Session defaults use .agents/skills.
         # Project-local layer
         _write_skill(project_root, "review", SKILL_PROJECT_REVIEW)
         _write_skill(project_root, "shared", SKILL_PROJECT_SHARED)

@@ -61,12 +61,12 @@ This phase should align with `pi`'s resource-plane semantics, not invent a new o
 
 Relevant `pi` references:
 
-- [package-manager.ts](/home/dev/workspace/pi-mono/packages/coding-agent/src/core/package-manager.ts:123)
-- [resource-loader.ts](/home/dev/workspace/pi-mono/packages/coding-agent/src/core/resource-loader.ts:320)
-- [resource-loader.ts](/home/dev/workspace/pi-mono/packages/coding-agent/src/core/resource-loader.ts:788)
-- [skills.ts](/home/dev/workspace/pi-mono/packages/coding-agent/src/core/skills.ts:413)
-- [packages.md](/home/dev/workspace/pi-mono/packages/coding-agent/docs/packages.md:214)
-- [skills.md](/home/dev/workspace/pi-mono/packages/coding-agent/docs/skills.md:189)
+- package-manager.ts (`/home/dev/workspace/pi-mono/packages/coding-agent/src/core/package-manager.ts:123`)
+- resource-loader.ts (`/home/dev/workspace/pi-mono/packages/coding-agent/src/core/resource-loader.ts:320`)
+- resource-loader.ts (`/home/dev/workspace/pi-mono/packages/coding-agent/src/core/resource-loader.ts:788`)
+- skills.ts (`/home/dev/workspace/pi-mono/packages/coding-agent/src/core/skills.ts:413`)
+- packages.md (`/home/dev/workspace/pi-mono/packages/coding-agent/docs/packages.md:214`)
+- skills.md (`/home/dev/workspace/pi-mono/packages/coding-agent/docs/skills.md:189`)
 
 The key `pi` semantics to preserve are:
 

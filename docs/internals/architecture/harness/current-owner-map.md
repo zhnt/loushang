@@ -2,10 +2,11 @@
 
 Status: current architecture reference.
 
-This document is the short, authoritative map of the implemented
-`loushang.harness` boundaries. Detailed boundary records explain individual
-decisions; migration ledgers record how the code arrived here and are not a
-second description of current ownership.
+This document is the concise, authoritative map of the implemented
+`loushang.harness` ownership boundaries. It records **who owns each mechanism
+today and what remains Product-owned**, not how individual convergence slices
+were delivered. Historical migration steps and per-slice accounting belong to
+the convergence ledgers, not to this map.
 
 ## Scope
 
@@ -14,158 +15,123 @@ contracts, lifecycle shapes, and explicitly overridable platform defaults. A
 Product owns domain language, prompts, policy choices, presentation semantics,
 and the conversion from user intent or Method output into Product operations.
 
-Harness does not import Product packages. In particular, Harness must not
-depend on `loushang.coding`, `loushang.harnesswork`, `loushang.work`, `loushang.method`,
-`loushang.channel`, `loushang.harnesstui`, or Product UI packages.
+Harness does not import Product packages or higher-level Product runtimes. In
+particular, Harness must not depend on `loushang.coding`,
+`loushang.harnesswork`, `loushang.work`, `loushang.method`, `loushang.channel`,
+`loushang.harnesstui`, or Product UI packages.
 
 ## Implemented Owners
 
 | Owner | Owns | Does not own |
 | --- | --- | --- |
+| `coding.arch`, `coding.lsp` | [Optional programming adapters](programming-adapters-detail.md) for local graph inspection and generation-bound semantic tools | Product selection, exact grants, server ownership or independent state |
 | `runtime` | cancellation, retry/scheduling primitives, owner-scoped exact registration lifecycle, runtime-profile declarations, admission, resolution, binding, refresh, disposal | live registry conflict policy, Product capability selection policy, or provider behavior |
 | `config` | layered/scoped configuration mechanics and optional Agent settings types, patch commands, schema codec, and manager lifecycle | Product-only fields, paths, activation effects, credentials, or presentation |
-| `session` | optional Agent-session profile, Product-neutral assembly, turn/lifecycle coordination, command and maintenance bindings, Session facade and inspection | Product prompt content, domain operations, UI state, Work persistence |
+| `session` | optional Agent-session profile, Product-neutral assembly, turn/lifecycle coordination, command and maintenance bindings, [registered tool observation before command publication](hosted-tools-design.md), Session facade and inspection | [Coding Session plugin and Skill summary](product-adapters-design.md), Product prompt content, domain operations, UI state, Work persistence |
 | `multiagent` / `session.subagent` | existing agent tree, run handles and input routing; shared Agent child Session creation, round adaptation and retryable cleanup | Product runtime configuration, roles, tool selection, workspace implementation or persistent child policy |
 | `conversation` | Product-neutral conversation identity, records, repository/catalog and replay contracts | Agent/AI message schema or Product-specific payload meaning |
-| `transcript` | optional Agent/AI transcript profile, codecs, file/session lifecycle, context rebuild, compaction/retry/navigation mechanisms, and hidden reconstructable Model Input facts | Product compaction prompts, semantic summary policy, Product store selection, or provider transport outcomes |
+| `transcript` | optional Agent/AI transcript profile, codecs, file/session lifecycle, context rebuild, compaction/retry/navigation mechanisms, hidden reconstructable Model Input facts, and Resume record/plan proofs | Product compaction prompts, semantic summary policy, Product store selection, or provider transport outcomes |
 | `context` | context items, packing, deterministic budget/accounting records, summary evaluation foundations | Product salience policy or model-specific estimation decisions |
-| `tools` / `approval` / `policy` / `sandbox` | tool authoring and hosted execution mechanics, action policy evaluation, approval lifecycle, effects, execution-scope process-start authorization, and optional containment binding | Product risk defaults, executable/catalog admission, Product approval wording, arbitrary Product commands |
+| `tools` / `approval` / `policy` / `sandbox` | tool authoring and hosted execution mechanics, action policy evaluation, approval lifecycle, effects, execution-scope process-start authorization, Plugin Resume parent coordination, and optional containment binding | Product risk defaults, executable/catalog admission, Product approval wording, arbitrary Product commands |
 | `resources` / `extensions` / `capabilities` | resource discovery and precedence, package materialization mechanics, staged Extension/resource generations with exact live-registration retirement, capability composition, and coarse Capability graph contracts, planning, transactional Mount binding, live state, and read-only projection | Product-owned built-in content, trust decisions, activation policy, or Product-specific Provider behavior |
 | `host` / `cli` / `events` / `presentation` | Product-neutral host lifecycle, RPC/JSON projection, runtime event contracts and reusable presentation | AppService tenancy, Channel protocol, Product grammar or final UI composition |
+| `worker` | attempt state/CAS/epoch authority; five-stream value/replay and read/fence mechanisms; Supervisor, C5, opt-in, start-gate and receipt storage; intent-owned preparation and Rooted owner publication/retirement; physical payload validation and named repair profiles under caller custody | Product selection/approval or GC authority, native process custody, automatic history repair/retirement |
+| `journal` | byte codecs, physical append/read/publication, rooted file bindings, retained-writer borrow/close custody, bounded private text reads, and shared path-based cache byte publication under caller custody | Worker semantic closure, Product policy or process settlement |
 | `diagnostics` / `continuity` / `workspace` | shared diagnostic records/export, continuity provider composition, one-shot execution, and bounded session-owned process primitives | Product-specific recovery UX, business audit retention, protocol/server selection, Product artifact semantics |
 
-The bounded [child Session consolidation](multiagent/child-session-composition.md)
-keeps Coding configuration in its Product adapter and uses the original Session
-Host and queues. Failed child cleanup retains its handle and dependencies until
-an explicit retry succeeds; parent release does not run ahead of the child.
+### Resource discovery and binding
 
-The bounded [Session owner retirement handoff](plugin/session-owner-retirement-handoff.md)
-uses a private Session integration function to report exact retired-family
-evidence through the original management ledgers. Coding retains its evidence
-source, fixed report policy and outer lock; Graph cleanup, family release and
-fenced Product runtime disposal retain their original owners and retry state.
+The Loader owns root-scoped discovery and snapshot refresh. The package
+catalog reads installed records and validates bindings through
+`PackageCatalogReader`. In the [binding path](resource-binding-design.md),
+`PluginBindingRegistry` checks published packages and computes proposed
+heads and history. `PackageMaterializer` owns those records, lockfile refresh,
+locked merge, publication and rollback. Exact revision reads use the current
+validated history map after each refresh. A stored binding alone grants no
+execution authority.
 
-`runtime.await_owned_task` exposes the existing cancellation-safe owned-task
-join used internally by Harness. Coding Continuity, AppHost Product and hosted
-application cleanup now use that same function, without another task runtime.
-The caller supplies an existing task and retains cleanup ordering, resource
-ownership and retry state. Successful settlement returns its result, or
-propagates the last caught caller cancellation; task failures and cancellation
-retain the original join behavior. Worker joins with different failure
-precedence and `journal.settled_io`'s independent native receipt remain separate.
-The four focused [owned-task scenarios](../../../../tests/harness/runtime/test_owned_tasks.py)
-cover result reuse and repeated caller cancellation with success, failure or
-task cancellation; execution results belong to the implementation evidence.
+### PackageProduct and Plugin Management Boundary
 
-The bounded [Product composition input preparation](plugin/composition-route-inputs.md)
-keeps owner grouping, structural supplied-binding checks, ordering and selection
-seed construction in the existing private Session assembly. Coding retains its
-original candidate-projection call, exact owner policy, restricted defaults and
-error adapter. The original admission/compiler, workspace selector and owner
-lifetimes remain separate; input preparation issues no execution authorization.
+The [11E1 inventory](package-product-inventory.md) records the baseline.
+The [implementation](../../../../src/loushang/harness/package_product/) follows
+the [accepted design](package-product-design.md) and [component detail](package-product-detail.md).
+[11E2–5 verification](package-product-verification.md) covers the five former runtime cycles.
+The [ownership detail](package-product-ownership.md) and [11E6–9 verification](package-product-ownership-verification.md)
+track the remaining type dependencies, compatibility exports and native release paths.
+
+| Component | Responsibility |
+| --- | --- |
+| `sources` | Compare approved source and Wheel identities, validate captured manifests and read inert Worker candidates. |
+| `migration` | Read legacy inventories, verify first-cutover evidence and replay accepted installations under existing locks. |
+| `application` | Bind bootstrap, admission, management state, revision selection, preview and session ownership. |
+| `execution` | Own runtime contracts, binding, disposal, local Wheel factories and source publication through the bound lifecycle. |
+| `private_data` | Bind installation custody, backup topology and platform-specific confirmation, archive, deletion, expiry and restore operations. |
+| `worker` | Prepare and issue receipts, check selected Worker evidence and settle retained attempts through POSIX and Windows bindings. |
+| `recovery` | Observe rollback, lease and cleanup evidence and route pinned and staging adoption through existing owners. |
+| `gc` | Hold offline guards, execute root collection and project guarded status. |
+| `release_trust` | Bind Product release trust and signed policy evidence. |
+
+The root keeps legacy import and pickle paths, layout and enablement bindings, and
+the native approval, release and retirement files named by tooling and backend material checks.
+Coding binds receipt preparation once at session composition. Installation lineage borrows a read-only deletion history.
+The mutation journal keeps write authority.
+
+PackageProduct is the Harness-side owner for Package-level orchestration over
+Worker and Resource primitives: POSIX payload quiescence/GC/root scopes,
+planning, materialization, binding, recovery, receipt freshness, and candidate
+proof. [Plugin Management](plugin/management-consolidation.md) owns Desired State, Operation, and Instance ledgers;
+`resources/packages/plugin_lifecycle` owns physical materialization, epoch
+cutover, and platform-native file/ACL adapters.
+
+Coding retains its public nominal facades, exact Product admission, query/Base
+policy, diagnostic/error Profiles, and thin construction bindings. Where a
+historical pickle or wire path must remain stable, `_coding_*.py` compatibility
+anchors preserve the published type identity (via `_restore_identity`) without
+introducing a second runtime authority or importing `loushang.coding`.
 
 ## Accepted Capability Graph Target (Mount Runtime Implemented)
 
-The implemented owner table above remains authoritative for current code. The
-accepted [Capability Dependency And Mount Lifecycle](capability-dependency-and-mount-lifecycle.md)
-decision adds a coarser architecture. Its immutable Definition, Requirement,
-Bundle Provider declaration, pure planner, transactional Binder, live per-graph
-Runtime, and read-only Projector now exist. `harness.workspace` is a
-Definition / Provider / Consumer slice: Consumers receive only declared
-filesystem facets or the authorized process-launch port, never the graph
-Runtime, raw process host, approval gateway, or sandbox backend.
+The accepted [Capability Dependency And Mount Lifecycle](capability-dependency-and-mount-lifecycle.md)
+decision adds a coarse capability graph alongside the owner table above:
 
-`harness.resources`, `harness.session` contract version 4, and
-`harness.workspace` are production-mounted with `harness.model_input` in the
-single Session-owned graph. Model Input directly requires the Session transcript
-trio; Session directly consumes Resources and optionally consumes Product-
-admitted Workspace. Both generic and Coding plans have only Model Input as a
-root; absent Workspace input produces no node.
-The Resources Session/bootstrap/sealed Bundle maps the
-private resource, prompt, skill, Tool-pack, and Command-pack Profile selections
-through focused Consumers. Synchronous bootstrap constructs one root-owned
-candidate; the Resource Provider transfers that same candidate to the Graph
-instead of constructing a peer binding. Long-lived controllers route through
-stable focused ports and generation-scoped Consumers after publication.
-Resource content remains call data and changes only the scoped source
-publication reference, not the Mount generation.
+| Responsibility | Current implementation |
+| --- | --- |
+| plan dependencies, closure, order, and validation | `RuntimeCapabilityGraphPlanner` (`loushang.harness.capabilities`), a pure planner |
+| bind final nodes transactionally and reuse unchanged binding signatures | `RuntimeCapabilityGraphBinder`, staging Provider values and owner-scoped registrations, publishing successful generations atomically, and reverse-retiring replaced nodes |
+| own live Mounted Capability state, generations, and scope leases | `RuntimeCapabilityGraphRuntime`, owning one Product/runtime graph and issuing generation-scoped Consumer facet leases (not global mutable state) |
+| project read-only graph snapshots, explanations, and impact paths | `RuntimeCapabilityGraphProjector`, exposing committed `MountGraphSnapshot`, registration inventory, explanations, and dependency/impact paths without live values |
 
-The combined `harness.session` Provider transfers two already-bound candidates:
-the sealed `interaction.side_question` selection and the indivisible transcript
-Store/Profile/Compaction lifecycle binding. It does not reconstruct either
-Profile binding. Generation-scoped Consumers own live calls after publication;
-Model Input and compaction route through a stable narrow port rather than a raw
-Store or Profile binding. Shutdown joins active work, publishes the auxiliary
-transcript index, and then releases the transcript binding with retryable
-retirement semantics. A second focused Session Consumer routes resource,
-skill, prompt, Tool-pack, and Command-pack calls through the declared Resources
-dependency; the old direct Resources Consumer captures are no longer a
-production path. Process-scoped continuity remains outside the Session Graph
-and is exposed through the accepted, typed `StableContinuityReference` issued
-by the one focused `ContinuityHub` owner.
+`harness.workspace`, `harness.resources`, and `harness.session` (contract v4)
+are production-mounted with `harness.model_input` in the single Session-owned
+graph. Coding-owned capabilities such as `coding.lsp` and `coding.arch` plug in
+through Product-admitted Profiles rather than becoming top-level graph nodes.
 
-CLA8 closes the legacy peer-authority path. Managed Product construction binds
-one root-owned Resource candidate before Extension discovery, attaches final
-admitted Profile facts to that same candidate, and transfers it once to the
-Session Graph. The former late candidate factory and construction callback no
-longer exist, and executable architecture gates forbid their return.
+Key invariants:
 
-The Workspace Bundle receives only Product-admitted, root-bounded filesystem
-operations and an already-authorized process launcher. Coding constructs one
-workspace-scoped binding fingerprinted from the effective authority ceiling;
-the combined Session Provider declares one optional aggregate dependency and
-projects two narrow Tool/process facets. The Session captures typed Consumers
-in the same Graph publication window. Long-lived callers retain lease-aware
-proxies, so Session retirement invalidates previously obtained operations and
-launchers even when the Workspace node itself is reusable. Raw
-process hosts, policy and approval gateways, Sandbox state, and their cleanup
-ownership stay outside the Bundle. LSP shares the same authorized launcher
-through the typed Consumer path rather than binding a second launcher.
+- Consumers receive only declared facets (e.g., authorized filesystem or
+  process-launch ports), never the graph Runtime, raw process host, approval
+  gateway, or sandbox backend.
+- One root-owned Resource candidate is constructed before Extension discovery,
+  finalized with admitted Profile facts, and transferred once to the Session
+  Graph; late candidate factories or peer binding paths are forbidden.
+- The combined Session Provider transfers already-bound candidates (side-question
+  selection and transcript Store/Profile/Compaction binding); generation-scoped
+  Consumers route live calls after publication.
+- Mount Graph snapshots and registration inventory remain separate authorities
+  and clocks; snapshots reference the Runtime Profile fingerprint without
+  changing persisted Session headers.
+- Extension reload uses a narrower generation clock (`ExtensionRunner` staging
+  declarations and owner-scoped bindings, then reverse-retiring the replaced
+  generation); historical model-visible Tool schemas stay owned by committed
+  Model Input facts.
+- The initial live Binder supports direct dependency facets; `stable_reference`
+  edges fail closed until a separate stable-indirection and refresh transaction
+  is accepted.
 
 The generated [Harness Capability Catalog](capability-catalog.md) is the
-source-backed coverage projection. A target Capability is not reported as
-implemented there until its Definition, Provider, requirements, and Consumers
-all exist and pass the architecture gate.
-
-The initial top-level Harness Capability IDs are `harness.workspace`,
-`harness.resources`, and `harness.session`; current Coding-owned examples are
-`coding.lsp` and `coding.arch`. Runtime Profile slots remain finer internal
-Binding Facets rather than additional top-level graph nodes.
-
-| Accepted target responsibility | Current implementation status |
-| --- | --- |
-| plan dependencies, closure, order, and validation | `RuntimeCapabilityGraphPlanner` is implemented as a pure planner under `loushang.harness.capabilities` |
-| bind final nodes transactionally and reuse unchanged binding signatures | `RuntimeCapabilityGraphBinder` stages Provider values and owner-scoped registrations, atomically publishes successful generations, reuses unchanged signatures, and reverse-retires replaced nodes |
-| own live Mounted Capability state, generations, and scope leases | `RuntimeCapabilityGraphRuntime` owns one Product/runtime graph and issues narrow, generation-scoped Consumer facet leases; it is not global mutable state |
-| project read-only graph snapshots, explanations, and impact paths | `RuntimeCapabilityGraphProjector` exposes the committed `MountGraphSnapshot`, separate registration inventory, explanations, dependency/dependent paths, and impact without live values |
-
-Mount Graph and registration inventory remain separate authorities and clocks.
-The Mount snapshot references the existing Runtime Profile fingerprint rather
-than copying its selections or changing the persisted Session-header contract.
-No global mutable registry, second graph projector, or effective-runtime
-selection authority is introduced.
-
-Extension reload has its own narrower generation clock. One stable
-`ExtensionRunner` stages declaration/resource discovery and owner-scoped live
-bindings, synchronously publishes the selected Extension composition with the
-resource bundle, then reverse-retires the replaced generation. It reuses
-`RegistrationLease` and `RegistrationScope`; it is not a second Capability
-graph or runtime projector. Historical model-visible Tool schemas remain owned
-by committed Model Input facts rather than the current Extension generation.
-The runner freezes candidate declaration facts, while the Product/Session
-composition root owns the accepted declaration baseline and injects the pure
-admission preflight. Graph-owned input drift is restart-required before live
-candidate effects; content-only reload remains source-local and does not
-publish another Mount generation.
-
-The initial live Binder supports direct dependency facets. A planned
-`stable_reference` edge fails closed before Provider construction until a
-separate stable-indirection and refresh transaction is implemented; the Binder
-does not satisfy that declaration by leaking a concrete refreshable value.
+source-backed coverage projection.
 
 ## Dependency Direction
-
-The intended direction is:
 
 ```text
 Product composition root
@@ -185,107 +151,166 @@ layers importing the Session public barrel are not.
 
 ## Session Assembly Shape
 
-The standard Agent-session composition has three explicit phases:
+Standard Agent-session composition has three explicit phases:
 
-1. Foundation: diagnostics, tools, resources, navigation, and bash.
-2. Maintenance: compaction and retry mechanisms with Product policy inputs.
-3. Product bindings: model, identity, command, extension, maintenance, and
+1. **Foundation**: diagnostics, tools, resources, navigation, and bash.
+2. **Maintenance**: compaction and retry mechanisms with Product policy inputs.
+3. **Product bindings**: model, identity, command, extension, maintenance, and
    inspection bindings.
 
-`SessionCompositionPorts` stores those phase inputs as cohesive records.
-`SessionComposition` stores the corresponding phase results and retains flat,
-read-only compatibility properties for existing consumers. No generic bridge
-or second coordinator is introduced merely to forward callbacks.
+`SessionCompositionPorts` stores phase inputs as cohesive records;
+`SessionComposition` stores phase results and retains flat, read-only
+compatibility properties for existing consumers. Session's Product assembly
+owns the complete receipt package merge into an inert plan, declaration
+finalization, and exact owner completion using original Seed/selection values,
+Host, and owner grouping. No generic startup engine, second coordinator, or
+registry is introduced merely to forward callbacks.
+
+[Session assembly](assembly-design.md) consumes shared construction options
+and reads the original Catalog handoff through a narrow protocol.
+The private _product_composition package owns contribution admission,
+provider binding, data compilation, plan completion and workspace preparation.
+Coding selects the Worker query implementations at its existing wiring point.
+The bound controller captures a consumer from the current Session on demand.
+See the [dependency and compatibility checks](assembly-verification.md).
+
+[Session startup](startup-design.md) retains one SessionStartupCustody in
+bootstrap_construction. It coordinates admission, Catalog preparation,
+handoff and rollback. Inside the private [_startup package](../../../../src/loushang/harness/session/_startup/),
+workspace selects the admitted route, tools prepares the root registry,
+managed prepares the original plugin lease and roots tracks partial progress.
+Inputs and publication records carry the same typed authorities.
+Coding chooses its [storage operations](../../../../src/loushang/harness/session/plugin_lifecycle/_coding_startup.py)
+through the existing lifecycle adapter. Only the interactive path attempts
+legacy admission recovery. A pending result suppresses tools in this runtime
+while preserving the recorded choice.
+See the [startup verification](startup-verification.md).
+
+Session startup also configures Skill discovery on the existing Resource
+Loader: selecting the deepest current Host root containing the Session cwd for
+attached workspaces, suppressing project discovery inside private roots, and
+rejecting a cwd outside both root sets.
+
+[Runtime and recovery](lifecycle-design.md) share read-only history comparison,
+first-input validation and immutable effect inputs in `session._resume.admission`.
+The continuation owns writer negotiation, preparation and publication.
+The original Session retains the refresh and cleanup obligations.
+`session_graph_lifecycle` defines the retirement error shared by initial
+publication and refresh. `session_runtime_inspection` projects registrations
+for both inspection and Session callbacks, including pending retirements.
+Installed Continuity binding and Coding's concrete layout share paths and
+directory preparation through `plugin_lifecycle._continuity_layout`.
+
+[Standard packs and the committed history view](session-consolidation-design.md)
+use separate consumer contracts. Coding supplies the workspace Tool and standard
+Command declarations. Session validates them against the admitted contributions
+and binds the original, distinct generation families. HarnessTUI calls
+`session.resume_view` to project committed records. The original Transcript
+checks the proof and selected branch inside its synchronous operation scope.
+The screen owns query observation and recovery presentation.
+
+### AgentProductSession as the composition root
+
+`harness.session.agent_product.AgentProductSession` is a **Product-neutral
+session composition root**, not a general-purpose runtime. It deliberately
+owns the high-fan-out assembly of Capability graph, Resource Catalog,
+Extension lifecycle, Worker preparation, compaction hooks, and disposal, and
+its wide constructor is the explicit admission point for those inputs. Its
+size reflects composition breadth, not a second runtime: capability
+construction sites are architecture-pinned to this class by CLA0/RCP0, and
+internal coordination stays delegated to the named collaborators above.
 
 ## Public API And Loading
 
 `loushang.harness` is the narrow base entrypoint. Optional, larger profiles such
 as `loushang.harness.session` and `loushang.harness.transcript` preserve their
-published symbols through lazy facades: importing a profile does not construct
-or import all implementation runtimes, while accessing a symbol loads its owner
+published symbols through lazy facades: importing a profile does not import or
+construct all implementation runtimes, while accessing a symbol loads its owner
 module and caches the result.
 
-Compatibility facades remain stable while large implementation pipelines are
-split internally. The implemented dependency direction is:
+Compatibility facades remain stable while internal pipelines are split into
+one-way leaf modules:
 
-```text
-resource loader facade -> package policy
-resource loader facade -> snapshot pipeline
-                            -> context discovery
-                            -> built-in discovery -> descriptor parsing
-                            -> temporary discovery -> filesystem discovery
-                                                       -> descriptor parsing
-                            -> other source coordinator
-                                 -> filesystem discovery -> descriptor parsing
-                                 -> package policy
-                            -> resolution -> precedence policy
+- **Resource loader**: facade → package policy + snapshot pipeline → discovery
+  leaves (context, built-in, temporary, filesystem) → descriptor parsing;
+  external/project/user source coordination stays in `_loader_discovery`, and
+  resolution never imports discovery leaves or the public facade.
+- **Runtime profile**: facade → types + admission + resolution + binding +
+  standard slots; leaf modules never import profile resolution or the facade.
+- **Agent settings**: manager → typed settings patch + schema codec, with no
+  direct dependency on field-level serializer helpers.
+- **Workspace image payload**: workspace read tool and Host prompt input share
+  `harness.tools.workspace.image_payload` (MIME, dimensions, base64, inline
+  limits, resize preparation); consumer-specific omission and presentation
+  stay with each caller.
+- **Tool execution**: tool definition owner → execution bindings; the execution
+  host consumes a private structural definition port rather than importing
+  `harness.tools.core`.
 
-runtime profile facade -> types + admission + resolution + binding + standard slots
-admission / resolution / binding / standard slots -> profile types
+## Opt-in Product Transcript Continuation
 
-Agent settings manager -> typed settings patch + settings schema codec
-typed settings patch -> settings schema codec field rules
-settings schema codec / typed settings patch -> Agent settings types
+The private `harness.transcript._resume_continuation` profile owns the local
+first-input stage/commit/unknown/publication fence and guarded history-update
+program on the same Product Session instance, reusing the original
+lifecycle/Artifact-aware committer and authoritative lookup. It introduces no
+second Writer, ledger, controller, or execution authorization.
 
-workspace read tool + Host prompt input -> workspace image payload owner
+`harness.transcript._resume_records` decodes common V1/V2 binding fields, proves
+legacy record/payload association, projects the selected legacy epoch, and
+builds first-input records. `harness.resume_effects` validates and encodes
+owner obligations. Coding supplies version/namespace rules, nominal
+constructors, digests, intent matching, and runtime-ready publication.
+Historical success never grants current execution or retry authority.
 
-tool definition owner -> execution bindings
-session execution scope -> tool execution host -> structural definition port
-```
+### Opt-in Live Session Continuation
 
-Context-file ancestor traversal, configured filename precedence, descriptor
-construction, and nearest-context selection belong to
-`harness.resources._loader_discovery_context`. Package-root and filter
-normalization, descriptor-selection patterns, root diagnostics, and per-root
-resource accounting belong to `harness.resources._loader_package_policy`.
-Source-neutral prompt/skill frontmatter projection, descriptor construction,
-and skill metadata validation belong to
-`harness.resources._loader_descriptor_parsing`; it performs no filesystem or
-package-resource I/O.
-Filesystem directory traversal and reads, recursive skill discovery and ignore
-rules, extension entry lookup, and theme JSON validation belong to
-`harness.resources._loader_discovery_filesystem`. External-package and
-project/user source coordination remain in `_loader_discovery`; the coordinator
-consumes filesystem discovery and package policy. Temporary runtime-path
-resolution, single-file/directory dispatch, source metadata, and path diagnostics
-belong to `harness.resources._loader_discovery_temporary`. Built-in package
-traversal, logical package paths, resource reads, and built-in category
-diagnostics belong to `harness.resources._loader_discovery_builtin`. The snapshot
-pipeline calls the source coordinator, context discovery, built-in discovery,
-and temporary discovery directly but does not depend directly on their leaf
-policies. Context discovery, built-in discovery, temporary discovery,
-filesystem discovery, descriptor parsing, and package policy do not depend on
-discovery coordination, resolution, the pipeline, or the public loader facade.
-Loader option normalization and system-prompt source resolution remain with the
-public loader owner rather than discovery coordination. The loader projects its
-normalized state into one immutable pipeline-owned discovery request. The
-pipeline owns candidate-source aggregation, including the single expression of
-temporary, built-in, external-package, user-global, and project-local candidate
-order; discovery diagnostic order remains an explicit, separate contract.
-Resolution never imports any discovery owner or package policy, live profile
-binding never imports profile resolution, and internal leaf modules never
-import their public facade. The tool execution host consumes a private
-structural definition port; `harness.tools.execution` does not import the
-`ToolDefinition` owner in `harness.tools.core`.
-The Agent settings manager depends only on the explicit codec/patch ports
-enforced by the architecture tests, not on field-level serializer helpers.
-Image MIME validation, header dimensions, base64 encoding, inline limits, and
-resize preparation belong to `harness.tools.workspace.image_payload`; neither
-prompt input nor the read tool owns a second copy of those rules or the
-inspect/resize/recompute sequence. Consumer-specific omission and presentation
-policy remains with Host prompt input and the read tool.
+The private `harness.session._resume_continuation` profile is selected by
+Coding's existing AgentSession and inherits the original AgentProductSession.
+It owns the fixed candidate/input/publication/once-dispatch program on the same
+instance, reusing the original Graph, Prompt, Request Evidence, and Writer
+admission without creating a parallel live-session controller.
+
+## Worker and Plugin Runtime Boundaries
+
+### Ordinary Worker Preparation And Windows Attempt Custody
+
+The internal `harness.session._worker_provider` integration drives native
+preparation in the same Task and owns the returned Graph/Prepared handoff,
+facet visibility, commit, and release-once integration. Worker owns the
+attempt/preparation state machine and native release proofs; PackageProduct
+coordinates Product quiescence, staged retry, persisted-history rechecks, and
+recovery evidence over Worker's ReceiptIO and history-name rules; Coding keeps
+selection/currentness, bound-request admission, and thin nominal entries.
+
+Selected Worker symbol queries run through the declared read-only facet with
+an explicit authority ceiling; registration follows the ordinary Session
+lifetime, and losing or retiring the Session invalidates outstanding proxies.
+
+### Plugin Approval, Selection, and Lifecycle
+
+- Approval owns the ordered Plugin Resume parent coordination over the two
+  native Plugin journals (checking enrollments, retryable enrollment, and
+  sealing exact membership); no second parent registry or cross-journal
+  transaction exists.
+- Selection preflight and Product admission remain distinct from Package
+  installation and Session use; Session receipts pin the selected composition
+  set, Package revision fingerprints, and Catalog generation.
+- Managed Capability Plugin startup owns partial-acquisition rollback: if
+  acquisition fails midway, staged registrations unwind in reverse order
+  without leaving live facets.
 
 ## Architecture Gates
 
 `make check-harness` is the integration gate. The architecture tests enforce:
 
-- an acyclic internal Harness dependency graph;
+- an acyclic internal Harness dependency graph and no Harness imports of
+  Product/HarnessWork/Work/Method/Channel/TUI packages;
 - no Session-module import from the Session public barrel;
 - one-way Harness, Work, and Channel dependencies;
 - explicit Agent/AI import allowlists for optional profiles;
 - one-way resource loader, context/built-in/temporary/filesystem discovery,
   descriptor parsing, package policy, runtime profile, and Agent settings
-  internals with an exact manager-to-codec/patch import allowlist;
+  internals with exact manager-to-codec/patch allowlists;
 - one-way tool-definition-to-execution dependencies;
 - one shared workspace image-payload owner consumed by Host prompt input and
   the read tool;
@@ -322,5 +347,6 @@ When documents disagree, use this order:
 4. proposed architecture documents;
 5. migration plans, ledgers, slice status, and historical inventories.
 
-Completed migration records should be retained for traceability but must not be
-read as current ownership specifications.
+Completed migration records are retained in their respective convergence
+ledgers for traceability, but must not be read as current ownership
+specifications.

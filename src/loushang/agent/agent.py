@@ -5,7 +5,7 @@ import time
 from collections.abc import Awaitable, Callable, Mapping
 from contextlib import nullcontext
 from dataclasses import replace
-from typing import Any
+from typing import Any, cast
 
 from loushang.agent.agent_loop import run_agent_loop, run_agent_loop_continue
 from loushang.agent.model_transport import (
@@ -13,6 +13,7 @@ from loushang.agent.model_transport import (
     is_synthetic_model_transport,
     prepared_request_conformant,
 )
+from loushang.agent.pending_work import PendingWork
 from loushang.agent.types import (
     AfterToolCallContext,
     AfterToolCallResult,
@@ -23,12 +24,14 @@ from loushang.agent.types import (
     AgentOptions,
     AgentRunOptions,
     AgentState,
+    AgentThinkingBudgetMap,
     AgentTool,
     BeforeToolCallContext,
     BeforeToolCallResult,
     StreamFn,
     ThinkingLevel,
     ToolExecutionMode,
+    ToolRun,
 )
 from loushang.ai.api import stream
 from loushang.ai.errors import AIError, AIErrorCode, AIErrorInfo
@@ -41,6 +44,7 @@ from loushang.ai.types import (
     ImagePart,
     Message,
     TextPart,
+    ToolResultMessage,
     Usage,
     UserMessage,
 )
@@ -116,19 +120,25 @@ def _default_model() -> Model:
 
 
 def _default_convert_to_llm(messages: list[AgentMessage]) -> list[Message]:
-    return [
-        message
-        for message in messages
-        if isinstance(message, UserMessage)
-        or isinstance(message, AssistantMessage)
-        or getattr(message, "role", None) == "toolResult"
-    ]
+    result: list[Message] = []
+    for message in messages:
+        if (
+            isinstance(message, UserMessage | AssistantMessage | ToolResultMessage)
+            or getattr(message, "role", None) == "toolResult"
+        ):
+            result.append(cast(Message, message))
+    return result
 
 
 class AbortSignal:
     def __init__(self) -> None:
+        self.pending_work: PendingWork | None = None
         self.aborted = False
         self._execution_tasks: set[asyncio.Task[Any]] = set()
+
+    @property
+    def default_tool_timeout(self) -> float | None:
+        return self.pending_work.default_timeout if self.pending_work is not None else None
 
     def _register_execution_task(self, task: asyncio.Task[Any]) -> None:
         self._execution_tasks.add(task)
@@ -154,6 +164,8 @@ class AbortController:
         if self.signal.aborted:
             return
         self.signal.aborted = True
+        if self.signal.pending_work is not None:
+            self.signal.pending_work.wake()
         try:
             loop = asyncio.get_running_loop()
         except RuntimeError:
@@ -190,6 +202,10 @@ class PendingMessageQueue:
             return []
         return [self._messages.pop(0)]
 
+    def matches(self, identities: tuple[int, ...]) -> bool:
+        """Check the exact pending objects, including repeated messages with equal text."""
+        return tuple(map(id, self._messages)) == identities
+
     def clear(self) -> None:
         self._messages.clear()
 
@@ -199,6 +215,8 @@ class Agent:
         options = AgentOptions(**kwargs)
         self._state = _create_agent_state(options.initial_state)
         self.convert_to_llm = options.convert_to_llm or _default_convert_to_llm
+        self._deferred_tool_timeout = options.deferred_tool_timeout
+        self._deferred_tool_results = options.deferred_tool_results and options.convert_to_llm is not None
         self.transform_context = options.transform_context
         self.stream_fn = options.stream_fn or _default_stream
         self.model_transport_requires_prepared_request_conformance = False
@@ -252,12 +270,12 @@ class Agent:
         self._state.model = value
 
     @property
-    def thinking_level(self) -> ThinkingLevel:
+    def thinking_level(self) -> ThinkingLevel | None:
         """Get the current thinking/reasoning level."""
         return self._state.thinking_level
 
     @thinking_level.setter
-    def thinking_level(self, value: ThinkingLevel) -> None:
+    def thinking_level(self, value: ThinkingLevel | None) -> None:
         """Set the thinking/reasoning level."""
         self._state.thinking_level = value
 
@@ -280,7 +298,7 @@ class Agent:
             reasoning=self.call_options.reasoning
             or _reasoning_options(
                 self._state.thinking_level,
-                self.thinking_budgets,
+                cast(Mapping[str, int] | None, self.thinking_budgets),
             ),
             retry=self.call_options.retry or _retry_options(self.max_retry_delay_ms),
         )
@@ -359,12 +377,12 @@ class Agent:
         self._session_id = value
 
     @property
-    def thinking_budgets(self) -> dict[str, int] | None:
+    def thinking_budgets(self) -> AgentThinkingBudgetMap | None:
         """Get custom token budgets for thinking levels (token-based providers only)."""
         return self._thinking_budgets
 
     @thinking_budgets.setter
-    def thinking_budgets(self, value: dict[str, int] | None) -> None:
+    def thinking_budgets(self, value: AgentThinkingBudgetMap | None) -> None:
         """Set custom thinking budgets for token-based providers."""
         self._thinking_budgets = value
 
@@ -427,14 +445,16 @@ class Agent:
         top-level copy semantics. Incremental updates should mutate the live
         list returned by `state.messages`.
         """
-        self._state.set_messages([canonicalize_user_message(m) for m in messages])
+        self._state.set_messages(
+            [cast(AgentMessage, canonicalize_user_message(m)) for m in messages]
+        )
 
     def append_message(self, message: AgentMessage) -> None:
         """Append a single message to the conversation.
 
         Equivalent to pi-agent's appendMessage().
         """
-        self._state.messages.append(canonicalize_user_message(message))
+        self._state.messages.append(cast(AgentMessage, canonicalize_user_message(message)))
 
     def clear_messages(self) -> None:
         """Clear all messages from the conversation.
@@ -472,21 +492,28 @@ class Agent:
 
         return unsubscribe
 
+    def _wake_pending_work(self) -> None:
+        controller = self._active_abort_controller
+        if controller is not None and controller.signal.pending_work is not None:
+            controller.signal.pending_work.wake()
+
     def steer(self, message: AgentMessage) -> AgentMessage:
-        queued_message = canonicalize_user_message(message)
+        queued_message = cast(AgentMessage, canonicalize_user_message(message))
         self.steering_queue.enqueue(queued_message)
+        self._wake_pending_work()
         return queued_message
 
     def follow_up(self, message: AgentMessage) -> AgentMessage:
-        queued_message = canonicalize_user_message(message)
+        queued_message = cast(AgentMessage, canonicalize_user_message(message))
         self.follow_up_queue.enqueue(queued_message)
         return queued_message
 
     def enqueue_mailbox(self, message: AgentMessage) -> AgentMessage:
         """Queue system-owned input outside the editable user queues."""
 
-        queued_message = canonicalize_user_message(message)
+        queued_message = cast(AgentMessage, canonicalize_user_message(message))
         self.mailbox_queue.enqueue(queued_message)
+        self._wake_pending_work()
         return queued_message
 
     def clear_mailbox_queue(self) -> None:
@@ -497,6 +524,14 @@ class Agent:
 
     def clear_follow_up_queue(self) -> None:
         self.follow_up_queue.clear()
+
+    def take_user_input(self, steering: tuple[int, ...], follow_up: tuple[int, ...]) -> bool:
+        """Withdraw only undelivered user input on the owning loop, preserving mailbox work."""
+        if not self.steering_queue.matches(steering) or not self.follow_up_queue.matches(follow_up):
+            return False
+        self.clear_steering_queue()
+        self.clear_follow_up_queue()
+        return True
 
     def clear_all_queues(self) -> None:
         self.clear_mailbox_queue()
@@ -696,7 +731,8 @@ class Agent:
                 else self._state.system_prompt
             ),
             messages=[
-                canonicalize_user_message(message) for message in self._state.messages
+                cast(AgentMessage, canonicalize_user_message(message))
+                for message in self._state.messages
             ],
             tools=[tool for tool in self._state.tools if (
                 run_options is None or run_options.tool_names is None or tool.name in run_options.tool_names
@@ -743,6 +779,11 @@ class Agent:
             convert_to_llm=self.convert_to_llm,
             transform_context=self.transform_context,
             get_mailbox_messages=get_mailbox_messages,
+            tool_run=ToolRun(
+                self.steering_queue.has_items
+                if run_options is None or run_options.deliver_queued_input
+                else lambda: False
+            ),
             get_steering_messages=get_steering_messages,
             get_follow_up_messages=get_follow_up_messages,
             execution_scope=run_options.execution_scope if run_options is not None else None,
@@ -755,9 +796,12 @@ class Agent:
         images: list[ImagePart] | None = None,
     ) -> list[AgentMessage]:
         if isinstance(input, list):
-            return [canonicalize_user_message(message) for message in input]
+            return [
+                cast(AgentMessage, canonicalize_user_message(message))
+                for message in input
+            ]
         if not isinstance(input, str):
-            return [canonicalize_user_message(input)]
+            return [cast(AgentMessage, canonicalize_user_message(input))]
         content: list[TextPart | ImagePart] = [TextPart(type="text", text=input)]
         if images:
             content.extend(images)
@@ -777,6 +821,8 @@ class Agent:
         )
 
         abort_controller = AbortController()
+        if self._deferred_tool_results and (run_options is None or run_options.deliver_queued_input):
+            abort_controller.signal.pending_work = PendingWork(self._deferred_tool_timeout)
         self._active_abort_controller = abort_controller
         self._state.is_streaming = True
         self._state.streaming_message = None
@@ -801,7 +847,12 @@ class Agent:
             try:
                 with scope:
                     entered = True
-                    await execute()
+                    try:
+                        await execute()
+                    finally:
+                        work = abort_controller.signal.pending_work
+                        if work is not None:
+                            await work.close()
             except Exception as error:
                 if entered:
                     raise
@@ -861,23 +912,22 @@ class Agent:
         self._active_run_task = None
 
     async def _process_event(self, event: AgentEvent) -> None:
-        event_type = event["type"]
-        if event_type in {"message_start", "message_update"}:
+        if event["type"] == "message_start" or event["type"] == "message_update":
             self._state.streaming_message = event["message"]
-        elif event_type == "message_end":
+        elif event["type"] == "message_end":
             self._state.streaming_message = None
             self._state.messages.append(event["message"])
-        elif event_type == "tool_execution_start":
+        elif event["type"] == "tool_execution_start":
             self._state.pending_tool_calls = set(self._state.pending_tool_calls)
             self._state.pending_tool_calls.add(event["tool_call_id"])
-        elif event_type == "tool_execution_end":
+        elif event["type"] == "tool_execution_end":
             self._state.pending_tool_calls = set(self._state.pending_tool_calls)
             self._state.pending_tool_calls.discard(event["tool_call_id"])
-        elif event_type == "turn_end":
+        elif event["type"] == "turn_end":
             message = event["message"]
             if isinstance(message, AssistantMessage) and message.error_message:
                 self._state.error_message = message.error_message
-        elif event_type == "agent_end":
+        elif event["type"] == "agent_end":
             self._state.streaming_message = None
 
         if self._active_abort_controller is None:
@@ -902,13 +952,13 @@ def _create_agent_state(
 ) -> AgentState:
     if initial_state is None:
         return AgentState(
-            system_prompt="", model=_default_model(), thinking_level="off"
+            system_prompt="", model=_default_model(), thinking_level=None
         )
 
     return AgentState(
         system_prompt=_initial_state_value(initial_state, "system_prompt", ""),
         model=_initial_state_value(initial_state, "model", _default_model()),
-        thinking_level=_initial_state_value(initial_state, "thinking_level", "off"),
+        thinking_level=_initial_state_value(initial_state, "thinking_level", None),
         tools=_initial_state_value(initial_state, "tools", []),
         messages=_initial_state_value(initial_state, "messages", []),
         is_streaming=_initial_state_value(initial_state, "is_streaming", False),
@@ -923,11 +973,13 @@ def _create_agent_state(
 
 
 def _reasoning_options(
-    thinking_level: ThinkingLevel,
+    thinking_level: ThinkingLevel | None,
     thinking_budgets: Mapping[str, int] | None,
 ) -> ReasoningOptions | None:
-    if thinking_level == "off":
+    if thinking_level is None:
         return None
+    if thinking_level == "off":
+        return ReasoningOptions(enabled=False)
     budget_tokens = None
     if thinking_budgets is not None:
         budget = thinking_budgets.get(thinking_level)

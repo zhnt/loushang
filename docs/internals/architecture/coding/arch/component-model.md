@@ -11,6 +11,10 @@
 
 ## Component Map
 
+In Current, Harness Workspace Tools supplies Fact Model, Language Provider,
+Fact Cache, Analyzer and Projector, and Query Engine. The Coding Capability
+defines the product-facing adapters, activation and tool pack binding.
+
 | Component | Owns | Does not own |
 | --- | --- | --- |
 | Fact Model | immutable modules, dependency evidence, graphs, diagnostics and boundary rules | source discovery or query algorithms |

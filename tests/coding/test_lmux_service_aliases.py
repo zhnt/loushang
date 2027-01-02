@@ -8,6 +8,7 @@ import pytest
 from loushang.coding.cli import lmux
 
 from .test_lmux_command import managed_cli as managed_cli
+from .test_lmux_command import mux_workspace as mux_workspace
 
 
 @pytest.mark.parametrize("args", [
@@ -43,9 +44,9 @@ def test_real_alias_start_reuse_cross_cwd_diagnostics_and_stop(managed_cli, tmp_
     other = tmp_path / "other"
     other.mkdir()
     monkeypatch.chdir(other)
-    assert lmux.main(["server", "start", "--name", "build"]) == 1
-    assert commands[-1].starter is None and commands[-1].service is None
-    capsys.readouterr()
+    assert lmux.main(["server", "start", "--name", "build"]) == 0
+    assert json.loads(capsys.readouterr().out) == ready
+    assert commands[-1].starter._starter._process is None
     assert lmux.main(["status", "--server", "build"]) == 0
     status = json.loads(capsys.readouterr().out)
     assert status["serviceId"] == ready["serviceId"] and status["instanceId"] == ready["instanceId"]
@@ -70,6 +71,10 @@ def test_first_lookup_miss_reconciles_only_same_service_winner(managed_cli, tmp_
     from io import StringIO
 
     from loushang.apphost.managed._files import ManagedStorageError
+    from loushang.apphost.managed.command_line import (
+        build_managed_mux_parser,
+        parse_managed_mux_arguments,
+    )
     from loushang.apphost.managed.contracts import ManagedServiceKeyV1
     from loushang.apphost.managed.defaults import resolve_managed_defaults
     from loushang.apphost.managed.registry import ManagedRegistryV1
@@ -92,7 +97,10 @@ def test_first_lookup_miss_reconciles_only_same_service_winner(managed_cli, tmp_
     monkeypatch.setattr(module.ManagedMuxCommand, "_prepare_starter", lambda owner, service: starts.append(service))
     command = module.ManagedMuxCommand(resolve_managed_defaults(), dict(os.environ), stdin=StringIO(), stdout=StringIO())
     try:
-        args = lmux._parser().parse_args(["server", "start", "--name", "build"])
+        args = parse_managed_mux_arguments(
+            build_managed_mux_parser(program="lmux", description="Managed workspace muxes"),
+            ["server", "start", "--name", "build"], stdin=command.stdin, stdout=command.stdout,
+        )
         if same_service:
             assert command.prepare(args)
             assert command.alias_reservation == winners[0]

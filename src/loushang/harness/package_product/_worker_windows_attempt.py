@@ -1,0 +1,73 @@
+"""Compatibility exports for worker.windows.attempt."""
+
+from .worker.history import persisted as _persisted
+from .worker.history.persisted import _PersistedBasesT as _PersistedBasesT
+from .worker.history.persisted import _PersistedCheckpointT as _PersistedCheckpointT
+from .worker.history.persisted import _PersistedCutoverT as _PersistedCutoverT
+from .worker.windows import attempt as _attempt
+from .worker.windows import stage as _stage
+from .worker.windows.attempt import IntentT as IntentT
+from .worker.windows.attempt import _InventoryT_co as _InventoryT_co
+from .worker.windows.attempt import _LaunchIntentT as _LaunchIntentT
+from .worker.windows.attempt import _PayloadAttemptT as _PayloadAttemptT
+from .worker.windows.attempt import _PayloadReceiptT as _PayloadReceiptT
+from .worker.windows.attempt import _ReceiptCo as _ReceiptCo
+from .worker.windows.attempt import _ReceiptT as _ReceiptT
+from .worker.windows.attempt import _RetirementRecordT as _RetirementRecordT
+from .worker.windows.attempt import _RetirementReviewT as _RetirementReviewT
+from .worker.windows.attempt import _ReviewT as _ReviewT
+from .worker.windows.attempt import _SelectedPayloadT as _SelectedPayloadT
+from .worker.windows.attempt import _WindowsPayloadT as _WindowsPayloadT
+from .worker.windows.attempt import _WindowsPendingT as _WindowsPendingT
+from .worker.windows.stage import StageReviewT as StageReviewT
+from .worker.windows.stage import _PartialReviewT as _PartialReviewT
+from .worker.windows.stage import _ReservedReviewT as _ReservedReviewT
+
+read_windows_product_worker_persisted_bases = _persisted.read_windows_product_worker_persisted_bases
+
+WindowsLocalWheelProductSessionOwner = _attempt.WindowsLocalWheelProductSessionOwner
+WindowsPrivateDirectoryAcl = _attempt.WindowsPrivateDirectoryAcl
+WindowsProductWorkerIntentRecords = _attempt.WindowsProductWorkerIntentRecords
+WindowsProductWorkerPayload = _attempt.WindowsProductWorkerPayload
+WindowsProductWorkerProvisioningAccess = _attempt.WindowsProductWorkerProvisioningAccess
+WindowsWorkerLaunchPayload = _attempt.WindowsWorkerLaunchPayload
+WindowsWorkerProvisioningStateJournal = _attempt.WindowsWorkerProvisioningStateJournal
+WindowsWorkerRetirementRecords = _attempt.WindowsWorkerRetirementRecords
+_ATTEMPT_ID = _attempt._ATTEMPT_ID
+_BOUND_REQUESTS = _attempt._BOUND_REQUESTS
+_BOUND_REQUESTS_LOCK = _attempt._BOUND_REQUESTS_LOCK
+_CodedPayloadError = _attempt._CodedPayloadError
+_IntentRecord = _attempt._IntentRecord
+_PinnedRecoveryStore = _attempt._PinnedRecoveryStore
+_ReceiptJournalFactory = _attempt._ReceiptJournalFactory
+_ReceiptJournalReader = _attempt._ReceiptJournalReader
+_WindowsInventoryReader = _attempt._WindowsInventoryReader
+_matches_receipt_launch = _attempt._matches_receipt_launch
+_rebuild_windows_lpac_cleanup_spec = _attempt._rebuild_windows_lpac_cleanup_spec
+_recover_windows_lpac_containment_cleanup = _attempt._recover_windows_lpac_containment_cleanup
+decode_windows_worker_attempt_record = _attempt.decode_windows_worker_attempt_record
+inspect_windows_product_worker_retirement_ids = _attempt.inspect_windows_product_worker_retirement_ids
+is_attempt_id = _attempt.is_attempt_id
+is_windows_product = _attempt.is_windows_product
+list_windows_worker_state_root_names = _attempt.list_windows_worker_state_root_names
+observe_windows_worker_job_absent = _attempt.observe_windows_worker_job_absent
+open_windows_directory = _attempt.open_windows_directory
+os = _attempt.os
+read_windows_product_worker_attempts = _attempt.read_windows_product_worker_attempts
+require_windows_worker_retirement_entry = _attempt.require_windows_worker_retirement_entry
+require_windows_worker_retirement_root = _attempt.require_windows_worker_retirement_root
+settle_windows_product_worker_native_cleanup = _attempt.settle_windows_product_worker_native_cleanup
+verify_windows_backend_material_expectation = _attempt.verify_windows_backend_material_expectation
+windows_product_worker_offline_read = _attempt.windows_product_worker_offline_read
+windows_product_worker_offline_write = _attempt.windows_product_worker_offline_write
+windows_stat_at = _attempt.windows_stat_at
+
+CapturedWindowsWorkerStage = _stage.CapturedWindowsWorkerStage
+_StageCaptureIntent = _stage._StageCaptureIntent
+_capture_windows_product_worker_stage = _stage._capture_windows_product_worker_stage
+_open_windows_worker_stage = _stage._open_windows_worker_stage
+capture_windows_product_worker_partial_stage = _stage.capture_windows_product_worker_partial_stage
+capture_windows_product_worker_reserved_stage = _stage.capture_windows_product_worker_reserved_stage
+capture_windows_product_worker_stage = _stage.capture_windows_product_worker_stage
+captured_stage_review_fields = _stage.captured_stage_review_fields
+verify_windows_product_worker_live_stage = _stage.verify_windows_product_worker_live_stage

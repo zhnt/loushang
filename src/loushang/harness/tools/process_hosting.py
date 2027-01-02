@@ -4,19 +4,21 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Protocol, cast
 
-from loushang.harness.approval import ApprovalResolver, approval_actor_id
+from loushang.harness.approval import ApprovalResolver as ApprovalResolver
 from loushang.harness.authorization import (
     EffectiveExecutionProfile,
     ExecutionAuthorizationError,
-    ExecutionProfileProvider,
-    select_execution_profile,
 )
+from loushang.harness.authorization import (
+    ExecutionProfileProvider as ExecutionProfileProvider,
+)
+from loushang.harness.authorization.execution_profile import execution_path_is_covered
 from loushang.harness.effects import (
     FilesystemEffect,
     NetworkEffect,
@@ -43,54 +45,29 @@ from loushang.harness.workspace.process._sealed_executable import (
     _BoundProcessDirectory,
     _SealedProcessExecutable,
 )
+from loushang.harness.workspace.process.execution_scope import (
+    ProcessAuditSink as ProcessAuditSink,
+)
+from loushang.harness.workspace.process.execution_scope import (
+    ProcessExecutionScope as ProcessExecutionScope,
+)
+from loushang.harness.workspace.process.execution_scope import (
+    ProcessLauncherBinder as ProcessLauncherBinder,
+)
 from loushang.harness.workspace.process.host import ProcessHost
 from loushang.harness.workspace.process.local import (
     ProcessContainmentPlan,
     ProcessContainmentPlanner,
 )
-from loushang.harness.workspace.process.types import ProcessHandle, ProcessLaunchRequest
+from loushang.harness.workspace.process.types import (
+    AuthorizedProcessLauncher as AuthorizedProcessLauncher,
+)
+from loushang.harness.workspace.process.types import (
+    ProcessHandle,
+    ProcessLaunchRequest,
+)
 
 _PROCESS_START_ACTION = "process.host.start"
-ProcessAuditSink = Callable[
-    [Mapping[str, object]],
-    Awaitable[None] | None,
-]
-
-
-@dataclass(frozen=True, slots=True)
-class ProcessExecutionScope:
-    """Immutable non-model authority bound to one process launcher."""
-
-    policy_evaluator: PolicyEvaluator | None = field(default=None, repr=False)
-    approval_resolver: ApprovalResolver | None = field(default=None, repr=False)
-    audit_sink: ProcessAuditSink | None = field(default=None, repr=False)
-    execution_profile_ceiling: EffectiveExecutionProfile | None = None
-    require_approval: bool = False
-    execution_profile_provider: ExecutionProfileProvider | None = field(default=None, repr=False)
-
-    def __post_init__(self) -> None:
-        if self.audit_sink is not None and not callable(self.audit_sink):
-            raise TypeError("process execution scope audit sink must be callable")
-        if self.execution_profile_ceiling is not None and not isinstance(
-            self.execution_profile_ceiling,
-            EffectiveExecutionProfile,
-        ):
-            raise TypeError(
-                "process execution scope ceiling must be an EffectiveExecutionProfile"
-            )
-        if type(self.require_approval) is not bool:
-            raise TypeError("process execution scope require_approval must be a bool")
-        if self.execution_profile_provider is not None and self.execution_profile_ceiling is None:
-            raise ValueError("live process selection requires an execution ceiling")
-
-    def effective_execution_profile(self) -> EffectiveExecutionProfile | None:
-        if self.execution_profile_ceiling is None:
-            return None
-        return select_execution_profile(self.execution_profile_ceiling, self.execution_profile_provider)
-
-    @property
-    def actor_id(self) -> str:
-        return approval_actor_id(self.approval_resolver)
 
 
 class HostedProcessContainmentPort(Protocol):
@@ -494,13 +471,11 @@ def _validate_process_cwd(
     if profile is None:
         return
     cwd = Path(request.cwd)
-    if any(cwd == root or cwd.is_relative_to(root) for root in profile.denied_roots):
+    if execution_path_is_covered(cwd, profile.denied_roots):
         raise ExecutionAuthorizationError(
             f"process cwd is denied by execution profile: {cwd}"
         )
-    if not any(
-        cwd == root or cwd.is_relative_to(root) for root in profile.readable_roots
-    ):
+    if not execution_path_is_covered(cwd, profile.readable_roots):
         raise ExecutionAuthorizationError(
             f"process cwd is outside the authorized readable roots: {cwd}"
         )

@@ -6,7 +6,7 @@
 
 这里的 `config` 黑盒主要对应：
 
-- [config.py](/home/dev/workspace/kimi-cli/src/kimi_cli/config.py)
+- config.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/config.py`)
 
 本文不展开配置对象内部字段实现细节，也不展开 `llm` 的 provider 实例化逻辑。  
 关注点是：
@@ -82,8 +82,8 @@ flowchart LR
 
 代码证据：
 
-- [config.py](/home/dev/workspace/kimi-cli/src/kimi_cli/config.py#L224) `get_config_file()`
-- [config.py](/home/dev/workspace/kimi-cli/src/kimi_cli/config.py#L22) `get_share_dir`
+- config.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/config.py#L224`) `get_config_file()`
+- config.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/config.py#L22`) `get_share_dir`
 
 ### App / Auth / UI / Web / ACP / Plugin -> config
 
@@ -91,12 +91,12 @@ flowchart LR
 
 代码证据包括：
 
-- [app.py](/home/dev/workspace/kimi-cli/src/kimi_cli/app.py#L135) 调用 `load_config(...)`
-- [ui/shell/setup.py](/home/dev/workspace/kimi-cli/src/kimi_cli/ui/shell/setup.py#L143) 调用 `load_config()`
-- [ui/shell/slash.py](/home/dev/workspace/kimi-cli/src/kimi_cli/ui/shell/slash.py#L249) 调用 `load_config()`
-- [web/api/config.py](/home/dev/workspace/kimi-cli/src/kimi_cli/web/api/config.py#L78) 调用 `load_config()`
-- [acp/server.py](/home/dev/workspace/kimi-cli/src/kimi_cli/acp/server.py#L162) 读取 `config.default_model`
-- [plugin/manager.py](/home/dev/workspace/kimi-cli/src/kimi_cli/plugin/manager.py#L41) 读取默认模型配置
+- app.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/app.py#L135`) 调用 `load_config(...)`
+- ui/shell/setup.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/ui/shell/setup.py#L143`) 调用 `load_config()`
+- ui/shell/slash.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/ui/shell/slash.py#L249`) 调用 `load_config()`
+- web/api/config.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/web/api/config.py#L78`) 调用 `load_config()`
+- acp/server.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/acp/server.py#L162`) 读取 `config.default_model`
+- plugin/manager.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/plugin/manager.py#L41`) 读取默认模型配置
 
 ## Information Flow Relations
 
@@ -150,9 +150,9 @@ flowchart LR
 
 代码证据：
 
-- [config.py](/home/dev/workspace/kimi-cli/src/kimi_cli/config.py#L239) `load_config(...)`
-- [config.py](/home/dev/workspace/kimi-cli/src/kimi_cli/config.py#L323) `save_config(...)`
-- [config.py](/home/dev/workspace/kimi-cli/src/kimi_cli/config.py#L341) `_migrate_json_config_to_toml()`
+- config.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/config.py#L239`) `load_config(...)`
+- config.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/config.py#L323`) `save_config(...)`
+- config.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/config.py#L341`) `_migrate_json_config_to_toml()`
 
 ### Config Text Input -> config
 
@@ -170,7 +170,7 @@ flowchart LR
 
 代码证据：
 
-- [config.py](/home/dev/workspace/kimi-cli/src/kimi_cli/config.py#L290) `load_config_from_string(...)`
+- config.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/config.py#L290`) `load_config_from_string(...)`
 
 ### Share Directory -> config
 
@@ -207,8 +207,8 @@ flowchart LR
 
 代码证据：
 
-- [app.py](/home/dev/workspace/kimi-cli/src/kimi_cli/app.py#L135)
-- [app.py](/home/dev/workspace/kimi-cli/src/kimi_cli/app.py#L150)
+- app.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/app.py#L135`)
+- app.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/app.py#L150`)
 
 ### Auth Runtime <-> config
 

@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import dataclass, field
-from typing import Generic, Protocol, TypeVar
+from dataclasses import dataclass, field, replace
+from typing import TYPE_CHECKING, Generic, Protocol, TypeVar
 
 from loushang.harness.capabilities.commands import (
     CommandRuntimeSource,
     SessionCommandRuntime,
+)
+from loushang.harness.capabilities.contribution_admission import (
+    OwnerContributionAdmissionRecord,
 )
 from loushang.harness.capabilities.packs import CapabilityPackComposer
 from loushang.harness.capabilities.prompt_preflight import (
@@ -16,6 +19,7 @@ from loushang.harness.capabilities.prompt_preflight import (
     SkillBodyLoader,
 )
 from loushang.harness.commands import (
+    CommandCatalog,
     CommandDispatchOutcome,
     ParsedSlashCommand,
     SessionCommandDescriptor,
@@ -33,6 +37,11 @@ from loushang.harness.runtime.registration import (
     RegistrationLease,
     RegistrationLeaseState,
     RegistrationOwner,
+    RegistrationScope,
+    rollback_registration_scope,
+)
+from loushang.harness.session.capability_composition_inputs import (
+    product_contribution_registration_owner,
 )
 from loushang.harness.session.command_sources import (
     ExtensionCommandProvider,
@@ -46,6 +55,8 @@ from loushang.harness.session.commands.catalog import (
 )
 from loushang.harness.session.commands.execution import (
     StandardSessionCommandPorts,
+    complete_standard_session_arguments,
+    execute_language_server_command,
     execute_standard_session_command_async,
 )
 from loushang.harness.session.commands.projection import (
@@ -56,6 +67,13 @@ from loushang.harness.session.diagnostics import (
     SessionDiagnosticsRuntime,
 )
 
+if TYPE_CHECKING:
+    from loushang.harness.session.commands.execution import (
+        _LanguageServerControl,
+        _LanguageServerStatusT,
+    )
+
+
 ResultT = TypeVar("ResultT")
 
 
@@ -65,6 +83,21 @@ class CommandExecutionResult:
 
     invocation_name: str
     result: object | None = None
+
+
+async def run_session_language_server_command(
+    runtime: _LanguageServerControl[_LanguageServerStatusT] | None,
+    args: str,
+    *,
+    command: str,
+    disabled_status: Callable[[], _LanguageServerStatusT],
+    disabled_message: str,
+) -> CommandExecutionResult:
+    payload = await execute_language_server_command(
+        runtime, args, command=command, disabled_status=disabled_status,
+        disabled_message=disabled_message,
+    )
+    return CommandExecutionResult(invocation_name=command, result=payload)
 
 
 class SessionCommandStorePort(Protocol):
@@ -94,6 +127,41 @@ class SessionCommandGenerationRegistry:
     def __init__(self) -> None:
         self._staged: dict[str, _RegisteredSessionCommandPack] = {}
         self._active: dict[str, _RegisteredSessionCommandPack] = {}
+        # None permanently closes the pre-registration observation window.
+        self._pending_tools: bool | None = False
+
+    def select_standard_tools(self) -> None:
+        if self._pending_tools is False:
+            self._pending_tools = True
+
+    @property
+    def tools_pending(self) -> bool:
+        return self._pending_tools is True
+
+    def stage_standard_pack_scope(
+        self,
+        admission: OwnerContributionAdmissionRecord,
+        *,
+        scope_id: str,
+        pack_id: str,
+        expected_names: tuple[str, ...],
+        label: str,
+    ) -> RegistrationScope:
+        """Stage the identified standard Command catalog for an admitted owner."""
+        self._pending_tools = None
+        descriptors = tuple(list_standard_session_command_descriptors())
+        if tuple(sorted(item.name for item in descriptors)) != expected_names:
+            raise RuntimeError(f"{label} catalog changed admitted identities")
+        owner = product_contribution_registration_owner(admission, scope_id)
+        scope = RegistrationScope(owner)
+        try:
+            scope.add(self.stage_pack(descriptors, owner=owner, pack_id=pack_id))
+        except BaseException as error:
+            rollback_registration_scope(
+                scope, error, incomplete_note=f"{label} rollback remains incomplete"
+            )
+            raise
+        return scope
 
     def stage_pack(
         self,
@@ -102,6 +170,7 @@ class SessionCommandGenerationRegistry:
         owner: RegistrationOwner,
         pack_id: str,
     ) -> RegistrationLease:
+        self._pending_tools = None
         values = tuple(descriptors)
         if not isinstance(owner, RegistrationOwner):
             raise TypeError("Command generation owner is invalid")
@@ -287,7 +356,7 @@ class SessionCommandController(Generic[ResultT]):
                     source="extension",
                     descriptor_priority=200,
                     handler_priority=300,
-                    list_descriptors=self._extension_source.list_descriptors,
+                    list_descriptors=self._extension_descriptors,
                     handler_name="extension",
                     handler=self._extension_source.dispatch,
                 ),
@@ -303,6 +372,18 @@ class SessionCommandController(Generic[ResultT]):
             ),
             pack_composer=self.pack_composer,
         )
+
+    def _extension_descriptors(self) -> list[SessionCommandDescriptor]:
+        # Wrapping only collisions preserves the displayed order of unrelated
+        # commands while matching the extension-first dispatch contract.
+        builtins = {item.effective_invocation_name: item for item in self.builtin_descriptors()}
+        result = []
+        for item in self._extension_source.list_descriptors():
+            builtin = builtins.get(item.effective_invocation_name)
+            if builtin is not None and item.precedence <= builtin.precedence:
+                item = replace(item, precedence=builtin.precedence + 1)
+            result.append(item)
+        return result
 
     def list_commands(self) -> list[SessionCommandDescriptor]:
         return self._runtime.list_commands()
@@ -335,6 +416,12 @@ class SessionCommandController(Generic[ResultT]):
         if result is None:
             return CommandDispatchOutcome.unhandled()
         return CommandDispatchOutcome.handled_result(result)
+
+    def pending_tool_reader(
+        self,
+    ) -> Callable[[], Awaitable[CommandExecutionResult | None]] | None:
+        """Offer an optional status read without matching an unpublished builtin."""
+        return None
 
     async def execute_builtin_command_async(
         self, invocation_name: str, args: str
@@ -444,6 +531,7 @@ class StandardSessionCommandController(
         get_resource_bundle: Callable[[], ResourceBundle | None],
         get_diagnostics_service: Callable[[], DiagnosticsService | None],
         standard_ports: StandardSessionCommandPorts | None = None,
+        registered_tools: Callable[[], Sequence[object]] | None = None,
         command_generations: SessionCommandGenerationRegistry | None = None,
         diagnostics_runtime: SessionDiagnosticsRuntime | None = None,
         pack_composer: CapabilityPackComposer | None = None,
@@ -453,6 +541,9 @@ class StandardSessionCommandController(
         get_skill_body_loader: Callable[[], SkillBodyLoader | None] | None = None,
         skill_body_authority: ResourceSkillBodyAuthority | None = None,
     ) -> None:
+        self._standard_ports = standard_ports
+        self._command_generations = command_generations
+        self._registered_tools = registered_tools
         super().__init__(
             session_manager=session_manager,
             get_extension_runner=get_extension_runner,
@@ -497,6 +588,47 @@ class StandardSessionCommandController(
             get_skill_body_loader=get_skill_body_loader,
             skill_body_authority=skill_body_authority,
         )
+
+
+    def pending_tool_reader(
+        self,
+    ) -> Callable[[], Awaitable[CommandExecutionResult | None]] | None:
+        if (
+            self._command_generations is None
+            or not self._command_generations.tools_pending
+            or self._registered_tools is None
+            or self._standard_ports is None
+            or self._standard_ports.get_active_tool_names is None
+            or self._standard_ports.is_tool_allowed is None
+        ):
+            return None
+        return self._read_pending_tools
+
+    async def _read_pending_tools(self) -> CommandExecutionResult | None:
+        ports = self._standard_ports
+        if ports is None or self.pending_tool_reader() is None:
+            return None
+        # Exclude dormant declarations and all mutation/activation callbacks.
+        return await _execute_standard_command(
+            "tools", "", StandardSessionCommandPorts(
+                get_all_tools=self._registered_tools,
+                get_active_tool_names=ports.get_active_tool_names,
+                is_tool_allowed=ports.is_tool_allowed,
+            ),
+        )
+
+    async def get_command_argument_completions(
+        self, invocation_name: str, prefix: str,
+    ) -> list[object] | None:
+        descriptor = CommandCatalog(self.list_commands()).lookup(invocation_name)
+        if descriptor is not None and descriptor.source == "builtin" and self._standard_ports is not None:
+            return [
+                {"value": value, "label": value.strip()}
+                for value in complete_standard_session_arguments(
+                    descriptor.effective_invocation_name, prefix, self._standard_ports,
+                )
+            ]
+        return await super().get_command_argument_completions(invocation_name, prefix)
 
 
 async def _execute_standard_command(

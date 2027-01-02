@@ -48,10 +48,10 @@
 
 直接证据：
 
-- [types.ts](/home/dev/workspace/reference-repository/packages/ai/src/types.ts)
-- [models.ts](/home/dev/workspace/reference-repository/packages/ai/src/models.ts)
-- [models.generated.ts](/home/dev/workspace/reference-repository/packages/ai/src/models.generated.ts)
-- [scripts/generate-models.ts](/home/dev/workspace/reference-repository/packages/ai/scripts/generate-models.ts)
+- types.ts (`/home/dev/workspace/reference-repository/packages/ai/src/types.ts`)
+- models.ts (`/home/dev/workspace/reference-repository/packages/ai/src/models.ts`)
+- models.generated.ts (`/home/dev/workspace/reference-repository/packages/ai/src/models.generated.ts`)
+- scripts/generate-models.ts (`/home/dev/workspace/reference-repository/packages/ai/scripts/generate-models.ts`)
 
 其中：
 
@@ -113,8 +113,8 @@
 
 直接证据：
 
-- [env-api-keys.ts](/home/dev/workspace/reference-repository/packages/ai/src/env-api-keys.ts)
-- [README.md](/home/dev/workspace/reference-repository/packages/ai/README.md)
+- env-api-keys.ts (`/home/dev/workspace/reference-repository/packages/ai/src/env-api-keys.ts`)
+- README.md (`/home/dev/workspace/reference-repository/packages/ai/README.md`)
 - `src/utils/oauth/*`
 - 各 provider 的 `createClient(...)`
 
@@ -170,11 +170,11 @@
 
 直接证据：
 
-- [types.ts](/home/dev/workspace/reference-repository/packages/ai/src/types.ts)
+- types.ts (`/home/dev/workspace/reference-repository/packages/ai/src/types.ts`)
   - `transport?: "sse" | "websocket" | "auto"`
-- [CHANGELOG.md](/home/dev/workspace/reference-repository/packages/ai/CHANGELOG.md)
+- CHANGELOG.md (`/home/dev/workspace/reference-repository/packages/ai/CHANGELOG.md`)
   - 多次提到 `openai-codex-responses` 的 websocket support
-- [openai-codex-responses.ts](/home/dev/workspace/reference-repository/packages/ai/src/providers/openai-codex-responses.ts)
+- openai-codex-responses.ts (`/home/dev/workspace/reference-repository/packages/ai/src/providers/openai-codex-responses.ts`)
   - transport-specific logic
 
 这说明在 `reference AI SDK` 里：

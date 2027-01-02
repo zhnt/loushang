@@ -3,7 +3,9 @@ from __future__ import annotations
 from collections.abc import Awaitable
 from typing import Protocol
 
-from loushang.harness.environment import HostEnvironment
+from loushang.foundation.host_environment import (
+    HostEnvironment,
+)
 from loushang.harness.workspace.exec import (
     ExecRequest,
     ExecResult,

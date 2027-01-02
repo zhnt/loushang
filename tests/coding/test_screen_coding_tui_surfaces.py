@@ -8,10 +8,6 @@ from types import SimpleNamespace
 from loushang.ai import Model
 from loushang.ai.errors import UnsupportedCapabilityError
 from loushang.ai.model import Capabilities, ModelSelection, OpenAICompletionsConfig
-from loushang.coding.continuity import (
-    bind_coding_continuity,
-    shutdown_coding_continuity,
-)
 from loushang.coding.ui.screen_app import ScreenCodingTuiApp
 from loushang.coding.ui.screen_surfaces import ScreenSurfaceManager
 from loushang.harness.multiagent import (
@@ -20,6 +16,10 @@ from loushang.harness.multiagent import (
     AgentTypeSpec,
     HostCaller,
     MultiAgentControl,
+)
+from loushang.harness.session._coding_continuity_lifetime import (
+    bind_coding_continuity,
+    shutdown_coding_continuity,
 )
 from loushang.harnesstui.conversation.fork import ForkPromptSurface
 from loushang.harnesstui.conversation.input_policy import (
@@ -1624,8 +1624,12 @@ class _ReasoningSession(_Session):
         self.thinking_level = level
 
 
-def test_model_surface_selects_reasoning_and_updates_statusline() -> None:
+def test_model_surface_selects_reasoning_and_updates_statusline(tmp_path) -> None:
+    from loushang.coding.control import SettingsManager
+
     session = _ReasoningSession()
+    settings_path = tmp_path / "settings.json"
+    session.settings_manager = SettingsManager(global_settings_path=settings_path)
     app = _app()
     manager = _manager(app, session)
 
@@ -1642,17 +1646,44 @@ def test_model_surface_selects_reasoning_and_updates_statusline() -> None:
     asyncio.run(manager.handle_surface_intent(InputIntent(kind="select", text="xhigh")))
 
     assert session.thinking_changes == ["xhigh"]
+    saved = SettingsManager(global_settings_path=settings_path).get_settings()
+    assert saved.default_model == session.current_model
+    assert saved.thinking_level == "xhigh"
     assert app.active_surface is None
-    assert app.state.status_message == "Reasoning: max"
+    assert app.state.status_message == "Reasoning: xhigh"
     snapshot = app.statusline_preview_snapshot()
-    assert snapshot.reasoning_label == "max"
+    assert snapshot.reasoning_label == "xhigh"
     assert status_line_fields(snapshot, StatusLineSettings())[0].text.endswith(
-        "gpt-5.4 max"
+        "gpt-5.4 xhigh"
     )
     rendered = app.render(RenderConstraints(width=160, max_height=30))
-    assert "gpt-5.4 max |" in "\n".join(
+    assert "gpt-5.4 xhigh |" in "\n".join(
         strip_control_sequences(line.text) for line in rendered.lines
     )
+
+
+def test_model_reasoning_selection_reports_failed_preference_write(tmp_path, monkeypatch) -> None:
+    from loushang.coding.control import SettingsManager
+
+    session = _ReasoningSession()
+    settings_path = tmp_path / "settings.json"
+    session.settings_manager = SettingsManager(global_settings_path=settings_path)
+    app = _app()
+    manager = _manager(app, session)
+
+    def fail_write(*args, **kwargs) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(session.settings_manager, "set_default_model_preference", fail_write)
+    asyncio.run(manager.handle_text("/model openai:test-endpoint:gpt-5.4 xhigh"))
+
+    assert session.thinking_level == "xhigh"
+    assert app.active_surface is None
+    assert app.state.status_message == (
+        "Model set: openai:test-endpoint:gpt-5.4, but saving the default failed: disk full"
+        " · Reasoning: xhigh"
+    )
+    assert not settings_path.exists()
 
 
 def test_initial_screen_frame_shows_current_reasoning_level() -> None:
@@ -1736,6 +1767,33 @@ def test_screen_surface_manager_wires_live_context_and_usage_snapshots() -> None
     assert manager._usage_snapshot() == {"context": context, "tokens": totals}
 
 
+def test_screen_usage_snapshot_keeps_one_session_during_runtime_rebind() -> None:
+    class UsageSession(_Session):
+        def __init__(self, context: int, read_totals: Callable[[], dict[str, int]]) -> None:
+            super().__init__()
+            self.context = context
+            self.get_session_token_usage = read_totals
+
+        def get_context_usage(self) -> dict[str, int]:
+            return {"tokens": self.context}
+
+    second = UsageSession(7, lambda: {"total": 11})
+
+    def first_totals() -> dict[str, int]:
+        runtime.current_session = second
+        return {"total": 5}
+
+    first = UsageSession(3, first_totals)
+    runtime = SimpleNamespace(current_session=first)
+    app = _app()
+    manager = ScreenSurfaceManager(
+        app=app, session=first, runtime=runtime, status_provider=_status_provider(app),
+    )
+
+    assert manager._usage_snapshot() == {"context": {"tokens": 3}, "tokens": {"total": 5}}
+    assert manager._usage_snapshot() == {"context": {"tokens": 7}, "tokens": {"total": 11}}
+
+
 def _surface_plain_lines(
     surface: ScreenSurfaceView, *, width: int = 100, height: int = 24
 ) -> tuple[str, ...]:
@@ -1791,3 +1849,23 @@ def _only_overlay_view(app: ScreenCodingTuiApp) -> ScreenSurfaceView:
     view = app.surface_host.entries[0].surface.renderable
     assert isinstance(view, ScreenSurfaceView)
     return view
+
+
+def test_jobs_remains_local_while_a_command_runs():
+    class Session(_Session):
+        def command_jobs(self, args):
+            return {"commands": [{
+                "id": "test-id", "origin": "agent", "elapsed": 2, "timeout": 45,
+                "status": "stopping" if args else "running", "quiet": 1,
+            }]}
+
+    app = _app()
+    manager = _manager(app, Session())
+    app.state.active_started_at = 1.0
+    assert manager.is_local_command("/jobs stop test-id")
+    assert not manager.is_local_command("/jobsx")
+    assert "2s/45s" in app._working_line().label
+    asyncio.run(manager.handle_text("/jobs stop test-id"))
+    assert isinstance(app.active_surface, ScreenSurfaceView)
+    rendered = app.active_surface.render(RenderConstraints(width=120, max_height=14))
+    assert "stopping" in "\n".join(line.text for line in rendered.lines)

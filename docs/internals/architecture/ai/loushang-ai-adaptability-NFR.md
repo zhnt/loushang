@@ -21,11 +21,11 @@
 
 ## Inputs
 
-- [Reference AI SDK Adaptability NFR](/home/dev/workspace/loushang/docs/architecture/ai/reference/reference-ai-sdk/reference-ai-sdk-adaptability-NFR.md)
-- [Loushang-AI System Context](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-system-context.md)
-- [Loushang-AI Physical System Context](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-physical-system-context.md)
-- [Loushang-AI Component Structure V1](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-component-structure-v1.md)
-- [Loushang-AI Implementation Status Round 1](/home/dev/workspace/loushang/docs/architecture/ai/validation/loushang-ai-implementation-status-round-1.md)
+- [Reference AI SDK Adaptability NFR](reference/reference-ai-sdk/reference-ai-sdk-adaptability-NFR.md)
+- [Loushang-AI System Context](loushang-ai-system-context.md)
+- [Loushang-AI Physical System Context](loushang-ai-physical-system-context.md)
+- [Loushang-AI Component Structure V1](loushang-ai-component-structure-v1.md)
+- [Loushang-AI Implementation Status Round 1](validation/loushang-ai-implementation-status-round-1.md)
 
 ---
 

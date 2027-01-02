@@ -8,7 +8,7 @@ from pathlib import Path
 APPHOST = Path("src/loushang/apphost")
 APPSERVICE = Path("src/loushang/appservice")
 APPHOST_CONTINUITY = APPHOST / "continuity.py"
-CODING_CONTINUITY = Path("src/loushang/coding/hosted_continuity.py")
+CODING_CONTINUITY = Path('src/loushang/coding/hosted/continuity.py')
 INVENTORY = Path(
     "docs/internals/architecture/apphost/"
     "durable-hosted-application-continuity-g13-entrypoint-inventory.json"
@@ -60,11 +60,8 @@ def test_G13_DEPENDENCY_DIRECTION_keeps_core_and_mechanism_owners_independent() 
 
     coding = _imports(CODING_CONTINUITY)
     for required in (
-        "loushang.apphost",
-        "loushang.apphost.application",
-        "loushang.apphost.continuity",
-        "loushang.appservice",
-        "loushang.coding.hosted_application",
+        "loushang.apphost.integrations._continuity_preparation",
+        'loushang.coding.hosted.application',
     ):
         assert _has(coding, required)
     for forbidden in (
@@ -90,13 +87,25 @@ def test_G13_DEPENDENCY_DIRECTION_keeps_core_and_mechanism_owners_independent() 
     assert not _has(facade, "loushang.apphost.application")
     assert not _has(facade, "loushang.apphost.continuity")
 
-    coding_tree = ast.parse(_read(CODING_CONTINUITY))
+    open_path = CODING_CONTINUITY
+    coding_tree = ast.parse(_read(open_path))
     open_once = next(
-        node
-        for node in ast.walk(coding_tree)
-        if isinstance(node, ast.AsyncFunctionDef) and node.name == "_open_once"
+        (
+            node
+            for node in ast.walk(coding_tree)
+            if isinstance(node, ast.AsyncFunctionDef) and node.name == "_open_once"
+        ),
+        None,
     )
-    open_source = ast.get_source_segment(_read(CODING_CONTINUITY), open_once)
+    if open_once is None:
+        open_path = APPHOST / "integrations/_continuity_preparation.py"
+        owner_tree = ast.parse(_read(open_path))
+        open_once = next(
+            node
+            for node in ast.walk(owner_tree)
+            if isinstance(node, ast.AsyncFunctionDef) and node.name == "_open_once"
+        )
+    open_source = ast.get_source_segment(_read(open_path), open_once)
     assert open_source is not None
     assert open_source.index("self._request.store.acquire(") < open_source.index(
         "AppHostCatalogV1.admit("
@@ -132,7 +141,7 @@ def test_G13_NO_AUTHORITY_EXPANSION_has_no_transport_process_or_path_discovery()
     assert scripts["loushang-tui"] == "loushang.coding.ui.cli:main"
     for path in (
         Path("src/loushang/coding/__init__.py"),
-        Path("src/loushang/coding/bootstrap.py"),
+        Path('src/loushang/coding/composition/bootstrap.py'),
         Path("src/loushang/coding/cli/__main__.py"),
         Path("src/loushang/coding/cli/application.py"),
         Path("src/loushang/coding/ui/cli.py"),

@@ -42,7 +42,7 @@ This design should:
 
 The next bottleneck is no longer `session` depth. It is the resource plane.
 
-Today [DefaultResourceLoader](/home/dev/workspace/loushang/src/loushang/coding/loader/default_resource_loader.py:1) still behaves like a project-local scanner:
+Today `/home/dev/workspace/loushang/src/loushang/coding/loader/default_resource_loader.py:1` still behaves like a project-local scanner:
 
 - find `AGENTS.md`
 - find prompt markdown files
@@ -65,8 +65,8 @@ This design intentionally aligns with `pi` at the resource-plane level, not by l
 
 Relevant `pi` references:
 
-- [resource-loader.ts](/home/dev/workspace/pi-mono/packages/coding-agent/src/core/resource-loader.ts:1)
-- [package-manager.ts](/home/dev/workspace/pi-mono/packages/coding-agent/src/core/package-manager.ts:1)
+- resource-loader.ts (`/home/dev/workspace/pi-mono/packages/coding-agent/src/core/resource-loader.ts:1`)
+- package-manager.ts (`/home/dev/workspace/pi-mono/packages/coding-agent/src/core/package-manager.ts:1`)
 
 The alignment target is:
 

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from pathlib import Path
@@ -22,6 +23,7 @@ from loushang.harness.resources.packages.plugin_lifecycle.commit_records import 
     VerifiedArtifactRefV1,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.committed_sets import (
+    PackageCommittedSetGcTombstoneV1,
     PackageCommittedSetJournal,
     PackageCommittedSetJournalError,
     PackageCommittedSetRecordV1,
@@ -126,9 +128,10 @@ def _publish(
     journal: PackageCommittedSetJournal,
     *,
     scope_id: str = "workspace:test",
+    operation_id: str = OPERATION_ID,
 ):
     return journal.publish(
-        _lock(),
+        _lock(operation_id),
         request_fingerprint=REQUEST_FINGERPRINT,
         product_id="coding",
         scope_id=scope_id,
@@ -309,3 +312,27 @@ def test_committed_set_journal_repairs_partial_tail_and_rejects_duplicate_keys(
     with pytest.raises(PackageCommittedSetJournalError) as corrupt:
         PackageCommittedSetJournal(duplicate).records()
     assert corrupt.value.code == "package_committed_set_journal_corrupt"
+
+
+def test_committed_set_tombstone_refuses_a_root_shared_by_two_sets(
+    tmp_path: Path,
+) -> None:
+    journal = PackageCommittedSetJournal(tmp_path / "committed-sets.jsonl")
+    first = _publish(journal)
+    second = _publish(journal, operation_id="second-operation")
+    assert first.root_ref == second.root_ref
+    first_record = journal.current(OPERATION_ID)
+    assert first_record is not None
+
+    with pytest.raises(PackageCommittedSetJournalError) as aliased:
+        journal.tombstone(first_record)
+    assert aliased.value.code == "package_committed_set_gc_aliased"
+
+    invalid = PackageCommittedSetGcTombstoneV1.create(first_record, journal_revision=3)
+    with journal.path.open("a", encoding="utf-8") as stream:
+        stream.write(json.dumps(invalid.to_dict()) + "\n")
+    committed_bytes = journal.path.read_bytes()
+    with pytest.raises(PackageCommittedSetJournalError) as corrupt:
+        journal.current_with_tombstone(OPERATION_ID, read_only=True)
+    assert corrupt.value.code == "package_committed_set_journal_corrupt"
+    assert journal.path.read_bytes() == committed_bytes

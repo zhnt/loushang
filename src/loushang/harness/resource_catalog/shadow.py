@@ -73,6 +73,8 @@ from loushang.harness.resources._skill_catalog_status import (
     SkillCatalogStatusProjection,
     build_skill_catalog_status_projection,
 )
+from loushang.harness.resources._skill_discovery_evidence import seal_skill_selection
+from loushang.harness.resources.skill_discovery import SkillDiscoveryPolicy
 
 
 @dataclass(slots=True)
@@ -271,6 +273,7 @@ async def run_first_party_resource_catalog_shadow(
     expires_at: int,
     now: int,
     discovery_budget: NativeResourceDiscoveryBudget | None = None,
+    skill_discovery_policy: SkillDiscoveryPolicy | None = None,
     discovery_deadline_monotonic_ns: int | None = None,
     discovery_cancellation_probe: Callable[[], bool] | None = None,
     package_discovery_budget: PackageResourceDiscoveryBudget | None = None,
@@ -385,6 +388,7 @@ async def run_first_party_resource_catalog_shadow(
                     root_handle_ids=tuple(item.handle_id for item in root_handles),
                     context_file_names=context_file_names,
                     budget=discovery_budget,
+                    skill_policy=skill_discovery_policy,
                     deadline_monotonic_ns=discovery_deadline_monotonic_ns,
                     cancellation_probe=discovery_cancellation_probe,
                 )
@@ -455,9 +459,15 @@ async def run_first_party_resource_catalog_shadow(
             merge_policy=effective_merge_policy,
             activation_policy=effective_activation_policy,
         )
+        proposal, discovery_evidence = (
+            seal_skill_selection(proposal, tuple(source_snapshots))
+            if skill_discovery_policy is not None
+            else (proposal, None)
+        )
         catalog_projection = (
             project_resource_catalog(
                 catalog_snapshot=proposal,
+                discovery_evidence=discovery_evidence,
                 cwd=projection_cwd,
                 descriptor_bindings=tuple(descriptor_bindings),
             )
@@ -466,6 +476,7 @@ async def run_first_party_resource_catalog_shadow(
         )
         skill_status_projection = build_skill_catalog_status_projection(
             snapshot=proposal,
+            discovery_evidence=discovery_evidence,
             descriptor_bindings=tuple(descriptor_bindings),
         )
     except BaseException:

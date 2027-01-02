@@ -110,6 +110,61 @@ and upgrade forward before continuing it.
 
 Inside the interactive surface, built-in slash commands include `/session`, `/resume`, `/fork`, `/clone`, `/branch`, `/tree`, `/tools`, `/extensions`, `/export`, `/compact`, `/reload`, and `/quit`. `/fork` duplicates the current chat into a new session, `/clone` is a compatibility alias, and `/branch` opens a prompt picker for branching from an earlier user message.
 
+In the local Coding terminal, `/reload` refreshes the current extensions
+and resources. After updating a Plugin, wait for work and queued inputs
+to finish, then enter `/reload session`. This closes the current runtime
+and reopens the saved conversation in the same workspace. It keeps the
+conversation ID, history and current branch. The new runtime selects
+enabled Plugins under current policy. Invoke the Skill again to use its
+updated content. In-memory preferences may reset.
+
+Reload requires a saved local conversation with an application-owned
+writer. If reopening fails after shutdown starts, the terminal exits.
+Use `loushang --resume <session-id-or-path>` to recover that conversation.
+
+Keep the default for everyday work. In a live Coding Session, open `/plugins`.
+Use arrows to move, Enter for details, Space to request activation and Esc to
+close. The GUI asks for confirmation. Direct commands also work in plain
+terminals. Use `/plugins activate lsp` or `/plugins activate arch` to add tools
+for this Session. This never toggles a group off, runs a tool, starts a server,
+changes workspace preferences or grants permission.
+
+Standard supports on-demand LSP. If Arch is excluded, create an architecture
+Session with `loushang --composition-set coding-architecture`, lmux
+`/new-with cwd coding-architecture Work` or Advanced options in the GUI.
+Disabled and restricted capabilities stay unavailable. Use `/plugins status`
+for details. The local command also retains workspace diagnostics.
+
+Use `/plugins list` to compare the workspace selection with this Session.
+For one Plugin, try `/plugins info reviewpack`. A line such as
+`Workspace 2 · Session 1 · Update pending` means the Session still holds
+the earlier package. A rebuild can change the package even if both
+version labels match. `Unknown` means evidence is incomplete. Checking
+the selection never activates a deferred Plugin or grants permission.
+
+In full-screen mode, enter `/plugins manage`, type to filter, then use
+the arrow keys and Enter to inspect a Plugin and choose an action.
+Left returns to the list and Esc closes it. An action fills the input
+line. Add a local Wheel path for install or update, review the command
+and submit it to proceed. Reopen the browser to refresh the list.
+In plain mode the command prints the selections and available commands.
+
+Use `/plugins doctor` for a short workspace report or `/plugins doctor reviewpack`
+to focus on one Plugin. Look for pending operations, cleanup debt and missing
+evidence. Both doctor and info show declarations held by the Session when
+available. A declared Skill may still be unavailable. Neither command
+checks invocation history.
+
+Before installing or updating, run `/plugins inspect ./reviewpack-2-py3-none-any.whl`.
+Quote paths containing spaces. This read-only check accepts local Skill
+and Prompt data Wheels without distribution dependencies or extras. It
+compares declarations with the current Session and warns about potential
+name conflicts within the observed set. It cannot establish source trust,
+workspace compatibility or permission to install. Installation checks
+the file again. The full-screen menu can draft both commands.
+
+While a command runs, use `/jobs` to inspect command IDs, origin, state, elapsed time, deadline and output activity in this session. Use `/jobs output ID [cursor]` to read bounded recent output or `/jobs stop ID` to stop one command. The state `stopping` acknowledges the request. Check `/jobs` again to verify the outcome. Quiet commands may still be computing. Hosted sessions require a server with command control support. After reconnecting, check the original command before running it again.
+
 ## Tools
 
 Tools expose executable capabilities to the agent. The coding product includes built-in tool surfaces and options for enabling, disabling, and narrowing tools:
@@ -259,7 +314,20 @@ An extension may include an adjacent `loushang-extension.toml` manifest to decla
 
 ## Packages And Plugins
 
-Packages and plugins can contribute reusable coding assets. Common lifecycle commands:
+To verify a reusable Skill, create a project and edit
+`reviewpack/skills/review/SKILL.md` before running the second command.
+
+```sh
+loushang-plugin init ./reviewpack --template skill --resource-name review
+loushang-plugin check ./reviewpack --output-dir ./dist
+```
+
+For a Prompt, use `--template prompt` and edit `prompts/review.md` in
+the new project. On POSIX, check builds once, validates the Wheel and
+confirms that the selected resource reached prepared model input in a
+disposable offline Coding workspace. It does not install the plugin in your workspace.
+Omit `--output-dir` for a temporary build. Existing Wheels are never
+replaced. Use `--json` for stage results and recovery hints.
 
 For a reusable document-only Skill or Prompt Wheel, `loushang-plugin
 init-coding-skill ./reviewpack --resource-name review` (or
@@ -447,6 +515,26 @@ loushang --list-skills
 ```
 
 `--method` is supported for non-interactive prompt/print/json paths. It is intentionally rejected in TUI and RPC modes until the method step UI and work-event projection path are ready.
+
+Place project Skills in `.agents/skills/<name>/SKILL.md` or `.loushang/skills/<name>/SKILL.md`. Share user Skills through `~/.agents/skills/`; Loushang-specific user Skills use `$LOUSHANG_HOME/skills/` (default `~/.loushang/skills/`). Shared roots import Skills only.
+
+Project discovery walks from cwd to the nearest Git root or explicit Host boundary. Without Git or an explicit boundary it uses cwd only. Same-level roots have equal precedence and conflicting names are rejected; nearer project levels take precedence over farther levels. Ancestor Skill discovery does not merge ancestor settings.
+
+Harness defaults to six levels, counting the Skill root as zero. Level six is discovered and level seven is pruned. Discovery stops below a directory containing `SKILL.md`. Override the current Session's project or user settings explicitly:
+
+```json
+{"skills": {"discovery": {"max_depth": 6}}}
+```
+
+`max_depth` accepts integers from 0 through 32. Unset or `null` inherits configuration, ultimately using the Harness default. SDK callers can override with `SkillDiscoveryPolicy`. Optional incomplete discovery on first startup omits unavailable Skills with diagnostics; incomplete refresh retains the previous generation.
+
+```bash
+loushang --list-skills --list-skills-format report-json
+```
+
+The report contains `{skills, discovery, diagnostics}` with pruning, unscanned roots and suppression reasons. Existing TSV/JSON fields and absolute paths remain unchanged.
+
+Top-level project `skills/` is no longer discovered automatically. Move only selected Skills after checking the destination, for example `mkdir -p .agents/skills` followed by `mv skills/review .agents/skills/`. No automatic migration occurs. Invoke with `/skill:review`; unavailable references are rejected locally before model input.
 
 ## Work Logs
 

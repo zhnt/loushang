@@ -53,6 +53,7 @@ from loushang.harness.resources._catalog_source_contracts import (
 from loushang.harness.resources._discovery_conventions import (
     DEFAULT_CONTEXT_FILE_NAMES,
 )
+from loushang.harness.resources.skill_discovery import SkillDiscoveryPolicy
 from loushang.harness.resources.types import ExtensionDescriptor, ResourceBundle
 
 InitialSessionResourceCatalogBootstrapState = Literal[
@@ -96,6 +97,7 @@ class InitialSessionResourceCatalogInputs:
     product_snapshot_resources: tuple[ProductSelectedResourceInput, ...] = ()
     embedded_collections: tuple[EmbeddedResourceCollectionHandle, ...] = ()
     discovery_budget: NativeResourceDiscoveryBudget | None = None
+    skill_discovery_policy: SkillDiscoveryPolicy | None = None
     discovery_deadline_monotonic_ns: int | None = None
     discovery_cancellation_probe: Callable[[], bool] | None = None
     package_discovery_budget: PackageResourceDiscoveryBudget | None = None
@@ -134,7 +136,9 @@ class InitialSessionResourceCatalogInputs:
             not isinstance(item, ProductSelectedResourceInput)
             for item in self.product_snapshot_resources
         ):
-            raise TypeError("initial Resource Catalog Product snapshot inputs are invalid")
+            raise TypeError(
+                "initial Resource Catalog Product snapshot inputs are invalid"
+            )
         if any(
             not isinstance(item, EmbeddedResourceCollectionHandle)
             for item in self.embedded_collections
@@ -238,9 +242,8 @@ class InitialSessionResourceCatalogBootstrap:
                         "Extension declaration preflight must be synchronous"
                     )
                 if preflight_result is not None:
-                    raise TypeError(
-                        "Extension declaration preflight must return None"
-                    )
+                    raise TypeError("Extension declaration preflight must return None")
+
             async def prepare_resource(
                 source_lease: BorrowedResourceSourceGenerationLease,
             ) -> None:
@@ -260,6 +263,7 @@ class InitialSessionResourceCatalogBootstrap:
                     expires_at=inputs.expires_at,
                     now=inputs.now,
                     discovery_budget=inputs.discovery_budget,
+                    skill_discovery_policy=inputs.skill_discovery_policy,
                     discovery_deadline_monotonic_ns=(
                         inputs.discovery_deadline_monotonic_ns
                     ),
@@ -272,6 +276,15 @@ class InitialSessionResourceCatalogBootstrap:
                     extension_source_lease=source_lease,
                     projection_cwd=Path(self._base_resource_bundle.cwd),
                 )
+                if inputs.catalog_generation > 1:
+                    snapshot = staged_resource_candidate._root_owned_handles().resource_catalog_snapshot
+                    if (
+                        isinstance(snapshot, ResourceCatalogSnapshot)
+                        and not snapshot.complete
+                    ):
+                        raise RuntimeError(
+                            "Skill discovery refresh is incomplete; previous generation retained"
+                        )
 
             self._joint = await prepare_extension_resource_joint_generation(
                 extension_candidate=extension_candidate,
@@ -374,9 +387,7 @@ class InitialSessionResourceCatalogBootstrap:
         if self._state == "disposed":
             return
         if self._state != "unprepared":
-            raise RuntimeError(
-                "initial Resource Catalog bootstrap is already prepared"
-            )
+            raise RuntimeError("initial Resource Catalog bootstrap is already prepared")
         if self._preflight_candidate is not None:
             raise RuntimeError(
                 "initial Resource Catalog Extension candidate cleanup is pending"

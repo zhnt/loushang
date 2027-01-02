@@ -169,11 +169,24 @@ def require_profile_operation(
     """Codec recognition is not permission to use an optional operation."""
     if type(operation) is not AppOperationV1:
         raise ValueError("invalid application operation")
+    if operation in {AppOperationV1.WORKSPACE, AppOperationV1.WORKSPACE_MODELS} and not supports_managed_mux(profile):
+        raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
     discovery = supports_session_discovery(profile)
     if operation is AppOperationV1.SESSIONS_LIST and not discovery:
         raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
     if supports_managed_mux(profile) and operation in {AppOperationV1.MUX_CREATE, AppOperationV1.MUX_CLOSE}:
         raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
+
+
+def _stdio_connection_profile(
+    session_discovery: bool, session_execution: bool,
+) -> AppConnectionProfileV1:
+    if session_execution:
+        return (
+            AppConnectionProfileV1.STDIO_DISCOVERY_EXECUTION
+            if session_discovery else AppConnectionProfileV1.STDIO_EXECUTION
+        )
+    return AppConnectionProfileV1.STDIO_DISCOVERY if session_discovery else AppConnectionProfileV1.STDIO
 
 
 def _local_connection_profile(

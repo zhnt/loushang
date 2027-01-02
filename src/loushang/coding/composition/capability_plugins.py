@@ -1,0 +1,328 @@
+"""Private Product composer for Coding's first-party Capability Plugins."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from functools import partial
+from typing import TYPE_CHECKING, Protocol
+
+from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
+from loushang.coding.composition.base_plugin import CodingBasePluginAssembly
+from loushang.coding.composition.capability_specs import (
+    CODING_CAPABILITY_PLUGIN_IDS,
+    CODING_CAPABILITY_PLUGIN_SPEC_BY_ID,
+    CODING_CAPABILITY_PLUGIN_SPECS,
+)
+from loushang.coding.composition.dependency_grants import (
+    coding_plugin_distribution_evidence_resolver,
+)
+from loushang.coding.resources.catalog import (
+    _CATALOG_OWNER_POLICY,
+    CodingResourceCatalogAdmissionError,
+)
+from loushang.coding.resources.runtime import CodingPackageMaterializer
+from loushang.harness.approval._plugin_issuance import (
+    PluginApprovalWindow,
+    SessionCapabilityApprovalIssuer,
+)
+from loushang.harness.approval._plugin_resume_parents import (
+    PLUGIN_ACTIVATION_DECISIONS_FILENAME as _ACTIVATION_DECISIONS_FILENAME,
+)
+from loushang.harness.approval._plugin_resume_parents import (
+    PLUGIN_DEFINITION_DECISIONS_FILENAME as _DEFINITION_DECISIONS_FILENAME,
+)
+from loushang.harness.approval._plugin_resume_parents import (
+    _PluginResumeParentMethods,
+)
+from loushang.harness.approval.plugin_activation import (
+    PluginActivationJournalError as PluginActivationJournalError,
+)
+from loushang.harness.approval.plugin_execution import (
+    PluginExecutionJournalError as PluginExecutionJournalError,
+)
+from loushang.harness.capabilities.component_host import (
+    CapabilityActivationApprovalIssuer,
+)
+from loushang.harness.config.agent import CapabilityMountMode as CapabilityMountMode
+from loushang.harness.plugin_authoring.host import (
+    PluginDeclarationHost,
+    PluginDefinitionApprovalIssuer,
+)
+from loushang.harness.plugin_management.assembly import (
+    _ManagedPluginErrors,
+)
+from loushang.harness.resources.plugins.authority import (
+    PluginRuntimeResolution as PluginRuntimeResolution,
+)
+from loushang.harness.resume_effects import ResumeEffectParentContextV1
+from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
+    _PublishedCapabilityComposition,
+)
+from loushang.harness.session.plugin_lifecycle.coding import (
+    CodingCapabilityPluginCleanupCustodian as CodingCapabilityPluginCleanupCustodian,
+)
+from loushang.harness.session.plugin_lifecycle.coding import (
+    CodingPluginLifecycle,
+    CodingPluginSessionLease,
+)
+from loushang.harness.session.plugin_lifecycle.coding import (
+    coding_capability_plugin_failure_custodian as coding_capability_plugin_failure_custodian,
+)
+from loushang.harness.session.product_composition_assembly import (
+    CapabilityWorkspacePlanPolicy,
+    CapabilityWorkspacePolicy,
+    _PreparedCapabilityComposition,
+)
+from loushang.harness.session.product_composition_assembly import (
+    ProductPluginCompositionPreparation as ProductPluginCompositionPreparation,
+)
+from loushang.harness.transcript.resume_contracts import (
+    CodingActivationAttemptV2,
+    CodingResumeEffectOwnerV1,
+)
+from loushang.harness.transcript.resume_contracts import (
+    CodingResumeRecoveryRequired as CodingResumeRecoveryRequired,
+)
+
+_BASE_PLUGIN_ID = "coding.base"
+_TOOL_OWNER_ID = "coding.tools"
+_PRODUCT_POLICY_REVISION = "coding-capability-plugins-2"
+_SOURCE_TRUST_CLASS = "host-equivalent-local"
+_SOURCE_TRUST_POLICY_REVISION = "coding-capability-plugin-source-trust-2"
+_TOOL_OWNER_POLICY_REVISION = "coding-capability-tools-owner-2"
+_DEFAULT_APPROVAL_ACTOR_ID = "product:coding"
+_DEFAULT_APPROVAL_SOURCE = "coding-capability-plugin-product-policy"
+# Keep Product-issued activation authority live for the full default Provider
+# admission window. Both remain bounded; the Session still has to recompose once
+# the 300-second admission expires.
+_DEFAULT_APPROVAL_TTL_MS = 300_000
+_DEFAULT_DEFINITION_ENTRYPOINT = "definition.py:declare"
+_RESUME_PLUGIN_LABEL = "Coding Resume Plugin"
+
+
+if TYPE_CHECKING:
+    from loushang.coding.composition.capability_specs import (
+        CodingCapabilityToolOwner as CodingCapabilityToolOwner,
+    )
+
+
+class CodingCapabilityPluginApprovalOwner(
+    PluginDefinitionApprovalIssuer, CapabilityActivationApprovalIssuer, Protocol
+):
+    """Sole issuer ports retained by one Product-owned composition request."""
+
+
+class CodingCapabilityPluginCompositionError(RuntimeError):
+    """Stable fail-closed Product error before Session composition exists."""
+
+    def __init__(self, message: str, *, code: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+@dataclass(frozen=True, slots=True)
+class CodingResumePluginParents(_PluginResumeParentMethods):
+    """Two inert native lookups from one frozen Resume intent, without grants."""
+
+    definition: ResumeEffectParentContextV1
+    activation: ResumeEffectParentContextV1
+    _resume_parent_label = "Coding Resume"
+    _resume_parent_product_id = CODING_PRODUCT_ID
+
+    def _sealed_parent_error(
+        self, *, definition: bool
+    ) -> CodingCapabilityPluginCompositionError:
+        if definition:
+            return CodingCapabilityPluginCompositionError(
+                "Resume Definition enumeration is sealed.",
+                code="coding_resume_definition_parent_sealed",
+            )
+        return CodingCapabilityPluginCompositionError(
+            "Resume Component enumeration is sealed.",
+            code="coding_resume_activation_parent_sealed",
+        )
+
+
+(
+    prepare_coding_resume_plugin_effect_owners,
+    require_coding_resume_plugin_effect_settlement,
+) = CodingResumePluginParents.bind_resume_effects(
+    label=_RESUME_PLUGIN_LABEL,
+    owner_type=CodingResumeEffectOwnerV1,
+    intent_type=CodingActivationAttemptV2,
+    capability_plugin_ids=CODING_CAPABILITY_PLUGIN_IDS,
+    recovery_error=CodingResumeRecoveryRequired,
+)
+
+
+@dataclass(frozen=True, slots=True)
+class CodingCapabilityPluginCompositionRequest:
+    """Product request carrying approval issuance, never authority facts."""
+
+    approval_owner: CodingCapabilityPluginApprovalOwner = field(
+        repr=False,
+        compare=False,
+    )
+
+    def __post_init__(self) -> None:
+        SessionCapabilityApprovalIssuer.require_issuer_ports(
+            self.approval_owner, label="Coding Capability composition",
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class _CodingDefaultCapabilityPluginApprovalOwner(SessionCapabilityApprovalIssuer):
+    """Exact first-party approval policy retained by Coding."""
+
+    approval_source: str = _DEFAULT_APPROVAL_SOURCE
+    product_policy_revision: str = _PRODUCT_POLICY_REVISION
+    source_trust_policy_revision: str = _SOURCE_TRUST_POLICY_REVISION
+
+    _specs = CODING_CAPABILITY_PLUGIN_SPEC_BY_ID
+    _product_id = CODING_PRODUCT_ID
+    _source_trust_class = _SOURCE_TRUST_CLASS
+    _definition_entrypoint = _DEFAULT_DEFINITION_ENTRYPOINT
+    _allowed_authority_ceiling = ("filesystem", "process")
+    _label = "Coding Capability"
+    _error_prefix = "coding_capability"
+    _ttl_ms = _DEFAULT_APPROVAL_TTL_MS
+    _actor_id = _DEFAULT_APPROVAL_ACTOR_ID
+
+    def _reject(self, message: str, code: str) -> RuntimeError:
+        return CodingCapabilityPluginCompositionError(message, code=code)
+
+
+def create_coding_capability_plugin_composition_request(
+    *,
+    clock: Callable[[], int],
+    plugin_ids: frozenset[str],
+    approval_source: str = _DEFAULT_APPROVAL_SOURCE,
+    product_policy_revision: str = _PRODUCT_POLICY_REVISION,
+    source_trust_policy_revision: str = _SOURCE_TRUST_POLICY_REVISION,
+) -> CodingCapabilityPluginCompositionRequest:
+    """Create Coding's exact-policy request for selected checked-in Plugins."""
+
+    return CodingCapabilityPluginCompositionRequest(
+        approval_owner=_CodingDefaultCapabilityPluginApprovalOwner.for_selection(
+            clock=clock,
+            plugin_ids=plugin_ids,
+            approval_source=approval_source,
+            product_policy_revision=product_policy_revision,
+            source_trust_policy_revision=source_trust_policy_revision,
+        )
+    )
+
+
+@dataclass(slots=True)
+class CodingCapabilityPluginCompositionAssembly(
+    _PublishedCapabilityComposition["CodingCapabilityToolOwner", CodingPluginSessionLease],
+):
+    """Approved Product closure awaiting bootstrap and Graph ownership transfer."""
+
+    _cleanup_label = "Coding Capability"
+
+@dataclass(slots=True)
+class CodingCapabilityPluginCompositionPreparation(
+    _PreparedCapabilityComposition[CodingCapabilityPluginCompositionAssembly]
+):
+    """Definition-approved closure compiled before host Provider construction."""
+
+    _cleanup_label = "Coding Capability"
+
+    request: CodingCapabilityPluginCompositionRequest = field(repr=False)
+    management_leases: Mapping[str, CodingPluginSessionLease] = field(
+        default_factory=dict, repr=False
+    )
+    resume_parents: CodingResumePluginParents | None = field(default=None, repr=False)
+
+    @property
+    def _workspace_policy(self) -> CapabilityWorkspacePolicy[CodingCapabilityPluginCompositionAssembly]:
+        return _CAPABILITY_WORKSPACE
+
+
+_MANAGED_ASSEMBLY_ERRORS = _ManagedPluginErrors(
+    facts={
+        "management_selection_incomplete": (
+            "Enabled {plugin_id} lacks exact lifecycle evidence.",
+            "coding_capability_management_selection_incomplete",
+        ),
+        "binding_replay_invalid": (
+            "Selected {plugin_id} binding lock is invalid.",
+            "coding_capability_binding_replay_invalid",
+        ),
+        "binding_replay_unavailable": (
+            "Selected {plugin_id} binding is unavailable.",
+            "coding_capability_binding_replay_unavailable",
+        ),
+        "revision_replay_failed": (
+            "Selected {plugin_id} revision failed exact replay.",
+            "coding_capability_revision_replay_failed",
+        ),
+        "selected_revision_mismatch": (
+            "Replayed {plugin_id} is not the selected revision.",
+            "coding_capability_selected_revision_mismatch",
+        ),
+        "session_lease_mismatch": (
+            "{plugin_id} lease escaped the management snapshot.",
+            "coding_capability_session_lease_mismatch",
+        ),
+    },
+    make_error=lambda message, code: CodingCapabilityPluginCompositionError(
+        message, code=code
+    ),
+    cleanup_notes={},
+)
+
+
+_CAPABILITY_WORKSPACE: CapabilityWorkspacePlanPolicy[
+    CodingCapabilityPluginCompositionAssembly, CodingCapabilityPluginCompositionRequest,
+    CodingResumePluginParents, CodingCapabilityPluginCompositionPreparation,
+] = CapabilityWorkspacePlanPolicy(
+    product_id=CODING_PRODUCT_ID, product_label="Coding",
+    definition_journal=_DEFINITION_DECISIONS_FILENAME, definition_label="Coding Capability",
+    activation_journal=_ACTIVATION_DECISIONS_FILENAME, error_prefix="coding_capability_plugin",
+    error_factory=lambda message, code: CodingCapabilityPluginCompositionError(message, code=code),
+    distribution_evidence=lambda: coding_plugin_distribution_evidence_resolver(),
+    tool_owner_id=_TOOL_OWNER_ID, tool_label="Coding Tool owner",
+    assembly_type=CodingCapabilityPluginCompositionAssembly,
+    specs=CODING_CAPABILITY_PLUGIN_SPECS,
+    managed_errors=_MANAGED_ASSEMBLY_ERRORS,
+    make_request=CodingCapabilityPluginCompositionRequest,
+    base_plugin_id=_BASE_PLUGIN_ID,
+    default_policy_revision=_PRODUCT_POLICY_REVISION,
+    declaration_host=lambda: PluginDeclarationHost,
+    resume_parent_type=CodingResumePluginParents,
+    invalid_resume_parents="Coding Resume requires original Plugin parent lookups",
+    initial_approval_recovery=partial(
+        _CodingDefaultCapabilityPluginApprovalOwner.initial_recovery,
+        default_source=_DEFAULT_APPROVAL_SOURCE,
+    ),
+    catalog_policy=_CATALOG_OWNER_POLICY,
+    reject_catalog=CodingResourceCatalogAdmissionError,
+    authority_source_trust_class=_SOURCE_TRUST_CLASS,
+    tool_owner_policy_revision=_TOOL_OWNER_POLICY_REVISION,
+    read_clock=partial(PluginApprovalWindow.read_session_clock, label="Coding Capability"),
+    preparation=CodingCapabilityPluginCompositionPreparation,
+    allowed_authority_ceiling=("filesystem", "process"),
+)
+
+_MANAGED_CAPABILITY_COMPILER: Callable[..., CodingCapabilityPluginCompositionPreparation] = partial(
+    _CAPABILITY_WORKSPACE.prepare_managed,
+    materializer_type=CodingPackageMaterializer,
+    lifecycle_type=CodingPluginLifecycle,
+    base_type=CodingBasePluginAssembly,
+    source_trust_policy_revision=_SOURCE_TRUST_POLICY_REVISION,
+    cleanup_custodian=CodingCapabilityPluginCleanupCustodian,
+)
+
+__all__ = [
+    "CodingCapabilityPluginApprovalOwner",
+    "CodingCapabilityPluginCompositionAssembly",
+    "CodingCapabilityPluginCompositionError",
+    "CodingCapabilityPluginCompositionPreparation",
+    "CodingCapabilityPluginCompositionRequest",
+    "create_coding_capability_plugin_composition_request",
+    "prepare_coding_resume_plugin_effect_owners",
+    "require_coding_resume_plugin_effect_settlement",
+]

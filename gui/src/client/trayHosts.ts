@@ -6,30 +6,27 @@ export type HostState = "unknown" | "not_running" | "starting" | "running" | "st
 export type HostAction = "status" | "start" | "connect" | "stop" | "restart";
 export interface HostStatus {
   state: HostState; errorCode: string | null; workspace?: string;
-  instanceId?: string; serviceInstanceId?: string; pid?: number;
+  manageable?: boolean; instanceId?: string; serviceInstanceId?: string; pid?: number;
 }
 export interface SavedHost {
   id: string; name: string; kind: "local" | "remote"; selected: boolean;
-  webUrl: string | null; workspace: string;
+  webUrl: string | null;
 }
 export interface HostDirectory { selectedId: string; connections: SavedHost[] }
 interface HostProbe { host: HostStatus; workspace: string; supported: boolean; connection: TrayConnection }
-export interface HostDetails { entry: SavedHost; probe: HostProbe; confirm: boolean }
+export interface HostDetails { entry: SavedHost; probe: HostProbe; confirm: "stop" | "restart" | null }
 const request = <T,>(request: Record<string, unknown>) => invoke<T>("client_settings", { request });
 export const listTrayHosts = () => request<HostDirectory>({ operation: "connections/list" });
 export const selectTrayHost = (connectionId: string) => request<HostDirectory>({ operation: "connections/select", connectionId });
 const atHost = <T,>(connectionId: string, value: Record<string, unknown>) => request<T>({ operation: "host/request", connectionId, request: value });
 const unknown = (workspace: string): HostProbe => ({ host: { state: "unknown", errorCode: null }, workspace, supported: false, connection: "unknown" });
 const service = (state: HostState): TrayHost["service"] => state === "not_running" ? "stopped" : state === "exited" ? "unknown" : state;
-const needsWorkspace = (entry: SavedHost, state: HostStatus) =>
-  entry.selected && entry.kind === "local" && (state.state === "unknown" || state.state === "exited");
 
 /** Saved connections come from the shared native configuration, never localStorage. */
 export function useTrayHosts(options: {
   enabled: boolean; selectedId: string; localName: string; workspace: string; host: HostStatus; supported: boolean; busy: boolean;
   connection: TrayConnection;
   onSelect: (id: string) => Promise<void>;
-  onConfigureStart: () => void;
   onManage: (action: HostAction, workspace?: string, instanceId?: string) => Promise<void>;
 }) {
   const latest = useRef(options); latest.current = options;
@@ -55,7 +52,7 @@ export function useTrayHosts(options: {
     try {
       const environment = await atHost<{ workspace: string; supported: boolean }>(entry.id, { operation: "environment" });
       const host = environment.supported ? await atHost<HostStatus>(entry.id, {
-        operation: "manage", action: "status", workspace: environment.workspace,
+        operation: "manage", action: "status",
       }) : { state: "unknown" as const, errorCode: null };
       if (active.current) setProbes((old) => ({ ...old, [entry.id]: {
         host, workspace: environment.workspace, supported: environment.supported,
@@ -63,7 +60,7 @@ export function useTrayHosts(options: {
       } }));
     } catch {
       if (active.current) setProbes((old) => ({ ...old, [entry.id]: {
-        ...unknown(entry.workspace), connection: "disconnected", host: { state: "unknown", errorCode: "connection_failed" },
+        ...unknown(""), connection: "disconnected", host: { state: "unknown", errorCode: "connection_failed" },
       } }));
     } finally { setWorking(entry.id, false); }
   }
@@ -92,7 +89,7 @@ export function useTrayHosts(options: {
 
   function currentProbe(entry: SavedHost): HostProbe {
     return entry.selected ? { host: options.host, workspace: options.workspace,
-      supported: options.supported, connection: options.connection } : probes[entry.id] ?? unknown(entry.workspace);
+      supported: options.supported, connection: options.connection } : probes[entry.id] ?? unknown("");
   }
   const entries = (directory?.connections ?? []).map((entry) => ({ ...entry, selected: entry.id === options.selectedId }));
   const hosts: TrayHost[] = entries.map((entry) => {
@@ -100,8 +97,8 @@ export function useTrayHosts(options: {
     return { id: entry.id, name: entry.kind === "local" ? options.localName : entry.name,
       selected: entry.selected, connection: state.connection, service: service(state.host.state),
       busy: switching || workingIds.includes(entry.id) || (entry.selected && options.busy),
-      manageable: state.supported, canEnable: !options.busy && !switching,
-      configureStart: needsWorkspace(entry, state.host),
+      manageable: state.host.manageable === true, canEnable: !options.busy && !switching,
+      configureStart: false,
       canStop: Boolean(state.host.instanceId), webUrl: entry.webUrl ?? undefined };
   });
 
@@ -118,7 +115,7 @@ export function useTrayHosts(options: {
           if (!state.supported) throw new Error("platform_unsupported");
         }
         const host = await atHost<HostStatus>(entry.id, { operation: "manage", action,
-          workspace: state.workspace, ...(state.host.instanceId ? { instanceId: state.host.instanceId } : {}) });
+          ...(state.host.instanceId ? { instanceId: state.host.instanceId } : {}) });
         if (active.current) setProbes((old) => ({ ...old, [entry.id]: { ...state, host,
           connection: host.errorCode ? "disconnected" : "connected" } }));
         if (host.errorCode) throw new Error(host.errorCode);
@@ -130,12 +127,8 @@ export function useTrayHosts(options: {
     const entry = entries.find((item) => item.id === id);
     if (!entry) return;
     const state = currentProbe(entry);
-    if (action === "start" && needsWorkspace(entry, state.host)) {
-      latest.current.onConfigureStart();
-      return;
-    }
-    if (action === "info" || action === "stop") {
-      setDetails({ entry, probe: state, confirm: action === "stop" });
+    if (action === "info" || action === "stop" || action === "restart") {
+      setDetails({ entry, probe: state, confirm: action === "info" ? null : action });
       return;
     }
     if (action === "enable") {
@@ -148,13 +141,13 @@ export function useTrayHosts(options: {
         .finally(() => { switchingRef.current = false; if (active.current) setSwitching(false); });
     } else { void manage(entry, action === "start" ? "start" : "connect", state); }
   }
-  function confirmStop() {
+  function confirmAction() {
     if (!details?.confirm) return;
     const captured = details;
     setDetails(null);
     // Preserve the identity shown in the confirmation even if polling found a replacement.
-    void manage(captured.entry, "stop", captured.probe);
+    void manage(captured.entry, details.confirm, captured.probe);
   }
-  return { hosts, action, details, closeDetails: () => setDetails(null), confirmStop, error,
+  return { hosts, action, details, closeDetails: () => setDetails(null), confirmAction, error,
     clearError: () => setError(null) };
 }

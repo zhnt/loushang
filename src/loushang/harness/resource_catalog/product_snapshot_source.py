@@ -4,14 +4,19 @@ from __future__ import annotations
 
 import asyncio
 import time
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from hashlib import sha256
 from pathlib import Path, PurePosixPath
-from typing import TYPE_CHECKING, NoReturn
+from typing import TYPE_CHECKING, Generic, Literal, NoReturn, Protocol, Self, TypeVar
 
 from loushang.harness.capabilities.contribution_admission import (
     OwnerContributionAdmissionRecord,
+    OwnerContributionAuthority,
     ResourceContributionSpec,
+)
+from loushang.harness.package_product.product_runtime import (
+    PackageProductRuntimeBindingV1,
 )
 from loushang.harness.resources._catalog_package_source import (
     PackageResourceDiscoveryRequest,
@@ -45,9 +50,16 @@ from loushang.harness.resources.types import (
 )
 
 if TYPE_CHECKING:
+    from loushang.harness.capabilities.consumer_requirements import (
+        ProductCompositionCompilation,
+    )
+    from loushang.harness.package_product._selected_plugin_revisions import (
+        ProductBaseSelectionEvidence,
+    )
     from loushang.harness.package_product.product_local_wheel_runtime import (
         PackageProductSelectedPluginManifestV1,
     )
+    from loushang.harness.resources.plugins.selection import PluginSelectionPlanV2
 
 
 class ProductSnapshotResourceSourceError(RuntimeError):
@@ -113,11 +125,9 @@ class ProductSelectedResourceInput:
         )
         if self.relative_path != expected_path:
             raise ValueError("Product Resource path changed the admitted locator")
-        root = manifest.root_relative_path.as_posix()
-        captured_path = (
-            self.relative_path if root == "." else f"{root}/{self.relative_path}"
+        body = _captured_store_body(
+            dict(snapshot.files), manifest.root_relative_path.as_posix(), self.relative_path
         )
-        body = dict(snapshot.files).get(captured_path)
         if body is None:
             raise ValueError("Product Resource body is absent from selected Store bytes")
         object.__setattr__(self, "_body", body)
@@ -136,6 +146,239 @@ class ProductSelectedResourceInput:
             "relativePath": self.relative_path,
             "sourceRootOrder": self.source_root_order,
         }
+
+
+
+def _captured_store_body(
+    members: Mapping[str, bytes], root: str, relative_path: str
+) -> bytes | None:
+    captured_path = relative_path if root == "." else f"{root}/{relative_path}"
+    return members.get(captured_path)
+
+
+_CapturedBodyT = TypeVar("_CapturedBodyT", bound="_CapturedProductResourceBody")
+
+
+def capture_selected_resource_bodies(
+    admissions: tuple[OwnerContributionAdmissionRecord, ...],
+    selected: tuple[PackageProductSelectedPluginManifestV1, ...],
+    *,
+    reject: Callable[[Literal["store_provenance", "unsupported_directory", "missing_body"]], Exception],
+    record_type: Callable[..., _CapturedBodyT],
+) -> Iterator[_CapturedBodyT]:
+    """Capture each admitted Resource and bind its immutable content digest."""
+    by_id = {item.manifest.name: item for item in selected}
+    for admission in admissions:
+        candidate = admission.candidate
+        resource = candidate.contribution
+        selected_root = by_id[admission.plugin_id]
+        snapshot = selected_root.snapshot
+        members = dict(snapshot.files)
+        root = selected_root.manifest.root_relative_path.as_posix()
+        if (
+            not isinstance(resource, ResourceContributionSpec)
+            or candidate.package_content_digest
+            != snapshot.package_revision.package_content_digest
+            or candidate.instance_revision_ref != snapshot.instance_revision_ref
+        ):
+            raise reject("store_provenance")
+        locator = resource.locator
+        if resource.locator_kind == "directory":
+            if resource.resource_kind != "skill":
+                raise reject("unsupported_directory")
+            locator = f"{locator}/SKILL.md"
+        body = _captured_store_body(members, root, locator)
+        if body is None:
+            raise reject("missing_body")
+        yield record_type(
+            admission_fingerprint=admission.fingerprint,
+            contribution_id=candidate.contribution_id,
+            logical_path=locator,
+            content_digest=sha256(body).hexdigest(),
+            body=body,
+        )
+
+
+class _CapturedProductResourceBody(Protocol):
+    @property
+    def admission_fingerprint(self) -> str: ...
+
+    @property
+    def contribution_id(self) -> str: ...
+
+    @property
+    def logical_path(self) -> str: ...
+
+    @property
+    def body(self) -> bytes: ...
+
+
+@dataclass(frozen=True, slots=True)
+class CapturedProductResourceBody:
+    """Immutable content bound to one selected Store admission."""
+
+    admission_fingerprint: str
+    contribution_id: str
+    logical_path: str
+    content_digest: str
+    body: bytes = field(repr=False)
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.body, bytes):
+            raise TypeError("Product Resource body must be immutable bytes")
+        if sha256(self.body).hexdigest() != self.content_digest:
+            raise ValueError("Product Resource body changed captured bytes")
+
+    @classmethod
+    def capture(
+        cls,
+        selected: PackageProductSelectedPluginManifestV1 | None,
+        compilation: ProductCompositionCompilation,
+        *,
+        external_selected: tuple[PackageProductSelectedPluginManifestV1, ...] = (),
+        reject: Callable[[Literal["store_provenance", "unsupported_directory", "missing_body"]], Exception],
+    ) -> tuple[Self, ...]:
+        """Capture admitted bytes from the base and external selections in order."""
+        manifests = ((selected,) if selected is not None else ()) + external_selected
+        return tuple(capture_selected_resource_bodies(
+            compilation.resource_admissions, manifests, reject=reject, record_type=cls,
+        ))
+
+
+@dataclass(frozen=True, init=False, repr=False, eq=False)
+class SelectedResourceCompilation(Generic[_CapturedBodyT]):
+    """The exact standalone Store selection and captured bodies admitted to the catalog."""
+
+    __slots__ = ()
+    product_composition: ProductCompositionCompilation
+    selected_manifests: tuple[PackageProductSelectedPluginManifestV1, ...]
+    resource_bodies: tuple[_CapturedBodyT, ...]
+
+    def product_resource_inputs(self) -> tuple[ProductSelectedResourceInput, ...]:
+        return project_selected_resource_inputs(
+            self.product_composition.resource_admissions, self.selected_manifests, self.resource_bodies
+        )
+
+    def assert_current(self, runtime: PackageProductRuntimeBindingV1) -> None:
+        from loushang.harness.package_product._selected_plugin_revisions import (
+            require_current_manifests,
+        )
+
+        require_current_manifests(runtime, self.selected_manifests)
+
+
+def validate_base_resource_selection(
+    selection: ProductBaseSelectionEvidence, authorities: Iterable[OwnerContributionAuthority],
+    bodies: tuple[_CapturedProductResourceBody, ...], *, base_plugin_id: str, changed_authority: str,
+) -> None:
+    """Check the Store selections against the base Session's original admission."""
+    validate_product_resource_compilation(
+        selection.plan, selection.product_composition, authorities,
+        base_plugin_id=base_plugin_id, selected_base=selection.selected_manifest,
+        selected_capabilities=selection.selected_capability_manifests,
+        selected_resources=selection.selected_external_data_manifests,
+        bodies=bodies, changed_authority=changed_authority,
+    )
+
+
+def project_base_resource_inputs(
+    selection: ProductBaseSelectionEvidence, bodies: tuple[_CapturedProductResourceBody, ...],
+) -> tuple[ProductSelectedResourceInput, ...]:
+    return project_selected_resource_inputs(
+        selection.product_composition.resource_admissions,
+        (selection.selected_manifest, *selection.selected_external_data_manifests), bodies,
+    )
+
+
+def read_captured_resource_body(
+    bodies: Iterable[_CapturedProductResourceBody], admission_fingerprint: str,
+    *, max_bytes: int, maximum_bytes: int, unavailable: Callable[[], Exception],
+) -> bytes:
+    if type(max_bytes) is not int or not 0 <= max_bytes <= maximum_bytes:
+        raise ValueError("Product Resource read budget is invalid")
+    for item in bodies:
+        if item.admission_fingerprint == admission_fingerprint:
+            if len(item.body) > max_bytes:
+                break
+            return item.body
+    raise unavailable()
+
+
+def validate_product_resource_compilation(
+    plan: PluginSelectionPlanV2,
+    composition: ProductCompositionCompilation,
+    authorities: Iterable[OwnerContributionAuthority],
+    *,
+    base_plugin_id: str,
+    selected_base: PackageProductSelectedPluginManifestV1,
+    selected_capabilities: tuple[PackageProductSelectedPluginManifestV1, ...],
+    selected_resources: tuple[PackageProductSelectedPluginManifestV1, ...],
+    bodies: tuple[_CapturedProductResourceBody, ...],
+    changed_authority: str,
+) -> None:
+    """Join the compiled Catalog proof to its exact plan and selected Store."""
+    context = composition.authority_context
+    if (
+        plan.context.product_id != context.product_id
+        or plan.context.scope_id != context.scope_id
+        or plan.context.policy_revision != context.product_policy_revision
+        or tuple(owner.snapshot() for owner in authorities) != context.owner_snapshots
+    ):
+        raise ValueError(changed_authority)
+    expected = {
+        item.fingerprint: item.contribution_id
+        for item in composition.resource_admissions
+    }
+    actual = {item.admission_fingerprint: item.contribution_id for item in bodies}
+    if actual != expected or len(actual) != len(bodies):
+        raise ValueError("Product Resource bodies changed owner admissions")
+    selected_additions = (*selected_capabilities, *selected_resources)
+    selected_ids = sorted(item.verified_manifest().name for item in selected_additions)
+    if selected_ids != [
+        plugin_id for plugin_id in plan.selected_plugin_ids if plugin_id != base_plugin_id
+    ]:
+        raise ValueError("Product manifests changed the selected plan")
+    instance_refs = plan.context.instance_revisions_by_plugin()
+    trust = {item.plugin_id: item for item in plan.source_trust_snapshots}
+    if any(
+        item.snapshot.instance_revision_ref != instance_refs.get(item.manifest.name)
+        or item.source_trust_snapshot != trust.get(item.manifest.name)
+        for item in selected_additions
+    ):
+        raise ValueError("Product manifests changed B selection facts")
+    project_selected_resource_inputs(
+        composition.resource_admissions,
+        (selected_base, *selected_resources),
+        bodies,
+        verify_bodies=True,
+    )
+
+
+def project_selected_resource_inputs(
+    admissions: tuple[OwnerContributionAdmissionRecord, ...],
+    selected: tuple[PackageProductSelectedPluginManifestV1, ...],
+    bodies: tuple[_CapturedProductResourceBody, ...],
+    *,
+    verify_bodies: bool = False,
+) -> tuple[ProductSelectedResourceInput, ...]:
+    """Bind each admitted Resource to the current proof of its captured bytes."""
+    by_admission = {item.admission_fingerprint: item for item in bodies}
+    if len(by_admission) != len(bodies):
+        raise ValueError("Product data Resource body identity is duplicated")
+    by_id = {item.manifest.name: item for item in selected}
+    inputs = []
+    for admission in admissions:
+        manifest = by_id[admission.plugin_id]
+        compiled = by_admission[admission.fingerprint]
+        item = ProductSelectedResourceInput(
+            admission=admission,
+            selected_manifest=manifest,
+            relative_path=compiled.logical_path,
+        )
+        if verify_bodies and item.body != compiled.body:
+            raise ValueError("Product Resource body changed selected Store bytes")
+        inputs.append(item)
+    return tuple(inputs)
 
 
 def product_snapshot_source_policy_fingerprint(

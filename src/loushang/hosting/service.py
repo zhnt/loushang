@@ -20,6 +20,8 @@ from threading import Event, RLock
 from time import monotonic
 
 from .errors import HostingError, HostingFailureCategory
+from .service_darwin import DarwinServiceIdentityV1, DarwinServiceObserverV1
+from .service_windows import WindowsServiceIdentityV1, WindowsServiceObserverV1
 
 _UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\Z")
 _PROC_LIMIT = 4096
@@ -161,6 +163,19 @@ class LinuxServiceObserverV1:
             self._mutex.release()
 
 
+
+ServiceIdentityV1 = LinuxServiceIdentityV1 | DarwinServiceIdentityV1 | WindowsServiceIdentityV1
+ServiceObserverV1 = LinuxServiceObserverV1 | DarwinServiceObserverV1 | WindowsServiceObserverV1
+
+
+def reopen_service_observer(expected: ServiceIdentityV1) -> ServiceObserverV1:
+    if isinstance(expected, WindowsServiceIdentityV1):
+        return WindowsServiceObserverV1.reopen(expected)
+    if isinstance(expected, DarwinServiceIdentityV1):
+        return DarwinServiceObserverV1.reopen(expected)
+    return LinuxServiceObserverV1.reopen(expected)
+
+
 def _observe(pid: int) -> LinuxServiceIdentityV1:
     # Detect a procfs mounted from a different PID namespace before using its
     # numeric process directories with pidfd_open in the caller's namespace.
@@ -286,10 +301,18 @@ def _close_fd(descriptor: int, *, primary: BaseException | None = None) -> None:
     try:
         os.close(descriptor)
     except BaseException as error:
-        if primary is not None:
+        if isinstance(primary, HostingError):
+            primary.cleanup_incomplete = True
+        elif isinstance(primary, (OSError, UnicodeError)):
+            failure = _error(HostingFailureCategory.PREPARATION_FAILED)
+            failure.cleanup_incomplete = True
+            raise failure from None
+        elif primary is not None:
             primary.add_note("service_observer_cleanup_incomplete")
         elif isinstance(error, Exception):
-            raise _error(HostingFailureCategory.CLEANUP_FAILED) from None
+            failure = _error(HostingFailureCategory.CLEANUP_FAILED)
+            failure.cleanup_incomplete = True
+            raise failure from None
         else:
             raise
 

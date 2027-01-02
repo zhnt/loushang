@@ -35,6 +35,7 @@ from loushang.harness.resources.plugins.selection import (
     PluginEffectiveConfigurationEntry,
     PluginSelection,
 )
+from loushang.plugin.protocol.declarations import matches_reservation
 
 CONTINUITY_PROVIDER_CONTRIBUTION_KIND = "continuity_provider"
 CONTINUITY_PROVIDER_COMPONENT_KIND = "continuity.provider"
@@ -133,19 +134,13 @@ def prepare_continuity_provider_component_candidate(
         ) from exc
 
     plugin_id = candidate.package.manifest.name
-    instance_by_plugin = {
-        item.plugin_id: item for item in selection.plan.context.instance_revision_refs
-    }
-    trust_by_plugin = {
-        item.plugin_id: item for item in selection.plan.source_trust_snapshots
-    }
-    instance = instance_by_plugin.get(plugin_id)
-    trust = trust_by_plugin.get(plugin_id)
-    if instance is None or trust is None:
+    provenance = selection.plan.provenance_for(plugin_id)
+    if provenance is None:
         raise CapabilityComponentAdmissionError(
             "Continuity Provider Product provenance is incomplete.",
             code="continuity_provider_selection_provenance_missing",
         )
+    instance, trust = provenance
     declaration = candidate.declaration
     return CapabilityComponentCandidate(
         definition=CONTINUITY_PROVIDER_COMPONENT_DEFINITION,
@@ -228,14 +223,7 @@ def _selected_candidate_facts(
     if (
         contribution.kind != CONTINUITY_PROVIDER_CONTRIBUTION_KIND
         or contribution.owner != CONTINUITY_PROVIDER_DECLARATION_OWNER
-        or declaration.plugin_id != plugin_id
-        or declaration.contribution_id != contribution.contribution_id
-        or declaration.kind != contribution.kind
-        or declaration.owner != contribution.owner
-        or declaration.reservation_fingerprint != contribution.fingerprint
-        or declaration.source_descriptor_fingerprint
-        != contribution.source_descriptor_fingerprint
-        or declaration.source_kind != contribution.declaration_source.kind
+        or not matches_reservation(declaration, plugin_id, contribution)
         or contribution.contribution_execution_model != "in_process"
     ):
         raise ValueError("Continuity Provider declaration changed its reservation")

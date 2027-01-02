@@ -1,0 +1,53 @@
+"""Compatibility exports for private_data.arch_records."""
+
+# Keep the original namespaces for the wire classes' inherited annotations.
+from . import (
+    _private_data_expiry,
+    _private_data_restore_windows,
+    private_data_backup,
+    private_data_restore_journal,
+)
+from .private_data import arch_records as _owner
+
+del _private_data_expiry, _private_data_restore_windows, private_data_backup, private_data_restore_journal
+
+ARCH_SNAPSHOT_MAX_ENTRIES = _owner.ARCH_SNAPSHOT_MAX_ENTRIES
+ClassVar = _owner.ClassVar
+CodingArchPrivateDataBackupExpiryConfirmationV1 = _owner.CodingArchPrivateDataBackupExpiryConfirmationV1
+CodingArchPrivateDataBackupExpiryEventV1 = _owner.CodingArchPrivateDataBackupExpiryEventV1
+CodingArchPrivateDataBackupExpiryJournal = _owner.CodingArchPrivateDataBackupExpiryJournal
+CodingArchPrivateDataBackupExpiryPlanV1 = _owner.CodingArchPrivateDataBackupExpiryPlanV1
+CodingArchPrivateDataBackupExpiryReceiptV1 = _owner.CodingArchPrivateDataBackupExpiryReceiptV1
+CodingArchPrivateDataBackupReceiptV1 = _owner.CodingArchPrivateDataBackupReceiptV1
+CodingArchPrivateDataDeletionEventV1 = _owner.CodingArchPrivateDataDeletionEventV1
+CodingArchPrivateDataMemberV1 = _owner.CodingArchPrivateDataMemberV1
+CodingArchPrivateDataRestoreConfirmationJournal = _owner.CodingArchPrivateDataRestoreConfirmationJournal
+CodingArchPrivateDataRestoreConfirmationV1 = _owner.CodingArchPrivateDataRestoreConfirmationV1
+CodingArchPrivateDataRestoreEventV1 = _owner.CodingArchPrivateDataRestoreEventV1
+CodingArchPrivateDataRestoreJournal = _owner.CodingArchPrivateDataRestoreJournal
+CodingArchPrivateDataRestorePlanV1 = _owner.CodingArchPrivateDataRestorePlanV1
+CodingArchPrivateDataRestoreResultV1 = _owner.CodingArchPrivateDataRestoreResultV1
+CodingArchPrivateDataTargetSnapshotV1 = _owner.CodingArchPrivateDataTargetSnapshotV1
+CodingWindowsArchBackupArchiveSnapshotV1 = _owner.CodingWindowsArchBackupArchiveSnapshotV1
+CodingWindowsArchBackupExpiryEventV1 = _owner.CodingWindowsArchBackupExpiryEventV1
+CodingWindowsArchRestorePublicationV1 = _owner.CodingWindowsArchRestorePublicationV1
+ExpiryPlan = _owner.ExpiryPlan
+PRIVATE_DATA_BACKUP_EXPIRY_JOURNAL_NAME = _owner.PRIVATE_DATA_BACKUP_EXPIRY_JOURNAL_NAME
+PRIVATE_DATA_RESTORE_CONFIRMATION_JOURNAL_NAME = _owner.PRIVATE_DATA_RESTORE_CONFIRMATION_JOURNAL_NAME
+PRIVATE_DATA_RESTORE_JOURNAL_NAME = _owner.PRIVATE_DATA_RESTORE_JOURNAL_NAME
+PluginInstallationKeyV1 = _owner.PluginInstallationKeyV1
+PluginPrivateDataDeletionConfirmationV1 = _owner.PluginPrivateDataDeletionConfirmationV1
+PluginPrivateDataDeletionPlanV1 = _owner.PluginPrivateDataDeletionPlanV1
+PrivateDataBackupExpiryConfirmationWire = _owner.PrivateDataBackupExpiryConfirmationWire
+backup_id = _owner.backup_id
+backup_manifest_codec = _owner.backup_manifest_codec
+read_arch_private_data_expiry_events = _owner.read_arch_private_data_expiry_events
+require_expiry_plan_installation = _owner.require_expiry_plan_installation
+restore_id_for = _owner.restore_id_for
+_CONFIRMATION_PREFIX = _owner._CONFIRMATION_PREFIX
+_DELETION_EVENT_CODEC = _owner._DELETION_EVENT_CODEC
+_PLUGIN_ID = _owner._PLUGIN_ID
+_RECEIPT_PREFIX = _owner._RECEIPT_PREFIX
+_deletion_receipt_id = _owner._deletion_receipt_id
+_deletion_tombstone_name = _owner._deletion_tombstone_name
+_expiry_tombstone_name = _owner._expiry_tombstone_name

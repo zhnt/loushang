@@ -25,6 +25,10 @@ from loushang.harness.diagnostics.types import (
     ErrorReport,
 )
 from loushang.harness.runtime import SessionOperationResult
+from loushang.harness.session._cleanup import (
+    SessionConstructionCleanup,
+    get_session_construction_cleanup,
+)
 from loushang.harness.session.diagnostics import SessionDiagnosticsRuntime
 from loushang.harness.session.lifecycle import (
     ImportCandidate,
@@ -248,6 +252,12 @@ class ProductTranscriptSessionBinding(Generic[ProductTranscriptSessionT]):
         )
 
 
+@dataclass
+class _PendingTranscriptConstruction(Generic[TranscriptSessionT]):
+    transcript: TranscriptSessionT
+    cleanup: SessionConstructionCleanup | None = None
+
+
 class ProductTranscriptSessionLifecycleStore(Generic[TranscriptSessionT, SessionT]):
     """Adapt Product transcript sessions to the common lifecycle store port.
 
@@ -269,7 +279,9 @@ class ProductTranscriptSessionLifecycleStore(Generic[TranscriptSessionT, Session
         self._build_session = build_session
         self._validate_restored_transcript = validate_restored_transcript
         self._transcripts_by_session_id: dict[int, TranscriptSessionT] = {}
-        self._pending_transcripts: dict[int, TranscriptSessionT] = {}
+        self._pending_transcripts: dict[
+            int, _PendingTranscriptConstruction[TranscriptSessionT]
+        ] = {}
         self._closing = False
         self._active = 0
         self._idle = asyncio.Event()
@@ -278,7 +290,7 @@ class ProductTranscriptSessionLifecycleStore(Generic[TranscriptSessionT, Session
 
     @property
     def pending_transcripts(self) -> tuple[TranscriptSessionT, ...]:
-        return tuple(self._pending_transcripts.values())
+        return tuple(item.transcript for item in self._pending_transcripts.values())
 
     @property
     def closing(self) -> bool:
@@ -300,10 +312,22 @@ class ProductTranscriptSessionLifecycleStore(Generic[TranscriptSessionT, Session
             if not self._active:
                 self._idle.set()
 
+    def _retain_transcript(self, transcript: TranscriptSessionT) -> None:
+        pending = self._pending_transcripts.get(id(transcript))
+        if pending is not None:
+            if pending.cleanup is not None:
+                raise RuntimeError("transcript has pending Session construction cleanup")
+            return
+        self._pending_transcripts[id(transcript)] = _PendingTranscriptConstruction(transcript)
+
     async def _discard(self, transcript: TranscriptSessionT) -> None:
         async with self._cleanup_lock:
             if id(transcript) not in self._pending_transcripts:
                 return
+            pending = self._pending_transcripts[id(transcript)]
+            if pending.cleanup is not None:
+                await pending.cleanup.retry_cleanup()
+                pending.cleanup = None
             await _maybe_await(self._ports.dispose_transcript(transcript))
             self._pending_transcripts.pop(id(transcript))
 
@@ -353,7 +377,7 @@ class ProductTranscriptSessionLifecycleStore(Generic[TranscriptSessionT, Session
         async def build(current: SessionT | None, transition: SessionLifecycleTransition) -> SessionT:
             with self._admission():
                 transcript = await operation()
-                self._pending_transcripts[id(transcript)] = transcript
+                self._retain_transcript(transcript)
                 try:
                     if self._validate_restored_transcript is not None:
                         await _maybe_await(self._validate_restored_transcript(transcript))
@@ -371,13 +395,16 @@ class ProductTranscriptSessionLifecycleStore(Generic[TranscriptSessionT, Session
         session_ref: str | Path,
         *,
         cwd_override: str | None = None,
+        validate_opened: Callable[[TranscriptSessionT], None] | None = None,
     ) -> SessionT:
         with self._admission():
             transcript = await _maybe_await(
                 self._ports.restore_transcript(session_ref, cwd_override)
             )
-            self._pending_transcripts[id(transcript)] = transcript
+            self._retain_transcript(transcript)
             try:
+                if validate_opened is not None:
+                    validate_opened(transcript)
                 if self._validate_restored_transcript is not None:
                     await _maybe_await(self._validate_restored_transcript(transcript))
             except BaseException as error:
@@ -420,7 +447,7 @@ class ProductTranscriptSessionLifecycleStore(Generic[TranscriptSessionT, Session
         current_session: SessionT | None,
         transition: SessionLifecycleTransition,
     ) -> SessionT:
-        self._pending_transcripts[id(transcript)] = transcript
+        self._retain_transcript(transcript)
         try:
             if self._closing:
                 raise RuntimeError("transcript lifecycle store is closed")
@@ -428,6 +455,11 @@ class ProductTranscriptSessionLifecycleStore(Generic[TranscriptSessionT, Session
                 self._build_session(transcript, current_session, transition)
             )
         except BaseException as error:
+            # Retain before the first await; an unsuccessful Session cleanup
+            # keeps its dependent Transcript in this original pending entry.
+            self._pending_transcripts[id(transcript)].cleanup = (
+                get_session_construction_cleanup(error)
+            )
             await self._discard_failed(transcript, error)
             raise
         self._transcripts_by_session_id[id(session)] = transcript
@@ -679,14 +711,17 @@ class AgentTranscriptSessionRuntime(
         """Resolve a source together with the identity selected by discovery."""
 
         candidate = Path(session_ref).expanduser()
-        summaries = (
-            []
-            if candidate.exists()
-            else self.list_discovered_session_summaries(
-                session_id_prefix=candidate.name
-            )
+        if candidate.exists():
+            path = candidate.absolute()
+            return ResolvedDiscoveredSessionFile(path, session_file_authority_fingerprint(path))
+
+        legacy: dict[Path, str] = {}
+        summaries = self.list_discovered_session_summaries(
+            session_id_prefix=candidate.name,
+            require_complete=True,
+            legacy_filenames=legacy,
         )
-        if not candidate.exists() and any(
+        if any(
             issue.code == "discovery_truncated"
             for issue in self.session_discovery_issues
         ):
@@ -694,11 +729,14 @@ class AgentTranscriptSessionRuntime(
                 "Session discovery was truncated; use an exact file path or "
                 "reduce configured compatibility roots"
             )
-        path = self._resolve_session_file_from_summaries(
-            session_ref,
-            summaries=summaries,
-            allow_external_path=True,
-        )
+        if not summaries and legacy and not self._identity_is_tombstoned(candidate.name):
+            if len(legacy) != 1:
+                raise ValueError(f"Ambiguous session reference: {candidate.name}")
+            [(path, fingerprint)] = legacy.items()
+            if session_file_authority_fingerprint(path) != fingerprint:
+                raise RuntimeError("Transcript changed during reference resolution")
+            return ResolvedDiscoveredSessionFile(path, fingerprint)
+        path = self._resolve_session_file_from_summaries(candidate, summaries=summaries)
         selected = next(
             (
                 summary
@@ -717,23 +755,11 @@ class AgentTranscriptSessionRuntime(
 
     def _resolve_session_file_from_summaries(
         self,
-        session_ref: str | Path,
+        candidate: Path,
         *,
         summaries: list[SessionSummary],
-        allow_external_path: bool,
     ) -> Path:
-        """Apply one identity and authority policy to exact and prefix lookup."""
-
-        candidate = Path(session_ref).expanduser()
-        if candidate.exists():
-            resolved = candidate.absolute()
-            if allow_external_path or self.is_authority_session_file(resolved):
-                return resolved
-            raise FileNotFoundError(
-                errno.ENOENT,
-                "No such session in the writable authority",
-                str(candidate),
-            )
+        """Select from validated, visible candidates without a second directory scan."""
 
         session_name = candidate.name
         conflicted_ids = {
@@ -751,16 +777,6 @@ class AgentTranscriptSessionRuntime(
                 "Ambiguous session reference across discovery sources: "
                 f"{session_name}"
             )
-        authority_named = self.session_dir / session_name
-        if authority_named.is_file():
-            return authority_named
-        authority_suffix_matches = sorted(
-            self.session_dir.glob(f"*_{session_name}.jsonl")
-        )
-        if len(authority_suffix_matches) == 1:
-            return authority_suffix_matches[0]
-        if len(authority_suffix_matches) > 1:
-            raise ValueError(f"Ambiguous session reference: {session_name}")
         exact_matches = [
             summary
             for summary in summaries

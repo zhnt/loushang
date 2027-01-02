@@ -15,7 +15,16 @@ from pathlib import Path
 from secrets import token_hex
 
 from loushang.hosting.errors import HostingError
-from loushang.hosting.service import LinuxServiceIdentityV1
+from loushang.hosting.service import LinuxServiceIdentityV1, ServiceIdentityV1
+from loushang.hosting.service_darwin import (
+    DarwinServiceIdentityV1,
+    darwin_service_group_absent,
+)
+from loushang.hosting.service_group import linux_service_group_recovery_status
+from loushang.hosting.service_windows import (
+    WindowsServiceIdentityV1,
+    windows_service_job_settled,
+)
 
 from ._files import (
     ManagedStorageError,
@@ -67,7 +76,7 @@ class ManagedServiceStateV1:
     revision: int
     handoff: ManagedHandoffV1
     evidence: ManagedStopEvidenceV1
-    native_identity: LinuxServiceIdentityV1 | None = None
+    native_identity: ServiceIdentityV1 | None = None
     trace_application: ManagedTraceApplicationV1 | None = None
 
     def __post_init__(self) -> None:
@@ -76,7 +85,7 @@ class ManagedServiceStateV1:
             or type(self.handoff) is not ManagedHandoffV1
             or type(self.evidence) is not ManagedStopEvidenceV1
             or self.handoff.instance != self.evidence.instance
-            or (self.native_identity is not None and type(self.native_identity) is not LinuxServiceIdentityV1)
+            or (self.native_identity is not None and type(self.native_identity) not in {LinuxServiceIdentityV1, DarwinServiceIdentityV1, WindowsServiceIdentityV1})
             or (self.handoff.phase is ManagedHandoffPhaseV1.COMMITTED and self.native_identity is None)
         ):
             raise ManagedContractError()
@@ -99,6 +108,14 @@ class ManagedServiceStateV1:
     def cleanly_stopped(self) -> bool:
         return self.evidence.cleanly_stopped
 
+    @property
+    def reusable(self) -> bool:
+        return self.cleanly_stopped or (
+            self.native_identity is not None
+            and self.evidence.process_exited
+            and self.evidence.process_scope_settled
+        )
+
 
 @dataclass(frozen=True, slots=True)
 class ManagedServiceTransitionV1:
@@ -118,7 +135,7 @@ class ManagedServiceTransitionV1:
         if previous is None:
             if self.started_revision != 1:
                 raise ManagedContractError()
-        elif (type(previous) is not ManagedServiceStateV1 or not previous.cleanly_stopped
+        elif (type(previous) is not ManagedServiceStateV1 or not previous.reusable
                 or previous.handoff.instance.namespace_key != self.instance.namespace_key
                 or previous.handoff.instance.service_id != self.instance.service_id
                 or previous.handoff.instance == self.instance
@@ -132,8 +149,8 @@ class ManagedServiceJournalV1:
 
     Lock order is service fence, then short registry transaction. No network IO,
     process wait or caller callback is performed while either lock is held.
-    This slice permits only clean reuse. Unclean retirement/recovery admission
-    still needs a separate native proof; never invent application cleanup facts.
+    Unclean reuse requires exact native scope settlement. Application cleanup
+    remains a separate fact.
     """
 
     def __init__(
@@ -207,7 +224,7 @@ class ManagedServiceJournalV1:
         """Reserve a fresh generation, never infer absence from socket/PID loss.
 
         An uncertain result is resolved by read(), not by repeating process spawn.
-        Existing generations require all three matching stop facts before reuse.
+        Existing generations must have settled their native scope before reuse.
         """
         self._require_open()
         _match(attempt_id, _HEX32)
@@ -218,7 +235,7 @@ class ManagedServiceJournalV1:
             if current != expected:
                 raise ManagedStorageError("conflict")
             if current is not None:
-                if not current.cleanly_stopped:
+                if not current.reusable:
                     raise ManagedStorageError("busy")
                 if attempt_id == current.handoff.attempt_id:
                     raise ManagedStorageError("conflict")
@@ -253,7 +270,7 @@ class ManagedServiceJournalV1:
             return result
 
     def register_native(
-        self, instance: ManagedInstanceRefV1, attempt_id: str, identity: LinuxServiceIdentityV1,
+        self, instance: ManagedInstanceRefV1, attempt_id: str, identity: ServiceIdentityV1,
         *, deadline: float | None = None,
     ) -> ManagedServiceStateV1:
         """Persist the trusted launch owner's capture, once per generation.
@@ -278,13 +295,13 @@ class ManagedServiceJournalV1:
 
         return self._update(instance, update, deadline=deadline)
 
-    def _require_native(self, identity: LinuxServiceIdentityV1 | None) -> None:
-        if type(identity) is not LinuxServiceIdentityV1 or identity.user_id != self._namespace.user_id:
+    def _require_native(self, identity: ServiceIdentityV1 | None) -> None:
+        if identity is None or type(identity) not in {LinuxServiceIdentityV1, DarwinServiceIdentityV1, WindowsServiceIdentityV1} or identity.user_id != self._namespace.user_id:
             raise ManagedContractError()
 
     def commit(
         self, instance: ManagedInstanceRefV1, attempt_id: str, *,
-        native_identity: LinuxServiceIdentityV1 | None = None, deadline: float | None = None,
+        native_identity: ServiceIdentityV1 | None = None, deadline: float | None = None,
     ) -> ManagedServiceStateV1:
         """Child proposal requires the durable native binding and no stop/abort."""
         _match(attempt_id, _HEX32)
@@ -299,7 +316,7 @@ class ManagedServiceJournalV1:
 
     def record_trace_application(
         self, instance: ManagedInstanceRefV1, attempt_id: str, *,
-        native_identity: LinuxServiceIdentityV1, trace_deadline_ms: int,
+        native_identity: ServiceIdentityV1, trace_deadline_ms: int,
         deadline: float | None = None,
     ) -> ManagedServiceStateV1:
         """Child publishes after sink/consumer/storage admission, not before.
@@ -337,7 +354,7 @@ class ManagedServiceJournalV1:
 
     def abort(
         self, instance: ManagedInstanceRefV1, attempt_id: str, *,
-        native_identity: LinuxServiceIdentityV1 | None = None, deadline: float | None = None,
+        native_identity: ServiceIdentityV1 | None = None, deadline: float | None = None,
     ) -> ManagedServiceStateV1:
         """Starter may abort by exact attempt; bound children must match birth.
 
@@ -365,7 +382,7 @@ class ManagedServiceJournalV1:
         ), deadline=deadline)
 
     def request_child_stop(
-        self, instance: ManagedInstanceRefV1, attempt_id: str, native_identity: LinuxServiceIdentityV1,
+        self, instance: ManagedInstanceRefV1, attempt_id: str, native_identity: ServiceIdentityV1,
         *, deadline: float | None = None,
     ) -> ManagedServiceStateV1:
         """Child's explicit stop, atomically bound to its attempt and birth.
@@ -387,7 +404,7 @@ class ManagedServiceJournalV1:
         return self._update(instance, update, deadline=deadline)
 
     def record_child_cleanup(
-        self, instance: ManagedInstanceRefV1, attempt_id: str, native_identity: LinuxServiceIdentityV1,
+        self, instance: ManagedInstanceRefV1, attempt_id: str, native_identity: ServiceIdentityV1,
         *, deadline: float | None = None,
     ) -> ManagedServiceStateV1:
         """Record only successful application cleanup, never child/process exit."""
@@ -403,13 +420,41 @@ class ManagedServiceJournalV1:
         return self._update(instance, update, deadline=deadline)
 
     @staticmethod
-    def _match_child(current: ManagedServiceStateV1, attempt_id: str, native: LinuxServiceIdentityV1) -> None:
+    def _match_child(current: ManagedServiceStateV1, attempt_id: str, native: ServiceIdentityV1) -> None:
         if (current.handoff.attempt_id != attempt_id
                 or current.native_identity is not None and current.native_identity != native):
             raise ManagedStorageError("conflict")
 
+    def recover_exited(
+        self, expected: ManagedServiceStateV1, *, deadline: float,
+    ) -> ManagedServiceStateV1:
+        """Retire a registered generation once its exact native scope is gone."""
+        native = expected.native_identity
+        if expected.reusable or native is None:
+            return expected
+        if isinstance(native, WindowsServiceIdentityV1):
+            settled = windows_service_job_settled(expected.handoff.attempt_id)
+        elif isinstance(native, DarwinServiceIdentityV1):
+            settled = darwin_service_group_absent(native)
+        else:
+            settled = linux_service_group_recovery_status(native) in {"absent", "prior_boot_absent"}
+        if not settled:
+            return expected
+
+        def retire(current: ManagedServiceStateV1) -> ManagedServiceStateV1:
+            if current.reusable and current.native_identity == native:
+                return current
+            if current != expected:
+                raise ManagedStorageError("conflict")
+            return replace(
+                current, handoff=current.handoff.request_stop(),
+                evidence=replace(current.evidence, process_exited=True, process_scope_settled=True),
+            )
+
+        return self._update(expected.handoff.instance, retire, deadline=deadline, wait_for_lock=True)
+
     def record_native_stop(
-        self, instance: ManagedInstanceRefV1, native_identity: LinuxServiceIdentityV1, *,
+        self, instance: ManagedInstanceRefV1, native_identity: ServiceIdentityV1, *,
         process_exited: bool, process_scope_settled: bool, deadline: float,
     ) -> ManagedServiceStateV1:
         """Native-only monotonic facts; never accept an application-cleanup bit."""
@@ -496,9 +541,9 @@ class ManagedServiceJournalV1:
 
     def _read_state(self, connection: sqlite3.Connection) -> ManagedServiceStateV1 | None:
         service = self._service
-        key = connection.execute("SELECT product, workspace, profile FROM services WHERE service_id=?",
+        key = connection.execute("SELECT product, host_root, profile FROM services WHERE service_id=?",
                                  (service.service_id,)).fetchone()
-        if key != (service.product_id, service.workspace, service.profile):
+        if key != (service.product_id, service.host_root, service.profile):
             raise ManagedStorageError("conflict")
         if self._database.service_admission_required:
             control = self._read_control(connection)
@@ -634,16 +679,25 @@ def _decode_trace(value: object) -> ManagedTraceApplicationV1 | None:
         raise ManagedContractError() from None
 
 
-def _encode_native(identity: LinuxServiceIdentityV1 | None) -> str | None:
+def _encode_native(identity: ServiceIdentityV1 | None) -> str | None:
     return None if identity is None else json.dumps(asdict(identity), sort_keys=True, separators=(",", ":"))
 
 
-def _decode_native(value: object) -> LinuxServiceIdentityV1 | None:
+def _decode_native(value: object) -> ServiceIdentityV1 | None:
     if value is None:
         return None
     if type(value) is not str or len(value) > 1024:
         raise ManagedContractError()
-    identity = LinuxServiceIdentityV1(**json.loads(value))
+    row = json.loads(value)
+    if type(row) is not dict:
+        raise ManagedContractError()
+    identity: ServiceIdentityV1
+    if "creation_filetime" in row:
+        identity = WindowsServiceIdentityV1(**row)
+    elif "start_microseconds" in row:
+        identity = DarwinServiceIdentityV1(**row)
+    else:
+        identity = LinuxServiceIdentityV1(**row)
     if _encode_native(identity) != value:
         raise ManagedContractError()
     return identity

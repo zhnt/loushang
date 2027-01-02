@@ -1,0 +1,23 @@
+"""Compatibility exports for private_data.posix.restore."""
+
+from .private_data.posix import restore as _impl
+from .private_data.posix.restore import __all__ as __all__
+
+CodingArchPrivateDataDeletionJournal = _impl.CodingArchPrivateDataDeletionJournal
+CodingArchPrivateDataRestoreConfirmationJournal = _impl.CodingArchPrivateDataRestoreConfirmationJournal
+CodingArchPrivateDataRestoreJournal = _impl.CodingArchPrivateDataRestoreJournal
+CodingArchPrivateDataRestoreOwner = _impl.CodingArchPrivateDataRestoreOwner
+CodingArchPrivateDataRestorePlanV1 = _impl.CodingArchPrivateDataRestorePlanV1
+CodingArchPrivateDataRestoreResultV1 = _impl.CodingArchPrivateDataRestoreResultV1
+_CodingArchiveRestore = _impl._CodingArchiveRestore
+_RESTORE_STAGE_PREFIX = _impl._RESTORE_STAGE_PREFIX
+_RESTORE_STAGE_SUFFIX = _impl._RESTORE_STAGE_SUFFIX
+_ROOTS = _impl._ROOTS
+_archive_codec = _impl._archive_codec
+_archive_restore = _impl._archive_restore
+_backup_parent = _impl._backup_parent
+_capture_target_snapshot = _impl._capture_target_snapshot
+_prepare_private_tree = _impl._prepare_private_tree
+_private_io = _impl._private_io
+coding_arch_installation_private_data_root = _impl.coding_arch_installation_private_data_root
+restore_id_for = _impl.restore_id_for

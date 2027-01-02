@@ -8,6 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from loushang.apphost.integrations import _foreground_process
 from loushang.apphost.managed import (
     connection,
     defaults,
@@ -17,7 +18,6 @@ from loushang.apphost.managed import (
     namespace_admission,
     paths,
 )
-from loushang.coding.cli import mux as mux_cli
 
 from ._g18_native_probe import (
     managed_history_confirmation,
@@ -193,7 +193,7 @@ def test_managed_read_retains_borrowed_owners_until_connection_settles(monkeypat
     if fault == "runner-start":
         def refused(*args):
             raise RuntimeError("runner unavailable")
-        monkeypatch.setattr(mux_cli, "_execute", refused)
+        monkeypatch.setattr(_foreground_process, "run_local_mux_process", refused)
     if fault is not None and fault.startswith("warm-"):
         target = {"instanceId": "a" * 32, "serviceId": "b" * 64, "muxId": "mux-perf",
                   "members": [{"memberId": "member-1", "sessionId": "session-1"}]}

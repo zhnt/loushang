@@ -2,12 +2,12 @@
 
 [English](../../en/user-guide/lmux.md) | 中文
 
-本文对应当前开发分支的 `lmux`，不代表完整交付验收已经通过。本文入库时
-`lmux` 命令本身仍未提交，从本提交构建的版本尚无该入口；下文命令应按
-目标接口理解，而非已发布能力。运行
-`lmux --help` 确认安装版本提供哪些命令；旧安装可能尚无本文中的入口。
-当前自动后台仅支持 Linux，不提供跨机器连接或 GUI。实际暂存配额接线、
-完整 Harnesstui 能力对齐及最终安装/断连/性能验收仍在开发中。
+`lmux` 目前是 Linux 本地受管 profile 的预览入口（M0–M4 已于 2026-09-22
+在限定范围内完成验收，见 [lmux M0 合同 §97](../../internals/architecture/apphost/lmux-contract-m0.md)）。
+可用 `lmux --help` 确认安装版本提供的命令；旧安装可能尚无本文中的入口。
+当前自动后台仅支持 Linux，不提供跨机器连接、systemd/linger 原生服务控制
+或 GUI。性能回归门禁仅按已接受的 25% 稳定性 / 30% 回归判据核验，不构成
+性能提升声明；完整 Harnesstui 能力对齐和更广泛的部署场景仍属后续范围。
 
 重连时界面只呈现有界的近期历史尾窗，不会一次加载全部历史；未显示的早期
 内容并未删除，持久化 Session 历史仍按原存储策略保留。
@@ -23,6 +23,21 @@ lmux new -s dev
 命令会启动或复用该工作区服务，创建名为 `dev` 的空 Mux 并进入终端。
 在界面中用 `/new cwd 工作会话` 创建第一个 Tab；`/help` 显示当前支持的操作，
 `/resume` 用于发现已有会话。空 Mux 不会自动调用模型。
+
+新建时可用 `/new-with cwd coding-architecture 工作会话` 选择组合。
+作用域也可用 `user_home`。原有 `/new` 仍使用标准组合，标题语法不变。
+GUI 可在新会话草稿的“产品组合”中选择，发送首条消息时生效。
+
+| 组合 | 请求的能力 |
+| --- | --- |
+| `coding-minimal` | 精简，适合问答。不请求编程工具包、代码导航和依赖分析 |
+| `coding-standard` | 标准，适合日常编程。请求编程工具包和按需代码导航（LSP） |
+| `coding-architecture` | 架构，在标准组合上增加模块依赖分析（Arch） |
+
+选择不会安装、启用或立即启动插件。实际工具仍受工作区设置、策略和审批限制。
+已创建的会话不能改选。历史组合已失效或定义有变化时可查看历史，请新建会话继续。
+旧服务不支持显式选择，请升级后重试。回退旧版时请只查看非标准组合的历史，
+旧版本可能按标准组合继续。Embedded 命令行保留 `--composition-set` 和原有设置推断。
 
 输入 `/detach` 只离开客户端，不停止服务。重新 SSH 登录同一台机器后，
 在任意目录运行：
@@ -40,6 +55,16 @@ Mux 名是当前机器和用户命名空间内的全局名字，不需要 `serve
 后台服务不依赖原 SSH 终端，已接纳任务按服务寿命继续执行；这不意味着
 机器重启、进程崩溃或主机策略清理用户进程后仍能保住执行中的任务。
 允许的服务重启恢复持久 Mux/Session 状态，不自动重放丢失回执的请求。
+
+重连后先选回原会话。若接入时任务还在运行，快照可能缺少早期的流式输出。
+回合结束后，运行提示会消失。出现 `snapshot_required` 时用 `/refresh` 获取新快照。
+
+若提交时显示了 `/command-result <提交编号>`，请在离开前记下编号。
+重连同一服务实例和会话后输入这条命令，可查看执行状态和可用的命令结果。
+采用稳定提交编号的对话也可在当前窗口按 F1 查看编号，刷新或退出后不保留。
+普通对话可能没有编号，此时只能核对会话历史和实际效果。查不到结果也可能已经执行，
+请先核实再决定是否重试。无参数的 `/command-result` 仅回查本终端记住的上次历史导航。
+显式恢复导航可能打开已创建的副本。
 
 裸 `lmux` 在无 Mux 名称登记时于 cwd 创建默认 `main`，无目标
 `lmux attach` 此时报告 not_found。整个命名空间恰有一条 Mux 登记，且
@@ -143,32 +168,28 @@ Loushang 进程。非交互 close/stop 必须显式加 `--yes`；它不代表强
 
 开发与验收状态见 [lmux 合同记录](../../internals/architecture/apphost/lmux-contract-m0.md)。
 
-## 使用 systemd 管理 AppHost（Linux）
+## 管理默认本地 AppHost
 
-在 Ubuntu 上，可以把 `loushang-mux serve` 作为 systemd 用户服务运行。
-将[示例服务文件](../../en/user-guide/systemd-host-unit.md)保存为
-`~/.config/systemd/user/loushang-host.service`。安装 Loushang 后，检查服务文件中的可执行文件
-绝对路径、工作区和数据目录。示例使用 `~/.local/bin/loushang-mux`，以用户主目录
-为工作区，并使用系统分配的持久状态目录和临时连接目录。
-已有显式 `serve` 部署可沿用原有的应用和 Session 目录。请先停掉该部署，
-再让 systemd 使用这些目录。旧 `lmux` 的注册表和 Mux 状态继续由原部署持有。
+Linux 开发环境、便携版和 DEB/RPM 安装版共用同一套受管 AppHost。
+请以工作空间所属用户执行以下命令。开发环境可在命令前加 `uv run`。
 
 ```sh
-systemctl --user daemon-reload
 loushang-mux service start
-loushang-mux service status
+loushang-mux service status --json
 loushang-mux service logs
-loushang-mux service restart
+loushang-mux service restart --instance INSTANCE_ID
 loushang-mux service stop
 ```
 
-`start` 和 `restart` 等待 Host 报告就绪。`status` 显示系统服务状态，
-`logs` 查看该单元最近的 100 行日志。对示例服务可以用
-`loushang-mux --connection-root "$XDG_RUNTIME_DIR/loushang-host/connections" --endpoint workspace list`
-确认实际连接。`service stop` 由 systemd 等待进程退出，Host 收到 SIGTERM 后
-执行应用清理。现有显式连接的 `loushang-mux stop` 仍返回应用停止请求的确认。
+启动命令会复用已运行的实例。状态查询不会启动服务。GUI、Web 和 Hosted TUI
+可连接该实例，关闭前端后 AppHost 继续运行。Linux 的日志命令显示受管服务的
+生命周期事件。旧安装包自带 unit 的自动重启和 journal 日志随该 unit 退役。
 
-要随用户服务管理器启动，执行 `systemctl --user enable loushang-host.service`。
-要在没有用户登录时开机运行，需为该用户启用 systemd linger。
-若为不同工作区配置多个单元，为每个单元分配独立的连接目录和应用状态目录，
-并用 `--unit loushang-host@NAME.service` 指定要操作的单元。
+升级旧 DEB/RPM 前，请让每个运行旧默认 AppHost 的用户在旧包仍安装时执行
+`systemctl --user disable --now loushang-host.service`，确认服务已经停机。
+升级后执行 `systemctl --user daemon-reload`，再保留原 `LOUSHANG_HOME`
+使用以上命令。保留所有已有的持久数据目录。安装包在发现安装目录中的程序
+仍在运行时会拦截替换和卸载。
+
+如需自行用 systemd 托管独立的前台 `serve`，可参考
+[外部 unit 示例](../../en/user-guide/systemd-host-unit.md)，客户端通过显式连接目录接入。

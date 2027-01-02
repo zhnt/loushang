@@ -29,6 +29,8 @@ from loushang.harnesstui.conversation.control import (
     ConversationTextAction,
 )
 from loushang.harnesstui.conversation.info import ConversationLocalActionRegistry
+from loushang.harnesstui.conversation.input import bind_clipboard_image_input_router
+from loushang.harnesstui.conversation.input_policy import ConversationInputPolicy
 from loushang.harnesstui.conversation.intents import (
     ConversationIntent,
     FollowUpIntent,
@@ -197,13 +199,17 @@ def build_standard_conversation_host_profile(
     session_running: Callable[[], bool],
     trace: TraceFn,
     now: Callable[[], float],
+    workspace_command: str | None = None,
+    allow_session_reload: bool = False,
 ) -> ConversationHostProfile[ConversationIntent, str]:
     """Bind standard Agent Product intents to the existing routed host."""
 
     routing: ConversationRoutingProfile[ConversationIntent, str] = (
         ConversationRoutingProfile(
             lifecycle=lifecycle,
-            parse_intent=parse_conversation_intent,
+            parse_intent=lambda text: parse_conversation_intent(
+                text, workspace_command=workspace_command, allow_session_reload=allow_session_reload,
+            ),
             is_exit=lambda intent: isinstance(intent, QuitIntent),
             local_action=local_actions.immediate_action,
             deferred_local_action=local_actions.deferred_action,
@@ -359,6 +365,21 @@ class ConversationScreenRuntimeProfile:
     context_factory: RuntimeScopeContextFactory = _null_runtime_context
     artifact_store_factory: ArtifactStoreFactory = DEFAULT_ARTIFACT_STORE_FACTORY
 
+    @classmethod
+    def with_clipboard_input(
+        cls, *, policy: ConversationInputPolicy, observe_sweep: RuntimeSweepObserver,
+        context_factory: RuntimeScopeContextFactory,
+    ) -> ConversationScreenRuntimeProfile:
+        """Bind clipboard drafts and runtime diagnostics to the same run scope."""
+
+        return cls(
+            input_router_factory=lambda scope: bind_clipboard_image_input_router(
+                policy=policy, runtime_scope=scope,
+            ),
+            observe_sweep=observe_sweep,
+            context_factory=context_factory,
+        )
+
 
 @dataclass(frozen=True, slots=True)
 class ConversationScreenRunProfile:
@@ -368,6 +389,26 @@ class ConversationScreenRunProfile:
     interruption_message: str
     cancellation_message: str
     runtime: ConversationScreenRuntimeProfile | None = None
+
+    @classmethod
+    def with_clipboard_input(
+        cls,
+        *,
+        policy: ConversationInputPolicy,
+        interruption_message: str,
+        cancellation_message: str,
+        observe_sweep: RuntimeSweepObserver,
+        context_factory: RuntimeScopeContextFactory,
+    ) -> ConversationScreenRunProfile:
+        """Use one clipboard and submission policy for scoped and direct input."""
+        return cls(
+            input_router_factory=bind_clipboard_image_input_router(policy=policy),
+            interruption_message=interruption_message,
+            cancellation_message=cancellation_message,
+            runtime=ConversationScreenRuntimeProfile.with_clipboard_input(
+                policy=policy, observe_sweep=observe_sweep, context_factory=context_factory,
+            ),
+        )
 
 
 def bind_action_host_to_screen_runner(

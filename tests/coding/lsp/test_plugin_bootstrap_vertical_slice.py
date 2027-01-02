@@ -10,13 +10,10 @@ import pytest
 
 from loushang.ai.model import Capabilities, Model
 from loushang.ai.types import UserMessage
-from loushang.coding._capability_plugin_composition import (
+from loushang.coding.composition.bootstrap import create_agent_session, create_services
+from loushang.coding.composition.capability_plugins import (
     CodingCapabilityPluginCompositionError,
 )
-from loushang.coding._plugin_lifecycle import (
-    resolve_coding_plugin_lifecycle_state_layout,
-)
-from loushang.coding.bootstrap import create_agent_session, create_services
 from loushang.coding.control import ControlConfig, SettingsManager
 from loushang.coding.lsp import (
     DOCUMENT_OUTLINE_TOOL_NAME,
@@ -24,10 +21,13 @@ from loushang.coding.lsp import (
     LspServerDefinition,
 )
 from loushang.coding.lsp._deferred_generation import CodingDeferredLspGeneration
-from loushang.coding.package_pre_b_snapshot import (
-    cutover_and_bootstrap_coding_package_product,
+from loushang.coding.package.product_runtime import (
+    _FRESH_BOOTSTRAP,
 )
-from loushang.coding.session_manager import SessionManager
+from loushang.coding.session.manager import SessionManager
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_plugin_lifecycle_state_layout,
+)
 from loushang.harness.plugin_management.package_product import (
     PackageProductRuntimeReadError,
 )
@@ -102,13 +102,13 @@ def test_private_plugin_executes_real_lsp_tools_and_retires_exact_generation(
             assert session.get_lsp_status().enabled is False
         else:
             assert session.get_lsp_status().enabled is True
-            assert session._deferred_lsp_slot is not None
-            assert session._deferred_lsp_slot.state == "dormant"
+            assert session._deferred_tool_slot is not None
+            assert session._deferred_tool_slot.state == "dormant"
             assert session._coding_lsp_plugin_assembly is None
             dormant_status = await session.execute_command_async("lsp", "status")
             assert dormant_status is not None
             assert dormant_status.result["enabled"] is True
-            assert session._deferred_lsp_slot.state == "dormant"
+            assert session._deferred_tool_slot.state == "dormant"
 
         try:
             await session.prepare_model_call_runtime()
@@ -151,6 +151,8 @@ def test_private_plugin_executes_real_lsp_tools_and_retires_exact_generation(
             assert outline.details["server_id"] == "repository-fake-python"
             assert outline.details["count"] == 1
             assert outline.details["items"][0]["name"] == "target"
+            assert outline.details["items"][0]["children"] == []
+            assert outline.details["warnings"] == []
 
             status = session.get_lsp_status()
             assert status.enabled is True
@@ -229,7 +231,7 @@ def test_session_close_preserves_parent_until_deferred_lsp_retry_succeeds(
 
         try:
             await session.set_active_tools([INSPECT_SYMBOL_TOOL_NAME])
-            slot = session._deferred_lsp_slot
+            slot = session._deferred_tool_slot
             assert slot is not None and slot.active is not None
             candidate = slot.active
             parent = session._capability_graph_runtime
@@ -285,7 +287,7 @@ def test_active_deferred_lsp_rejects_revoked_product_selection(tmp_path: Path) -
         )
         try:
             await session.set_active_tools([INSPECT_SYMBOL_TOOL_NAME])
-            slot = session._deferred_lsp_slot
+            slot = session._deferred_tool_slot
             assert slot is not None and slot.active is not None
 
             def revoked() -> None:
@@ -324,9 +326,9 @@ def test_deferred_lsp_session_reopens_with_dormant_receipt(tmp_path: Path) -> No
             session_manager=manager, model=_model(), services=services
         )
         try:
-            assert first._deferred_lsp_slot is not None
+            assert first._deferred_tool_slot is not None
             await first.set_active_tools([INSPECT_SYMBOL_TOOL_NAME])
-            assert first._deferred_lsp_slot.state == "active"
+            assert first._deferred_tool_slot.state == "active"
             await manager.append_message(
                 UserMessage(role="user", content="preserved", timestamp=1.0)
             )
@@ -340,14 +342,14 @@ def test_deferred_lsp_session_reopens_with_dormant_receipt(tmp_path: Path) -> No
             session_manager=reopened_manager, model=_model(), services=services
         )
         try:
-            assert reopened._deferred_lsp_slot is not None
-            assert reopened._deferred_lsp_slot.state == "dormant"
+            assert reopened._deferred_tool_slot is not None
+            assert reopened._deferred_tool_slot.state == "dormant"
             await reopened.prepare_model_call_runtime()
             assert INSPECT_SYMBOL_TOOL_NAME not in {
                 definition.name for definition in reopened.get_all_tools()
             }
             await reopened.set_active_tools([INSPECT_SYMBOL_TOOL_NAME])
-            assert reopened._deferred_lsp_slot.state == "active"
+            assert reopened._deferred_tool_slot.state == "active"
         finally:
             await reopened.dispose()
 
@@ -371,13 +373,14 @@ def test_product_selected_deferred_lsp_executes_and_reopens_dormant(
         global_settings_path=tmp_path / "settings.json",
         project_settings_path=project / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         resolve_coding_plugin_lifecycle_state_layout(project),
         settings,
         workspace=project,
         namespace_id="6" * 64,
         runtime_version=version("loushang"),
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     method_log = project / "lsp-methods.log"
     definition = LspServerDefinition(
@@ -406,7 +409,7 @@ def test_product_selected_deferred_lsp_executes_and_reopens_dormant(
                 services=create_services(settings_manager=settings),
                 lsp_definitions=(definition,),
             )
-            slot = session._deferred_lsp_slot
+            slot = session._deferred_tool_slot
             assert slot is not None and slot.state == "dormant"
             registry = session._composition.tool_controller.tool_registry
             assert registry is not None
@@ -499,7 +502,7 @@ def test_historical_eager_lsp_receipt_stays_eager_on_resume(tmp_path: Path) -> N
             ),
         )
         try:
-            assert reopened._deferred_lsp_slot is None
+            assert reopened._deferred_tool_slot is None
             await reopened.prepare_model_call_runtime()
             assert INSPECT_SYMBOL_TOOL_NAME in {
                 definition.name for definition in reopened.get_all_tools()

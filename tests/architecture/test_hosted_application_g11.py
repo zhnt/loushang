@@ -10,7 +10,7 @@ from tests.architecture._source_imports import resolved_imports
 
 APPSERVER = Path("src/loushang/appserver")
 APPSERVICE = Path("src/loushang/appservice")
-CODING_ADAPTER = Path("src/loushang/coding/appservice_adapter.py")
+APPHOST_CONTROL = Path('src/loushang/apphost/integrations/session_control.py')
 HARNESSTUI_MUX = Path("src/loushang/harnesstui/mux")
 INVENTORY = Path(
     "docs/internals/architecture/appserver/"
@@ -66,6 +66,8 @@ def test_G11_DEPENDENCY_GRAPH_appserver_remains_contract_and_client_only() -> No
                 "loushang.appserver."
             ):
                 continue
+            if path == APPSERVER / "protocol/model.py" and imported == "loushang.foundation.reasoning":
+                continue
             assert imported.partition(".")[0] in sys.stdlib_module_names, (
                 path,
                 imported,
@@ -96,102 +98,156 @@ def test_G11_DEPENDENCY_GRAPH_appservice_is_product_and_process_neutral() -> Non
 
 
 def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
-    imports = _imports(CODING_ADAPTER)
-    assert _imports_prefix(imports, "loushang.appservice")
-    assert "loushang.apphost" in imports
-    assert "loushang.harness.events" in imports
-    assert "loushang.harness.session" in imports
+    control_imports = _imports(APPHOST_CONTROL)
+    assert not _imports_prefix(control_imports, "loushang.coding")
+    assert "loushang.appserver.resume_model" in control_imports
+    assert "loushang.harness.events" in control_imports
+    assert "loushang.harness.session" in control_imports
     for forbidden in (
         "loushang.hosting",
         "loushang.harness.session.facade",
         "loushang.harness.session.runtime",
     ):
-        assert not _imports_prefix(imports, forbidden)
+        assert not _imports_prefix(control_imports, forbidden)
     consumers = {
         path
         for path in Path("src/loushang").rglob("*.py")
         if not path.is_relative_to(APPSERVICE)
         and _imports_prefix(_imports(path), "loushang.appservice")
     }
-    assert consumers == {
-        CODING_ADAPTER,
+    canonical_catalog = Path("src/loushang/apphost/integrations/_canonical_transcript_catalog.py")
+    # A179's optional shared attempt retains the original Product instance.
+    # Admit this consumer without requiring the optional module to exist.
+    optional_shared = {
+        Path("src/loushang/apphost/integrations/_continuity_preparation.py"),
+        # The existing installed foreground factory binds AppService options.
+        Path("src/loushang/apphost/integrations/_foreground_application.py"),
+        # AppHost now provides the inherited Hosted Resume activation entry.
+        Path("src/loushang/coding/hosted/resume.py"),
+    }
+    assert consumers - optional_shared == {
         Path("src/loushang/apphost/application.py"),
         Path("src/loushang/apphost/continuity.py"),
         Path("src/loushang/apphost/foreground.py"),
-        Path("src/loushang/coding/hosted_application.py"),
-        Path("src/loushang/coding/hosted_continuity.py"),
-        Path("src/loushang/coding/hosted_bootstrap.py"),
-        Path("src/loushang/coding/hosted_catalog.py"),
-        Path("src/loushang/coding/hosted_execution.py"),
-        Path("src/loushang/coding/hosted_resume.py"),
-        Path("src/loushang/coding/hosted_session.py"),
-        Path("src/loushang/coding/_hosted_execution_work.py"),
+        Path("src/loushang/apphost/integrations/session_control.py"),
+        Path("src/loushang/apphost/integrations/_session_projection.py"),
+        Path("src/loushang/apphost/integrations/_foreground_launch.py"),
+        Path("src/loushang/apphost/integrations/_coding_launch.py"),
+        canonical_catalog,
+        Path('src/loushang/coding/hosted/application.py'),
+        Path('src/loushang/coding/hosted/execution.py'),
+        Path("src/loushang/apphost/integrations/_session_commands.py"),
         # COD-KD-HMW-001: original guard/registry, no second execution owner.
-        Path("src/loushang/coding/hosted_method.py"),
-        Path("src/loushang/coding/_hosted_method_work.py"),
-        # COD-KD-HG-001: original registry/guard drives one bounded Goal.
-        Path("src/loushang/coding/hosted_goal.py"),
-        Path("src/loushang/coding/_hosted_goal_work.py"),
-        # COD-KD-HG-002: fixed repository command selection in that same guard.
-        Path("src/loushang/coding/_hosted_repository_work.py"),
+        Path('src/loushang/coding/hosted/method.py'),
+        Path('src/loushang/coding/hosted/goal.py'),
         Path("src/loushang/apphost/managed/bootstrap.py"),
         Path("src/loushang/apphost/managed/mux_creation.py"),
         Path("src/loushang/apphost/managed/mux_management.py"),
         Path("src/loushang/apphost/managed/mux_probe.py"),
-        Path("src/loushang/coding/managed_local.py"),
-        Path("src/loushang/coding/managed_bootstrap.py"),
-        Path("src/loushang/coding/managed_catalog.py"),
+        Path("src/loushang/apphost/local_application.py"),
     }
     assert {name for name in _imports(Path("src/loushang/apphost/managed/mux_probe.py"))
             if name.startswith("loushang.appservice")} == {"loushang.appservice.continuity"}
-    assert {name for name in _imports(Path("src/loushang/coding/hosted_catalog.py"))
-            if name.startswith("loushang.appservice")} == {
+    catalog_ports = {
+        name for name in _imports(canonical_catalog)
+        if name.startswith("loushang.appservice")
+    }
+    assert "loushang.appservice.discovery_ports" in catalog_ports
+    assert catalog_ports <= {
         "loushang.appservice.discovery_ports",
+        "loushang.appservice.managed_mux",
+    }
+    commands = Path("src/loushang/apphost/integrations/_session_commands.py")
+    assert {name for name in _imports(commands) if name.startswith("loushang.appservice")} == {
+        "loushang.appservice.execution_guard",
+        "loushang.appservice.execution_contract",
     }
     # The new capability is selected by its owner, never discovered by importing
     # a default Product or by altering the legacy Hosted Session port.
     for path in (
-        CODING_ADAPTER,
         Path("src/loushang/coding/__init__.py"),
     ):
         assert "hosted_execution" not in _read(path)
-    bootstrap = ast.parse(_read(Path("src/loushang/coding/hosted_bootstrap.py")))
+    bootstrap = ast.parse(_read(Path('src/loushang/coding/hosted/bootstrap.py')))
     bootstrap_execution_imports = {
         node
         for node in ast.walk(bootstrap)
-        if isinstance(node, ast.ImportFrom) and node.module == "hosted_execution"
+        if isinstance(node, ast.ImportFrom) and node.module == "loushang.coding.hosted.execution"
     }
-    assert len(bootstrap_execution_imports) == 1
+    assert not bootstrap_execution_imports
     # Stage 1A: managed and ordinary bootstrap select one configuration;
     # the original AppService still owns construction of its Registry.
-    request_factory = next(node for node in bootstrap.body
-                           if isinstance(node, ast.FunctionDef)
-                           and node.name == "_coding_foreground_request")
-    factory_calls = [node for node in ast.walk(bootstrap)
-                     if isinstance(node, ast.Call)
-                     and ast.unparse(node.func) == "create_coding_execution_service_binding"]
-    assert len(factory_calls) == 1
-    assert any(isinstance(node, ast.Assign) and node.value is factory_calls[0]
-               and [ast.unparse(target) for target in node.targets] == ["execution"]
-               for node in request_factory.body)
-    request_return = next(node for node in request_factory.body
-                          if isinstance(node, ast.Return))
+    request_binding = next(
+        node.value for node in bootstrap.body
+        if isinstance(node, ast.AnnAssign)
+        and ast.unparse(node.target) == "_INSTALLED_FOREGROUND"
+    )
+    assert isinstance(request_binding, ast.Call)
+    assert ast.unparse(request_binding.func) == "_InstalledForegroundPreparation"
+    assert any(
+        isinstance(node, ast.Assign)
+        and [ast.unparse(target) for target in node.targets] == ["_coding_foreground_request"]
+        and ast.unparse(node.value) == "_INSTALLED_FOREGROUND.request"
+        for node in bootstrap.body
+    )
+    options = {item.arg: ast.unparse(item.value) for item in request_binding.keywords}
+    assert options["load_execution"] == "_load_execution_publisher"
+    assert options["foreground_binding"] == "_FOREGROUND_BINDING"
+    foreground = ast.parse(_read(Path("src/loushang/apphost/integrations/_foreground_application.py")))
+    preparation = next(
+        node for node in foreground.body
+        if isinstance(node, ast.ClassDef) and node.name == "_InstalledForegroundPreparation"
+    )
+    prepare = next(
+        node for node in preparation.body
+        if isinstance(node, ast.FunctionDef) and node.name == "request"
+    )
+    execution_choice = next(
+        node.value for node in prepare.body
+        if isinstance(node, ast.Assign)
+        and [ast.unparse(target) for target in node.targets] == ["execution"]
+    )
+    assert isinstance(execution_choice, ast.IfExp)
+    assert ast.unparse(execution_choice.test) == "execution_factory is None"
+    assert isinstance(execution_choice.body, ast.Call)
+    assert ast.unparse(execution_choice.body.func) == "self.load_execution().bind_service"
+    assert ast.unparse(execution_choice.orelse) == "None"
+    request_return = next(node for node in prepare.body if isinstance(node, ast.Return))
     assert isinstance(request_return.value, ast.Call)
-    assert ast.unparse(request_return.value.func) == "CodingForegroundHostedApplicationRequestV1"
-    assert [ast.unparse(item.value) for item in request_return.value.keywords
-            if item.arg == "execution"] == ["execution"]
-    execution_source = ast.parse(_read(Path("src/loushang/coding/hosted_execution.py")))
+    assert ast.unparse(request_return.value.func) == "self.make_request"
+    execution = next(item.value for item in request_return.value.keywords if item.arg == "execution")
+    assert ast.unparse(execution) == "execution if execution_factory is None else execution_factory(application_id)"
+    execution_source = ast.parse(_read(Path('src/loushang/coding/hosted/execution.py')))
     apphost_imports = [node for node in ast.walk(execution_source)
                        if isinstance(node, ast.ImportFrom)
                        and node.module and node.module.startswith("loushang.apphost")]
     assert [(node.module, [alias.name for alias in node.names])
-            for node in apphost_imports] == [("loushang.apphost", ["SessionBindingKeyV1"])]
+            for node in apphost_imports] == [
+        (
+            "loushang.apphost.integrations._session_commands",
+            ["HostedLanguageServerCommands"],
+        ),
+        (
+            "loushang.apphost.integrations._session_projection",
+            ["CodingHostedEventProjectionV1", "CodingHostedSnapshotProjectionV1"],
+        ),
+        (
+            "loushang.apphost.integrations.session_control",
+            [
+                "CodingHostedSessionBindingV1",
+                "CodingHostedSessionV1",
+                "_ExecutionSessionServiceAdapter",
+                "_ForegroundExecutionPublication",
+                "_HostedInteractiveGoalExecution",
+            ],
+        ),
+    ]
     # The foreground owner may select the optional adapter, but only within
     # its explicit execution branch. Default construction must not import it.
-    composition = ast.parse(_read(Path("src/loushang/coding/hosted_application.py")))
+    composition = ast.parse(_read(Path('src/loushang/coding/hosted/application.py')))
     execution_imports = {
         node for node in ast.walk(composition)
-        if isinstance(node, ast.ImportFrom) and node.module == "hosted_execution"
+        if isinstance(node, ast.ImportFrom) and node.module == "loushang.coding.hosted.execution"
     }
     guarded_imports = {
         imported for node in ast.walk(composition)
@@ -199,14 +255,28 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
             "self._execution", "self.managed_selection and self.execution is not None",
         }
         for statement in node.body for imported in ast.walk(statement)
-        if isinstance(imported, ast.ImportFrom) and imported.module == "hosted_execution"
+        if isinstance(imported, ast.ImportFrom) and imported.module == "loushang.coding.hosted.execution"
+    }
+    # AppHost now owns the execution branches and calls these lazy Product loaders.
+    loader_imports = {
+        imported for node in composition.body
+        if isinstance(node, ast.FunctionDef) and node.name in {
+            "_load_execution_publisher",
+        }
+        for imported in ast.walk(node)
+        if isinstance(imported, ast.ImportFrom) and imported.module == "loushang.coding.hosted.execution"
     }
     assert {tuple(alias.name for alias in node.names) for node in execution_imports} == {
-        ("_select_coding_execution_port",),
-        ("_admit_execution_projection", "create_leased_coding_execution_session"),
+        ("_EXECUTION_PUBLICATION",),
     }
-    assert len(execution_imports) == 2
-    assert execution_imports == guarded_imports
+    assert len(execution_imports) == 1
+    assert execution_imports == guarded_imports | loader_imports
+    owner = _read(Path("src/loushang/apphost/integrations/_foreground_application.py"))
+    assert "load_execution().select_execution" in owner
+    publication = _read(APPHOST_CONTROL)
+    assert '_execution_port_selector(self.publish_execution)' in publication
+    assert 'application_id, self.select_execution, service_instance_id=' in publication
+    assert 'return _EXECUTION_PUBLICATION.bind_service(' in ast.unparse(execution_source)
 
 
 def test_G11_HOSTED_PROFILE_depends_on_client_contract_not_service_or_product() -> None:
@@ -229,7 +299,7 @@ def test_G11_EMBEDDED_OMISSION_preserves_every_installed_current_route() -> None
     assert scripts["loushang-tui"] == "loushang.coding.ui.cli:main"
     for path in (
         Path("src/loushang/coding/__init__.py"),
-        Path("src/loushang/coding/bootstrap.py"),
+        Path('src/loushang/coding/composition/bootstrap.py'),
         Path("src/loushang/coding/cli/__main__.py"),
         Path("src/loushang/coding/cli/application.py"),
         Path("src/loushang/coding/ui/cli.py"),
@@ -284,10 +354,12 @@ def test_g11_package_budgets_keep_new_owners_reviewable() -> None:
         "appservice-continuity": tuple(APPSERVICE.glob("continuity*.py")),
         "appservice-managed-contract": (APPSERVICE / "managed_mux.py", APPSERVICE / "managed_mux_close.py"),
         "appserver-close-values": (APPSERVER / "managed_mux_close.py",),
-        "coding-adapter": (CODING_ADAPTER,),
         "harnesstui-mux": tuple(
             HARNESSTUI_MUX / name for name in
-            ("__init__.py", "controller.py", "model.py", "profile.py", "projection.py", "reducer.py")
+            (
+                "__init__.py", "controller.py", "model.py", "profile.py",
+                "projection.py", "reducer.py", "_session_commands.py",
+            )
         ),
     }
     limits = {
@@ -298,7 +370,21 @@ def test_g11_package_budgets_keep_new_owners_reviewable() -> None:
         # existing protocol/client group (6 client, 6 exports, 49 codec, 60 model).
         # Optional Session reasoning adds 63 lines (2 exports, 31 codec, 30 model).
         # See Optional Session Reasoning in the AppServer architecture overview.
-        "appserver": 2_100 + 121 + 63,
+        # Host First adds the managed Workspace operation and profile validation.
+        # GUI adds 126 net lines for business choices, Workspace model queries,
+        # and history deletion on these same v1 owners (main: 2,360).
+        # Read-only Workspace inspection extends the existing response and
+        # codec by 20 lines (12 model, 8 codec). See the delivery review.
+        # Workspace preview adds 140 net lines of closed request/result values,
+        # errors and codec projection. Native file IO remains in AppHost.
+        # Unified reasoning adds 9 lines across model and codec.
+        # Logical Workspace routing and resource errors add 114 lines.
+        # Shared foreground launch admission adds 11 lines of client
+        # connection-profile validation in the existing protocol owner (d591c49de).
+        # Three scoped outcomes on InteractionOutcomeV1 (gui-session-capabilities.md).
+        # Bounded mux/list search adds 24 value, 17 codec and 1 client line.
+        # See gui-session-capabilities.md for the exact G11 scope review.
+        "appserver": 2_360 + 126 + 20 + 140 + 9 + 114 + 11 + 3 + 42,
         # LMUX M0 §60 reviewed ManagedCreate adds 170 net lines for the same
         # state lock/atomic continuity authority; all four core files still count.
         # LMUX M0 §72 keeps close coordination on the same state/continuity
@@ -306,28 +392,40 @@ def test_g11_package_budgets_keep_new_owners_reviewable() -> None:
         # Hosted capability routing and attachment-scoped model control share
         # this existing AppService core owner.
         # Optional reasoning adds five lines to confirm the selected level.
-        "appservice-core": 1_961 + 5,
+        # Host First: typed Workspace port and membership admission on the owner.
+        # Managed Workspace open provisions its Mux on the existing owner.
+        # Workspace model queries and close/delete ordering add 48 lines
+        # across runtime (+33), ports (+11), and the scoped client (+4).
+        # Default and explicit Off projection adds two lines to the scoped runtime.
+        # Logical Workspace routing adds 66 runtime and 5 port lines.
+        # Search admission on current members adds 35 runtime and 1 client line.
+        "appservice-core": 1_961 + 5 + 54 + 18 + 48 + 2 + 71 + 36,
         # LMUX M0 §71 reviewed v3 close history adds 59 net lines to the
         # same continuity schema/recovery boundary; no owner split or activation.
         # LMUX M0 §73 reviewed recovery stays on the original Attempt/lease;
         # complete continuity group 1378 lines, two managed contracts 134.
         "appservice-continuity": 1_400,
-        "appservice-managed-contract": 150,
+        # The named Mux provisioning capability belongs to this contract.
+        "appservice-managed-contract": 150 + 8,
         "appserver-close-values": 80,
-        # Hosted execution plus redacted, session-local model control remain
-        # isolated in the Coding AppService adapter.
-        # Optional reasoning adds 28 lines to project and validate Coding levels.
-        "coding-adapter": 470 + 28,
         # Stable execution recovery and explicit profile wiring from main.
-        "harnesstui-mux": 688,
+        # Hosted command completion, invocation, and recovery add 572 lines
+        # across the client-only command UI, controller, and model.
+        # ARD-022 job observation is confined to the Session command UI.
+        "harnesstui-mux": 688 + 572 + 68,
     }
     for name, paths in groups.items():
         lines = sum(len(_read(path).splitlines()) for path in paths)
         assert lines <= limits[name], (name, lines, limits[name])
-    # The terminal owner has its own separately tested 1042-line budget;
-    # do not move shell code into this semantic group or hide new files.
+    commands = HARNESSTUI_MUX / "_session_commands.py"
+    assert len(_read(commands).splitlines()) <= 561 + 68
+    other = set(groups["harnesstui-mux"]) - {commands}
+    assert sum(len(_read(path).splitlines()) for path in other) <= 688 + 572 - 561
+    # Terminal interaction retains its G16 budget. Launch only binds borrowed
+    # ports and standard streams before interaction starts.
     assert {path.name for path in HARNESSTUI_MUX.glob("*.py")} == {
         *(path.name for path in groups["harnesstui-mux"]),
         "shell.py", "terminal.py", "_shell_tasks.py", "_shell_screen.py",
         "session_picker.py", "conversation_binding.py",
+        "launch.py",
     }

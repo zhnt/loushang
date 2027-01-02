@@ -11,7 +11,8 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/ci"))
 
-commands = importlib.import_module("run_checks").commands
+run_checks_module = importlib.import_module("run_checks")
+commands = run_checks_module.commands
 select = importlib.import_module("select_checks").select
 catalog_module = importlib.import_module("test_catalog")
 all_targeted_test_cases = catalog_module.all_targeted_test_cases
@@ -107,14 +108,19 @@ class CatalogTests(unittest.TestCase):
             "foundation", "appserver", "appservice",
         ):
             planned = commands(f"unit_{module}", root=ROOT)
-            self.assertEqual(len(planned), 2)
+            expected_commands = 3 if module in run_checks_module.MYPY_CLEAN_MODULES else 2
+            self.assertEqual(len(planned), expected_commands)
             self.assertIn("ruff", planned[0])
+            if module in run_checks_module.MYPY_CLEAN_MODULES:
+                self.assertIn("mypy", planned[1])
+                self.assertEqual(planned[1][-1], f"src/loushang/{module}")
+            self.assertTrue(any("run_pytest.py" in arg for arg in planned[-1]))
             for path in module_unit_paths(module, root=ROOT):
-                self.assertIn(path, planned[1])
-                self.assertEqual(planned[1].count(path), 1)
-            self.assertIn("--skip-host-runtime", planned[1])
-            self.assertIn("--strict-markers", planned[1])
-            self.assertIn("not live", planned[1][planned[1].index("-m") + 1])
+                self.assertIn(path, planned[-1])
+                self.assertEqual(planned[-1].count(path), 1)
+            self.assertIn("--skip-host-runtime", planned[-1])
+            self.assertIn("--strict-markers", planned[-1])
+            self.assertIn("not live", planned[-1][planned[-1].index("-m") + 1])
 
     def test_new_unclassified_file_and_deleted_stale_file_fail_classification(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -56,10 +56,15 @@ def test_windows_runtime_lease_registers_releases_and_fences_quiescence(
     )
     handle = None
     try:
+        before = set(control.iterdir())
+        with pytest.raises(FileNotFoundError):
+            with registry.exclusive_runtime_quiescence(store_id=_STORE_ID, read_only=True):
+                pytest.fail("Read acquired an absent coordination lock")
+        assert set(control.iterdir()) == before
         handle = registry.register(runtime_id="runtime:one", runtime_protocol_epoch=1)
         assert registry.review_orphans(store_id=_STORE_ID) == ()
         assert registry.snapshot(store_id=_STORE_ID).active_leases == (handle.lease,)
-        with registry.exclusive_runtime_quiescence(store_id=_STORE_ID) as held:
+        with registry.exclusive_runtime_quiescence(store_id=_STORE_ID, read_only=True) as held:
             assert held.active_runtime_lease_ids == (handle.lease.lease_id,)
             with pytest.raises(PackageEpochRuntimeLeaseRegistryError) as busy:
                 registry.close()

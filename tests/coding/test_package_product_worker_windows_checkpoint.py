@@ -9,22 +9,22 @@ from pathlib import Path
 
 import pytest
 
-from loushang.coding.package_product_worker_native_approval import (
-    CodingWorkerNativeApprovalDecisionV1,
-    CodingWorkerNativeReleaseApprovalV1,
-)
-from loushang.coding.package_product_worker_windows_checkpoint import (
+from loushang.harness.package_product._coding_windows_worker_checkpoint import (
     CodingWindowsWorkerHistoryCheckpointV1,
 )
-from loushang.coding.package_product_worker_windows_history_preparation import (
+from loushang.harness.package_product._coding_windows_worker_history_preparation import (
     CodingWindowsWorkerHistoryPreparationV1,
 )
-from loushang.coding.package_product_worker_windows_history_sources import (
+from loushang.harness.package_product._coding_windows_worker_history_sources import (
     CodingWindowsWorkerHistorySourceFileV1,
     CodingWindowsWorkerHistorySourceSnapshotV1,
 )
-from loushang.coding.package_product_worker_windows_package_references import (
+from loushang.harness.package_product._coding_windows_worker_package_references import (
     CodingWindowsWorkerPackageReferenceReviewV1,
+)
+from loushang.harness.package_product._coding_worker_native_approval import (
+    CodingWorkerNativeApprovalDecisionV1,
+    CodingWorkerNativeReleaseApprovalV1,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
@@ -61,7 +61,7 @@ def test_windows_checkpoint_roundtrip_keeps_all_six_bases_and_references(
         "nativeProvisioning",
     )
     assert checkpoint.receipt_fingerprints
-    assert checkpoint.opt_in_operation_ids
+    assert checkpoint.opt_in_operation_ids == ("operator:revoke", "worker:allow")
     assert checkpoint.source_snapshot.files
 
 

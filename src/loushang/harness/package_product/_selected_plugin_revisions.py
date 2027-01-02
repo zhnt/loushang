@@ -1,0 +1,49 @@
+"""Compatibility exports for application.selection."""
+
+from .application import selection as _impl
+from .application.selection import _CatalogBaseCo as _CatalogBaseCo
+from .application.selection import _CatalogBaseT as _CatalogBaseT
+from .application.selection import (
+    _CatalogCompositionContra as _CatalogCompositionContra,
+)
+from .application.selection import _CatalogCompositionT as _CatalogCompositionT
+from .application.selection import _CatalogDataCo as _CatalogDataCo
+from .application.selection import _CatalogDataT as _CatalogDataT
+
+CapabilityRevisionSpec = _impl.CapabilityRevisionSpec
+CatalogBaseCompiler = _impl.CatalogBaseCompiler
+CatalogBaseContributionOptions = _impl.CatalogBaseContributionOptions
+CatalogBaseDataExtender = _impl.CatalogBaseDataExtender
+CatalogStandaloneDataCompiler = _impl.CatalogStandaloneDataCompiler
+FencedResourceCompilers = _impl.FencedResourceCompilers
+FencedSelectedResourceInputs = _impl.FencedSelectedResourceInputs
+ProductAdmissionFailure = _impl.ProductAdmissionFailure
+ProductBaseSelectionEvidence = _impl.ProductBaseSelectionEvidence
+ProductCatalogSelection = _impl.ProductCatalogSelection
+ProductSelectedRevisionHandle = _impl.ProductSelectedRevisionHandle
+ProductSelectedRevisionPolicy = _impl.ProductSelectedRevisionPolicy
+ProductSelectedRevisions = _impl.ProductSelectedRevisions
+ProductSessionSelection = _impl.ProductSessionSelection
+SelectedProductPreparationScope = _impl.SelectedProductPreparationScope
+SelectionError = _impl.SelectionError
+SelectionFailure = _impl.SelectionFailure
+SelectionPhase = _impl.SelectionPhase
+_COMPOSITION_MANIFEST_MAX_BYTES = _impl._COMPOSITION_MANIFEST_MAX_BYTES
+_COMPOSITION_MANIFEST_MAX_FILES = _impl._COMPOSITION_MANIFEST_MAX_FILES
+_capture_composition_manifest = _impl._capture_composition_manifest
+_host_distribution_lock = _impl._host_distribution_lock
+_validate_builtin_selection = _impl._validate_builtin_selection
+capture_catalog_base_selection = _impl.capture_catalog_base_selection
+capture_data_only_base_contributions = _impl.capture_data_only_base_contributions
+capture_enabled_plugin_recheck = _impl.capture_enabled_plugin_recheck
+capture_external_data_declarations = _impl.capture_external_data_declarations
+capture_selected_manifests = _impl.capture_selected_manifests
+fingerprint_external_data_selection = _impl.fingerprint_external_data_selection
+observe_requested_plugins = _impl.observe_requested_plugins
+open_selected_resolution = _impl.open_selected_resolution
+require_current_manifests = _impl.require_current_manifests
+select_builtin_and_external_ids = _impl.select_builtin_and_external_ids
+select_external_resource_owners = _impl.select_external_resource_owners
+selected_runtime_recheck = _impl.selected_runtime_recheck
+translate_selection_failure = _impl.translate_selection_failure
+validate_preparation_lineage = _impl.validate_preparation_lineage

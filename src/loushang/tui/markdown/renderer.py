@@ -7,10 +7,7 @@ from collections.abc import Callable, Sequence
 from copy import deepcopy
 from dataclasses import dataclass, field
 from functools import lru_cache, partial
-from typing import Protocol, TypeAlias, cast
-
-from markdown_it import MarkdownIt
-from markdown_it.token import Token
+from typing import TYPE_CHECKING, Protocol, TypeAlias, cast
 
 from loushang.tui.cell_width import (
     ambiguous_width,
@@ -58,6 +55,10 @@ from loushang.tui.theme import (
     apply_theme_style,
 )
 
+if TYPE_CHECKING:
+    from markdown_it import MarkdownIt
+    from markdown_it.token import Token
+
 _TABLE_SEPARATOR_RE = re.compile(r"^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$")
 _MARKDOWN_LINE_CACHE_SIZE = 2_048
 _MARKDOWN_STABLE_BLOCK_CACHE_SIZE = 4_096
@@ -65,8 +66,16 @@ _MARKDOWN_STABLE_BLOCK_CACHE_SIZE = 4_096
 _STREAMING_MARKDOWN_FRONTIER_GROUPS = 2
 _FLAT_LIST_STABLE_GROUP_ITEMS = 64
 _PLAIN_FLAT_BULLET_ITEM = re.compile(r"- ([A-Za-z0-9][A-Za-z0-9 ]*)\Z")
-_MARKDOWN_PARSER = MarkdownIt("commonmark").enable("table").enable("strikethrough")
 _QUOTE_MARKER = "│ "
+
+
+def _new_markdown_parser() -> MarkdownIt:
+    from markdown_it import MarkdownIt
+
+    return MarkdownIt("commonmark").enable("table").enable("strikethrough")
+
+
+_shared_markdown_parser = lru_cache(maxsize=1)(_new_markdown_parser)
 
 
 class CodeHighlighter(Protocol):
@@ -853,7 +862,7 @@ def _parse_normalized_markdown_blocks(normalized: str) -> tuple[_MarkdownBlock, 
     if inline_list is not None:
         return inline_list
     blocks, _index = _parse_markdown_it_blocks(
-        _MARKDOWN_PARSER.parse(normalized),
+        _shared_markdown_parser().parse(normalized),
         0,
         stop_type=None,
         source_lines=normalized.split("\n"),
@@ -948,7 +957,7 @@ def analyze_large_markdown_delta(delta: str) -> LargeMarkdownDeltaAnalysis:
     lines = delta.splitlines(keepends=True)
     if len(lines) < 64:
         return LargeMarkdownDeltaAnalysis()
-    parser = MarkdownIt("commonmark").enable("table").enable("strikethrough")
+    parser = _new_markdown_parser()
     environment: dict[str, object] = {}
     tokens = parser.parse(delta, environment)
     if environment.get("references"):
@@ -1004,7 +1013,7 @@ def _parse_markdown_groups(
     line_offset: int,
 ) -> tuple[tuple[_ParsedMarkdownGroup, ...], bool]:
     environment: dict[str, object] = {}
-    tokens = _MARKDOWN_PARSER.parse(markdown, environment)
+    tokens = _shared_markdown_parser().parse(markdown, environment)
     if environment.get("references"):
         return (), True
 
@@ -1089,7 +1098,7 @@ def _independent_inline_bullet_item(line: str) -> bool:
 
 
 def _parse_inline_bullet_item(line: str) -> _MarkdownBlock:
-    parsed = _MARKDOWN_PARSER.parseInline(line[2:])
+    parsed = _shared_markdown_parser().parseInline(line[2:])
     inline = _inline_tokens_from_markdown_it(parsed[0].children or ())
     body = _inline_tokens_to_plain_text(inline, preserve_markup=True, softbreak="\n")
     return _MarkdownBlock(

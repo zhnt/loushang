@@ -1,0 +1,70 @@
+"""Compatibility exports for worker.posix.history."""
+
+from .worker.history import posix_proof as _posix_proof
+from .worker.history.posix_proof import ReviewT as ReviewT
+from .worker.history.posix_proof import _ReviewCo as _ReviewCo
+from .worker.posix import history as _history
+from .worker.posix.history import _CutoverIndexT as _CutoverIndexT
+from .worker.posix.history import _CutoverIntentT as _CutoverIntentT
+from .worker.posix.history import _PreparedT as _PreparedT
+from .worker.posix.history import (
+    read_coding_product_worker_history_checkpoints_under_gc_guard as read_coding_product_worker_history_checkpoints_under_gc_guard,
+)
+from .worker.posix.history import (
+    repair_coding_product_worker_history_checkpoint_append as repair_coding_product_worker_history_checkpoint_append,
+)
+from .worker.posix.history import (
+    rollback_coding_product_worker_history_checkpoint_tail as rollback_coding_product_worker_history_checkpoint_tail,
+)
+
+GatedReview = _posix_proof.GatedReview
+HistoryProofBindings = _posix_proof.HistoryProofBindings
+PosixProductWorkerGcHistoryAuthority = _posix_proof.PosixProductWorkerGcHistoryAuthority
+_HISTORY_STEMS = _posix_proof._HISTORY_STEMS
+_PAYLOAD_REPAIR = _posix_proof._PAYLOAD_REPAIR
+_PAYLOAD_STAGE = _posix_proof._PAYLOAD_STAGE
+_PUBLIC_ATTEMPT = _posix_proof._PUBLIC_ATTEMPT
+_REGISTERED_REPAIR_STAGING = _posix_proof._REGISTERED_REPAIR_STAGING
+_SEGMENTED_STEMS = _posix_proof._SEGMENTED_STEMS
+_SEGMENTED_SUFFIX = _posix_proof._SEGMENTED_SUFFIX
+_read_checkpoints = _posix_proof._read_checkpoints
+known_worker_state_name = _posix_proof.known_worker_state_name
+read_product_worker_history_checkpoints = _posix_proof.read_product_worker_history_checkpoints
+require_committed_v2_history = _posix_proof.require_committed_v2_history
+require_settled_history = _posix_proof.require_settled_history
+review_gated_offline = _posix_proof.review_gated_offline
+review_history = _posix_proof.review_history
+review_history_under_guard = _posix_proof.review_history_under_guard
+unrecognized_worker_state_name = _posix_proof.unrecognized_worker_state_name
+
+CodingPosixWorkerGcHistoryAuthority = _history.CodingPosixWorkerGcHistoryAuthority
+CodingWorkerAttemptReferenceV1 = _history.CodingWorkerAttemptReferenceV1
+CodingWorkerCutoverPreflightError = _history.CodingWorkerCutoverPreflightError
+CodingWorkerGatedRecoveryError = _history.CodingWorkerGatedRecoveryError
+CodingWorkerGatedRecoveryReviewV1 = _history.CodingWorkerGatedRecoveryReviewV1
+CodingWorkerHistoryCheckpointError = _history.CodingWorkerHistoryCheckpointError
+CodingWorkerHistoryCheckpointV1 = _history.CodingWorkerHistoryCheckpointV1
+CodingWorkerHistoryRetentionReviewV1 = _history.CodingWorkerHistoryRetentionReviewV1
+CodingWorkerV2OwnerCommitError = _history.CodingWorkerV2OwnerCommitError
+CodingWorkerV2RetirementError = _history.CodingWorkerV2RetirementError
+CodingWorkerV2SealError = _history.CodingWorkerV2SealError
+CurrentOptIn = _history.CurrentOptIn
+PluginPackageRevisionRefV1 = _history.PluginPackageRevisionRefV1
+PosixProductHistoryCommands = _history.PosixProductHistoryCommands
+PosixProductHistoryCutover = _history.PosixProductHistoryCutover
+PosixProductWorkerCheckpoints = _history.PosixProductWorkerCheckpoints
+SnapshotHistory = _history.SnapshotHistory
+_PRODUCT_CHECKPOINTS = _history._PRODUCT_CHECKPOINTS
+_PRODUCT_HISTORY_CUTOVER = _history._PRODUCT_HISTORY_CUTOVER
+_bound_product_history_write = _history._bound_product_history_write
+_checkpoint_commands = _history._checkpoint_commands
+_history_proof_bindings = _history._history_proof_bindings
+_history_sdk_exports = _history._history_sdk_exports
+_product_history_write_guard = _history._product_history_write_guard
+os = _history.os
+prepare_history_cutover_under_guard = _history.prepare_history_cutover_under_guard
+publish_coding_product_worker_history_checkpoint = _history.publish_coding_product_worker_history_checkpoint
+read_coding_worker_checkpoint_writer_fence = _history.read_coding_worker_checkpoint_writer_fence
+review_coding_product_worker_history_retention = _history.review_coding_product_worker_history_retention
+valid_history_cutoffs = _history.valid_history_cutoffs
+worker_native_group_status_after_restart = _history.worker_native_group_status_after_restart

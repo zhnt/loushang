@@ -211,7 +211,9 @@ def test_example_active_tool_intent_resolves_to_the_host_catalog(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from loushang.harness.environment import LocalHostEnvironmentProbe
+    from loushang.foundation.host_environment import (
+    LocalHostEnvironmentProbe,
+)
 
     monkeypatch.delenv("LOUSHANG_EXAMPLES_MODEL_CATALOG", raising=False)
     monkeypatch.delenv("LOUSHANG_EXAMPLES_ARTIFACT_ROOT", raising=False)

@@ -1,0 +1,46 @@
+"""Compatibility exports for execution.source_catalog."""
+
+from .execution import source_catalog as _source_catalog
+from .execution.source_catalog import DependencyRecordT as DependencyRecordT
+from .execution.source_catalog import WindowsRecordT as WindowsRecordT
+from .execution.source_catalog import __all__ as __all__
+from .sources import wheel as _wheel
+from .sources.wheel import CatalogRecordT as CatalogRecordT
+from .sources.wheel import LegacyAcceptanceT as LegacyAcceptanceT
+from .sources.wheel import LegacyCandidateT as LegacyCandidateT
+from .sources.wheel import LegacyRecordT as LegacyRecordT
+from .sources.wheel import PluginRecordT as PluginRecordT
+from .sources.wheel import RecordT as RecordT
+
+_DEPENDENCY_WHEEL_FILENAME = _source_catalog._DEPENDENCY_WHEEL_FILENAME
+_DataWheelSourceCatalog = _source_catalog._DataWheelSourceCatalog
+_DependencySourceRecord = _source_catalog._DependencySourceRecord
+_DependencyWheelBindingMethods = _source_catalog._DependencyWheelBindingMethods
+_DependencyWheelSourceCatalog = _source_catalog._DependencyWheelSourceCatalog
+_LegacyLocalSourceCatalog = _source_catalog._LegacyLocalSourceCatalog
+_PluginSourcePolicy = _source_catalog._PluginSourcePolicy
+_PluginWheelSourceCatalog = _source_catalog._PluginWheelSourceCatalog
+_PosixSourceCatalog = _source_catalog._PosixSourceCatalog
+_PosixWorkerSourceCatalog = _source_catalog._PosixWorkerSourceCatalog
+_SourceCatalogReadScopes = _source_catalog._SourceCatalogReadScopes
+_StableWheelSource = _source_catalog._StableWheelSource
+_WheelSourceCatalog = _source_catalog._WheelSourceCatalog
+_WindowsWorkerSourceCatalog = _source_catalog._WindowsWorkerSourceCatalog
+_WorkerSourceRecord = _source_catalog._WorkerSourceRecord
+dependency_wheel_identity = _source_catalog.dependency_wheel_identity
+
+_CatalogRecord = _wheel._CatalogRecord
+_DataWheelBindingMethods = _wheel._DataWheelBindingMethods
+_ExternalWheelBindingMethods = _wheel._ExternalWheelBindingMethods
+_LegacyRecord = _wheel._LegacyRecord
+_PluginSourceRecord = _wheel._PluginSourceRecord
+_SOURCE_RECORD_DIGEST = _wheel._SOURCE_RECORD_DIGEST
+_SourceRecord = _wheel._SourceRecord
+_WheelSourceBindingMethods = _wheel._WheelSourceBindingMethods
+_WorkerWheelBindingMethods = _wheel._WorkerWheelBindingMethods
+_source_binding_scope_matches = _wheel._source_binding_scope_matches
+plugin_wheel_identity_fields = _wheel.plugin_wheel_identity_fields
+plugin_wheel_source_fields_match = _wheel.plugin_wheel_source_fields_match
+project_local_source_policy_group = _wheel.project_local_source_policy_group
+project_plugin_wheel_binding = _wheel.project_plugin_wheel_binding
+wheel_source_binding_digest = _wheel.wheel_source_binding_digest

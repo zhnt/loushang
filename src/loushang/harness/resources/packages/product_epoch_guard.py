@@ -153,6 +153,7 @@ class PackageProductPosixFencedRuntimeOwner:
                 file_io=file_io,
                 fences=fences,
                 store_id=store_id,
+                session_lookup=not read_only,
             )
             if fences.current(store_id) != cutover.fence:
                 raise ValueError("Package Product epoch changed during open")
@@ -186,6 +187,26 @@ class PackageProductPosixFencedRuntimeOwner:
     @property
     def control_root(self) -> Path:
         return self._file_io.root
+
+    def require_existing_product_state_root(self) -> None:
+        """Verify the visible private state directory without preparing it."""
+
+        path = self.control_root / "product-state"
+        descriptor = os.open(
+            path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+        )
+        try:
+            opened = os.fstat(descriptor)
+            visible = path.lstat()
+            if (
+                not stat.S_ISDIR(opened.st_mode)
+                or stat.S_IMODE(opened.st_mode) & 0o077
+                or opened.st_uid != os.geteuid()
+                or not os.path.samestat(opened, visible)
+            ):
+                raise ValueError("Fenced Product state root is unsafe")
+        finally:
+            os.close(descriptor)
 
     def prepare_product_state_root(self) -> Path:
         """Create the B Product journal root only after the fence is selected."""
@@ -242,6 +263,7 @@ class PackageProductPosixFencedRuntimeOwner:
         runtime_id: str,
         runtime_version: str,
         runtime_protocol_epoch: int,
+        session_only: bool = False,
     ) -> PackageProductRuntimeLease:
         """Admit a Session only while this exact control root remains visible."""
 
@@ -254,6 +276,7 @@ class PackageProductPosixFencedRuntimeOwner:
                 raise ValueError("Package Product fence is unavailable")
             lease = register_package_product_runtime_lease(
                 self.registry,
+                session_only=session_only,
                 fence=fence,
                 runtime_id=runtime_id,
                 runtime_version=runtime_version,
@@ -323,11 +346,13 @@ class PackageProductPosixFencedRuntimeOwner:
         with self._close_lock:
             if self._closed:
                 return
-            # The registry's quiescence scope itself holds one rooted lock.
-            # Check this owner's other active operations before entering it.
+            # Closing only retires this owner's descriptor. Registration is
+            # serialized by _close_lock and live handles retain rooted operations.
             if self._file_io.active_operations:
                 raise RuntimeError("Package Product runtime leases remain active")
-            if self._read_only:
+            with self._local_lease_lock:
+                outstanding = bool(self._local_lease_ids)
+            if self._read_only or not outstanding:
                 self._file_io.cleanup()
                 os.close(self._root_fd)
                 self._closed = True
@@ -373,6 +398,7 @@ def register_package_product_runtime_lease(
     runtime_id: str,
     runtime_version: str,
     runtime_protocol_epoch: int,
+    session_only: bool = False,
 ) -> PackageProductRuntimeLease:
     """Register one B runtime and bind its admission to the selected fence."""
 
@@ -382,7 +408,8 @@ def register_package_product_runtime_lease(
         raise TypeError("Package Product current fence is required")
     if registry.store_id != fence.store_id or registry.fences.current(registry.store_id) != fence:
         raise ValueError("Package Product runtime fence changed")
-    handle = registry.register(
+    register = registry.register_session if session_only else registry.register
+    handle = register(
         runtime_id=runtime_id,
         runtime_protocol_epoch=runtime_protocol_epoch,
     )

@@ -33,13 +33,20 @@ class CliPreparedTurn:
 class CliDomainPreparedTurn(Protocol):
     """Prepared domain turn fields understood by standard Agent CLI hosts."""
 
-    prepared_prompt: str
-    method_id: str | None
-    plan_id: str | None
-    step_id: str | None
-    step_index: int | None
-    step_title: str | None
-    metadata: Mapping[str, object]
+    @property
+    def prepared_prompt(self) -> str: ...
+    @property
+    def method_id(self) -> str | None: ...
+    @property
+    def plan_id(self) -> str | None: ...
+    @property
+    def step_id(self) -> str | None: ...
+    @property
+    def step_index(self) -> int | None: ...
+    @property
+    def step_title(self) -> str | None: ...
+    @property
+    def metadata(self) -> Mapping[str, object]: ...
 
 
 def project_domain_turns_to_cli(

@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, value::RawValue, Value};
 use std::io::{self, BufRead};
 #[allow(dead_code)]
-#[path = "../../../src-tauri/src/app_client/projection.rs"]
+#[path = "../../../app-client/src/app_client/projection.rs"]
 mod projection;
 // Compile the generated candidate DTOs without treating them as wire decoders.
 #[allow(dead_code)]
@@ -71,6 +71,12 @@ fn bridge(kind: &str, wire: &str, profile: Option<&str>) -> Result<Value, ()> {
     }
     if kind == "snapshot" || kind == "events" {
         projection::bridge(kind, wire)
+    } else if kind == "goal_progress"
+        || kind == "interactive_goal"
+        || kind == "interactive_goal_review"
+        || kind == "interactive_goal_recovery"
+    {
+        projection::control_bridge(kind, wire)
     } else if kind == "hello" {
         let hello: Hello = serde_json::from_str(wire).map_err(|_| ())?;
         if hello.protocol_version != "loushang.app/v1"

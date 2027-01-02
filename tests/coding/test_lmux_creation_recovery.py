@@ -11,6 +11,7 @@ from loushang.coding.cli import lmux
 
 from .test_lmux_command import _failure_diagnostic
 from .test_lmux_command import managed_cli as managed_cli
+from .test_lmux_command import mux_workspace as mux_workspace
 
 
 def _json_lines(output):
@@ -125,12 +126,12 @@ def test_real_creation_recovery_uses_original_operation_without_query_replay(
     assert lmux.main(["create", *arguments, "--continue", "--yes"]) == 0, _failure_diagnostic(commands[-1])
     report = _json_lines(capsys.readouterr().out)[-1]
     assert report["status"] == "created" and report["operationId"] == operation
-    assert report["workspace"] == str(tmp_path)
+    assert report["hostRoot"] == commands[-1].defaults.namespace.platform_home
     assert len(calls) == before_calls + (0 if fault == "record_ack" else 1)
     assert all(request.operation_id == operation and request.name == "dev" for request in calls)
     assert not attached  # Recovery is scriptable, never implicitly a TUI entry.
     assert commands[-1].native_closed and not commands[-1].active
-    assert lmux.main(["attach", "-t", "dev"]) == 0
+    assert lmux.main(["attach", "-t", "dev", "--workspace", str(tmp_path)]) == 0
     assert attached == [report["muxId"]]
     capsys.readouterr()
     assert lmux.main(["create-status", *arguments]) == 0
@@ -331,9 +332,9 @@ def test_non_tty_queries_and_confirmed_continue_do_not_initialize_missing_namesp
     ["create", "--server", "a" * 64, "--operation", "b" * 32, "--continue"],
 ])
 def test_invalid_or_unconfirmed_non_tty_creation_recovery_has_zero_lookup(monkeypatch, arguments):
-    from loushang.coding.cli import lmux_command
+    from loushang.apphost.integrations import _managed_mux_command
 
-    monkeypatch.setattr(lmux_command, "resolve_managed_defaults", lambda **_: pytest.fail("unexpected lookup"))
+    monkeypatch.setattr(_managed_mux_command, "resolve_managed_defaults", lambda **_: pytest.fail("unexpected lookup"))
     monkeypatch.setattr(sys.stdin, "isatty", lambda: False)
     monkeypatch.setattr(sys.stdout, "isatty", lambda: False)
     with pytest.raises(SystemExit) as caught:

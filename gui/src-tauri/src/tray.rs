@@ -1,5 +1,7 @@
 //! Native presentation only. Host actions are routed to the existing GUI owner.
-use crate::web_link::safe_web_url;
+use crate::client_settings::{application_root, web_command};
+use crate::web_link::{launch_web_url, parse_web_url};
+use crate::windows::{activate, show_main_window, MAIN};
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, sync::Mutex};
 use tauri::{
@@ -19,6 +21,7 @@ pub struct TrayHost {
     start: bool,
     start_label: String,
     stop: bool,
+    restart: bool,
 }
 
 #[derive(Clone, Deserialize)]
@@ -35,7 +38,9 @@ pub struct TrayProjection {
     info_label: String,
     reconnect_label: String,
     stop_label: String,
+    restart_label: String,
     web_url: Option<String>,
+    web_local: bool,
     hosts: Vec<TrayHost>,
 }
 
@@ -56,45 +61,44 @@ struct TrayState {
     quit: MenuItem<tauri::Wry>,
     host_section: Mutex<Vec<MenuItemKind<tauri::Wry>>>,
     actions: Mutex<HashMap<String, HostAction>>,
-    web_url: Mutex<Option<String>>,
+    web_target: Mutex<Option<WebTarget>>,
 }
 
-pub fn show_main_window(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window("main") {
-        // Some X11 window managers leave an iconified GTK window unmapped after
-        // deiconify/present. Remap that existing window before restoring focus.
-        #[cfg(target_os = "linux")]
-        if window.is_minimized().unwrap_or(false) {
-            let _ = window.hide();
-        }
-        let result = window
-            .unminimize()
-            .and_then(|()| window.show())
-            .and_then(|()| window.set_focus());
-        if let Err(error) = result {
-            eprintln!("Unable to show main window from system tray: {error}");
-        }
+#[derive(Clone)]
+enum WebTarget {
+    Local,
+    Remote(tauri::Url),
+}
+
+fn local_web_url(app: &AppHandle) -> Option<tauri::Url> {
+    let root = application_root(app).ok()?;
+    let result = web_command(&root)
+        .ok()?
+        .arg("--managed-open")
+        .output()
+        .ok()?;
+    if !result.status.success() {
+        return None;
     }
+    let state: serde_json::Value = serde_json::from_slice(&result.stdout).ok()?;
+    parse_web_url(state["url"].as_str()?)
 }
 
 fn open_web(app: &AppHandle) {
-    let url = app.state::<TrayState>().web_url.lock().unwrap().clone();
-    let Some(url) = url.filter(|value| safe_web_url(value)) else {
+    let target = app.state::<TrayState>().web_target.lock().unwrap().clone();
+    let Some(target) = target else {
         return;
     };
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        #[cfg(target_os = "linux")]
-        let result = std::process::Command::new("xdg-open").arg(&url).status();
-        #[cfg(target_os = "macos")]
-        let result = std::process::Command::new("open").arg(&url).status();
-        #[cfg(target_os = "windows")]
-        let result = std::process::Command::new("rundll32.exe")
-            .args(["url.dll,FileProtocolHandler", &url])
-            .status();
-        if !result.is_ok_and(|status| status.success()) {
+        let url = match target {
+            WebTarget::Local => local_web_url(&app).ok_or("start_web_failed"),
+            WebTarget::Remote(url) => Ok(url),
+        };
+        if let Err(error) = url.and_then(|url| launch_web_url(&url).map_err(|_| "open_web_failed"))
+        {
             show_main_window(&app);
-            let _ = app.emit_to("main", "gui://tray-error", "open_web_failed");
+            let _ = app.emit_to(MAIN, "gui://tray-error", error);
         }
     });
 }
@@ -108,9 +112,17 @@ fn apply(app: &AppHandle, projection: TrayProjection) -> tauri::Result<()> {
     state
         .quit
         .set_text(projection.quit_label.replace('&', "&&"))?;
-    let web_url = projection.web_url.filter(|value| safe_web_url(value));
-    state.web.set_enabled(web_url.is_some())?;
-    *state.web_url.lock().unwrap() = web_url;
+    let web_target = if projection.web_local {
+        Some(WebTarget::Local)
+    } else {
+        projection
+            .web_url
+            .as_deref()
+            .and_then(parse_web_url)
+            .map(WebTarget::Remote)
+    };
+    state.web.set_enabled(web_target.is_some())?;
+    *state.web_target.lock().unwrap() = web_target;
     let hosts = Submenu::new(app, projection.manage_label, !projection.hosts.is_empty())?;
     let mut actions = HashMap::new();
     for (index, host) in projection.hosts.iter().enumerate() {
@@ -127,7 +139,11 @@ fn apply(app: &AppHandle, projection: TrayProjection) -> tauri::Result<()> {
             ("reconnect", &projection.reconnect_label, host.reconnect),
             ("start", &host.start_label, host.start),
             ("stop", &projection.stop_label, host.stop),
+            ("restart", &projection.restart_label, host.restart),
         ] {
+            if action == "restart" && !host.restart {
+                continue;
+            }
             // Show only the applicable start/stop action, or both disabled if unknown.
             if (action == "start" && host.stop) || (action == "stop" && host.start) {
                 continue;
@@ -188,12 +204,7 @@ pub fn setup(app: &App) -> tauri::Result<()> {
     let product_name = &app.package_info().name;
     let menu_name = product_name.replace('&', "&&");
     let user = MenuItem::new(app, &menu_name, false, None::<&str>)?;
-    let current = MenuItem::new(
-        app,
-        "⚪ 未选择 Host / No Host selected",
-        false,
-        None::<&str>,
-    )?;
+    let current = MenuItem::new(app, "未选择 Host / No Host selected", false, None::<&str>)?;
     let show = MenuItem::with_id(
         app,
         "tray-show",
@@ -230,7 +241,7 @@ pub fn setup(app: &App) -> tauri::Result<()> {
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
-            "tray-show" => show_main_window(app),
+            "tray-show" => activate(app),
             "tray-web" => open_web(app),
             "tray-quit" => app.exit(0),
             id => {
@@ -242,10 +253,10 @@ pub fn setup(app: &App) -> tauri::Result<()> {
                     .get(id)
                     .cloned();
                 if let Some(action) = action {
-                    if action.action == "info" || action.action == "stop" {
+                    if matches!(action.action.as_str(), "info" | "stop" | "restart") {
                         show_main_window(app);
                     }
-                    let _ = app.emit_to("main", "gui://tray-host-action", action);
+                    let _ = app.emit_to(MAIN, "gui://tray-host-action", action);
                 }
             }
         })
@@ -256,7 +267,7 @@ pub fn setup(app: &App) -> tauri::Result<()> {
                 ..
             } = event
             {
-                show_main_window(tray.app_handle());
+                activate(tray.app_handle());
             }
         });
     if let Some(icon) = app.default_window_icon() {
@@ -272,9 +283,9 @@ pub fn setup(app: &App) -> tauri::Result<()> {
         quit: quit.clone(),
         host_section: Mutex::new(vec![hosts.kind(), quit_separator.kind(), quit.kind()]),
         actions: Mutex::default(),
-        web_url: Mutex::default(),
+        web_target: Mutex::default(),
     });
-    if let Some(window) = app.get_webview_window("main") {
+    if let Some(window) = app.get_webview_window(MAIN) {
         let handle = window.clone();
         window.on_window_event(move |event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {

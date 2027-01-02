@@ -129,6 +129,7 @@ class TurnPolicyPort:
     sync_extension_diagnostics: ExtensionDiagnosticsSync
     compact_before_prompt_async: PrePromptCompaction | None = None
     turn_performance: TurnStartPerformanceRuntime | None = None
+    prepare_turn_model: Callable[[], Awaitable[None]] | None = None
 
 
 @dataclass(frozen=True)
@@ -324,6 +325,9 @@ class SessionRuntime:
     async def continue_run(self) -> None:
         async def operation() -> None:
             self.execution_admission.require_unbound_run()
+            if self.turn_policy.prepare_turn_model is not None:
+                await self.turn_policy.prepare_turn_model()
+                self.execution_admission.require_unbound_run()
             await self.agent.continue_run()
         self.execution_admission.require_unbound_run()
         await self._host_runtime.run_after_idle(operation)
@@ -451,11 +455,18 @@ class SessionRuntime:
     ) -> None:
         normalized_prompt = cast(str | AgentMessage | list[AgentMessage], prompt)
 
-        async def operation() -> None:
+        def check_admission() -> None:
             if execution is None:
                 self.execution_admission.require_unbound_run()
             else:
                 self.execution_admission.check_execution(execution)
+
+        async def operation() -> None:
+            check_admission()
+            if self.turn_policy.prepare_turn_model is not None:
+                await self.turn_policy.prepare_turn_model()
+                check_admission()
+            if execution is not None:
                 options = self.execution_configuration.require(execution).run_options()
                 await self.agent.prompt(normalized_prompt, images=images, run_options=options)
                 return

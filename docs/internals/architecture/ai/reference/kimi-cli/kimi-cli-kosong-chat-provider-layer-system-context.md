@@ -67,12 +67,12 @@ flowchart LR
 
 代码证据包括：
 
-- [llm.py](/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L9) `ChatProvider`
-- [soul/kimisoul.py](/home/dev/workspace/kimi-cli/src/kimi_cli/soul/kimisoul.py#L13) `StepResult`
-- [soul/kimisoul.py](/home/dev/workspace/kimi-cli/src/kimi_cli/soul/kimisoul.py#L14) `RetryableChatProvider`
-- [wire/server.py](/home/dev/workspace/kimi-cli/src/kimi_cli/wire/server.py#L10) `APIStatusError`, `ChatProviderError`
-- [ui/print/__init__.py](/home/dev/workspace/kimi-cli/src/kimi_cli/ui/print/__init__.py#L9) provider error types
-- [tools/*](/home/dev/workspace/kimi-cli/src/kimi_cli/tools) 中大量 `kosong.tooling` 依赖
+- llm.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L9`) `ChatProvider`
+- soul/kimisoul.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/soul/kimisoul.py#L13`) `StepResult`
+- soul/kimisoul.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/soul/kimisoul.py#L14`) `RetryableChatProvider`
+- wire/server.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/wire/server.py#L10`) `APIStatusError`, `ChatProviderError`
+- ui/print/__init__.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/ui/print/__init__.py#L9`) provider error types
+- tools/* (`/home/dev/workspace/kimi-cli/src/kimi_cli/tools`) 中大量 `kosong.tooling` 依赖
 
 ### Kosong -> Provider APIs
 
@@ -80,15 +80,15 @@ Kosong 直接依赖外部 provider API，并对其进行适配。
 
 README 证据：
 
-- [packages/kosong/README.md](/home/dev/workspace/kimi-cli/packages/kosong/README.md)
+- packages/kosong/README.md (`/home/dev/workspace/kimi-cli/packages/kosong/README.md`)
 
 代码证据：
 
-- [llm.py](/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L127) `Kimi`
-- [llm.py](/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L149) `OpenAILegacy`
-- [llm.py](/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L157) `OpenAIResponses`
-- [llm.py](/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L165) `Anthropic`
-- [llm.py](/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L175) `GoogleGenAI`
+- llm.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L127`) `Kimi`
+- llm.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L149`) `OpenAILegacy`
+- llm.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L157`) `OpenAIResponses`
+- llm.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L165`) `Anthropic`
+- llm.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L175`) `GoogleGenAI`
 
 ## Information Flow Relations
 
@@ -156,7 +156,7 @@ Kosong 向上层输出的信息包括：
 
 README 证据：
 
-- [packages/kosong/README.md](/home/dev/workspace/kimi-cli/packages/kosong/README.md)
+- packages/kosong/README.md (`/home/dev/workspace/kimi-cli/packages/kosong/README.md`)
 
 ### Tooling Layer -> Kosong
 

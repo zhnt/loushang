@@ -660,7 +660,9 @@ def _detect_invocation_effects(
 ) -> None:
     executable = invocation.executable
     arguments = invocation.arguments
-    if executable in _DELETION_EXECUTABLES:
+    # Only a standalone informational flag is harmless. Operands, "--" and
+    # adjacent shell invocations must still undergo the normal effect checks.
+    if executable in _DELETION_EXECUTABLES and arguments not in (("--version",), ("--help",)):
         _append_effect(
             effects,
             DetectedPolicyEffect(

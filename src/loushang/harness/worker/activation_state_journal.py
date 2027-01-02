@@ -26,7 +26,12 @@ from loushang.harness.journal import (
     append_jsonl_record,
     decode_jsonl,
 )
-from loushang.harness.journal._rooted_io import RootedFile, RootedFileIO
+from loushang.harness.journal._rooted_io import (
+    RootedFile,
+    RootedFileIO,
+    read_optional_bytes,
+)
+from loushang.harness.worker.contracts import WorkerOperationError
 
 from .product_activation import _validate_resume_state_transition, _validate_state
 
@@ -48,10 +53,8 @@ def _canonical_json_bytes(value: object) -> bytes:
     ).encode("utf-8")
 
 
-class WorkerActivationStateJournalError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class WorkerActivationStateJournalError(WorkerOperationError):
+    pass
 
 
 @dataclass(frozen=True, slots=True)
@@ -110,19 +113,11 @@ class _StateRecord:
         return cls(revision, document, digest)
 
 
-def _decode_record(value: object) -> _StateRecord:
-    try:
-        return _StateRecord.from_dict(value)
-    except (TypeError, ValueError) as exc:
-        raise JournalCodecError(
-            "Worker activation state record is invalid",
-            code="invalid_worker_activation_state_record",
-        ) from exc
-
-
-_CODEC = FunctionalJournalRecordCodec(
+_CODEC = FunctionalJournalRecordCodec.with_decode_error(
     encoder=_StateRecord.to_dict,
-    decoder=_decode_record,
+    decoder=lambda value: _StateRecord.from_dict(value),
+    message="Worker activation state record is invalid",
+    code="invalid_worker_activation_state_record",
 )
 
 
@@ -238,8 +233,7 @@ class WorkerActivationStateJournal:
                     raise WorkerActivationStateJournalError(
                         "worker_activation_state_root_unsafe"
                     )
-                file_io = RootedFileIO(self._path.parent, parent_fd)
-                try:
+                with RootedFileIO(self._path.parent, parent_fd) as file_io:
                     with file_io.bind(self._path, durable=True) as rooted:
                         try:
                             self._acquire_journal_lock(rooted)
@@ -248,8 +242,6 @@ class WorkerActivationStateJournal:
                         else:
                             acquired = True
                             yield rooted
-                finally:
-                    file_io.cleanup()
                 after = self._path.parent.lstat()
                 if (opened.st_dev, opened.st_ino) != (after.st_dev, after.st_ino):
                     raise WorkerActivationStateJournalError(
@@ -290,8 +282,7 @@ class WorkerActivationStateJournal:
                 raise WorkerActivationStateJournalError(
                     "worker_activation_state_root_unsafe"
                 )
-            file_io = RootedFileIO(self._path.parent, parent_fd)
-            try:
+            with RootedFileIO(self._path.parent, parent_fd) as file_io:
                 with file_io.bind(self._path, durable=True) as rooted:
                     try:
                         rooted.stat()
@@ -332,8 +323,6 @@ class WorkerActivationStateJournal:
                                 "worker_activation_state_busy"
                             ) from exc
                     yield rooted
-            finally:
-                file_io.cleanup()
             after = self._path.parent.lstat()
             if (opened.st_dev, opened.st_ino) != (after.st_dev, after.st_ino):
                 raise WorkerActivationStateJournalError(
@@ -348,9 +337,8 @@ class WorkerActivationStateJournal:
         return False
 
     def _load(self, rooted: RootedFile) -> tuple[bytes, tuple[_StateRecord, ...]]:
-        try:
-            raw = rooted.read_bytes(max_bytes=_MAX_JOURNAL_BYTES)
-        except FileNotFoundError:
+        raw = read_optional_bytes(rooted, max_bytes=_MAX_JOURNAL_BYTES)
+        if raw is None:
             return b"", ()
         try:
             records: tuple[_StateRecord, ...] = decode_jsonl(

@@ -70,6 +70,22 @@ RESOURCES_CAPABILITY_DEFINITION_V4 = CapabilityDefinition(
     phase="bootstrap",
 )
 
+RESOURCES_CAPABILITY_DEFINITION_V5 = CapabilityDefinition(
+    capability_id="harness.resources",
+    owner_id="harness",
+    contract_version=5,
+    facets=RESOURCES_CAPABILITY_DEFINITION_V2.facets,
+    scope="session",
+    refresh_boundary="sealed",
+    phase="bootstrap",
+)
+
+RESOURCES_SKILL_DISCOVERY_CATALOG_LOAD_REQUIREMENT = CapabilityRequirement(
+    capability="harness.resources",
+    facets=(RESOURCE_CATALOG_FACET, RESOURCE_LOAD_FACET),
+    compatible_contract=CapabilityContractRange.exact(5),
+)
+
 RESOURCES_ACTIVATION_REQUIREMENT = CapabilityRequirement(
     capability="harness.resources",
     facets=(RESOURCE_RUNTIME_FACET, SKILL_ACTIVATION_FACET),
@@ -99,7 +115,7 @@ RESOURCES_SESSION_COMPOSITION_REQUIREMENT = CapabilityRequirement(
         TOOL_PACKS_FACET,
         COMMAND_PACKS_FACET,
     ),
-    compatible_contract=CapabilityContractRange(minimum=1, maximum=4),
+    compatible_contract=CapabilityContractRange(minimum=1, maximum=5),
 )
 RESOURCES_CATALOG_REQUIREMENT = CapabilityRequirement(
     capability="harness.resources",
@@ -137,6 +153,8 @@ __all__ = [
     "RESOURCES_CAPABILITY_DEFINITION_V2",
     "RESOURCES_CAPABILITY_DEFINITION_V3",
     "RESOURCES_CAPABILITY_DEFINITION_V4",
+    "RESOURCES_CAPABILITY_DEFINITION_V5",
+    "RESOURCES_SKILL_DISCOVERY_CATALOG_LOAD_REQUIREMENT",
     "RESOURCES_CATALOG_LOAD_REQUIREMENT",
     "RESOURCES_CATALOG_REQUIREMENT",
     "RESOURCES_COMMAND_PACK_REQUIREMENT",

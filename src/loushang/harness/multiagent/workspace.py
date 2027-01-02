@@ -2,8 +2,19 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Literal, Protocol
+from functools import partial
+from pathlib import Path
+from typing import ClassVar, Literal, Protocol
+
+from loushang.harness.workspace.exec import ExecService
+from loushang.harness.workspace.git_handoff import (
+    GitWorkspaceManager,
+    GitWorkspaceRecord,
+    _UuidFactory,
+    require_git_workspace_directory,
+)
 
 from .types import AgentRef, require_agent_name
 
@@ -76,7 +87,101 @@ class WorkspaceLeasePort(Protocol):
     async def release(self, lease: WorkspaceLease) -> WorkspaceLeaseSnapshot: ...
 
 
+class GitWorktreeLeasePort(WorkspaceLeasePort):
+    """Bind Git acquisition, capture and release to the same execution path."""
+
+    _isolated_mode_error = "Git worktree leases require isolated mode"
+
+    def __init__(self, create_manager: Callable[[], GitWorkspaceManager]) -> None:
+        self._create_manager = create_manager
+        self._manager_instance: GitWorkspaceManager | None = None
+
+    @property
+    def manager(self) -> GitWorkspaceManager:
+        if self._manager_instance is None:
+            self._manager_instance = self._create_manager()
+        return self._manager_instance
+
+    async def acquire(self, request: WorkspaceLeaseRequest) -> WorkspaceLease:
+        if request.mode != "isolated":
+            raise ValueError(self._isolated_mode_error)
+        record = await self.manager.acquire(
+            owner_ref=str(request.agent_ref),
+            name_hint="-".join(request.agent_ref.path.parts),
+        )
+        return WorkspaceLease(
+            workspace_ref=record.workspace_ref,
+            execution_ref=record.path,
+        )
+
+    async def snapshot(self, lease: WorkspaceLease) -> WorkspaceLeaseSnapshot:
+        self._require_execution_ref(lease)
+        capture = await self.manager.capture(lease.workspace_ref)
+        return WorkspaceLeaseSnapshot(
+            workspace_ref=capture.record.workspace_ref,
+            artifact_refs=capture.artifact_refs,
+            changed=capture.changed,
+            retained=capture.changed,
+        )
+
+    async def release(self, lease: WorkspaceLease) -> WorkspaceLeaseSnapshot:
+        self._require_execution_ref(lease)
+        record = await self.manager.release(lease.workspace_ref)
+        if record.status == "discarded":
+            return WorkspaceLeaseSnapshot(workspace_ref=None)
+        changed = record.status in {
+            "retained",
+            "applied",
+            "needs_inspection",
+            "missing",
+        }
+        return WorkspaceLeaseSnapshot(
+            workspace_ref=record.workspace_ref,
+            artifact_refs=record.artifact_refs,
+            changed=changed,
+            retained=changed,
+        )
+
+    def _require_execution_ref(self, lease: WorkspaceLease) -> GitWorkspaceRecord:
+        record = self.manager.get(lease.workspace_ref)
+        if Path(record.path).resolve() != Path(lease.execution_ref).resolve():
+            raise RuntimeError(
+                f"workspace execution reference changed: {lease.workspace_ref}"
+            )
+        return record
+
+
+class _ConfiguredGitWorktreeLeasePort(GitWorktreeLeasePort):
+    """Admit the lease inputs now and open the persistent Git manager on use."""
+
+    _open_manager: ClassVar[Callable[..., GitWorkspaceManager]]
+
+    def __init__(
+        self,
+        *,
+        cwd: str | Path,
+        exec_service: ExecService | None = None,
+        lease_root: str | Path | None = None,
+        state_root: str | Path | None = None,
+        uuid_factory: _UuidFactory | None = None,
+        timeout_seconds: float = 60.0,
+    ) -> None:
+        directory = require_git_workspace_directory(cwd)
+        if timeout_seconds <= 0:
+            raise ValueError("worktree timeout_seconds must be positive")
+        super().__init__(partial(
+            type(self)._open_manager,
+            cwd=directory,
+            state_root=state_root,
+            managed_root=lease_root,
+            exec_service=exec_service,
+            uuid_factory=uuid_factory,
+            timeout_seconds=timeout_seconds,
+        ))
+
+
 __all__ = [
+    "GitWorktreeLeasePort",
     "WorkspaceLease",
     "WorkspaceLeasePort",
     "WorkspaceLeaseRequest",

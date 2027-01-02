@@ -26,7 +26,7 @@ from loushang.appserver.protocol import (
     MuxSelectorV1,
     SessionOpenSpecV1,
 )
-from loushang.coding.managed_process import (
+from loushang.coding.hosted.managed.process import (
     APPLICATION_ID,
     ENDPOINT,
     coding_managed_process_request,
@@ -67,6 +67,13 @@ def test_managed_rust_client_reconnects_without_replay(owners, tmp_path, mode):
         path = tmp_path / "execution-audit.jsonl"
         return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
 
+    async def wait_for_audit(kind: str) -> None:
+        """Wait for the Host's model checkpoint independently of client snapshots."""
+        deadline = monotonic() + 10
+        while not any(item["kind"] == kind for item in audit()):
+            assert monotonic() < deadline, f"Host did not record {kind}"
+            await asyncio.sleep(0.01)
+
     async def scenario():
         nonlocal observer
         clients, outputs = [], []
@@ -82,9 +89,11 @@ def test_managed_rust_client_reconnects_without_replay(owners, tmp_path, mode):
             service_id = connection.execution_client.service_instance_id
             selector = MuxSelectorV1(mux_space_id=mux.mux_space_id)
             await connection.client.attach_mux(MuxAttachV1(selector))
-            scope = connection.scopes[0]
+            from loushang.appserver.protocol import WorkspaceRequestV1
+
+            scope, = (await connection.client.workspace(WorkspaceRequestV1("register", str(tmp_path)))).workspaces
             space = await connection.client.open_member(MuxMemberOpenV1(selector, SessionOpenSpecV1(
-                "coding", "gui-stage1d", scope.scope, scope.fingerprint, "GUI managed Session",
+                "coding", "gui-stage1d", scope.scope, scope.scope_fingerprint, "GUI managed Session",
             )))
             session_id = space.members[0].session.session_id
             record_root = creation._coordinator._starter._layout.paths.connection
@@ -115,7 +124,8 @@ def test_managed_rust_client_reconnects_without_replay(owners, tmp_path, mode):
                     session["executions"]["active"] and session["executions"]["active"]["status"] == "running"
                     for session in value["payload"]["sessions"]):
                     break
-            assert any(item["kind"] == "model_entered" for item in audit())
+            # A running execution can still be preparing its first model request.
+            await wait_for_audit("model_entered")
             if mode != "normal":
                 a.terminate()
             assert await asyncio.wait_for(a.wait(), 10) == (0 if mode == "normal" else -15)
@@ -124,10 +134,7 @@ def test_managed_rust_client_reconnects_without_replay(owners, tmp_path, mode):
             evidence["execution_id"] = accepted["execution_id"]
             evidence["a_pid"] = a.pid
             (tmp_path / "advance-after-a").touch()
-            deadline = monotonic() + 10
-            while not any(item["kind"] == "model_progressed" for item in audit()):
-                assert monotonic() < deadline
-                await asyncio.sleep(0.01)
+            await wait_for_audit("model_progressed")
             b = await spawn("interrupt" if mode == "interrupt" else "find", accepted["execution_id"])
             initial = await message(b)
             assert initial["type"] == "initial"
@@ -181,7 +188,7 @@ def test_managed_rust_client_reconnects_without_replay(owners, tmp_path, mode):
     try:
         asyncio.run(asyncio.wait_for(scenario(), 100))
         target = ROOT / ".artifacts/stage1d"
-        target.mkdir(exist_ok=True)
+        target.mkdir(parents=True, exist_ok=True)
         (target / f"rust-{mode}.json").write_text(json.dumps(evidence, indent=2, ensure_ascii=False))
     finally:
         _stop_original(creation._coordinator._starter, observer)

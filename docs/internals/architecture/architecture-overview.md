@@ -87,15 +87,16 @@ presentation, domain language, and composition.
 | `loushang.work` | migration-period compatibility/integration namespace over HarnessWork |
 | `loushang.channel` | Work/runtime-view boundary values and narrow JSONL framing/delivery adapters |
 | `loushang.coding` | Coding Product semantics, LSP/Arch capabilities, prompts, product tools, CLI and final UI composition |
+| `loushang.ppt` | [PPT Product](ppt/README.md) owns outline editing, layout, editable presentations and explicit requests for Coding suggestions |
 | `loushang.ontology` | versioned semantic schema, immutable facts/provenance, projections and typed queries |
 | `loushang.hosting` | H0--H6.4 Product-neutral process, endpoint, child-session, and private managed-preparation mechanisms with Linux/Windows evidence; Harness consumption remains default-dark |
-| `loushang.apphost` | Product catalog/router, canonical live-binding runtime, embedded/hosted profile lifecycle, and the optional G12 foreground application owner; installed default paths remain dark |
-| `loushang.appserver` | A0.4 structural Product ports plus the G11 strict protocol and transport-neutral client contract; no service, listener, connection, or transport runtime |
+| `loushang.apphost` | Product catalog/router, canonical live-binding runtime, and embedded, foreground hosted, and explicit managed application lifecycles |
+| `loushang.appserver` | A0.4 structural Product ports, the G11 strict protocol and transport-neutral client contract, and explicitly composed G14 foreground stdio and G16 authenticated loopback connections |
 | `loushang.appservice` | G11 Product-neutral named-mux, hosted Session, attachment and in-process AppClient semantics; G12 composes it only from the optional AppHost application edge |
 
-`loushang.resource` remains a small compatibility surface over Harness resource
-ownership and appears in the generated physical graph while Python source
-exists there. Empty retired directories are not architecture scopes.
+`loushang.resource` has been retired; its compatibility surface over Harness
+resource ownership is removed. Empty retired directories are not architecture
+scopes.
 
 ### Current semantic scope map
 
@@ -105,6 +106,7 @@ is not the exact physical import graph.
 ```mermaid
 flowchart TD
     CODING["Coding Product"]
+    PPT["PPT Product"]
     HARNESS["Harness"]
     AGENT["Agent"]
     AI["AI"]
@@ -116,12 +118,14 @@ flowchart TD
     CHANNEL["Channel"]
     ONTOLOGY["Ontology"]
     HOSTING["Hosting H0-H6.4\ndefault-dark local mechanism"]
-    APPHOST["AppHost G12\nexplicit foreground application composition"]
-    APPSERVER["AppServer G11\nprotocol + client contract"]
+    APPHOST["AppHost\nforeground and managed application composition"]
+    APPSERVER["AppServer G11/G14/G16\nprotocol + client contract\n+ explicit connection edges"]
     APPSERVICE["AppService G11\nin-process hosted semantics"]
     FOUNDATION["Foundation"]
 
     CODING -->|composes| HARNESS
+    PPT -. optional workspace leases .-> HARNESS
+    PPT -. explicit hosted request .-> APPSERVER
     HARNESS -->|prepared run| AGENT
     AGENT -->|model calls| AI
     CODING -->|conversation UI composition| HTUI
@@ -134,8 +138,8 @@ flowchart TD
     ONTOLOGY -->|strict values| FOUNDATION
     HARNESS -->|explicit default-dark Worker adapter| HOSTING
     CODING -->|default-dark Product integration| APPHOST
-    APPHOST -.->|optional hosted binder only| APPSERVER
-    APPHOST -->|optional foreground application owner| APPSERVICE
+    APPHOST -.->|structural ports and explicit connections| APPSERVER
+    APPHOST -->|explicit hosted application composition| APPSERVICE
     CODING -->|explicit hosted Session adapter| APPSERVICE
     APPSERVICE -->|typed contract| APPSERVER
     HTUI -.->|explicit Hosted Mux AppClient| APPSERVER
@@ -143,15 +147,23 @@ flowchart TD
 
 Hosting has one private Harness Worker consumer seam, but Current remains the
 default and no installed Product/native Worker profile activates it. AppHost
-G8 now has a Coding-owned Product integration over the exact Worker receipt,
-but it remains intentionally uncomposed. The dotted AppHost-to-AppServer edge
-is an optional in-process wiring dependency, not a production runtime route.
+G8 has a Coding-owned Product integration over the exact Worker receipt. The
+G10 canary composes that integration explicitly.
 G11 separately implements AppServer's strict protocol/client contract,
 Product-neutral in-process AppService semantics, one Coding hosted adapter,
 and an explicit Harnesstui Hosted Mux Profile. G12 explicitly composes those
 semantics through an optional AppHost application owner and a Coding-owned
-foreground Session resolver. No installed route selects that profile, and
-there is still no listener, transport, IPC, Hosting owner, or daemon runtime.
+foreground Session resolver. No installed default route selects that profile.
+
+AppServer supplies bounded framing over caller-owned foreground stdio (G14)
+and authenticated loopback connections with a private connection-record
+directory (G16). These modules are inert on import. AppHost owns application
+composition and lifecycle. Coding exposes G14 through `loushang-hosted`, G16
+through `loushang-mux`, and the G17 foreground client through
+`loushang-hosted-tui`. The separate `lmux` command uses AppHost's managed
+deployment. `lmux new` can start or reuse a service, and `lmux attach` never
+implicitly restarts one. The default `loushang` and `loushang-tui` routes do
+not start an AppServer listener.
 
 Direct and transitive Python imports differ from this semantic view. Consult
 the generated Current graph before making a physical dependency claim.
@@ -181,6 +193,12 @@ does not extend to broader Hosting service control, active-execution recovery
 or default activation. Those extensions require their own accepted contracts.
 
 Accepted Target directions include:
+
+- [ARD-038](decisions/accepted/ARD-038-harness-overall-architecture.md) keeps Harness composition optional and locates execution authority across local and hosted paths. Existing Mux exclusivity remains in force.
+- [ARD-036](decisions/accepted/ARD-036-programming-selection.md) allows a Harness Session with no programming adapters or an independent selection of them.
+- [ARD-037](decisions/accepted/ARD-037-ppt-product.md) defines PPT with optional workspace operations and explicit Coding delegation.
+
+- [ARD-023](decisions/accepted/ARD-023-plugin-sdk-independence.md) separates offline Plugin authoring from Harness. The [Phase 1 delivery record](harness/plugin/phase1-progress.md) covers V2 contracts, host-owned activation and workspace rollback.
 
 - Resume separates readable historical facts from current execution authority;
   [ARD-004](decisions/accepted/ARD-004-resume-history-and-current-authority.md),
@@ -231,6 +249,7 @@ acceptance evidence and owners; candidate extensions are kept separately.
 
 | Target | Current delta |
 | --- | --- |
+| Harness composition and consumer boundaries | [Baseline](harness/overall-roadmap.md) identifies assembly back-references and consumer reliance on private operations. Installed tool journeys still need evidence. |
 | accepted owner-scoped Capability bundle rollout | Planner, Binder, Runtime, Projector and selected production bundles are implemented; the Capability boundary records remaining Process-scoped continuity rollout; broader refresh is a candidate extension |
 | accepted observable WorkHandle and persisted typed-result boundaries | HarnessWork has an implemented kernel; these accepted boundaries remain partial, while crash-resume design requires a separate decision |
 | Ontology ARD-012 source-backed write-back and reconciliation | ontology-owned Action planning and Fact commits are implemented; Product-hosted source mutation remains unimplemented |

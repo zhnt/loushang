@@ -10,19 +10,23 @@ from types import SimpleNamespace
 
 import pytest
 
-from loushang.coding import package_product_worker_history_preflight_v2 as preflight
-from loushang.coding.package_product_worker_history_segments import (
-    CodingWorkerHistorySegmentError,
-    initialize_coding_worker_active_head,
+import loushang.harness.package_product.worker.posix.history as history_owner
+from loushang.harness.journal._rooted_io import RootedFileIO
+from loushang.harness.package_product import _linux_worker_history as preflight
+from loushang.harness.package_product._linux_worker_history import (
+    _PRODUCT_HISTORY_CUTOVER,
 )
-from loushang.coding.package_product_worker_history_stream_snapshot import (
+from loushang.harness.package_product._posix_worker_snapshots import (
     CODING_WORKER_HISTORY_STREAM_STEMS,
     capture_coding_worker_history_streams_under_gc_guard,
     read_coding_worker_histories_under_gc_guard,
 )
-from loushang.harness.journal._rooted_io import RootedFileIO
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
+)
+from loushang.harness.worker._segmented_history import (
+    CodingWorkerHistorySegmentError,
+    initialize_coding_worker_active_head,
 )
 from tests.coding.test_package_product_worker_history_prepared_v2 import _sources
 
@@ -123,12 +127,14 @@ def test_product_preflight_refuses_open_closure_before_preparing(
     object.__setattr__(product, "epoch_runtime", SimpleNamespace(registry=Registry()))
     object.__setattr__(product, "gc_gate", GcGate())
     monkeypatch.setattr(
-        preflight,
-        "read_coding_product_worker_history_checkpoints_under_gc_guard",
-        lambda _product: checkpoints,
+        history_owner,
+        "_read_checkpoints",
+        lambda _bindings, _product: checkpoints,
     )
 
-    def review(_product: object, **kwargs: object) -> SimpleNamespace:
+    def review(
+        _bindings: object, _product: object, **kwargs: object
+    ) -> SimpleNamespace:
         assert kwargs["attempt_id"] == "a" * 32
         calls.append("review")
         return SimpleNamespace(
@@ -141,19 +147,17 @@ def test_product_preflight_refuses_open_closure_before_preparing(
             ),
         )
 
+    monkeypatch.setattr(history_owner, "review_history_under_guard", review)
     monkeypatch.setattr(
-        preflight, "_review_coding_product_worker_history_under_guard", review
-    )
-    monkeypatch.setattr(
-        preflight,
-        "read_coding_worker_histories_under_gc_guard",
-        lambda _product: histories,
+        history_owner.SnapshotHistory,
+        "read_histories",
+        lambda _self, _access: histories,
     )
     with pytest.raises(
         preflight.CodingWorkerCutoverPreflightError,
         match="coding_worker_v2_product_closure_unproven",
     ):
-        preflight.prepare_coding_product_worker_history_cutover_v2(
+        _PRODUCT_HISTORY_CUTOVER.prepare(
             product, first_retained_generations=(1, 1, 1, 1, 1)
         )
     assert calls == [
@@ -167,9 +171,9 @@ def test_product_preflight_refuses_open_closure_before_preparing(
 
     calls.clear()
     monkeypatch.setattr(
-        preflight,
-        "_review_coding_product_worker_history_under_guard",
-        lambda _product, **_kwargs: SimpleNamespace(
+        history_owner,
+        "review_history_under_guard",
+        lambda _bindings, _product, **_kwargs: SimpleNamespace(
             no_effect_closure=False,
             missing_proofs=(),
             history_stream_snapshots=checkpoint.stream_snapshots,
@@ -179,7 +183,7 @@ def test_product_preflight_refuses_open_closure_before_preparing(
             ),
         ),
     )
-    prepared = preflight.prepare_coding_product_worker_history_cutover_v2(
+    prepared = _PRODUCT_HISTORY_CUTOVER.prepare(
         product, first_retained_generations=(1, 1, 1, 1, 1)
     )
     assert prepared.index.checkpoint_digest == checkpoint.record_digest

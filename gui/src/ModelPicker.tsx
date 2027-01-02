@@ -5,7 +5,7 @@ import type { ModelChoice, SessionModels, ThinkingLevel } from "./client/model";
 
 export function ModelPicker({ models, emptyLabel, disabled, busy, onSelect }: {
   readonly models: SessionModels | null;
-  readonly emptyLabel: "none" | "loading" | "unavailable" | "empty" | "choose";
+  readonly emptyLabel: "default" | "none" | "loading" | "unavailable" | "empty" | "choose";
   readonly disabled: boolean;
   readonly busy: boolean;
   readonly onSelect: (id: string, level?: ThinkingLevel) => Promise<SessionModels | null>;
@@ -65,9 +65,9 @@ export function ModelPicker({ models, emptyLabel, disabled, busy, onSelect }: {
 
   async function chooseModel(id: string) {
     if (busy) return;
-    const result = id === current?.id ? models : await onSelect(id);
+    const result = await onSelect(id);
     if (!result) return;
-    if ((result.thinking?.availableLevels.length ?? 0) > 1) {
+    if ((result.thinking?.availableLevels.length ?? 0) > 0) {
       setStage((previous) => previous === "model" ? "thinking" : previous);
     } else {
       close();
@@ -85,7 +85,7 @@ export function ModelPicker({ models, emptyLabel, disabled, busy, onSelect }: {
     <button type="button" ref={trigger} className="model-trigger" aria-label={t("models.label")}
       aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined}
       aria-describedby="model-current-label" aria-disabled={busy || undefined} disabled={disabled}
-      title={currentLabel}
+      data-tooltip={currentLabel}
       onClick={() => { if (!busy) setStage(open ? null : "model"); }}
       onKeyDown={(event) => {
         if (!busy && !open && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
@@ -95,7 +95,7 @@ export function ModelPicker({ models, emptyLabel, disabled, busy, onSelect }: {
       }}>
       <span id="model-current-label" className="model-current-label">
         <span>{currentLabel}</span>
-        {thinking ? <span className="thinking-badge">{t(`models.levels.${thinking.currentLevel}`)}</span> : null}
+        {thinking ? <span className="thinking-badge">{t(`models.levels.${thinking.currentLevel ?? "default"}`)}</span> : null}
       </span>
       {!disabled ? <UiIcon name="chevron-down" /> : null}
     </button>

@@ -46,11 +46,25 @@ def test_xdg_runtime_precedence(tmp_path):
 
 
 def test_platform_rejection_before_uid_or_path_lookup(monkeypatch):
-    monkeypatch.setattr(module.sys, "platform", "win32")
+    monkeypatch.setattr(module.sys, "platform", "freebsd13")
     monkeypatch.setattr(module, "resolve_platform_paths", lambda **k: pytest.fail("unsupported lookup"))
+    monkeypatch.setattr(module, "current_managed_user", lambda: pytest.fail("unsupported user lookup"))
     with pytest.raises(HostingError) as caught:
         module.resolve_managed_defaults(environ={})
     assert caught.value.category == HostingFailureCategory.PLATFORM_UNSUPPORTED
+
+
+def test_darwin_runtime_is_shared_across_launcher_environments(tmp_path, monkeypatch):
+    monkeypatch.setattr(module.sys, "platform", "darwin")
+    monkeypatch.setattr(module, "darwin_machine_key", lambda *, domain: "a" * 32)
+    installed = module.resolve_managed_defaults(environ={}, home=tmp_path)
+    terminal = module.resolve_managed_defaults(
+        environ={"TMPDIR": str(tmp_path / "shell"), "XDG_RUNTIME_DIR": str(tmp_path / "xdg")},
+        home=tmp_path,
+    )
+    assert installed == terminal
+    assert terminal.platform.runtime == tmp_path / ".loushang/run"
+    assert not list(tmp_path.iterdir())
 
 
 def test_shell_tmpdir_does_not_change_reconnect_namespace(tmp_path):
@@ -82,8 +96,8 @@ def test_rejects_cwd_dependent_root_overrides(tmp_path, key, value, monkeypatch)
     assert not list(tmp_path.iterdir())
 
 
-@pytest.mark.parametrize("key,suffix", [("LOUSHANG_RUNTIME_DIR", "lmux"), ("LOUSHANG_RUNTIME_DIR", "state"),
-    ("LOUSHANG_RUNTIME_DIR", "data"), ("LOUSHANG_TMPDIR", "lmux"), ("LOUSHANG_TMPDIR", "state"),
+@pytest.mark.parametrize("key,suffix", [("LOUSHANG_RUNTIME_DIR", "hosts"), ("LOUSHANG_RUNTIME_DIR", "state"),
+    ("LOUSHANG_RUNTIME_DIR", "data"), ("LOUSHANG_TMPDIR", "hosts"), ("LOUSHANG_TMPDIR", "state"),
     ("LOUSHANG_TMPDIR", "data"), ("LOUSHANG_TMPDIR", "run")])
 def test_overlapping_roots_rejected_before_creation(tmp_path, key, suffix):
     env = {"LOUSHANG_HOME": str(tmp_path), "LOUSHANG_RUNTIME_DIR": str(tmp_path / "run"), key: str(tmp_path / suffix)}

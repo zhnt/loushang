@@ -1,0 +1,21 @@
+"""Compatibility exports for private_data.topology."""
+
+from .private_data import topology as _impl
+from .private_data.topology import _ObservationT as _ObservationT
+from .private_data.topology import _RetentionReceiptT as _RetentionReceiptT
+
+BackupRetentionProjection = _impl.BackupRetentionProjection
+CodingWorkerBackupReferenceObservationV1 = _impl.CodingWorkerBackupReferenceObservationV1
+ProductBackupTopology = _impl.ProductBackupTopology
+WorkerBackupAbsenceFields = _impl.WorkerBackupAbsenceFields
+_ATTEMPT_ID = _impl._ATTEMPT_ID
+_BackupRetentionLayout = _impl._BackupRetentionLayout
+_CODING_BACKUP_REVISION_PREFIX = _impl._CODING_BACKUP_REVISION_PREFIX
+_CODING_BACKUP_TOPOLOGY_FILE = _impl._CODING_BACKUP_TOPOLOGY_FILE
+_CODING_BACKUP_TOPOLOGY_MAX_BYTES = _impl._CODING_BACKUP_TOPOLOGY_MAX_BYTES
+_CODING_BACKUP_TOPOLOGY_MAX_INVENTORY = _impl._CODING_BACKUP_TOPOLOGY_MAX_INVENTORY
+_observe_retention = _impl._observe_retention
+_validate_worker_backup_absence = _impl._validate_worker_backup_absence
+bind_coding_backup_topology = _impl.bind_coding_backup_topology
+inspect_windows_product_private_directory_identity = _impl.inspect_windows_product_private_directory_identity
+require_private_backup_installation_history = _impl.require_private_backup_installation_history

@@ -4,6 +4,7 @@ import os
 import socket
 import sys
 import threading
+from types import SimpleNamespace
 
 import pytest
 
@@ -16,7 +17,7 @@ from loushang.hosting.service_handoff import (
     ServiceHandoffPhaseV1 as Phase,
 )
 
-pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Linux inherited handoff")
+pytestmark = pytest.mark.skipif(sys.platform not in {"linux", "darwin"}, reason="POSIX inherited handoff")
 
 
 class Port:
@@ -50,6 +51,23 @@ def channels():
     finally:
         parent.close()
         child.close()
+
+
+def test_darwin_handoff_uses_the_shared_posix_channel(monkeypatch):
+    import loushang.hosting.service_handoff as module
+
+    monkeypatch.setattr(module, "sys", SimpleNamespace(platform="darwin"))
+    left, right = socket.socketpair()
+    port = Port()
+    with left, right:
+        parent = ServiceParentHandoffV1(left, port)
+        child = ServiceChildHandoffV1(right, port)
+        try:
+            assert child.commit() is Phase.COMMITTED
+            assert parent.wait(timeout=1) is Phase.COMMITTED
+        finally:
+            child.close()
+            parent.close()
 
 
 def test_timeout_never_aborts_or_commits(channels):

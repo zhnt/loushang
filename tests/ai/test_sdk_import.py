@@ -5,6 +5,9 @@ import threading
 from types import SimpleNamespace
 
 from loushang.ai import sdk_import
+from loushang.ai.api_registry import APIRegistry
+from loushang.ai.protocols.anthropic_messages import AnthropicMessagesAdapter
+from loushang.ai.provider_registry import ProviderRegistry
 
 
 def test_selected_sdk_import_does_not_block_event_loop(monkeypatch) -> None:
@@ -77,3 +80,38 @@ def test_loaded_sdk_symbols_are_available_without_thread_dispatch(monkeypatch) -
         sdk.AsyncOpenAI,
         sdk.Omit,
     )
+
+
+def test_builtin_sdk_selection_respects_the_registered_adapter(monkeypatch) -> None:
+    registry = ProviderRegistry(APIRegistry())
+    monkeypatch.setattr(
+        "loushang.ai.provider_registry.get_default_provider_registry", lambda: registry,
+    )
+    choose = sdk_import.builtin_sdk_for_model
+    model = SimpleNamespace(api="anthropic-messages", provider_id="selected")
+    assert choose(None) is None
+    assert choose(SimpleNamespace(api="custom-api", provider_id="selected")) is None
+    assert choose(model) == ("anthropic-messages", "anthropic")
+
+    registry.api_registry.register_api_adapter(AnthropicMessagesAdapter())
+    assert choose(model) == ("anthropic-messages", "anthropic")
+    assert choose(SimpleNamespace(api="openai-responses", provider_id="selected")) is None
+
+    custom = SimpleNamespace(api="anthropic-messages", invoke_raw=lambda request: None)
+    registry.register_provider_adapter("selected", "anthropic-messages", custom)
+    assert choose(model) is None
+    registry.api_registry.clear_api_adapters()
+    registry.api_registry.register_api_adapter(custom)
+    assert choose(SimpleNamespace(api="anthropic-messages", provider_id="other")) is None
+
+
+def test_sdk_readiness_requires_a_complete_module(monkeypatch) -> None:
+    module = SimpleNamespace(
+        __spec__=SimpleNamespace(_initializing=True), AsyncOpenAI=object(), Omit=object(),
+    )
+    monkeypatch.setitem(sdk_import.sys.modules, "openai", module)
+    assert not sdk_import.is_sdk_loaded("openai")
+    module.__spec__._initializing = False
+    assert sdk_import.is_sdk_loaded("openai")
+    del module.Omit
+    assert not sdk_import.is_sdk_loaded("openai")

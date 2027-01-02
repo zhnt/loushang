@@ -12,6 +12,8 @@ from .errors import AppErrorCodeV1, AppFailureV1, InvalidAppMessageError
 from .model import (
     APP_PROTOCOL_VERSION,
     MAX_DISCOVERY_PAGE,
+    MAX_THINKING_LEVELS,
+    USER_CHOICE_MAX_OPTIONS,
     AckV1,
     AppOperationV1,
     AppRequestV1,
@@ -56,6 +58,20 @@ from .model import (
     TranscriptRecordV1,
     TurnInterruptV1,
     TurnTextV1,
+    UserChoiceOptionV1,
+    UserChoicePromptV1,
+    WorkspaceInfoV1,
+    WorkspaceModelsRequestV1,
+    WorkspaceRequestV1,
+    WorkspaceResultV1,
+)
+from .workspace_preview import (
+    MAX_PREVIEW_ENTRIES,
+    WorkspaceDirectoryPreviewV1,
+    WorkspaceFilePreviewV1,
+    WorkspacePreviewEntryV1,
+    WorkspacePreviewRequestV1,
+    WorkspacePreviewV1,
 )
 
 MAX_MESSAGE_BYTES = 1_048_576
@@ -186,7 +202,14 @@ def encode_response(response: AppResponseV1) -> bytes:
     result = response.result
     result_type: str
     value: _Object
-    if type(result) is AckV1:
+    if type(result) is WorkspaceResultV1:
+        result_type, value = "workspaces", {"workspaces": [
+            {"path": item.path, "scope": item.scope.value, "scopeFingerprint": item.scope_fingerprint,
+             **({"workspace": item.workspace} if item.workspace is not None else {}),
+             **({"inspection": item.inspection} if item.inspection is not None else {}),
+             **({"preview": _encode_workspace_preview(item.preview)} if item.preview is not None else {})}
+            for item in result.workspaces]}
+    elif type(result) is AckV1:
         result_type, value = "ack", {}
     elif type(result) is AppFailureV1:
         result_type, value = "error", {"code": result.code.value}
@@ -195,7 +218,8 @@ def encode_response(response: AppResponseV1) -> bytes:
     elif type(result) is MuxListResultV1:
         result_type, value = (
             "muxList",
-            {"muxSpaces": [_encode_mux(item) for item in result.mux_spaces]},
+            {"muxSpaces": [_encode_mux(item) for item in result.mux_spaces]}
+            if result.complete is None else {"matches": list(result.matches), "complete": result.complete},
         )
     elif type(result) is MuxAttachmentV1:
         result_type, value = "attachment", _encode_attachment(result)
@@ -249,9 +273,27 @@ def decode_response(payload: bytes) -> AppResponseV1:
         raise InvalidAppMessageError()
     result_type = _string(root["resultType"])
     raw = root["result"]
-    if result_type == "ack":
+    result: object
+    if result_type == "workspaces":
+        value = _object(raw, {"workspaces"})
+        rows = value["workspaces"]
+        if type(rows) is not list or len(rows) > 129:
+            raise InvalidAppMessageError()
+        workspaces = []
+        for row in rows:
+            fields = {"path", "scope", "scopeFingerprint"}
+            if isinstance(row, dict):
+                fields.update({"inspection", "preview", "workspace"} & row.keys())
+            item = _object(row, fields)
+            workspaces.append(_construct(WorkspaceInfoV1, path=_string(item["path"]),
+                scope=_enum(SessionScopeV1, item["scope"]),
+                scope_fingerprint=_string(item["scopeFingerprint"]), inspection=item.get("inspection"),
+                workspace=item.get("workspace"),
+                preview=_decode_workspace_preview(item["preview"]) if "preview" in item else None))
+        result = _construct(WorkspaceResultV1, workspaces=tuple(workspaces))
+    elif result_type == "ack":
         _object(raw, set())
-        result: object = AckV1()
+        result = AckV1()
     elif result_type == "error":
         value = _object(raw, {"code"})
         result = _construct(
@@ -260,6 +302,15 @@ def decode_response(payload: bytes) -> AppResponseV1:
         )
     elif result_type == "mux":
         result = _decode_mux(raw)
+    elif result_type == "muxList" and type(raw) is dict and "matches" in raw:
+        value = _object(raw, {"matches", "complete"})
+        matches = value["matches"]
+        if type(matches) is not list:
+            raise InvalidAppMessageError()
+        result = _construct(
+            MuxListResultV1, mux_spaces=(), matches=tuple(_string(item) for item in matches),
+            complete=_boolean(value["complete"]),
+        )
     elif result_type == "muxList":
         value = _object(raw, {"muxSpaces"})
         muxes = value["muxSpaces"]
@@ -285,10 +336,10 @@ def decode_response(payload: bytes) -> AppResponseV1:
         if "thinking" in fields:
             settings = _object(value["thinking"], {"currentLevel", "availableLevels"})
             levels = settings["availableLevels"]
-            if type(levels) is not list or len(levels) > 6:
+            if type(levels) is not list or len(levels) > MAX_THINKING_LEVELS:
                 raise InvalidAppMessageError()
             thinking = _construct(
-                SessionThinkingV1, current_level=_string(settings["currentLevel"]),
+                SessionThinkingV1, current_level=_optional_string(settings["currentLevel"]),
                 available_levels=tuple(_string(level) for level in levels),
             )
         result = _construct(
@@ -382,13 +433,58 @@ def _decode_event(value: object) -> AttachmentEventV1:
     )
 
 
+def _encode_workspace_preview(preview: WorkspacePreviewV1) -> _Object:
+    if isinstance(preview, WorkspaceFilePreviewV1):
+        return {"kind": "file", "path": preview.path, "text": preview.text}
+    return {
+        "kind": "directory", "path": preview.path, "limited": preview.limited,
+        "entries": [{"name": entry.name, "kind": entry.kind} for entry in preview.entries],
+    }
+
+
+def _decode_workspace_preview(raw: object) -> WorkspacePreviewV1:
+    if isinstance(raw, dict) and raw.get("kind") == "file":
+        value = _object(raw, {"kind", "path", "text"})
+        return _construct(WorkspaceFilePreviewV1, path=_string(value["path"]), text=_string(value["text"]))
+    value = _object(raw, {"kind", "path", "entries", "limited"})
+    if value["kind"] != "directory":
+        raise InvalidAppMessageError()
+    rows = value["entries"]
+    if type(rows) is not list or len(rows) > MAX_PREVIEW_ENTRIES:
+        raise InvalidAppMessageError()
+    entries = []
+    for row in rows:
+        entry = _object(row, {"name", "kind"})
+        entries.append(_construct(WorkspacePreviewEntryV1, name=_string(entry["name"]), kind=_string(entry["kind"])))
+    return _construct(WorkspaceDirectoryPreviewV1, path=_string(value["path"]),
+                      entries=tuple(entries), limited=_boolean(value["limited"]))
+
+
 def _encode_request_payload(request: AppRequestV1) -> _Object:
     payload = request.payload
     operation = request.operation
+    if operation is AppOperationV1.WORKSPACE:
+        workspace = cast(WorkspaceRequestV1, payload)
+        return {"action": workspace.action, "path": workspace.path,
+                **({"workspaceId": workspace.workspace_id} if workspace.workspace_id is not None else {}),
+                **({"name": workspace.name} if workspace.name is not None else {}),
+                **({"pathId": workspace.path_id} if workspace.path_id is not None else {}),
+                **({"alias": workspace.alias} if workspace.alias is not None else {}),
+                **({"sessionId": workspace.session_id} if workspace.session_id is not None else {}),
+                **({"scopeFingerprint": workspace.scope_fingerprint} if workspace.scope_fingerprint is not None else {}),
+                **({"preview": {
+                    "reference": workspace.preview.reference, "base": workspace.preview.base,
+                    "scopeFingerprint": workspace.preview.scope_fingerprint,
+                }} if workspace.preview is not None else {})}
+    if operation is AppOperationV1.WORKSPACE_MODELS:
+        models = cast(WorkspaceModelsRequestV1, payload)
+        return {"path": models.path, **({"modelId": models.model_id} if models.model_id is not None else {}),
+                **({"workspaceId": models.workspace_id} if models.workspace_id is not None else {})}
     if operation is AppOperationV1.MUX_CREATE:
         return {"name": cast(MuxCreateV1, payload).name}
     if operation is AppOperationV1.MUX_LIST:
-        return {}
+        page = cast(MuxListV1, payload)
+        return {} if page.query is None else {"query": page.query, "sessionIds": list(page.session_ids)}
     if operation is AppOperationV1.SESSIONS_LIST:
         query = cast(SessionListV1, payload)
         return {
@@ -431,6 +527,7 @@ def _encode_request_payload(request: AppRequestV1) -> _Object:
         close_value = cast(MuxMemberCloseV1, payload)
         return {
             "closeSession": close_value.close_session,
+            **({"deleteHistory": True} if close_value.delete_history else {}),
             "memberId": close_value.member_id,
             "selector": _encode_selector(close_value.selector),
         }
@@ -442,13 +539,13 @@ def _encode_request_payload(request: AppRequestV1) -> _Object:
         if selection.thinking_level is not None:
             value["thinkingLevel"] = selection.thinking_level
         return value
-    if operation in {
-        AppOperationV1.TURN_START,
-        AppOperationV1.TURN_STEER,
-        AppOperationV1.TURN_FOLLOW_UP,
-    }:
-        text_value = cast(TurnTextV1, payload)
-        return {**_encode_member_operation(text_value), "text": text_value.text}
+    if isinstance(payload, TurnTextV1):
+        value = {**_encode_member_operation(payload), "text": payload.text}
+        if payload.observed_cursor is not None:
+            if operation is not AppOperationV1.TURN_STEER:
+                raise ValueError("observed cursor requires steering")
+            value["observedCursor"] = payload.observed_cursor
+        return value
     if operation is AppOperationV1.TURN_INTERRUPT:
         return _encode_member_operation(cast(TurnInterruptV1, payload))
     if operation is AppOperationV1.INTERACTION_RESPOND:
@@ -462,12 +559,40 @@ def _encode_request_payload(request: AppRequestV1) -> _Object:
 
 
 def _decode_request_payload(operation: AppOperationV1, raw: object) -> object:
+    if operation is AppOperationV1.WORKSPACE:
+        fields = {"action", "path"}
+        if isinstance(raw, dict):
+            fields.update({"sessionId", "preview", "workspaceId", "name", "pathId", "alias", "scopeFingerprint"} & raw.keys())
+        value = _object(raw, fields)
+        preview = None
+        if "preview" in value:
+            spec = _object(value["preview"], {"reference", "base", "scopeFingerprint"})
+            preview = _construct(WorkspacePreviewRequestV1, reference=_string(spec["reference"]),
+                                 base=_string(spec["base"]), scope_fingerprint=_string(spec["scopeFingerprint"]))
+        return _construct(WorkspaceRequestV1, action=_string(value["action"]),
+                          path=_optional_string(value["path"]), session_id=_optional_string(value.get("sessionId")),
+                          preview=preview, workspace_id=_optional_string(value.get("workspaceId")),
+                          name=_optional_string(value.get("name")), path_id=_optional_string(value.get("pathId")),
+                          alias=_optional_string(value.get("alias")),
+                          scope_fingerprint=_optional_string(value.get("scopeFingerprint")))
+    if operation is AppOperationV1.WORKSPACE_MODELS:
+        fields = {"path"} | ({"modelId", "workspaceId"} & raw.keys() if isinstance(raw, dict) else set())
+        value = _object(raw, fields)
+        return _construct(WorkspaceModelsRequestV1, path=_optional_string(value["path"]),
+                          model_id=_optional_string(value.get("modelId")),
+                          workspace_id=_optional_string(value.get("workspaceId")))
     if operation is AppOperationV1.MUX_CREATE:
         value = _object(raw, {"name"})
         return _construct(MuxCreateV1, name=_string(value["name"]))
     if operation is AppOperationV1.MUX_LIST:
-        _object(raw, set())
-        return MuxListV1()
+        if raw == {}:
+            return MuxListV1()
+        value = _object(raw, {"query", "sessionIds"})
+        ids = value["sessionIds"]
+        if type(ids) is not list:
+            raise InvalidAppMessageError()
+        return _construct(MuxListV1, query=_string(value["query"]),
+                          session_ids=tuple(_string(item) for item in ids))
     if operation is AppOperationV1.SESSIONS_LIST:
         value = _object(raw, {
             "productId", "scope", "scopeFingerprint", "limit", "continuation"
@@ -514,12 +639,16 @@ def _decode_request_payload(operation: AppOperationV1, raw: object) -> object:
             session=_decode_open_spec(value["session"]),
         )
     if operation is AppOperationV1.MEMBER_CLOSE:
-        value = _object(raw, {"closeSession", "memberId", "selector"})
+        fields = {"closeSession", "memberId", "selector"}
+        if type(raw) is dict and "deleteHistory" in raw:
+            fields.add("deleteHistory")
+        value = _object(raw, fields)
         return _construct(
             MuxMemberCloseV1,
             selector=_decode_selector(value["selector"]),
             member_id=_string(value["memberId"]),
             close_session=_boolean(value["closeSession"]),
+            delete_history=_boolean(value.get("deleteHistory", False)),
         )
     if operation in {AppOperationV1.SESSION_SNAPSHOT, AppOperationV1.SESSION_MODELS}:
         return _decode_member_operation(SessionSnapshotRequestV1, raw, set())
@@ -533,28 +662,14 @@ def _decode_request_payload(operation: AppOperationV1, raw: object) -> object:
         AppOperationV1.TURN_STEER,
         AppOperationV1.TURN_FOLLOW_UP,
     }:
-        return _decode_member_operation(TurnTextV1, raw, {"text"})
+        fields = {"text"}
+        if operation is AppOperationV1.TURN_STEER and type(raw) is dict and "observedCursor" in raw:
+            fields.add("observedCursor")
+        return _decode_member_operation(TurnTextV1, raw, fields)
     if operation is AppOperationV1.TURN_INTERRUPT:
         return _decode_member_operation(TurnInterruptV1, raw, set())
     if operation is AppOperationV1.INTERACTION_RESPOND:
-        value = _object(
-            raw,
-            {
-                "attachmentId",
-                "controllerGeneration",
-                "interactionId",
-                "memberId",
-                "outcome",
-            },
-        )
-        return _construct(
-            InteractionRespondV1,
-            attachment_id=_string(value["attachmentId"]),
-            controller_generation=_integer(value["controllerGeneration"]),
-            member_id=_string(value["memberId"]),
-            interaction_id=_string(value["interactionId"]),
-            outcome=_enum(InteractionOutcomeV1, value["outcome"]),
-        )
+        return _decode_member_operation(InteractionRespondV1, raw, {"interactionId", "outcome"})
     raise InvalidAppMessageError()
 
 
@@ -574,6 +689,11 @@ def _decode_member_operation(
     }
     if "text" in extra_fields:
         arguments["text"] = _string(value["text"])
+    if "interactionId" in extra_fields:
+        arguments["interaction_id"] = _string(value["interactionId"])
+        arguments["outcome"] = _enum(InteractionOutcomeV1, value["outcome"])
+    if "observedCursor" in extra_fields:
+        arguments["observed_cursor"] = _integer(value["observedCursor"])
     if "modelId" in extra_fields:
         arguments["model_id"] = _string(value["modelId"])
     if "thinkingLevel" in extra_fields:
@@ -680,6 +800,7 @@ def _decode_identity(raw: object) -> SessionIdentityV1:
 
 def _encode_open_spec(value: SessionOpenSpecV1) -> _Object:
     return {
+        **({"compositionSet": value.composition_set} if value.composition_set is not None else {}),
         "continuityId": value.continuity_id,
         "productId": value.product_id,
         "scope": value.scope.value,
@@ -690,19 +811,14 @@ def _encode_open_spec(value: SessionOpenSpecV1) -> _Object:
 
 
 def _decode_open_spec(raw: object) -> SessionOpenSpecV1:
-    value = _object(
-        raw,
-        {
-            "continuityId",
-            "productId",
-            "scope",
-            "scopeFingerprint",
-            "sessionId",
-            "title",
-        },
-    )
+    selected = type(raw) is dict and "compositionSet" in raw
+    fields = {"continuityId", "productId", "scope", "scopeFingerprint", "sessionId", "title"}
+    if selected:
+        fields.add("compositionSet")
+    value = _object(raw, fields)
     return _construct(
         SessionOpenSpecV1,
+        composition_set=_string(value["compositionSet"]) if selected else None,
         product_id=_string(value["productId"]),
         continuity_id=_string(value["continuityId"]),
         scope=_enum(SessionScopeV1, value["scope"]),
@@ -760,7 +876,11 @@ def _encode_snapshot(value: SessionSnapshotV1) -> _Object:
         "cursor": value.cursor,
         "identity": _encode_identity(value.identity),
         "records": [
-            {"kind": item.kind.value, "text": item.text} for item in value.records
+            {"kind": item.kind.value, "text": item.text,
+             **({"recordId": item.record_id} if item.record_id is not None else {}),
+             **({"submissionId": item.submission_id} if item.submission_id is not None else {}),
+             **({"resourceIds": list(item.resource_ids)} if item.resource_ids else {})}
+            for item in value.records
         ],
         "revision": value.revision,
         "running": value.running,
@@ -771,13 +891,44 @@ def _encode_snapshot(value: SessionSnapshotV1) -> _Object:
     # unsafe for this exact binding.
     if value.submission_mode is SessionSubmissionModeV1.EXECUTION:
         encoded["submissionMode"] = value.submission_mode.value
+    if value.user_choice is not None:
+        encoded["userChoice"] = _encode_user_choice(value.user_choice)
     return encoded
+
+
+def _encode_user_choice(value: UserChoicePromptV1) -> _Object:
+    return {
+        "questionId": value.question_id,
+        "question": value.question,
+        "options": [
+            {"id": option.id, "label": option.label, "description": option.description}
+            for option in value.options
+        ],
+    }
+
+
+def _decode_user_choice(raw: object) -> UserChoicePromptV1:
+    value = _object(raw, {"questionId", "question", "options"})
+    options = value["options"]
+    if type(options) is not list or not 2 <= len(options) <= USER_CHOICE_MAX_OPTIONS:
+        raise InvalidAppMessageError()
+    decoded = []
+    for raw_option in options:
+        option = _object(raw_option, {"id", "label", "description"})
+        decoded.append(_construct(
+            UserChoiceOptionV1, id=option["id"], label=option["label"],
+            description=option["description"],
+        ))
+    return _construct(
+        UserChoicePromptV1, question_id=value["questionId"], question=value["question"],
+        options=tuple(decoded),
+    )
 
 
 def _decode_snapshot(raw: object) -> SessionSnapshotV1:
     fields = {"cursor", "identity", "records", "revision", "running", "title"}
-    if type(raw) is dict and "submissionMode" in raw:
-        fields.add("submissionMode")
+    if type(raw) is dict:
+        fields.update({"submissionMode", "userChoice"} & raw.keys())
     value = _object(raw, fields)
     records = value["records"]
     if type(records) is not list:
@@ -793,12 +944,21 @@ def _decode_snapshot(raw: object) -> SessionSnapshotV1:
         raise InvalidAppMessageError()
     decoded_records: list[TranscriptRecordV1] = []
     for raw_record in records:
-        record = _object(raw_record, {"kind", "text"})
+        fields = {"kind", "text"}
+        if type(raw_record) is dict:
+            fields.update({"recordId", "resourceIds", "submissionId"} & raw_record.keys())
+        record = _object(raw_record, fields)
+        resources = record.get("resourceIds", [])
+        if type(resources) is not list:
+            raise InvalidAppMessageError()
         decoded_records.append(
             _construct(
                 TranscriptRecordV1,
                 kind=_enum(TranscriptRecordKindV1, record["kind"]),
                 text=_string(record["text"]),
+                record_id=_string(record["recordId"]) if "recordId" in record else None,
+                resource_ids=tuple(_string(item) for item in resources),
+                submission_id=_string(record["submissionId"]) if "submissionId" in record else None,
             )
         )
     return _construct(
@@ -810,6 +970,7 @@ def _decode_snapshot(raw: object) -> SessionSnapshotV1:
         running=_boolean(value["running"]),
         records=tuple(decoded_records),
         submission_mode=submission_mode,
+        user_choice=_decode_user_choice(value["userChoice"]) if "userChoice" in value else None,
     )
 
 

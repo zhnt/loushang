@@ -1,14 +1,21 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
+from pathlib import Path
+from typing import TYPE_CHECKING, Protocol
 
+from loushang.foundation.host_environment import (
+    HostEnvironmentProbe,
+)
 from loushang.harness.authorization import (
     EffectiveExecutionProfile,
     ExecutionProfileProvider,
     constrain_execution_profile,
 )
-from loushang.harness.environment import HostEnvironmentProbe
+from loushang.harness.diagnostics.types import DiagnosticDraft
 from loushang.harness.tools.process_hosting import (
     ProcessExecutionScope,
     ScopeBoundProcessLauncher,
@@ -27,12 +34,16 @@ from loushang.harness.workspace.exec import (
 from loushang.harness.workspace.process import AuthorizedProcessLauncher
 from loushang.harness.workspace.process.host import ProcessHost
 
+from .authorization import WorkspaceSandboxScopePolicy
 from .binding import SandboxExecutionBinding, bind_sandbox_execution
 from .exec_backend import SandboxScopeRequestFactory
 from .process import HostedProcessContainmentPlanner
 from .registry import SandboxBackendRegistry
 from .service import SandboxDiagnosticSink
-from .types import SandboxSettings, SandboxStatus
+from .types import SandboxDiagnostic, SandboxSettings, SandboxStatus
+
+if TYPE_CHECKING:
+    from loushang.harness.diagnostics.service import DiagnosticsService
 
 
 @dataclass(slots=True)
@@ -141,9 +152,17 @@ def bind_sandbox_execution_runtime(
     diagnostic_sink: SandboxDiagnosticSink | None = None,
     execution_profile: EffectiveExecutionProfile | None = None,
     execution_profile_provider: ExecutionProfileProvider | None = None,
+    diagnostics_service: DiagnosticsService | None = None,
+    session_id: str | None = None,
+    prepare_workspace_scope: Callable[[], WorkspaceSandboxScopePolicy] | None = None,
 ) -> SandboxExecutionRuntime:
     """Wrap one existing execution service without creating a bypass path."""
 
+    if prepare_workspace_scope is not None and settings.enabled:
+        if scope_request_factory is not None:
+            raise ValueError("sandbox runtime requires one workspace scope")
+        scope_request_factory = prepare_workspace_scope()
+        execution_profile = scope_request_factory.execution_profile
     base_profile = getattr(base_exec_service, "execution_profile", None)
     if base_profile is not None and not isinstance(
         base_profile,
@@ -157,6 +176,10 @@ def bind_sandbox_execution_runtime(
     )
     if execution_profile_provider is not None and effective_profile is None:
         raise TypeError("live execution selection requires an EffectiveExecutionProfile ceiling")
+    if diagnostic_sink is None and diagnostics_service is not None:
+        diagnostic_sink = partial(
+            _record_sandbox_diagnostic, diagnostics_service, session_id
+        )
     local_backend = _ExecServiceBackend(base_exec_service)
     binding = bind_sandbox_execution(
         settings=settings,
@@ -186,6 +209,71 @@ def bind_sandbox_execution_runtime(
         ),
         _process_host=ProcessHost(),
         _process_containment=process_containment,
+    )
+
+
+class _WorkspaceSandboxScopeFactory(Protocol):
+    def __call__(
+        self,
+        *,
+        workspace_root: Path,
+        writable_workspace: bool,
+        execution_profile: EffectiveExecutionProfile | None,
+        execution_profile_provider: ExecutionProfileProvider | None,
+    ) -> WorkspaceSandboxScopePolicy: ...
+
+
+def bind_workspace_sandbox_runtime(
+    scope_policy: _WorkspaceSandboxScopeFactory,
+    *,
+    workspace_root: str | Path,
+    writable_workspace: bool,
+    settings: SandboxSettings,
+    base_exec_service: ExecService,
+    diagnostics_service: DiagnosticsService | None = None,
+    session_id: str | None = None,
+    registry: SandboxBackendRegistry | None = None,
+    environment_probe: HostEnvironmentProbe | None = None,
+    execution_profile: EffectiveExecutionProfile | None = None,
+    execution_profile_provider: ExecutionProfileProvider | None = None,
+) -> SandboxExecutionRuntime:
+    """Bind one runtime and resolve its workspace scope only when enabled."""
+
+    return bind_sandbox_execution_runtime(
+        base_exec_service=base_exec_service,
+        settings=settings,
+        registry=registry,
+        environment_probe=environment_probe,
+        diagnostics_service=diagnostics_service,
+        session_id=session_id,
+        execution_profile=execution_profile,
+        execution_profile_provider=execution_profile_provider,
+        prepare_workspace_scope=lambda: scope_policy(
+            workspace_root=Path(workspace_root),
+            writable_workspace=writable_workspace,
+            execution_profile=execution_profile,
+            execution_profile_provider=execution_profile_provider,
+        ),
+    )
+
+
+def _record_sandbox_diagnostic(
+    service: DiagnosticsService, session_id: str | None, diagnostic: SandboxDiagnostic
+) -> None:
+    service.record_drafts(
+        (
+            DiagnosticDraft(
+                code=diagnostic.code,
+                message=diagnostic.message,
+                details={
+                    "backend_id": diagnostic.backend_id,
+                    "sandbox_state": "degraded",
+                },
+            ),
+        ),
+        phase="runtime",
+        source="exec",
+        session_id=session_id,
     )
 
 

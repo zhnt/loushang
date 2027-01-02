@@ -33,7 +33,7 @@ An initial inert verifier exists at
 regular-file byte snapshot, it rejoins one v3 `capability_provider` reservation,
 the matching declaration, and its executable member into pathless fingerprints
 and a content digest. The Product adapter at
-`src/loushang/harness/package_product/product_worker_candidate.py` repeats
+`src/loushang/harness/package_product/execution/worker_candidate.py` repeats
 that verification over an already captured Product-selected manifest and checks
 the exact selected Plugin identity, version, and bounded native ELF/PE header
 shape for an explicitly supplied platform. Linux also rejects an ELF

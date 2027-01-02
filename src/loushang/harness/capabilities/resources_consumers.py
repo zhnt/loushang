@@ -23,6 +23,7 @@ from loushang.harness.capabilities.resources_contracts import (
     RESOURCES_COMMAND_PACK_REQUIREMENT,
     RESOURCES_PROMPT_REQUIREMENT,
     RESOURCES_SKILL_CATALOG_LOAD_REQUIREMENT,
+    RESOURCES_SKILL_DISCOVERY_CATALOG_LOAD_REQUIREMENT,
     RESOURCES_SKILL_STATUS_CATALOG_LOAD_REQUIREMENT,
     RESOURCES_TOOL_PACK_REQUIREMENT,
     SKILL_ACTIVATION_FACET,
@@ -180,6 +181,11 @@ class ResourceCatalogCapabilityConsumer:
         ).capture()
         if not isinstance(captured.snapshot, ResourceCatalogSnapshot):
             raise TypeError("Resource Catalog capture is invalid")
+        if (
+            captured.snapshot.catalog_contract_version != 2
+            or not captured.snapshot.complete
+        ):
+            raise ValueError("Legacy Resource reader requires a complete v2 Catalog")
         object.__setattr__(self, "_capture", captured)
 
     @property
@@ -215,6 +221,11 @@ class ResourceSkillCatalogCapabilityConsumer:
             EffectiveSkillCatalogProjection,
         ):
             raise TypeError("Skill Catalog capture is invalid")
+        if (
+            captured.snapshot.catalog_contract_version != 2
+            or not captured.snapshot.complete
+        ):
+            raise ValueError("Legacy Resource reader requires a complete v2 Catalog")
         object.__setattr__(self, "_capture", captured)
 
     @property
@@ -252,9 +263,77 @@ class ResourceSkillStatusCatalogCapabilityConsumer:
     _capture: _CapturedResourceCatalog = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
+        if self.facets.requirement != RESOURCES_SKILL_STATUS_CATALOG_LOAD_REQUIREMENT:
+            raise ValueError("Skill status Catalog Consumer received the wrong view")
+        self.facets.require(RESOURCE_LOAD_FACET)
+        captured = cast(
+            _ResourceCatalogFacet,
+            self.facets.require(RESOURCE_CATALOG_FACET),
+        ).capture()
+        if (
+            not isinstance(captured.snapshot, ResourceCatalogSnapshot)
+            or not isinstance(
+                captured.skill_projection,
+                EffectiveSkillCatalogProjection,
+            )
+            or not isinstance(
+                captured.skill_status_projection,
+                SkillCatalogStatusProjection,
+            )
+        ):
+            raise TypeError("Skill status Catalog capture is invalid")
+        if (
+            captured.snapshot.catalog_contract_version != 2
+            or not captured.snapshot.complete
+        ):
+            raise ValueError("Legacy Resource reader requires a complete v2 Catalog")
+        object.__setattr__(self, "_capture", captured)
+
+    @property
+    def snapshot(self) -> ResourceCatalogSnapshot:
+        return self._capture.snapshot
+
+    @property
+    def skill_projection(self) -> EffectiveSkillCatalogProjection:
+        value = self._capture.skill_projection
+        if not isinstance(value, EffectiveSkillCatalogProjection):
+            raise RuntimeError("body-free Skill Catalog projection is not available")
+        return value
+
+    @property
+    def skill_status_projection(self) -> SkillCatalogStatusProjection:
+        value = self._capture.skill_status_projection
+        if not isinstance(value, SkillCatalogStatusProjection):
+            raise RuntimeError("body-free Skill status projection is not available")
+        return value
+
+    @property
+    def skill_consumer(self) -> SkillCatalogConsumer:
+        value = self._capture.skill_consumer
+        if not isinstance(value, SkillCatalogConsumer):
+            raise RuntimeError("owner-built Skill consumer is not available")
+        return value
+
+    def load_handle(self, identity: ResourceIdentity) -> ResourceLoadHandle:
+        self.facets.require(RESOURCE_LOAD_FACET)
+        return self._capture.load_handle(identity)
+
+    async def load(self, handle: ResourceLoadHandle) -> LoadedResource:
+        self.facets.require(RESOURCE_LOAD_FACET)
+        return await self._capture.load(handle)
+
+
+@dataclass(frozen=True)
+class ResourceSkillDiscoveryCatalogCapabilityConsumer:
+    """Exact-generation body-free effective/status Skill and load view."""
+
+    facets: CapabilityFacetSet
+    _capture: _CapturedResourceCatalog = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
         if (
             self.facets.requirement
-            != RESOURCES_SKILL_STATUS_CATALOG_LOAD_REQUIREMENT
+            != RESOURCES_SKILL_DISCOVERY_CATALOG_LOAD_REQUIREMENT
         ):
             raise ValueError("Skill status Catalog Consumer received the wrong view")
         self.facets.require(RESOURCE_LOAD_FACET)
@@ -317,5 +396,6 @@ __all__ = [
     "ResourcePromptCapabilityConsumer",
     "ResourceSkillCatalogCapabilityConsumer",
     "ResourceSkillStatusCatalogCapabilityConsumer",
+    "ResourceSkillDiscoveryCatalogCapabilityConsumer",
     "ResourceToolPackCapabilityConsumer",
 ]

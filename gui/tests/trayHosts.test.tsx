@@ -4,8 +4,8 @@ import { useTrayHosts, type HostDirectory } from "../src/client/trayHosts";
 const native = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ isTauri: () => true, invoke: native.invoke }));
 const directory: HostDirectory = { selectedId: "local", connections: [
-  { id: "local", name: "Local", kind: "local", selected: true, workspace: "/local", webUrl: "http://127.0.0.1:1422" },
-  { id: "office", name: "Office", kind: "remote", selected: false, workspace: "", webUrl: "https://office.example" },
+  { id: "local", name: "Local", kind: "local", selected: true, webUrl: "http://127.0.0.1:1422" },
+  { id: "office", name: "Office", kind: "remote", selected: false, webUrl: "https://office.example" },
 ] };
 function options() { return {
   enabled: true, selectedId: "local", localName: "Local Host", workspace: "/local", host: { state: "running" as const, errorCode: null, instanceId: "local-instance" },
@@ -30,9 +30,9 @@ describe("shared Host directory for the tray", () => {
     act(() => result.current.action("office", "stop"));
     expect(result.current.details?.probe.host.instanceId).toBe("office-instance");
     expect(native.invoke.mock.calls.some(([, { request }]) => request.request?.action === "stop")).toBe(false);
-    act(() => result.current.confirmStop());
+    act(() => result.current.confirmAction());
     await waitFor(() => expect(native.invoke).toHaveBeenCalledWith("client_settings", { request: {
-      operation: "host/request", connectionId: "office", request: { operation: "manage", action: "stop", workspace: "/office", instanceId: "office-instance" },
+      operation: "host/request", connectionId: "office", request: { operation: "manage", action: "stop", instanceId: "office-instance" },
     } }));
     expect(props.onManage).not.toHaveBeenCalled();
     expect(props.onSelect).not.toHaveBeenCalled();
@@ -47,15 +47,15 @@ describe("shared Host directory for the tray", () => {
     expect(props.onSelect).toHaveBeenCalledTimes(1);
     expect(props.onSelect).toHaveBeenCalledWith("office");
   });
-  it("does not route an old stop confirmation to a newly selected Host", async () => {
+  it.each(["stop", "restart"] as const)("keeps the original Host and instance on %s confirmation", async (action) => {
     const props = options();
     const { result, rerender } = renderHook((value) => useTrayHosts(value), { initialProps: props });
     await waitFor(() => expect(result.current.hosts).toHaveLength(2));
-    act(() => result.current.action("local", "stop"));
+    act(() => result.current.action("local", action));
     rerender({ ...props, selectedId: "office" });
-    act(() => result.current.confirmStop());
+    act(() => result.current.confirmAction());
     await waitFor(() => expect(native.invoke).toHaveBeenCalledWith("client_settings", { request: {
-      operation: "host/request", connectionId: "local", request: { operation: "manage", action: "stop", workspace: "/local", instanceId: "local-instance" },
+      operation: "host/request", connectionId: "local", request: { operation: "manage", action, instanceId: "local-instance" },
     } }));
     expect(props.onManage).not.toHaveBeenCalled();
   });

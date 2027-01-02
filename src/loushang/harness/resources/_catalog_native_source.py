@@ -14,10 +14,11 @@ import os
 import re
 import stat
 import time
-from collections.abc import Callable
+from collections import deque
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Literal, TypeAlias
+from typing import Literal, TypeAlias, overload
 
 from loushang.harness.diagnostics.types import DiagnosticDraft
 from loushang.harness.resources._catalog_projection import (
@@ -54,6 +55,7 @@ from loushang.harness.resources._discovery_conventions import (
 )
 from loushang.harness.resources._safe_files import (
     ContainedFileCaptureError,
+    capture_contained_directory_identity,
     capture_contained_regular_file,
 )
 from loushang.harness.resources._skill_ignore import (
@@ -66,6 +68,11 @@ from loushang.harness.resources.skill_actions import (
     CapturedSkillAction,
     SkillActionDocumentCodec,
     SkillActionSourceCapture,
+)
+from loushang.harness.resources.skill_discovery import (
+    SkillDiscoveryCoverage,
+    SkillDiscoveryPolicy,
+    skill_rank,
 )
 from loushang.harness.resources.types import (
     ExtensionDescriptor,
@@ -80,7 +87,14 @@ NativeResourceSourceClass = Literal[
     "user_global",
     "temporary",
 ]
-NativeResourceRootKind = Literal["context", "standard", "combined"]
+NativeResourceRootKind = Literal[
+    "context",
+    "standard",
+    "combined",
+    "skills",
+    "standard_without_skills",
+    "combined_without_skills",
+]
 NativeDescriptor: TypeAlias = (
     PromptFragmentDescriptor | SkillDescriptor | ExtensionDescriptor | ThemeDescriptor
 )
@@ -120,6 +134,8 @@ class NativeResourceRootHandle:
     _root: Path = field(repr=False, compare=False)
     _device: int = field(repr=False, compare=False)
     _inode: int = field(repr=False, compare=False)
+    _unavailable: bool = field(repr=False, compare=False)
+    _denied_roots: tuple[Path, ...] = field(repr=False, compare=False)
 
     def __init__(self) -> None:
         raise TypeError("Native Resource root handles are Host-minted")
@@ -160,6 +176,9 @@ def mint_native_resource_root_handle(
     source_class: NativeResourceSourceClass,
     root_kind: NativeResourceRootKind,
     source_root_order: int = 0,
+    unavailable: bool = False,
+    admission_base: Path | None = None,
+    denied_roots: tuple[Path, ...] = (),
 ) -> NativeResourceRootHandle:
     """Mint a contained-read handle without exposing the absolute path payload."""
 
@@ -167,29 +186,61 @@ def mint_native_resource_root_handle(
         raise ValueError("Native Resource root handle id must be opaque and path-free")
     if source_class not in _NATIVE_SCOPE:
         raise ValueError("Native Resource root source class is unsupported")
-    if root_kind not in {"context", "standard", "combined"}:
+    if root_kind not in {
+        "context",
+        "standard",
+        "combined",
+        "skills",
+        "standard_without_skills",
+        "combined_without_skills",
+    }:
         raise ValueError("Native Resource root kind is unsupported")
     if isinstance(source_root_order, bool) or not isinstance(source_root_order, int):
         raise TypeError("Native Resource root order must be an integer")
     if source_root_order < 0:
         raise ValueError("Native Resource root order cannot be negative")
     supplied = Path(root)
-    if supplied.is_symlink():
-        raise ValueError("Native Resource root must not be a symlink")
-    try:
-        resolved = supplied.resolve(strict=True)
-        identity = resolved.stat(follow_symlinks=False)
-    except OSError as exc:
-        raise ValueError("Native Resource root must be an existing directory") from exc
-    if not stat.S_ISDIR(identity.st_mode):
-        raise ValueError("Native Resource root must be an existing directory")
+    if type(unavailable) is not bool or (unavailable and root_kind != "skills"):
+        raise ValueError("Unavailable roots must be optional Skill-only roots")
+    identity = None
+    device, inode = -1, -1
+    if unavailable:
+        resolved = supplied.absolute()
+    else:
+        try:
+            if admission_base is not None:
+                base = admission_base.resolve(strict=True)
+                relative = supplied.absolute().relative_to(base)
+                device, inode = capture_contained_directory_identity(base, relative)
+                resolved = base / relative
+            else:
+                if supplied.is_symlink():
+                    raise ValueError("Native Resource root must not be a symlink")
+                resolved = supplied.resolve(strict=True)
+                identity = resolved.stat(follow_symlinks=False)
+                if not stat.S_ISDIR(identity.st_mode):
+                    raise ValueError(
+                        "Native Resource root must be an existing directory"
+                    )
+                device, inode = identity.st_dev, identity.st_ino
+        except PermissionError as exc:
+            if root_kind != "skills":
+                raise ValueError("Native Resource root is unreadable") from exc
+            resolved, unavailable = supplied.absolute(), True
+        except OSError as exc:
+            raise ValueError(
+                "Native Resource root must be an existing directory without links"
+            ) from exc
+    if any(resolved.is_relative_to(denied) for denied in denied_roots):
+        raise ValueError("Native Skill root is outside Host authorization")
     scope_id = _NATIVE_SCOPE[source_class]
     root_identity_fingerprint = fingerprint_catalog_value(
         "loushang.native-resource-root-identity/v1",
         {
-            "device": identity.st_dev,
-            "inode": identity.st_ino,
+            "device": device,
+            "inode": inode,
             "resolvedPath": str(resolved),
+            "deniedRoots": [str(path) for path in denied_roots],
         },
     )
     policy_fingerprint = fingerprint_catalog_value(
@@ -211,8 +262,10 @@ def mint_native_resource_root_handle(
     object.__setattr__(handle, "root_kind", root_kind)
     object.__setattr__(handle, "root_policy_fingerprint", policy_fingerprint)
     object.__setattr__(handle, "_root", resolved)
-    object.__setattr__(handle, "_device", identity.st_dev)
-    object.__setattr__(handle, "_inode", identity.st_ino)
+    object.__setattr__(handle, "_device", device)
+    object.__setattr__(handle, "_inode", inode)
+    object.__setattr__(handle, "_unavailable", unavailable)
+    object.__setattr__(handle, "_denied_roots", tuple(denied_roots))
     return handle
 
 
@@ -249,6 +302,8 @@ class NativeResourceDiscoveryRequest:
     context_file_names: tuple[str, ...]
     budget: NativeResourceDiscoveryBudget
     request_fingerprint: str
+    skill_policy: SkillDiscoveryPolicy = field(default_factory=SkillDiscoveryPolicy)
+    selection_contract: bool = False
     deadline_monotonic_ns: int | None = field(
         default=None,
         repr=False,
@@ -284,6 +339,8 @@ class NativeResourceDiscoveryRequest:
             root_handle_ids=self.root_handle_ids,
             context_file_names=self.context_file_names,
             budget=self.budget,
+            skill_policy=self.skill_policy,
+            selection_contract=self.selection_contract,
         )
         if self.request_fingerprint != expected:
             raise ValueError("Native discovery request fingerprint is invalid")
@@ -308,8 +365,10 @@ def build_native_resource_discovery_request(
     budget: NativeResourceDiscoveryBudget | None = None,
     deadline_monotonic_ns: int | None = None,
     cancellation_probe: Callable[[], bool] | None = None,
+    skill_policy: SkillDiscoveryPolicy | None = None,
 ) -> NativeResourceDiscoveryRequest:
     effective_budget = budget or NativeResourceDiscoveryBudget()
+    effective_skill_policy = skill_policy or SkillDiscoveryPolicy()
     canonical_ids = tuple(sorted(set(root_handle_ids)))
     return NativeResourceDiscoveryRequest(
         product_id=product_id,
@@ -317,12 +376,16 @@ def build_native_resource_discovery_request(
         root_handle_ids=canonical_ids,
         context_file_names=tuple(context_file_names),
         budget=effective_budget,
+        skill_policy=effective_skill_policy,
+        selection_contract=skill_policy is not None,
         request_fingerprint=_discovery_request_fingerprint(
             product_id=product_id,
             source_generation_ref=source_generation_ref,
             root_handle_ids=canonical_ids,
             context_file_names=tuple(context_file_names),
             budget=effective_budget,
+            skill_policy=effective_skill_policy,
+            selection_contract=skill_policy is not None,
         ),
         deadline_monotonic_ns=deadline_monotonic_ns,
         cancellation_probe=cancellation_probe,
@@ -336,11 +399,15 @@ def _discovery_request_fingerprint(
     root_handle_ids: tuple[str, ...],
     context_file_names: tuple[str, ...],
     budget: NativeResourceDiscoveryBudget,
+    skill_policy: SkillDiscoveryPolicy,
+    selection_contract: bool = False,
 ) -> str:
     return fingerprint_catalog_value(
         "loushang.native-resource-discovery-request/v1",
         {
             "budget": budget.to_payload(),
+            "skillPolicy": skill_policy.to_payload(),
+            "selectionContract": selection_contract,
             "contextFileNames": list(context_file_names),
             "productId": product_id,
             "rootHandleIds": list(root_handle_ids),
@@ -354,6 +421,15 @@ class _DiscoveryControl:
     request: NativeResourceDiscoveryRequest
     entries: int = 0
     metadata_bytes: int = 0
+    skill_scan: bool = False
+    exhausted: bool = False
+    skill_control: _DiscoveryControl | None = None
+    coverage: list[SkillDiscoveryCoverage] = field(default_factory=list)
+    observed: dict[Path, tuple[int, int, int]] = field(default_factory=dict)
+    ignore_work: int = 0
+    diagnostic_owner: _DiscoveryControl | None = None
+    diagnostic_count: int = 0
+    diagnostics_suppressed: int = 0
 
     def check(self, *, depth: int | None = None) -> None:
         probe = self.request.cancellation_probe
@@ -380,14 +456,23 @@ class _DiscoveryControl:
                 reason="entry_count_exceeded",
             )
 
+    def consume_ignore_work(self, units: int = 1) -> None:
+        self.check()
+        self.ignore_work += units
+        if self.ignore_work > self.request.skill_policy.maximum_ignore_work:
+            raise NativeResourceSourceError(
+                code="resource_source_discovery_budget_exceeded",
+                reason="ignore_work_exceeded",
+            )
+
     def reserve_bytes(self, length: int) -> None:
         self.check()
-        if self.metadata_bytes + length > self.request.budget.maximum_metadata_bytes:
+        self.metadata_bytes += length
+        if self.metadata_bytes > self.request.budget.maximum_metadata_bytes:
             raise NativeResourceSourceError(
                 code="resource_source_discovery_budget_exceeded",
                 reason="metadata_bytes_exceeded",
             )
-        self.metadata_bytes += length
 
 
 @dataclass(frozen=True, slots=True)
@@ -395,6 +480,48 @@ class _CachedBody:
     candidate_fingerprint: str
     content_digest: str
     body: bytes
+
+
+def _retain_descriptor_diagnostics(
+    control: _DiscoveryControl, drafts: list[DiagnosticDraft]
+) -> tuple[DiagnosticDraft, ...]:
+    owner = control.diagnostic_owner or control
+    remaining = max(0, 128 - owner.diagnostic_count)
+    retained = tuple(drafts[:remaining])
+    owner.diagnostic_count += len(retained)
+    owner.diagnostics_suppressed += max(0, len(drafts) - len(retained))
+    return retained
+
+
+@dataclass(frozen=True, slots=True)
+class _IgnoreScope:
+    local: tuple[str, ...] = ()
+    parent: _IgnoreScope | None = None
+
+    def __iter__(self) -> Iterator[str]:
+        current: _IgnoreScope | None = self
+        while current is not None:
+            yield from current.local
+            current = current.parent
+
+
+class _BoundedDiagnostics(list[ResourceCatalogDiagnostic]):
+    def __init__(self, control: _DiscoveryControl) -> None:
+        super().__init__()
+        self.control = control.diagnostic_owner or control
+
+    def append(self, item: ResourceCatalogDiagnostic) -> None:
+        if item.code == "skill_discovery_coverage":
+            super().append(item)
+        elif self.control.diagnostic_count < 128:
+            self.control.diagnostic_count += 1
+            super().append(item)
+        else:
+            self.control.diagnostics_suppressed += 1
+
+    def extend(self, items) -> None:
+        for item in items:
+            self.append(item)
 
 
 class NativeFilesystemResourceSource:
@@ -417,9 +544,7 @@ class NativeFilesystemResourceSource:
         self._roots = {item.handle_id: item for item in root_handles}
         self._snapshot: ResourceSourceSnapshot | None = None
         self._body_cache: dict[str, _CachedBody] = {}
-        self._projection_bindings: tuple[
-            ResourceProjectionDescriptorBinding, ...
-        ] = ()
+        self._projection_bindings: tuple[ResourceProjectionDescriptorBinding, ...] = ()
         self._disposed = False
 
     @property
@@ -469,10 +594,74 @@ class NativeFilesystemResourceSource:
         diagnostics: list[ResourceCatalogDiagnostic] = []
         staged_bodies: dict[str, _CachedBody] = {}
         projection_bindings: list[ResourceProjectionDescriptorBinding] = []
-        for handle_id in request.root_handle_ids:
+        ordered_ids = sorted(
+            request.root_handle_ids,
+            key=lambda item: (
+                skill_rank(
+                    self._roots[item].source_class, self._roots[item].source_root_order
+                ),
+                item,
+            ),
+        )
+        equivalent_roots: dict[tuple[object, ...], str] = {}
+        for handle_id in ordered_ids:
             control.check()
             root = self._roots[handle_id]
-            root._verify_live_root()
+            if not (
+                root.root_kind == "skills"
+                and (
+                    root._unavailable
+                    or (
+                        control.skill_control is not None
+                        and control.skill_control.exhausted
+                    )
+                )
+            ):
+                root._verify_live_root()
+            alias_key = (
+                root._device,
+                root._inode,
+                root._root,
+                root.source_class,
+                root.source_root_order,
+                root.root_kind,
+                root._denied_roots,
+            )
+            if (
+                request.selection_contract
+                and root.root_kind == "skills"
+                and not root._unavailable
+            ):
+                primary = equivalent_roots.get(alias_key)
+                if primary is not None:
+                    original = next(
+                        item for item in control.coverage if item.root_id == primary
+                    )
+                    alias = replace(
+                        original,
+                        root_id=root.handle_id,
+                        entries=0,
+                        captured_bytes=0,
+                        observations=(),
+                        reason="equivalent_root_alias"
+                        if original.status == "complete_within_policy"
+                        else original.reason,
+                    )
+                    control.coverage.append(alias)
+                    diagnostics.append(
+                        ResourceCatalogDiagnostic(
+                            code="skill_discovery_coverage",
+                            reason=alias.status,
+                            details=(
+                                (
+                                    "coverage",
+                                    json.dumps(alias.to_payload(), sort_keys=True),
+                                ),
+                            ),
+                        )
+                    )
+                    continue
+                equivalent_roots[alias_key] = root.handle_id
             (
                 root_candidates,
                 root_diagnostics,
@@ -495,12 +684,23 @@ class NativeFilesystemResourceSource:
                     )
                 staged_bodies[locator] = body
 
+        if control.diagnostics_suppressed:
+            diagnostics.append(
+                ResourceCatalogDiagnostic(
+                    code="resource_discovery_diagnostics_suppressed",
+                    reason="diagnostic_limit",
+                    details=(("count", str(control.diagnostics_suppressed)),),
+                )
+            )
         try:
             snapshot = build_source_snapshot(
                 source_generation_ref=self._source_generation_ref,
                 discovery_request_fingerprint=request.request_fingerprint,
                 candidate_summaries=candidates,
                 diagnostics=diagnostics,
+                complete=all(
+                    item.status == "complete_within_policy" for item in control.coverage
+                ),
             )
         except (TypeError, ValueError) as exc:
             raise NativeResourceSourceError(
@@ -609,14 +809,27 @@ def _discover_root(
     list[ResourceProjectionDescriptorBinding],
 ]:
     discovered: list[tuple[str, NativeDescriptor, bytes | None, str]] = []
-    diagnostics: list[ResourceCatalogDiagnostic] = []
-    if root.root_kind in {"context", "combined"}:
+    diagnostics: list[ResourceCatalogDiagnostic] = _BoundedDiagnostics(control)
+    if (
+        root.root_kind in {"standard_without_skills", "combined_without_skills"}
+        and root.source_class == "project_local"
+        and root._root.name != ".loushang"
+        and (root._root / "skills").exists()
+    ):
+        diagnostics.append(_source_diagnostic(root, "legacy_project_skills_ignored"))
+    if root.root_kind in {"context", "combined", "combined_without_skills"}:
         _discover_contexts(root, request, control, discovered, diagnostics)
-    if root.root_kind in {"standard", "combined"}:
+    if root.root_kind in {
+        "standard",
+        "combined",
+        "standard_without_skills",
+        "combined_without_skills",
+    }:
         _discover_prompts(root, control, discovered, diagnostics)
-        _discover_skills(root, control, discovered, diagnostics)
         _discover_extensions(root, control, discovered, diagnostics)
         _discover_themes(root, control, discovered, diagnostics)
+    if root.root_kind in {"standard", "combined", "skills"}:
+        _discover_skills(root, control, discovered, diagnostics)
     diagnostics = [
         replace(item, source_id=source_generation_ref.source_id) for item in diagnostics
     ]
@@ -731,7 +944,9 @@ def _discover_prompts(
             diagnostics.extend(_draft_diagnostics(root, drafts))
             continue
         if drafts:
-            descriptor = replace(descriptor, diagnostics=tuple(drafts))
+            descriptor = replace(
+                descriptor, diagnostics=_retain_descriptor_diagnostics(control, drafts)
+            )
         discovered.append(("prompt", descriptor, body, relative))
 
 
@@ -741,20 +956,133 @@ def _discover_skills(
     discovered: list[tuple[str, NativeDescriptor, bytes | None, str]],
     diagnostics: list[ResourceCatalogDiagnostic],
 ) -> None:
-    skills_root = root._root / "skills"
-    if skills_root.is_symlink():
-        _raise_discovery("symlink_not_allowed")
-    if not _is_contained_directory(skills_root, root=root):
+    skills_root = root._root if root.root_kind == "skills" else root._root / "skills"
+    if not control.request.selection_contract:
+        # Frozen v2 path: strict whole-source discovery, shared legacy budgets.
+        if not _is_contained_directory(skills_root, root=root):
+            return
+        legacy_queue: deque[tuple[Path, int, _IgnoreScope]] = deque(
+            [(skills_root, 1, _IgnoreScope())]
+        )
+        while legacy_queue:
+            current, depth, patterns = legacy_queue.popleft()
+            children, inherited = _discover_skill_directory(
+                current,
+                skills_root=skills_root,
+                root=root,
+                control=control,
+                depth=depth,
+                ignore_patterns=patterns,
+                discovered=discovered,
+                diagnostics=diagnostics,
+            )
+            legacy_queue.extend((child, depth + 1, inherited) for child in children)
         return
-    _discover_skill_directory(
-        skills_root,
-        skills_root=skills_root,
-        root=root,
-        control=control,
-        depth=1,
-        ignore_patterns=(),
-        discovered=discovered,
-        diagnostics=diagnostics,
+    if control.skill_control is None:
+        policy = control.request.skill_policy
+        request = build_native_resource_discovery_request(
+            product_id=control.request.product_id,
+            source_generation_ref=control.request.source_generation_ref,
+            root_handle_ids=control.request.root_handle_ids,
+            context_file_names=control.request.context_file_names,
+            budget=NativeResourceDiscoveryBudget(
+                maximum_entries=min(
+                    policy.maximum_entries, control.request.budget.maximum_entries
+                ),
+                maximum_depth=32,
+                maximum_metadata_bytes=min(
+                    policy.maximum_bytes, control.request.budget.maximum_metadata_bytes
+                ),
+            ),
+            skill_policy=policy,
+            deadline_monotonic_ns=control.request.deadline_monotonic_ns,
+            cancellation_probe=control.request.cancellation_probe,
+        )
+        control.skill_control = _DiscoveryControl(
+            request, skill_scan=True, diagnostic_owner=control
+        )
+    skill = control.skill_control
+    initial_entries, initial_bytes = skill.entries, skill.metadata_bytes
+    offset = len(discovered)
+    status: Literal["complete_within_policy", "incomplete", "not_scanned"] = (
+        "complete_within_policy"
+    )
+    reason = ""
+    frontier: list[str] = []
+    pruned = 0
+    current = skills_root
+    queue: deque[tuple[Path, int, _IgnoreScope]] = deque(
+        [(skills_root, 0, _IgnoreScope())]
+    )
+    if skill.exhausted:
+        status, reason = "not_scanned", "aggregate_budget_exhausted"
+    else:
+        try:
+            if root._unavailable:
+                raise NativeResourceSourceError(
+                    code="resource_source_discovery_failed",
+                    reason="read_permission_denied",
+                )
+            while queue:
+                current, depth, patterns = queue.popleft()
+                children, inherited = _discover_skill_directory(
+                    current,
+                    skills_root=skills_root,
+                    root=root,
+                    control=skill,
+                    depth=depth,
+                    ignore_patterns=patterns,
+                    discovered=discovered,
+                    diagnostics=diagnostics,
+                )
+                if depth < skill.request.skill_policy.max_depth:
+                    queue.extend((child, depth + 1, inherited) for child in children)
+                else:
+                    pruned += len(children)
+                    frontier.extend(
+                        child.relative_to(skills_root).as_posix()
+                        for child in children[: max(0, 64 - len(frontier))]
+                    )
+        except NativeResourceSourceError as error:
+            recoverable_budget = (
+                error.code == "resource_source_discovery_budget_exceeded"
+                and error.reason
+                in {
+                    "entry_count_exceeded",
+                    "metadata_bytes_exceeded",
+                    "ignore_work_exceeded",
+                }
+            )
+            if not recoverable_budget and error.reason != "read_permission_denied":
+                raise
+            status, reason = "incomplete", error.reason
+            skill.exhausted = recoverable_budget
+            if len(frontier) < 64:
+                frontier.append(current.relative_to(skills_root).as_posix())
+    observations = tuple((item[1].name, item[3]) for item in discovered[offset:])
+    if status != "complete_within_policy":
+        del discovered[offset:]
+    coverage = SkillDiscoveryCoverage(
+        root.handle_id,
+        str(skills_root),
+        root.source_class,
+        root.source_root_order,
+        skill.request.skill_policy,
+        status,
+        reason,
+        skill.entries - initial_entries,
+        skill.metadata_bytes - initial_bytes,
+        pruned,
+        tuple(frontier),
+        observations if status != "complete_within_policy" else (),
+    )
+    control.coverage.append(coverage)
+    diagnostics.append(
+        ResourceCatalogDiagnostic(
+            code="skill_discovery_coverage",
+            reason=status,
+            details=(("coverage", json.dumps(coverage.to_payload(), sort_keys=True)),),
+        )
     )
 
 
@@ -765,28 +1093,33 @@ def _discover_skill_directory(
     root: NativeResourceRootHandle,
     control: _DiscoveryControl,
     depth: int,
-    ignore_patterns: tuple[str, ...],
+    ignore_patterns: _IgnoreScope,
     discovered: list[tuple[str, NativeDescriptor, bytes | None, str]],
     diagnostics: list[ResourceCatalogDiagnostic],
-) -> None:
+) -> tuple[list[Path], _IgnoreScope]:
     control.check(depth=depth)
     entries = _directory_entries(current, root=root, control=control, depth=depth)
+    local_patterns = _read_native_skill_ignore_patterns(
+        entries,
+        current=current,
+        skills_root=skills_root,
+        root=root,
+        control=control,
+        diagnostics=diagnostics,
+    )
     active_ignore_patterns = (
-        *ignore_patterns,
-        *_read_native_skill_ignore_patterns(
-            entries,
-            current=current,
-            skills_root=skills_root,
-            root=root,
-            control=control,
-            diagnostics=diagnostics,
-        ),
+        _IgnoreScope(local_patterns, ignore_patterns)
+        if local_patterns
+        else ignore_patterns
     )
     skill_file = next(
         (
             entry
             for entry in entries
-            if entry.name == "SKILL.md" and _is_regular_file(entry, root=root)
+            if entry.name == "SKILL.md"
+            and stat.S_ISREG(
+                _verified_skill_metadata(entry, root=root, control=control).st_mode
+            )
         ),
         None,
     )
@@ -796,7 +1129,7 @@ def _discover_skill_directory(
             content = body.decode("utf-8").strip()
         except UnicodeDecodeError:
             diagnostics.append(_source_diagnostic(root, "invalid_skill_encoding"))
-            return
+            return [], active_ignore_patterns
         descriptor, drafts = _skill_descriptor_from_text(
             parent_name=current.name,
             source_path=skill_file,
@@ -810,9 +1143,11 @@ def _discover_skill_directory(
         )
         if descriptor is None:
             diagnostics.extend(_draft_diagnostics(root, drafts))
-            return
+            return [], active_ignore_patterns
         if drafts:
-            descriptor = replace(descriptor, diagnostics=tuple(drafts))
+            descriptor = replace(
+                descriptor, diagnostics=_retain_descriptor_diagnostics(control, drafts)
+            )
         action_source = _capture_native_skill_actions(
             current,
             root=root,
@@ -832,15 +1167,17 @@ def _discover_skill_directory(
                 skill_file.relative_to(root._root).as_posix(),
             )
         )
-        return
+        return [], active_ignore_patterns
 
+    children: list[Path] = []
     for entry in entries:
-        if entry.is_file() and current == skills_root:
+        metadata = _verified_skill_metadata(entry, root=root, control=control)
+        if stat.S_ISREG(metadata.st_mode) and current == skills_root:
             if entry.name not in IGNORE_FILE_NAMES:
                 diagnostics.append(_source_diagnostic(root, "unsupported_skill_entry"))
             continue
         if (
-            not _is_contained_directory(entry, root=root)
+            not stat.S_ISDIR(metadata.st_mode)
             or entry.name.startswith(".")
             or entry.name == "node_modules"
         ):
@@ -849,18 +1186,11 @@ def _discover_skill_directory(
             entry,
             root_dir=skills_root,
             patterns=active_ignore_patterns,
+            work_probe=control.consume_ignore_work,
         ):
             continue
-        _discover_skill_directory(
-            entry,
-            skills_root=skills_root,
-            root=root,
-            control=control,
-            depth=depth + 1,
-            ignore_patterns=active_ignore_patterns,
-            discovered=discovered,
-            diagnostics=diagnostics,
-        )
+        children.append(entry)
+    return children, active_ignore_patterns
 
 
 def _capture_native_skill_actions(
@@ -871,13 +1201,16 @@ def _capture_native_skill_actions(
     diagnostics: list[ResourceCatalogDiagnostic],
 ) -> SkillActionSourceCapture | None:
     action_path = skill_root / "actions.json"
-    if not action_path.exists():
+    action_metadata = _verified_skill_metadata(
+        action_path, root=root, control=control, optional=True
+    )
+    if action_metadata is None:
         return None
-    if not _is_regular_file(action_path, root=root):
+    if not stat.S_ISREG(action_metadata.st_mode):
         diagnostics.append(_source_diagnostic(root, "invalid_skill_action_document"))
         return None
     try:
-        if action_path.stat(follow_symlinks=False).st_size > MAX_SKILL_ACTION_DOCUMENT_BYTES:
+        if action_metadata.st_size > MAX_SKILL_ACTION_DOCUMENT_BYTES:
             raise ValueError("action document too large")
         action_document = _stable_read(action_path, root=root, control=control)
         document = SkillActionDocumentCodec.decode_bytes(action_document)
@@ -887,12 +1220,19 @@ def _capture_native_skill_actions(
         revision_hasher.update(action_document)
         for declaration in document.actions:
             script_path = skill_root / declaration.relative_script
-            if (
-                not _is_regular_file(script_path, root=root)
-                or script_path.stat(follow_symlinks=False).st_size
-                > MAX_SKILL_ACTION_SCRIPT_BYTES
-            ):
-                raise ValueError("action script is unavailable or too large")
+            script_metadata = _verified_skill_metadata(
+                script_path, root=root, control=control
+            )
+            assert script_metadata is not None
+            if not stat.S_ISREG(script_metadata.st_mode):
+                _raise_discovery("observed_entry_type_changed")
+            if script_metadata.st_size > MAX_SKILL_ACTION_SCRIPT_BYTES:
+                raise ValueError("action script is too large")
+            control.observed[script_path] = (
+                script_metadata.st_dev,
+                script_metadata.st_ino,
+                stat.S_IFMT(script_metadata.st_mode),
+            )
             script = _stable_read(script_path, root=root, control=control)
             action = CapturedSkillAction(
                 declaration=declaration,
@@ -926,10 +1266,10 @@ def _read_native_skill_ignore_patterns(
     prefix = "" if relative_prefix == "." else relative_prefix
     patterns: list[str] = []
     for ignore_file in entries:
-        if ignore_file.name not in IGNORE_FILE_NAMES or not _is_regular_file(
-            ignore_file,
-            root=root,
-        ):
+        if ignore_file.name not in IGNORE_FILE_NAMES:
+            continue
+        metadata = _verified_skill_metadata(ignore_file, root=root, control=control)
+        if not stat.S_ISREG(metadata.st_mode):
             continue
         body = _stable_read(ignore_file, root=root, control=control)
         try:
@@ -940,6 +1280,7 @@ def _read_native_skill_ignore_patterns(
             )
             continue
         for raw_line in lines:
+            control.consume_ignore_work(max(1, len(raw_line)))
             pattern = normalize_skill_ignore_pattern(raw_line, prefix=prefix)
             if pattern is not None:
                 patterns.append(pattern)
@@ -1061,9 +1402,13 @@ def _directory_entries(
     control.check(depth=depth)
     if directory.is_symlink():
         _raise_discovery("symlink_not_allowed")
-    if not _is_contained_directory(directory, root=root):
+    if not _is_contained_directory(
+        directory, root=root, expected_present=control.skill_scan
+    ):
         return ()
     root._verify_live_root()
+    if directory in control.observed:
+        _verified_skill_metadata(directory, root=root, control=control)
     try:
         resolved = directory.resolve(strict=True)
         resolved.relative_to(root._root)
@@ -1071,12 +1416,30 @@ def _directory_entries(
             _raise_discovery("symlink_not_allowed")
         before = directory.stat(follow_symlinks=False)
         with os.scandir(directory) as iterator:
-            entries = sorted(iterator, key=lambda item: item.name)
+            entries = []
+            for entry in iterator:
+                control.consume_entry(depth=depth)
+                if any(
+                    Path(entry.path).is_relative_to(denied)
+                    for denied in root._denied_roots
+                ):
+                    continue
+                if control.skill_scan:
+                    metadata = entry.stat(follow_symlinks=False)
+                    control.observed[Path(entry.path)] = (
+                        metadata.st_dev,
+                        metadata.st_ino,
+                        stat.S_IFMT(metadata.st_mode),
+                    )
+                entries.append(entry)
+            entries.sort(key=lambda item: item.name)
         after = directory.stat(follow_symlinks=False)
     except OSError as exc:
         raise NativeResourceSourceError(
             code="resource_source_discovery_failed",
-            reason="directory_scan_failed",
+            reason="read_permission_denied"
+            if isinstance(exc, PermissionError)
+            else "directory_scan_failed",
         ) from exc
     except ValueError:
         _raise_discovery("locator_escape")
@@ -1089,7 +1452,6 @@ def _directory_entries(
         _raise_discovery("directory_changed_during_discovery")
     paths: list[Path] = []
     for entry in entries:
-        control.consume_entry(depth=depth)
         if entry.is_symlink():
             _raise_discovery("symlink_not_allowed")
         paths.append(Path(entry.path))
@@ -1102,6 +1464,8 @@ def _stable_read(
     root: NativeResourceRootHandle,
     control: _DiscoveryControl,
 ) -> bytes:
+    if any(path.is_relative_to(denied) for denied in root._denied_roots):
+        _raise_discovery("skill_path_authorization_denied")
     try:
         relative = path.relative_to(root._root)
     except ValueError as exc:
@@ -1109,9 +1473,7 @@ def _stable_read(
             code="resource_source_discovery_failed",
             reason="locator_escape",
         ) from exc
-    remaining = (
-        control.request.budget.maximum_metadata_bytes - control.metadata_bytes
-    )
+    remaining = control.request.budget.maximum_metadata_bytes - control.metadata_bytes
     if remaining < 1:
         raise NativeResourceSourceError(
             code="resource_source_discovery_budget_exceeded",
@@ -1124,6 +1486,11 @@ def _stable_read(
             relative.as_posix(),
             max_bytes=remaining,
             read_probe=control.check,
+            expected_file_identity=control.observed[path][:2]
+            if path in control.observed
+            else None,
+            expected_root_identity=(root._device, root._inode),
+            read_charge=control.reserve_bytes,
         )
     except ContainedFileCaptureError as exc:
         if exc.code == "contained_file_too_large":
@@ -1133,34 +1500,105 @@ def _stable_read(
             ) from exc
         raise NativeResourceSourceError(
             code="resource_source_discovery_failed",
-            reason="stable_read_failed",
+            reason="read_permission_denied"
+            if exc.code == "contained_file_permission_denied"
+            else exc.code,
         ) from exc
     except (OSError, ValueError) as exc:
         raise NativeResourceSourceError(
             code="resource_source_discovery_failed",
             reason="stable_read_failed",
         ) from exc
-    control.reserve_bytes(len(captured.body))
     root._verify_live_root()
     return captured.body
 
 
-def _is_regular_file(path: Path, *, root: NativeResourceRootHandle) -> bool:
-    try:
-        path.relative_to(root._root)
-        value = path.stat(follow_symlinks=False)
-    except (OSError, ValueError):
-        return False
-    return stat.S_ISREG(value.st_mode)
+@overload
+def _verified_skill_metadata(
+    path: Path,
+    *,
+    root: NativeResourceRootHandle,
+    control: _DiscoveryControl,
+    optional: Literal[False] = False,
+) -> os.stat_result: ...
 
 
-def _is_contained_directory(path: Path, *, root: NativeResourceRootHandle) -> bool:
+@overload
+def _verified_skill_metadata(
+    path: Path,
+    *,
+    root: NativeResourceRootHandle,
+    control: _DiscoveryControl,
+    optional: Literal[True],
+) -> os.stat_result | None: ...
+
+
+def _verified_skill_metadata(
+    path: Path,
+    *,
+    root: NativeResourceRootHandle,
+    control: _DiscoveryControl,
+    optional: bool = False,
+) -> os.stat_result | None:
+    if any(path.is_relative_to(denied) for denied in root._denied_roots):
+        _raise_discovery("skill_path_authorization_denied")
+    observed = control.observed.get(path)
+    metadata = _probe_metadata(
+        path, root=root, expected_present=observed is not None or not optional
+    )
+    if metadata is None:
+        return None
+    if (
+        observed is not None
+        and (metadata.st_dev, metadata.st_ino, stat.S_IFMT(metadata.st_mode))
+        != observed
+    ):
+        _raise_discovery("observed_entry_identity_changed")
+    return metadata
+
+
+def _probe_metadata(
+    path: Path, *, root: NativeResourceRootHandle, expected_present: bool = False
+) -> os.stat_result | None:
     try:
         path.relative_to(root._root)
+    except ValueError:
+        _raise_discovery("locator_escape")
+    try:
         value = path.stat(follow_symlinks=False)
-    except (OSError, ValueError):
-        return False
-    return stat.S_ISDIR(value.st_mode)
+    except FileNotFoundError:
+        if expected_present:
+            _raise_discovery("observed_entry_disappeared")
+        return None
+    except PermissionError as exc:
+        raise NativeResourceSourceError(
+            code="resource_source_discovery_failed", reason="read_permission_denied"
+        ) from exc
+    except OSError as exc:
+        raise NativeResourceSourceError(
+            code="resource_source_discovery_failed", reason="metadata_probe_failed"
+        ) from exc
+    if stat.S_ISLNK(value.st_mode):
+        _raise_discovery("symlink_not_allowed")
+    return value
+
+
+def _is_regular_file(
+    path: Path, *, root: NativeResourceRootHandle, expected_present: bool = False
+) -> bool:
+    value = _probe_metadata(path, root=root, expected_present=expected_present)
+    if value is not None and expected_present and not stat.S_ISREG(value.st_mode):
+        _raise_discovery("observed_entry_type_changed")
+    return value is not None and stat.S_ISREG(value.st_mode)
+
+
+def _is_contained_directory(
+    path: Path, *, root: NativeResourceRootHandle, expected_present: bool = False
+) -> bool:
+    value = _probe_metadata(path, root=root, expected_present=expected_present)
+    if value is not None and expected_present and not stat.S_ISDIR(value.st_mode):
+        _raise_discovery("observed_entry_type_changed")
+    return value is not None and stat.S_ISDIR(value.st_mode)
 
 
 def _build_native_candidate(

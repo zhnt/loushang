@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Generic, TypeVar
 from urllib.parse import quote
 
+from loushang.foundation.graph import strongly_connected_components
 from loushang.harness.diagnostics.types import DiagnosticDraft
 from loushang.harness.extensions.registry import source_info_from_extension
 from loushang.harness.extensions.routing_types import (
@@ -542,17 +543,18 @@ def _order_routes(
                 component_edges[source_component].add(target_component)
                 indegrees[target_component] += 1
 
-    cyclic_components = sorted(
-        (
-            tuple(
-                sorted(
-                    (route_by_id[route_id] for route_id in component),
-                    key=_route_order_key,
-                )
+    component_routes = {
+        index: tuple(
+            sorted(
+                (route_by_id[route_id] for route_id in component),
+                key=_route_order_key,
             )
-            for component in components
-            if len(component) > 1
-        ),
+        )
+        for index, component in enumerate(components)
+    }
+
+    cyclic_components = sorted(
+        (group for group in component_routes.values() if len(group) > 1),
         key=lambda cycle_routes: _route_order_key(cycle_routes[0]),
     )
     for cycle_routes in cyclic_components:
@@ -565,15 +567,6 @@ def _order_routes(
             )
         )
 
-    component_routes = {
-        index: tuple(
-            sorted(
-                (route_by_id[route_id] for route_id in component),
-                key=_route_order_key,
-            )
-        )
-        for index, component in enumerate(components)
-    }
     ready = [
         (_route_order_key(component_routes[index][0]), index)
         for index, indegree in indegrees.items()
@@ -612,58 +605,7 @@ def _strongly_connected_components(
         route_id: tuple(sorted(edges[route_id], key=registration_indexes.__getitem__))
         for route_id in route_ids
     }
-    visited: set[str] = set()
-    finish_order: list[str] = []
-    for start_id in route_ids:
-        if start_id in visited:
-            continue
-        visited.add(start_id)
-        stack: list[tuple[str, int]] = [(start_id, 0)]
-        while stack:
-            route_id, target_index = stack[-1]
-            targets = adjacency[route_id]
-            if target_index >= len(targets):
-                stack.pop()
-                finish_order.append(route_id)
-                continue
-            target_id = targets[target_index]
-            stack[-1] = (route_id, target_index + 1)
-            if target_id in visited:
-                continue
-            visited.add(target_id)
-            stack.append((target_id, 0))
-
-    reverse_edges: dict[str, list[str]] = {route_id: [] for route_id in route_ids}
-    for source_id, target_ids in adjacency.items():
-        for target_id in target_ids:
-            reverse_edges[target_id].append(source_id)
-    for source_ids in reverse_edges.values():
-        source_ids.sort(key=registration_indexes.__getitem__)
-
-    components: list[tuple[str, ...]] = []
-    assigned: set[str] = set()
-    for start_id in reversed(finish_order):
-        if start_id in assigned:
-            continue
-        assigned.add(start_id)
-        component: list[str] = []
-        stack = [(start_id, 0)]
-        while stack:
-            route_id, source_index = stack[-1]
-            if source_index == 0:
-                component.append(route_id)
-            sources = reverse_edges[route_id]
-            if source_index >= len(sources):
-                stack.pop()
-                continue
-            source_id = sources[source_index]
-            stack[-1] = (route_id, source_index + 1)
-            if source_id in assigned:
-                continue
-            assigned.add(source_id)
-            stack.append((source_id, 0))
-        components.append(tuple(component))
-    return tuple(components)
+    return strongly_connected_components(route_ids, adjacency)
 
 
 def _resolve_reference(

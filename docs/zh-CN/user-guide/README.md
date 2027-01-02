@@ -91,6 +91,44 @@ Transcript，并升级回新版本后再继续。
 
 在交互界面中，内置 slash commands 包括 `/session`、`/resume`、`/fork`、`/clone`、`/branch`、`/tree`、`/tools`、`/extensions`、`/export`、`/compact`、`/reload` 和 `/quit`。`/fork` 把当前 chat 复制为一个新会话，`/clone` 是兼容别名，`/branch` 则打开 prompt 选择器，从较早的用户消息创建分支。
 
+在本地 Coding 终端里，`/reload` 刷新当前会话的扩展和资源。
+更新插件后，等当前任务结束并清空待处理输入，再输入 `/reload session`。
+它会关闭当前运行时，在同一工作区重新打开已保存的对话，保留对话 ID、历史和当前分支，
+按现有策略重新选择已启用的插件。再次调用技能即可使用新版本。只存在于内存中的偏好可能会重置。
+
+该操作要求运行时持有本地对话的写入权。未保存的对话不支持重载。若关闭后重载失败，
+终端会结束，使用 `loushang --resume <session-id-or-path>` 恢复原对话。
+
+日常使用无需选择组合。在当前 Coding 会话输入 `/plugins`，上下键移动，回车查看详情，
+空格请求激活，Esc 退出。GUI 会显示命令供确认。也可直接输入 `/plugins activate lsp`
+或 `/plugins activate arch`。普通文本终端使用命令。激活只把工具加入当前会话，
+不会执行工具、启动语言服务器或改变工作区启用状态和权限。已激活项不会被关闭。
+
+标准组合可按需使用 LSP。若 Arch 显示未包含，要使用它可新建架构会话。
+在本地使用 `loushang --composition-set coding-architecture`，在 lmux 使用
+`/new-with cwd coding-architecture Work`，在 GUI 新建时展开高级选项选择架构。
+已禁用或受限的能力仍不可用。用 `/plugins status` 查看状态，本地同时保留工作区诊断。
+
+用 `/plugins list` 对照工作区和当前会话选中的插件。查看单个插件可输入
+`/plugins info reviewpack`。例如，`Workspace 2 · Session 1 · Update pending`
+表示工作区已选中 v2，当前会话仍保留 v1。即使版本号相同，重新构建的包也可能不同。
+`Unknown` 表示现有信息不足。查看版本不会激活延迟加载的插件，也不会授予执行权限。
+
+在全屏模式输入 `/plugins manage`，键入关键词筛选，用上下键和回车查看插件、选择操作。
+左方向键返回列表，Esc 关闭。选中操作后，命令会填入输入框，安装或更新时还需补充本地
+Wheel 路径。检查后提交才会执行。重新打开菜单即可刷新。纯文本模式会列出版本和可用命令。
+
+用 `/plugins doctor` 查看工作区概况，或用 `/plugins doctor reviewpack` 聚焦单个插件，
+检查未完成的操作、待清理项和缺失的信息。doctor 和 info 会尽可能列出会话持有的声明。
+已声明的技能仍可能无法使用。这两条命令都不会查询调用历史。
+
+安装或更新前，可先输入 `/plugins inspect ./reviewpack-2-py3-none-any.whl`。
+路径含空格时请加引号。只读预检支持不含发行依赖和额外依赖选项的本地 Skill、Prompt 数据包。
+它将候选包与当前会话的声明对比，提示已观察到的同名资源。预检无法确认来源是否可信、
+工作区是否兼容或是否允许安装。安装时会重新校验文件。全屏管理菜单也能填入诊断和预检命令。
+
+长命令运行时，可以用 `/jobs` 查看当前会话的命令 ID、来源、状态、耗时、期限和最近输出。用 `/jobs output ID [cursor]` 查看有限的输出尾部，`/jobs stop ID` 只停止指定命令。显示 `stopping` 表示已收到请求，请再用 `/jobs` 确认最终状态。安静的命令可能仍在计算。托管模式需要服务端支持命令控制，重连后请先查看原命令，避免重复执行。
+
 ## 工具
 
 工具把可执行能力暴露给 agent。Coding 产品包含内置工具面，并支持启用、禁用和收窄工具范围：
@@ -219,7 +257,18 @@ trust 机制完成前，不能从仓库配置引入新的可执行文件或环�
 
 ## 包与插件
 
-包与插件可以提供可复用的 coding 资产。常见生命周期命令：
+创建 Skill 项目后，先编辑 `reviewpack/skills/review/SKILL.md`，再执行第二条命令。
+
+```sh
+loushang-plugin init ./reviewpack --template skill --resource-name review
+loushang-plugin check ./reviewpack --output-dir ./dist
+```
+
+创建 Prompt 时改用 `--template prompt`，编辑新项目中的 `prompts/review.md`。
+在 POSIX 系统上，`check` 构建一次并校验 Wheel，再用临时离线 Coding 工作区确认
+资源已选中且内容已进入准备好的模型输入。不会安装到当前工作区。省略
+`--output-dir` 时只做临时构建。导出不会覆盖已有文件。
+加上 `--json` 可查看各阶段结果和修复提示。
 
 文档型 Skill/Prompt Wheel 可用 `loushang-plugin init-coding-skill ./reviewpack --resource-name review`（Prompt 用 `init-coding-prompt`）创建源码；返回的 `buildCommand` 构建 Wheel，`smokeCommand` 在一次性离线 POSIX Product 工作区执行安装、选择和模型输入消费验证。结果分别报告三个阶段，不会安装到当前工作区。各类型和入口的开放状态见 [插件支持矩阵](../../internals/architecture/harness/plugin/plugin-support-matrix.md)。
 
@@ -367,6 +416,26 @@ loushang --list-skills
 ```
 
 `--method` 支持非交互的 prompt/print/json 路径。在 method step UI 与 work-event projection 路径就绪前，TUI 和 RPC mode 会继续拒绝 `--method`。
+
+技能默认放在项目的 `.agents/skills/<名称>/SKILL.md` 或 `.loushang/skills/<名称>/SKILL.md`。跨项目共享使用 `~/.agents/skills/`；Loushang 专属的用户技能使用 `$LOUSHANG_HOME/skills/`，缺省为 `~/.loushang/skills/`。共享目录只引入技能。
+
+项目搜索从当前目录向上，到最近的 Git 根或 Host 授权边界停止；没有 Git 或显式边界时只搜索当前目录。同层双根同名会报告冲突，较近项目层优先于较远层。祖先技能目录不会引入祖先配置。
+
+Harness 缺省扫描六层，技能根自身为第零层；第六层可发现，第七层会剪枝。找到 `SKILL.md` 后不再深入其 references/scripts。可在当前工作区的 `.loushang/settings.json` 或用户配置中显式设置：
+
+```json
+{"skills": {"discovery": {"max_depth": 6}}}
+```
+
+`max_depth` 接受 0–32 的整数；未设置或 `null` 继承已有配置，最终使用 Harness 默认。SDK 可通过 `SkillDiscoveryPolicy` 显式覆盖。预算耗尽时首次启动会省略不可用技能并给出诊断；refresh 不完整则保留旧代。
+
+```bash
+loushang --list-skills --list-skills-format report-json
+```
+
+`report-json` 返回 `{skills, discovery, diagnostics}`，可检查深度剪枝、未扫描根和抑制原因。旧 TSV/JSON 格式仍保留原字段与绝对路径。
+
+项目顶层的 `skills/` 不再自动发现。请仅移动准备使用的技能，例如先确认目标不存在，再执行 `mkdir -p .agents/skills` 和 `mv skills/review .agents/skills/`；工具不会自动迁移。用 `/skill:review` 调用；找不到、冲突或不可用时会本地拒绝，不发送给模型。
 
 ## Work Logs
 

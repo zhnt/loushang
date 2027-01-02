@@ -57,6 +57,21 @@ Use `uv run python ...` instead of bare `python ...`, and `uv pip ...` instead o
 ## Coding Style & Naming Conventions
 Target Python 3.11+ and use 4-space indentation. Follow existing naming patterns: modules and files in `snake_case`, classes in `PascalCase`, functions and variables in `snake_case`, constants in `UPPER_SNAKE_CASE`. Keep examples readable and user-facing: prefer the public `loushang.ai` API over internal provider wiring unless a file is explicitly labeled advanced.
 
+## Cross-platform APIs
+
+- Use portable APIs in shared code. Do not use platform-specific APIs such as
+  `os.getuid()`, `os.geteuid()` or `os.killpg()` on a path reachable from an
+  unsupported platform.
+- When a platform-specific API is necessary, branch on the supported platform
+  and check API availability where it varies. Guard the import or attribute
+  lookup as well as the call, including indirect calls through constructors
+  and startup checks. Use the platform's native alternative when supported,
+  or return an explicit unsupported-platform result. Preserve security and
+  ownership checks on each supported platform.
+- When changing such a path, verify that an unsupported platform can import
+  and reach the guarded entry point without accessing the unavailable API.
+  A regression test can simulate the platform and the missing API.
+
 ## Testing Guidelines
 Tests use `pytest` with `--import-mode=importlib` and `src` on `PYTHONPATH`. Name files `test_*.py` and keep test scope narrow and behavior-focused. Add or update tests when changing provider behavior, model resolution, auth handling, or public examples. Run targeted tests first, then broader suites if the change crosses subsystem boundaries.
 
@@ -71,6 +86,9 @@ of truth for this local execution rule.
 ## Commit & Pull Request Guidelines
 Recent history uses short summaries and occasional conventional prefixes such as `test(integration): ...`. Prefer concise, imperative commit messages; use `type(scope): summary` when helpful. PRs should explain the user-visible change, list validation performed, and call out config or API contract changes. Link related issues or design docs when relevant.
 
+Authorized remote pushes and PR operations may proceed at any time; there are no
+remote publication quiet hours.
+
 Use `make plan-checks` to inspect the change scope and `make check-changed` to run
 the applicable local checks. When the plan selects AI, run `make check-ai` (also
 included by `check-changed`) and fix/report failures before committing or pushing.
@@ -81,6 +99,14 @@ checks. Do not repeat passing suites without relevant changes or unresolved
 failures. For changes to CI selection itself, run the focused `tests/ci` suite
 and Actions syntax validation locally; the PR provides full remote validation.
 See `docs/internals/testing/change-aware-quality-gates.md` for the shared rules.
+
+Before opening a PR, run the applicable CI checks locally against the intended
+PR base and the full candidate diff. Use `make plan-checks` and
+`make check-changed` with the correct base, or pass `--base <ref>` to
+`scripts/ci/check_changed.py` for an explicit base. Wait for the applicable
+local checks to pass before opening the PR. If a check fails, fix the failure
+and rerun the affected checks. Keep checks that require a different platform or
+GitHub Actions in remote CI, and record which checks ran locally in the PR.
 
 Do not add or expand a PR gate without explicit approval from the authorized
 approver. This includes adding a required check, workflow, job, test route,
@@ -113,3 +139,17 @@ or task instruction reserves the decision for the user, or the decision needs
 authorization beyond the existing task. Cite that requirement when asking.
 Resolve material technical findings and record the actual accepting role and
 reviewed scope; never manufacture a user acceptance statement.
+
+## Architecture Work
+
+For architecture work, start with the [architecture catalog](docs/internals/architecture/README.md),
+the [review and evolution rules](docs/internals/architecture/governance-profile.md#design-review-and-evolution)
+and the affected scope index. Check source and tests separately from accepted
+design. Identify the owner, callers and any rules or diagrams the change displaces.
+
+For each architecture or detailed design and each semantic revision, obtain
+three independent reviews of the same immutable version as specified in the
+profile. Close blockers and record acceptance before dependent implementation.
+Update the effective reading path at acceptance. After implementation, verify
+the affected contracts, reconcile Current and gaps, and report remaining
+uncertainty. Preserve prior review evidence and keep delivery notes separate.

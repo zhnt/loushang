@@ -10,6 +10,7 @@ from hashlib import sha256
 from pathlib import Path
 from typing import Literal, TypeAlias, cast
 
+from loushang.foundation.json import _unique_json_object_hook
 from loushang.harness.journal import (
     DURABLE_LOCKED_JOURNAL,
     SORTED_UNICODE_JSONL_FORMAT,
@@ -23,9 +24,16 @@ from loushang.harness.journal import (
     journal_file_read_lock,
     load_jsonl,
 )
+from loushang.harness.journal._lookup import session_records_for
 from loushang.harness.resources.packages.plugin_lifecycle.commit_records import (
     CommittedPackageSetRefV1,
     DependencyClosureLockV2,
+)
+from loushang.harness.resources.packages.plugin_lifecycle.records import (
+    _versioned_dict as _exact_dict,
+)
+from loushang.harness.resources.packages.plugin_lifecycle.records import (
+    _wire_int as _wire_int,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
@@ -156,9 +164,7 @@ class PackageCommittedSetGcTombstoneV1:
     set_id: str
     root_ref_id: str
     tombstone_id: str
-    record_kind: Literal["committed_set_gc_tombstone"] = (
-        "committed_set_gc_tombstone"
-    )
+    record_kind: Literal["committed_set_gc_tombstone"] = "committed_set_gc_tombstone"
     record_version: int = 2
 
     def __post_init__(self) -> None:
@@ -209,13 +215,19 @@ class PackageCommittedSetGcTombstoneV1:
         document = _exact_dict(
             value,
             fields={
-                "journalRevision", "recordKind", "recordVersion", "rootRefId",
-                "setId", "tombstoneId",
+                "journalRevision",
+                "recordKind",
+                "recordVersion",
+                "rootRefId",
+                "setId",
+                "tombstoneId",
             },
             name="Committed-set GC tombstone",
         )
         return cls(
-            journal_revision=_wire_int(document["journalRevision"], name="journal revision"),
+            journal_revision=_wire_int(
+                document["journalRevision"], name="journal revision"
+            ),
             set_id=_wire_string(document["setId"], name="committed set id"),
             root_ref_id=_wire_string(document["rootRefId"], name="root ref id"),
             tombstone_id=_wire_string(document["tombstoneId"], name="tombstone id"),
@@ -233,7 +245,10 @@ CommittedSetJournalEvent: TypeAlias = (
 
 def _decode_event(value: object) -> CommittedSetJournalEvent:
     try:
-        if type(value) is dict and value.get("recordKind") == "committed_set_gc_tombstone":
+        if (
+            type(value) is dict
+            and value.get("recordKind") == "committed_set_gc_tombstone"
+        ):
             return PackageCommittedSetGcTombstoneV1.from_dict(value)
         return PackageCommittedSetRecordV1.from_dict(value)
     except (TypeError, ValueError) as exc:
@@ -343,19 +358,23 @@ class PackageCommittedSetJournal:
                     "GC committed set is unknown",
                     code="package_committed_set_gc_unknown",
                 )
-            if sum(
-                isinstance(item, PackageCommittedSetRecordV1)
-                and item.committed_set.root_ref.ref_id
-                == record.committed_set.root_ref.ref_id
-                for item in events
-            ) != 1:
+            if (
+                sum(
+                    isinstance(item, PackageCommittedSetRecordV1)
+                    and item.committed_set.root_ref.ref_id
+                    == record.committed_set.root_ref.ref_id
+                    for item in events
+                )
+                != 1
+            ):
                 raise self._error(
                     "GC committed root ref is aliased",
                     code="package_committed_set_gc_aliased",
                 )
             existing = next(
                 (
-                    item for item in events
+                    item
+                    for item in events
                     if isinstance(item, PackageCommittedSetGcTombstoneV1)
                     and item.set_id == record.committed_set.set_id
                 ),
@@ -384,14 +403,42 @@ class PackageCommittedSetJournal:
     def current(self, operation_id: str) -> PackageCommittedSetRecordV1 | None:
         _require_safe_id(operation_id, name="Package operation identity")
         with self._exclusive():
-            return next(
-                (
-                    record
-                    for record in self._load_unlocked()
-                    if record.operation_id == operation_id
-                ),
-                None,
-            )
+            return _operation_record(self._load_events_unlocked(), operation_id)
+
+    def current_with_tombstone(
+        self,
+        operation_id: str,
+        *,
+        root_ref_id: str | None = None,
+        read_only: bool = False,
+        session: bool = False,
+    ) -> tuple[PackageCommittedSetRecordV1 | None, bool]:
+        """Observe one committed set and root GC status from the same journal history."""
+        _require_safe_id(operation_id, name="Package operation identity")
+        if read_only:
+            events = self.read_events()
+        elif session and root_ref_id is not None:
+            with self._exclusive():
+                events = session_records_for(
+                    self._path, "committed-sets", (operation_id, root_ref_id),
+                    _EVENT_CODEC, self._load_events_unlocked,
+                    lambda item: (
+                        item.operation_id == operation_id
+                        if isinstance(item, PackageCommittedSetRecordV1)
+                        else item.root_ref_id == root_ref_id
+                    ),
+                )
+        else:
+            with self._exclusive():
+                events = self._load_events_unlocked()
+        record = _operation_record(events, operation_id)
+        if record is None:
+            return None, False
+        if root_ref_id is None:
+            root_ref_id = record.committed_set.root_ref.ref_id
+        if type(root_ref_id) is not str or _SHA256.fullmatch(root_ref_id) is None:
+            raise ValueError("Exact Package root ref is required")
+        return record, _tombstoned(events, root_ref_id)
 
     def records(self) -> tuple[PackageCommittedSetRecordV1, ...]:
         with self._exclusive():
@@ -470,30 +517,40 @@ def _validate_records(records: tuple[PackageCommittedSetRecordV1, ...]) -> None:
 
 def _validate_events(events: tuple[CommittedSetJournalEvent, ...]) -> None:
     records: list[PackageCommittedSetRecordV1] = []
+    unique_sets_by_root: dict[str, str | None] = {}
     retired_refs: set[str] = set()
     for journal_revision, event in enumerate(events, start=1):
         if isinstance(event, PackageCommittedSetRecordV1):
-            if event.committed_set.root_ref.ref_id in retired_refs:
+            committed = event.committed_set
+            root_ref_id = committed.root_ref.ref_id
+            if root_ref_id in retired_refs:
                 raise ValueError("Committed Package root ref was republished after GC")
+            # A second set for the same root makes its GC proof ambiguous.
+            unique_sets_by_root[root_ref_id] = (
+                None if root_ref_id in unique_sets_by_root else committed.set_id
+            )
             records.append(event)
             continue
-        matching = [
-            item for item in records
-            if item.committed_set.set_id == event.set_id
-            and item.committed_set.root_ref.ref_id == event.root_ref_id
-        ]
         if (
             event.journal_revision != journal_revision
-            or len(matching) != 1
+            or unique_sets_by_root.get(event.root_ref_id) != event.set_id
             or event.root_ref_id in retired_refs
-            or sum(
-                item.committed_set.root_ref.ref_id == event.root_ref_id
-                for item in records
-            ) != 1
         ):
             raise ValueError("Committed-set GC tombstone lacks one exact root")
         retired_refs.add(event.root_ref_id)
     _validate_records(tuple(records))
+
+
+def _operation_record(
+    events: tuple[CommittedSetJournalEvent, ...], operation_id: str,
+) -> PackageCommittedSetRecordV1 | None:
+    return next(
+        (
+            event for event in events
+            if isinstance(event, PackageCommittedSetRecordV1) and event.operation_id == operation_id
+        ),
+        None,
+    )
 
 
 def _tombstoned(events: tuple[CommittedSetJournalEvent, ...], root_ref_id: str) -> bool:
@@ -518,18 +575,6 @@ def _require_positive(value: int, *, name: str) -> None:
         raise ValueError(f"{name} must be positive")
 
 
-def _exact_dict(value: object, *, fields: set[str], name: str) -> dict[str, object]:
-    if not isinstance(value, dict) or set(value) != fields:
-        raise ValueError(f"{name} does not match its versioned schema")
-    return value
-
-
-def _wire_int(value: object, *, name: str) -> int:
-    if not isinstance(value, int) or isinstance(value, bool):
-        raise TypeError(f"{name} must be an integer")
-    return value
-
-
 def _wire_string(value: object, *, name: str) -> str:
     if type(value) is not str or not value:
         raise TypeError(f"{name} must be a non-empty string")
@@ -542,13 +587,9 @@ def _assert_no_duplicate_json_keys(path: Path) -> None:
             json.loads(line, object_pairs_hook=_unique_json_object)
 
 
-def _unique_json_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
-    document: dict[str, object] = {}
-    for key, value in pairs:
-        if key in document:
-            raise ValueError("Package committed set has duplicate JSON keys")
-        document[key] = value
-    return document
+_unique_json_object = _unique_json_object_hook(
+    lambda: "Package committed set has duplicate JSON keys",
+)
 
 
 __all__ = [

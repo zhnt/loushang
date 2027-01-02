@@ -19,15 +19,15 @@ from loushang.harness.resources.plugins.manifest import (
     PluginManifestError,
     PluginManifestParser,
 )
+from loushang.harness.worker.contracts import WorkerOperationError
+from loushang.plugin.protocol.declarations import matches_reservation
 
 _MAX_FILES = 64
 _MAX_TOTAL_BYTES = 16 * 1024 * 1024
 
 
-class WorkerPackageCandidateError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class WorkerPackageCandidateError(WorkerOperationError):
+    pass
 
 
 @dataclass(frozen=True, slots=True)
@@ -112,14 +112,7 @@ def verify_worker_package_candidate(
         raise WorkerPackageCandidateError("worker_candidate_declaration_invalid")
     declaration = document.declarations[0]
     if (
-        declaration.plugin_id != manifest.name
-        or declaration.contribution_id != reservation.contribution_id
-        or declaration.kind != reservation.kind
-        or declaration.owner != reservation.owner
-        or declaration.reservation_fingerprint != reservation.fingerprint
-        or declaration.source_descriptor_fingerprint
-        != reservation.source_descriptor_fingerprint
-        or declaration.source_kind != "document"
+        not matches_reservation(declaration, manifest.name, reservation)
         or declaration.contribution_execution_model != "local_worker"
         or declaration.worker_configuration != configuration
     ):

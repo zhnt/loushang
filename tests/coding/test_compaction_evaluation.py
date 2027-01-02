@@ -3,12 +3,8 @@ from __future__ import annotations
 import pytest
 
 from loushang.ai.types import AssistantMessage, TextPart, ToolCall, Usage, UserMessage
-from loushang.coding.compaction.adapter import (
-    execute_coding_branch_summary,
-    execute_coding_compaction,
-)
-from loushang.coding.compaction.evaluation import evaluate_coding_summary_fixture
 from loushang.coding.compaction.profiles import (
+    _CODING_SUMMARY_RUNTIME,
     CODING_BRANCH_SUMMARY_PROFILE,
     CODING_COMPACTION_SUMMARY_PROFILE,
 )
@@ -116,10 +112,12 @@ def test_summary_evaluation_fixture_loader_runs_golden_cases() -> None:
     fixture = "tests/coding/fixtures/summary_evaluation_cases.json"
 
     cases = load_summary_evaluation_cases(fixture)
-    result = evaluate_coding_summary_fixture(fixture)
-    generic_result = evaluate_summary_fixture(
+    result = evaluate_summary_fixture(
         fixture,
-        profiles={"coding.compaction": CODING_COMPACTION_SUMMARY_PROFILE},
+        profiles={
+            profile.profile_id: profile
+            for profile in (CODING_COMPACTION_SUMMARY_PROFILE, CODING_BRANCH_SUMMARY_PROFILE)
+        },
     )
 
     assert [case.name for case in cases] == [
@@ -131,7 +129,6 @@ def test_summary_evaluation_fixture_loader_runs_golden_cases() -> None:
     assert result.failed_case_names == ("missing-critical-context",)
     assert result.results[0].case_name == "headless-policy-pack"
     assert result.results[0].profile_id == "coding.compaction"
-    assert generic_result == result
 
 
 @pytest.mark.anyio
@@ -140,7 +137,7 @@ async def test_evaluate_summary_case_accepts_fixed_compaction_workload() -> None
         del args
         return _structured_compaction_summary()
 
-    result = await execute_coding_compaction(
+    result = await _CODING_SUMMARY_RUNTIME.compact(
         preparation=CompactionPreparation(
             first_kept_entry_id="keep-1",
             messages_to_summarize=[
@@ -224,7 +221,7 @@ async def test_evaluate_summary_case_accepts_fixed_branch_workload() -> None:
         del args
         return _structured_branch_summary()
 
-    result = await execute_coding_branch_summary(
+    result = await _CODING_SUMMARY_RUNTIME.summarize_branch(
         [
             UserMessage(
                 role="user",

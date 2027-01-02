@@ -1,0 +1,12 @@
+"""Compatibility exports for migration.coding.disabled_acceptance."""
+
+from .migration.coding import disabled_acceptance as _impl
+from .migration.coding.disabled_acceptance import __all__ as __all__
+
+CodingLegacyDisabledOnlyAcceptanceError = _impl.CodingLegacyDisabledOnlyAcceptanceError
+CodingLegacyDisabledOnlyAcceptanceV1 = _impl.CodingLegacyDisabledOnlyAcceptanceV1
+CodingLegacyDisabledOnlyReviewV1 = _impl.CodingLegacyDisabledOnlyReviewV1
+_POSIX_DIAGNOSTICS = _impl._POSIX_DIAGNOSTICS
+_acceptance_journal = _impl._acceptance_journal
+accept_coding_first_b_disabled_only = _impl.accept_coding_first_b_disabled_only
+read_coding_first_b_disabled_only_acceptance = _impl.read_coding_first_b_disabled_only_acceptance

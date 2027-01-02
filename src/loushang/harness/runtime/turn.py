@@ -178,6 +178,19 @@ class TurnInputQueue(HostInputQueue[P], Generic[P]):
                 items[index] = replace(item, payload=delivered,
                                        payload_identity=id(delivered), submitted=True)
 
+    def take_user_input(
+        self, withdraw: Callable[[tuple[int, ...], tuple[int, ...]], bool],
+    ) -> bool:
+        """Check delivery before removing visible items. A drained input may still be visible."""
+        def submitted(kind: QueueKind) -> tuple[int, ...]:
+            return tuple(item.payload_identity for item in self._items(kind) if item.submitted)
+
+        if not withdraw(submitted("steering"), submitted("follow_up")):
+            return False
+        super().clear()
+        self._notify()
+        return True
+
     def clear(self) -> QueueSnapshot:
         previous = super().clear()
         self._clear_delivery_queue()

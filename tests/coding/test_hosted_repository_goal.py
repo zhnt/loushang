@@ -16,21 +16,24 @@ from loushang.appserver.protocol import (
     SessionSnapshotRequestV1,
 )
 from loushang.appservice.execution_contract import ExecutionStatusV1
-from loushang.coding.hosted_bootstrap import CodingHostedLaunchV1
-from loushang.coding.hosted_goal_application import (
+from loushang.coding.hosted.bootstrap import CodingHostedLaunchV1
+from loushang.coding.hosted.goal_application import (
     CodingHostedRepositoryGoalV1,
     create_coding_repository_goal_application,
 )
+from loushang.harness.workspace.inspection import workspace_digest
 from loushang.harnesswork.goal import GoalError
 
 from .test_hosted_execution import _private_home as _private_home
-from .test_repository_goal import digest, implementation_adapter, model, task_package
+from .test_repository_goal import implementation_adapter, model, task_package
 
 
 @pytest.fixture(autouse=True)
-def cleanup_adapter():
+def cleanup_adapter(monkeypatch):
     from loushang.ai.api_registry import get_default_api_registry
 
+    # Keep synthetic verifier subprocesses independent of installed pytest plugins.
+    monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
     yield
     get_default_api_registry().unregister_api_adapters("repository-goal-offline")
 
@@ -63,7 +66,7 @@ def package(tmp_path, reviewer=approve, **budgets):
     descriptor = json.loads(method.read_text())
     descriptor["id"] = str(tmp_path / "private-method")
     method.write_text(json.dumps(descriptor))
-    config["protected"]["method.json"] = digest(method.read_bytes())
+    config["protected"]["method.json"] = workspace_digest(method.read_bytes())
     task.path.write_text(json.dumps(config))
     launch = CodingHostedLaunchV1(
         task.root,
@@ -76,7 +79,7 @@ def package(tmp_path, reviewer=approve, **budgets):
         task.root,
         tmp_path / "goal-data",
         manifest=task.path,
-        expected_sha256=digest(task.path.read_bytes()),
+        expected_sha256=workspace_digest(task.path.read_bytes()),
         reviewer_id="trusted-test",
         reviewer=reviewer,
         **budgets,
@@ -115,6 +118,26 @@ async def application(launch, config, adapter):
     except BaseException:
         await app.close()
         raise
+
+
+async def interrupt_during_review(client, control, handle, entered):
+    review_started = asyncio.create_task(entered.wait())
+    settled = asyncio.create_task(client.wait(control, handle))
+    try:
+        ready, _ = await asyncio.wait(
+            (review_started, settled), return_when=asyncio.FIRST_COMPLETED
+        )
+        if settled in ready:
+            result = settled.result()
+            pytest.fail(
+                f"Goal settled before review entry: {result.observation.reason_code}"
+            )
+        await client.interrupt(control, handle)
+        return await settled
+    finally:
+        review_started.cancel()
+        settled.cancel()
+        await asyncio.gather(review_started, settled, return_exceptions=True)
 
 
 @pytest.mark.parametrize("inspect_first", [False, True])
@@ -251,7 +274,7 @@ def test_reject_task_before_app_resources(tmp_path, fault):
     elif fault == "interpreter":
         values["python"] = "/untrusted/python"
     task.path.write_text(json.dumps(values))
-    config = replace(config, expected_sha256=digest(task.path.read_bytes()))
+    config = replace(config, expected_sha256=workspace_digest(task.path.read_bytes()))
     with pytest.raises((ValueError, GoalError)):
         config.prepare(launch)
 
@@ -343,9 +366,9 @@ def test_cancelled_reviewer_late_return_is_discarded(tmp_path):
         try:
             client = scope.goal_client
             submitted = await client.start(control, client.service_instance_id, "one")
-            await asyncio.wait_for(entered.wait(), 20)
-            await client.interrupt(control, submitted.handle)
-            result = await client.wait(control, submitted.handle)
+            result = await interrupt_during_review(
+                client, control, submitted.handle, entered
+            )
             assert result.execution.state.status is not ExecutionStatusV1.SUCCEEDED
             assert len(result.observation.batches) == 3
             assert calls == 1
@@ -470,14 +493,11 @@ def test_review_return_after_absolute_deadline_does_not_admit_work(
     tmp_path, monkeypatch
 ):
     import time
-    from types import SimpleNamespace
 
-    from loushang.coding import _hosted_goal_work
+    from loushang.apphost.integrations import session_control
 
     clock = time.monotonic()
-    monkeypatch.setattr(
-        _hosted_goal_work, "time", SimpleNamespace(monotonic=lambda: clock)
-    )
+    monkeypatch.setattr(session_control, "_hosted_goal_clock", lambda: clock)
 
     async def scenario():
         async def reviewer(material):
@@ -550,7 +570,7 @@ def test_frozen_task_config_and_checked_read_boundary(tmp_path):
 
 
 def test_cancellation_during_original_review_work(tmp_path, monkeypatch):
-    from loushang.coding.adapters._goal_repository_review import ReviewWork
+    from loushang.harnesswork.integrations.session_goal import _RepositoryReviewWork
 
     async def scenario():
         entered = asyncio.Event()
@@ -562,7 +582,7 @@ def test_cancellation_during_original_review_work(tmp_path, monkeypatch):
             entered.set()
             await asyncio.Event().wait()
 
-        monkeypatch.setattr(ReviewWork, "execute", execute)
+        monkeypatch.setattr(_RepositoryReviewWork, "execute", execute)
         launch, config, task = package(tmp_path)
         app, scope, control = await application(
             launch, config, implementation_adapter(task, "VALUE = 1\n")
@@ -572,9 +592,9 @@ def test_cancellation_during_original_review_work(tmp_path, monkeypatch):
             submitted = await client.start(
                 control, client.service_instance_id, "cancel-review"
             )
-            await asyncio.wait_for(entered.wait(), 20)
-            await client.interrupt(control, submitted.handle)
-            result = await client.wait(control, submitted.handle)
+            result = await interrupt_during_review(
+                client, control, submitted.handle, entered
+            )
             assert result.execution.state.status is not ExecutionStatusV1.SUCCEEDED
             assert result.observation.status != "completed"
             assert len(result.observation.batches) == 4
@@ -599,7 +619,7 @@ def test_task_manifest_digest_before_following_members(tmp_path):
 def test_review_request_material_size_bound(tmp_path):
     from types import SimpleNamespace
 
-    from loushang.coding._hosted_repository_work import review_material
+    from loushang.harnesswork.integrations.session_goal import _RepositoryGoalLifetime
 
     launch, config, _ = package(tmp_path)
     task = config.prepare(launch).task
@@ -612,31 +632,22 @@ def test_review_request_material_size_bound(tmp_path):
     }
     owner = SimpleNamespace(
         _profile=SimpleNamespace(task=task),
-        review_basis=lambda goal: (identity, True),
-        controller=SimpleNamespace(
-            history=SimpleNamespace(batches=[SimpleNamespace(operation_id="op")])
-        ),
-        _work=SimpleNamespace(
-            get_run_for_operation=lambda op: SimpleNamespace(run_id="run")
-        ),
-        _policy=SimpleNamespace(
-            _verification=lambda batch, run: {
-                "passed": True,
-                "detail": "x" * (4 * 1024 * 1024),
-            }
+        _review_evidence=lambda goal: (
+            identity, {"passed": True, "detail": "x" * (4 * 1024 * 1024)},
         ),
     )
     with pytest.raises(ValueError, match="exceeds limit"):
-        review_material(owner, "repository")
+        _RepositoryGoalLifetime.capture_review_request(owner, "repository")
 
 
 def test_unknown_repository_step_is_not_echoed():
+    from loushang.apphost.integrations.session_control import _project_private_goal_work
     from loushang.appserver.method_work import (
         MethodWorkObservationV1,
         WorkRunObservationV1,
         WorkStepObservationV1,
     )
-    from loushang.coding.hosted_goal import _repository_observation
+    from loushang.coding.hosted.goal import _REPOSITORY_VISIBLE_STEPS
 
     work = WorkRunObservationV1(
         "op",
@@ -649,7 +660,7 @@ def test_unknown_repository_step_is_not_echoed():
         (WorkStepObservationV1("/private/step", "running"),),
     )
     original = MethodWorkObservationV1("present", work)
-    result = _repository_observation(original)
+    result = _project_private_goal_work(original, visible_steps=_REPOSITORY_VISIBLE_STEPS)
     assert "/private" not in json.dumps(asdict(result))
     assert result.work.operation_id == "op" and result.work.run_id == "run"
     assert result.errors == ("work_plan_unavailable",)

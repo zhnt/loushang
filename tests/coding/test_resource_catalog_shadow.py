@@ -16,31 +16,27 @@ from loushang.agent import synthetic_model_transport
 from loushang.ai.event_stream.stream import AssistantMessageEventStream
 from loushang.ai.model import Capabilities, Model
 from loushang.ai.types import AssistantMessage, TextPart, Usage
-from loushang.coding._base_plugin import prepare_coding_base_plugin_assembly
-from loushang.coding._plugin_lifecycle import (
-    build_coding_plugin_lifecycle,
-    resolve_coding_plugin_lifecycle_state_layout,
-)
-from loushang.coding._resource_catalog_shadow import (
-    CodingResourceCatalogAdmissionError,
-    CodingResourceCatalogShadowAdmissionError,
-    _owner_binding_covers,
-    build_coding_initial_resource_catalog_shadow_adapter,
-    complete_coding_package_plugin_selection_seed,
-)
-from loushang.coding.bootstrap import (
+from loushang.coding.composition.bootstrap import (
     _create_agent_session,
     create_agent_session,
     create_services,
 )
-from loushang.coding.composition_sets import resolve_coding_composition_set
+from loushang.coding.composition.sets import resolve_coding_composition_set
 from loushang.coding.control import SettingsManager
 from loushang.coding.prompt import (
     CODING_KERNEL_SYSTEM_PROMPT,
     CODING_STANDARD_SYSTEM_PROMPT_FRAGMENT,
 )
-from loushang.coding.resource_runtime import CodingPackageMaterializer
-from loushang.coding.session_manager import SessionManager
+from loushang.coding.resources.catalog import (
+    _PACKAGE_COMPILER,
+    CODING_READ_ONLY_AGENT_RESOURCE_CATALOG_SOURCE_POLICY,
+    CodingResourceCatalogAdmissionError,
+    build_coding_initial_resource_catalog_adapter,
+)
+from loushang.coding.resources.runtime import (
+    CodingResourceLoader,
+)
+from loushang.coding.session.manager import SessionManager
 from loushang.harness.capabilities.consumer_requirements import (
     ProductCompositionAuthorityContext,
     ProductCompositionCompilation,
@@ -61,7 +57,7 @@ from loushang.harness.capabilities.prompt_preflight import (
     SkillBodyLoadRequiresAsyncError,
 )
 from loushang.harness.capabilities.resources_consumers import (
-    ResourceSkillStatusCatalogCapabilityConsumer,
+    ResourceSkillDiscoveryCatalogCapabilityConsumer,
 )
 from loushang.harness.capabilities.workspace_contracts import (
     WORKSPACE_CAPABILITY_DEFINITION,
@@ -69,6 +65,9 @@ from loushang.harness.capabilities.workspace_contracts import (
 from loushang.harness.cli import PackageLifecycleRequest, run_package_lifecycle
 from loushang.harness.host.rpc.commands import RpcPackageCommands
 from loushang.harness.host.rpc.output import RpcOutput
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_plugin_lifecycle_state_layout,
+)
 from loushang.harness.plugin_authoring.host import PluginDeclarationHost
 from loushang.harness.plugin_management import (
     PluginDesiredStateMutationV1,
@@ -106,12 +105,16 @@ from loushang.harness.resources.skill_actions import (
     SkillActionDocument,
     SkillActionDocumentCodec,
 )
+from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
+    build_coding_plugin_lifecycle,
+)
 from loushang.harness.session.product_composition_assembly import (
     ProductCompositionAssemblyRequest,
     ProductContributionOwnerBinding,
 )
 from loushang.harness.tools.skill_actions import ManagedSkillActionBinding
 from loushang.plugin import skill_action
+from tests.coding.test_default_base_plugin_package import prepare_base_package
 
 _CODING_BASE_SHADOW_ROOT = (
     Path(__file__).parent.parent
@@ -138,26 +141,27 @@ def test_configured_owner_binding_must_exact_match_product_boundary() -> None:
     )
 
     def covers(candidate: OwnerContributionPolicy) -> bool:
-        return _owner_binding_covers(
-            ProductContributionOwnerBinding(
-                OwnerContributionAuthority(candidate)
-            ),
+        return candidate.covers_direct_session(
             owner_id="resources.skill",
             contribution_kind="resource_item",
+            product_id="coding",
             trust_classes={"configured"},
             collection_ids={"loushang.resource.skill"},
         )
 
     assert covers(policy) is True
-    assert covers(
-        replace(
-            policy,
-            allowed_collection_ids=(
-                "loushang.resource.prompt",
-                "loushang.resource.skill",
-            ),
+    assert (
+        covers(
+            replace(
+                policy,
+                allowed_collection_ids=(
+                    "loushang.resource.prompt",
+                    "loushang.resource.skill",
+                ),
+            )
         )
-    ) is False
+        is False
+    )
     assert covers(replace(policy, consumer_refresh_boundary="turn")) is False
 
 
@@ -184,13 +188,10 @@ def test_supplied_product_owner_boundary_mismatch_fails_closed(
     policy_change: dict[str, object],
     reason: str,
 ) -> None:
-    assembly = prepare_coding_base_plugin_assembly(
+    assembly = prepare_base_package(
         resolve_coding_composition_set(),
         session_id="owner-boundary",
-        package_materializer=CodingPackageMaterializer(
-            install_root=tmp_path / "installed",
-            plugin_revision_root=tmp_path / "revisions",
-        ),
+        tmp_path=tmp_path,
     )
     try:
         selection = PluginDeclarationHost().resolve(
@@ -220,26 +221,23 @@ def test_supplied_product_owner_boundary_mismatch_fails_closed(
         )
 
         with pytest.raises(CodingResourceCatalogAdmissionError) as captured:
-            complete_coding_package_plugin_selection_seed(
+            _PACKAGE_COMPILER.complete(
                 seed,
                 selection=selection,
             )
 
         assert captured.value.reasons == (reason,)
     finally:
-        assembly.runtime.close()
+        assembly.close()
 
 
 def test_duplicate_product_owner_pair_across_products_is_rejected(
     tmp_path: Path,
 ) -> None:
-    assembly = prepare_coding_base_plugin_assembly(
+    assembly = prepare_base_package(
         resolve_coding_composition_set(),
         session_id="duplicate-owner",
-        package_materializer=CodingPackageMaterializer(
-            install_root=tmp_path / "installed",
-            plugin_revision_root=tmp_path / "revisions",
-        ),
+        tmp_path=tmp_path,
     )
     try:
         selection = PluginDeclarationHost().resolve(
@@ -265,28 +263,23 @@ def test_duplicate_product_owner_pair_across_products_is_rejected(
         )
 
         with pytest.raises(CodingResourceCatalogAdmissionError) as captured:
-            complete_coding_package_plugin_selection_seed(
+            _PACKAGE_COMPILER.complete(
                 seed,
                 selection=selection,
             )
 
-        assert captured.value.reasons == (
-            "duplicate_product_owner_binding",
-        )
+        assert captured.value.reasons == ("duplicate_product_owner_binding",)
     finally:
-        assembly.runtime.close()
+        assembly.close()
 
 
 def test_selection_completion_rejects_unused_unique_owner_binding(
     tmp_path: Path,
 ) -> None:
-    assembly = prepare_coding_base_plugin_assembly(
+    assembly = prepare_base_package(
         resolve_coding_composition_set(),
         session_id="extra-owner",
-        package_materializer=CodingPackageMaterializer(
-            install_root=tmp_path / "installed",
-            plugin_revision_root=tmp_path / "revisions",
-        ),
+        tmp_path=tmp_path,
     )
     try:
         selection = PluginDeclarationHost().resolve(
@@ -318,11 +311,11 @@ def test_selection_completion_rejects_unused_unique_owner_binding(
         )
 
         with pytest.raises(CodingResourceCatalogAdmissionError) as captured:
-            complete_coding_package_plugin_selection_seed(seed, selection=selection)
+            _PACKAGE_COMPILER.complete(seed, selection=selection)
 
         assert captured.value.reasons == ("product_owner_binding_extra",)
     finally:
-        assembly.runtime.close()
+        assembly.close()
 
 
 def _copy_resource_only_plugin(target: Path) -> None:
@@ -653,7 +646,7 @@ def _coding_base_composition_assembly(
 def test_coding_shadow_maps_one_receipt_without_bundle_inference(
     tmp_path: Path,
 ) -> None:
-    adapter = build_coding_initial_resource_catalog_shadow_adapter(_receipt(tmp_path))
+    adapter = build_coding_initial_resource_catalog_adapter(_receipt(tmp_path))
 
     selection = adapter.selection
     assert selection.product_policy_revision == "coding-resource-catalog-v3"
@@ -691,7 +684,7 @@ def test_coding_shadow_preserves_disabled_context_as_standard_roots(
         no_context_files=True,
     )
 
-    selection = build_coding_initial_resource_catalog_shadow_adapter(receipt).selection
+    selection = build_coding_initial_resource_catalog_adapter(receipt).selection
 
     assert [item.handle_id for item in selection.native_roots] == [
         "coding-user-0",
@@ -712,7 +705,7 @@ def test_coding_shadow_preserves_disabled_context_as_standard_roots(
         ),
         (
             {"additional_skill_paths": (Path("skill"),)},
-            "temporary_sources",
+            "explicit_skill_root_unavailable",
         ),
         ({"no_skills": True}, "resource_kind_switches"),
     ),
@@ -724,8 +717,8 @@ def test_coding_shadow_rejects_inputs_not_covered_by_the_thin_slice(
 ) -> None:
     receipt = replace(_receipt(tmp_path), **change)
 
-    with pytest.raises(CodingResourceCatalogShadowAdmissionError) as captured:
-        build_coding_initial_resource_catalog_shadow_adapter(receipt)
+    with pytest.raises(CodingResourceCatalogAdmissionError) as captured:
+        build_coding_initial_resource_catalog_adapter(receipt)
 
     assert reason in captured.value.reasons
 
@@ -767,14 +760,13 @@ def test_coding_shadow_requires_exact_admission_for_verified_package_candidates(
         )
     )
     try:
-        loader.discover_resources(project)
-        receipt = loader._take_initial_resource_catalog_input_receipt()
+        receipt = loader.prepare_catalog_input_receipt(project)
 
-        with pytest.raises(CodingResourceCatalogShadowAdmissionError) as missing:
-            build_coding_initial_resource_catalog_shadow_adapter(receipt)
+        with pytest.raises(CodingResourceCatalogAdmissionError) as missing:
+            build_coding_initial_resource_catalog_adapter(receipt)
         assert "package_candidate_without_admission" in missing.value.reasons
 
-        adapter = build_coding_initial_resource_catalog_shadow_adapter(
+        adapter = build_coding_initial_resource_catalog_adapter(
             receipt,
             product_composition=product_composition,
             package_admission_now=int(time.time()),
@@ -783,8 +775,8 @@ def test_coding_shadow_requires_exact_admission_for_verified_package_candidates(
         assert len(adapter.selection.package_resources) == 1
         assert adapter.selection.package_resources[0].revision_handle is handle
 
-        with pytest.raises(CodingResourceCatalogShadowAdmissionError) as foreign:
-            build_coding_initial_resource_catalog_shadow_adapter(
+        with pytest.raises(CodingResourceCatalogAdmissionError) as foreign:
+            build_coding_initial_resource_catalog_adapter(
                 receipt,
                 product_composition=replace(
                     product_composition,
@@ -805,16 +797,16 @@ def test_coding_shadow_requires_exact_admission_for_verified_package_candidates(
         invalid_locator_composition = _coding_product_composition(
             invalid_locator_admission
         )
-        with pytest.raises(CodingResourceCatalogShadowAdmissionError) as invalid:
-            build_coding_initial_resource_catalog_shadow_adapter(
+        with pytest.raises(CodingResourceCatalogAdmissionError) as invalid:
+            build_coding_initial_resource_catalog_adapter(
                 receipt,
                 product_composition=invalid_locator_composition,
                 package_admission_now=int(time.time()),
             )
         assert "invalid_package_admission" in invalid.value.reasons
 
-        with pytest.raises(CodingResourceCatalogShadowAdmissionError) as diagnostic:
-            build_coding_initial_resource_catalog_shadow_adapter(
+        with pytest.raises(CodingResourceCatalogAdmissionError) as diagnostic:
+            build_coding_initial_resource_catalog_adapter(
                 replace(
                     receipt,
                     package_diagnostic_codes=("unsupported_skill_entry",),
@@ -833,19 +825,25 @@ def test_coding_initial_catalog_shadow_publishes_project_context_and_skill(
 ) -> None:
     async def scenario() -> None:
         project_root = tmp_path / "project"
-        skill_root = project_root / "skills" / "review"
+        skill_root = project_root / ".loushang" / "skills" / "review"
         skill_root.mkdir(parents=True)
-        (project_root / "AGENTS.md").write_text("Project guidance", encoding="utf-8")
+        (project_root / "PROJECT_GUIDANCE.md").write_text(
+            "Project guidance", encoding="utf-8"
+        )
         (skill_root / "SKILL.md").write_text(
             "---\nname: review\ndescription: Review code\n---\nReview carefully.\n",
             encoding="utf-8",
         )
         monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "missing-home"))
         services = create_services(
+            resource_loader=CodingResourceLoader(
+                project_resource_mode="standard",
+                context_file_names=("PROJECT_GUIDANCE.md",),
+            ),
             settings_manager=SettingsManager(
                 global_settings_path=tmp_path / "global-settings.json",
                 project_settings_path=tmp_path / "project-settings.json",
-            )
+            ),
         )
         manager = await SessionManager.new(
             session_dir=tmp_path / "sessions",
@@ -972,13 +970,14 @@ def test_coding_catalog_bootstrap_fails_closed_when_extension_source_drifts(
 ) -> None:
     async def scenario() -> None:
         project_root = tmp_path / "project-extension-drift"
-        project_root.mkdir()
+        (project_root / ".loushang").mkdir(parents=True)
         monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "missing-home"))
         services = create_services(
+            resource_loader=CodingResourceLoader(project_resource_mode="standard"),
             settings_manager=SettingsManager(
                 global_settings_path=tmp_path / "global-settings.json",
                 project_settings_path=tmp_path / "project-settings.json",
-            )
+            ),
         )
         manager = await SessionManager.new(
             session_dir=tmp_path / "sessions",
@@ -990,8 +989,8 @@ def test_coding_catalog_bootstrap_fails_closed_when_extension_source_drifts(
             services=services,
             model=_model(),
         )
-        extension = project_root / "extensions" / "late.py"
-        extension.parent.mkdir()
+        extension = project_root / ".loushang" / "extensions" / "late.py"
+        extension.parent.mkdir(parents=True)
         extension.write_text("def register(api):\n    del api\n", encoding="utf-8")
         try:
             with pytest.raises(
@@ -1150,7 +1149,7 @@ def test_coding_initial_catalog_applies_disabled_skill_in_owner_status(
 ) -> None:
     async def scenario() -> None:
         project_root = tmp_path / "project"
-        skill_root = project_root / "skills" / "review"
+        skill_root = project_root / ".loushang" / "skills" / "review"
         skill_root.mkdir(parents=True)
         (skill_root / "SKILL.md").write_text(
             "---\nname: review\ndescription: Review code\n---\nReview carefully.\n",
@@ -1162,7 +1161,10 @@ def test_coding_initial_catalog_applies_disabled_skill_in_owner_status(
             project_settings_path=tmp_path / "project-settings.json",
         )
         settings.update_settings(scope="project", disabled_skills=("review",))
-        services = create_services(settings_manager=settings)
+        services = create_services(
+            resource_loader=CodingResourceLoader(project_resource_mode="standard"),
+            settings_manager=settings,
+        )
         manager = await SessionManager.new(
             session_dir=tmp_path / "sessions",
             cwd=str(project_root),
@@ -1216,7 +1218,7 @@ def test_coding_catalog_refresh_publishes_one_exact_next_generation(
 ) -> None:
     async def scenario() -> None:
         project_root = tmp_path / "project-refresh"
-        skill_file = project_root / "skills" / "review" / "SKILL.md"
+        skill_file = project_root / ".loushang" / "skills" / "review" / "SKILL.md"
         skill_file.parent.mkdir(parents=True)
         skill_file.write_text(
             "---\nname: review\ndescription: Review v1\n---\nReview v1 body.\n",
@@ -1240,10 +1242,11 @@ def test_coding_catalog_refresh_publishes_one_exact_next_generation(
         )
         monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "missing-home"))
         services = create_services(
+            resource_loader=CodingResourceLoader(project_resource_mode="standard"),
             settings_manager=SettingsManager(
                 global_settings_path=tmp_path / "global-settings.json",
                 project_settings_path=tmp_path / "project-settings.json",
-            )
+            ),
         )
         manager = await SessionManager.new(
             session_dir=tmp_path / "sessions",
@@ -1323,17 +1326,21 @@ def test_coding_catalog_refresh_publishes_one_exact_next_generation(
             new_summary = new_consumer.get_effective_skill("review")
             assert new_summary is not None
             [new_action] = new_consumer.capture_managed_actions(new_summary)
-            assert ManagedSkillActionBinding.bind(
-                new_action
-            ).read_verified_script() == script_v2
+            assert (
+                ManagedSkillActionBinding.bind(new_action).read_verified_script()
+                == script_v2
+            )
             assert old_action_binding.read_verified_script() == script_v1
             assert session._capability_graph_runtime.generation == graph_generation
             assert session._composition.resource_refresh_runtime.resource_revision == 2
             assert session._capability_owner_generations is owner_generations
-            assert tuple(
-                generation.value
-                for generation in session._capability_owner_generations
-            ) == owner_generation_values
+            assert (
+                tuple(
+                    generation.value
+                    for generation in session._capability_owner_generations
+                )
+                == owner_generation_values
+            )
             assert all(
                 current is frozen
                 for current, frozen in zip(
@@ -1348,11 +1355,14 @@ def test_coding_catalog_refresh_publishes_one_exact_next_generation(
             assert tool_registry.registration_inventory == tool_inventory
             assert command_registry.registration_inventory == command_inventory
             refreshed_runtime = session.get_effective_runtime_view()
-            assert tuple(
-                entry
-                for entry in refreshed_runtime.registrations
-                if entry.surface in {"tool", "session_command_pack"}
-            ) == owner_registration_provenance
+            assert (
+                tuple(
+                    entry
+                    for entry in refreshed_runtime.registrations
+                    if entry.surface in {"tool", "session_command_pack"}
+                )
+                == owner_registration_provenance
+            )
             runtime_diff = session.diff_effective_runtime(
                 effective_runtime,
                 refreshed_runtime,
@@ -1489,15 +1499,16 @@ def test_coding_catalog_extension_refresh_pins_real_load_and_serves_g2_bytes(
 ) -> None:
     async def scenario() -> None:
         project_root = tmp_path / "project-extension-refresh"
-        extension_file = project_root / "extensions" / "dynamic_review.py"
+        extension_file = project_root / ".loushang" / "extensions" / "dynamic_review.py"
         extension_file.parent.mkdir(parents=True)
         _write_dynamic_prompt_extension(extension_file, text="extension body v1")
         monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "missing-home"))
         services = create_services(
+            resource_loader=CodingResourceLoader(project_resource_mode="standard"),
             settings_manager=SettingsManager(
                 global_settings_path=tmp_path / "global-settings.json",
                 project_settings_path=tmp_path / "project-settings.json",
-            )
+            ),
         )
         manager = await SessionManager.new(
             session_dir=tmp_path / "sessions-extension-refresh",
@@ -1522,7 +1533,7 @@ def test_coding_catalog_extension_refresh_pins_real_load_and_serves_g2_bytes(
             await session.prepare_model_call_runtime()
             facets = session._resource_skill_catalog_facets
             assert facets is not None
-            generation_one = ResourceSkillStatusCatalogCapabilityConsumer(facets)
+            generation_one = ResourceSkillDiscoveryCatalogCapabilityConsumer(facets)
             assert generation_one.snapshot.catalog_generation == 1
             handle_one = generation_one.load_handle(identity)
 
@@ -1570,7 +1581,7 @@ def test_coding_catalog_extension_refresh_pins_real_load_and_serves_g2_bytes(
             assert refresh.done() is False
             assert old_source_generation.is_disposed is False
 
-            generation_two = ResourceSkillStatusCatalogCapabilityConsumer(facets)
+            generation_two = ResourceSkillDiscoveryCatalogCapabilityConsumer(facets)
             assert generation_two.snapshot.catalog_generation == 2
             loaded_two = await generation_two.load(generation_two.load_handle(identity))
             assert loaded_two.body == b"extension body from generation two"
@@ -1830,7 +1841,7 @@ def test_coding_catalog_refresh_reloads_disabled_skill_policy(
 ) -> None:
     async def scenario() -> None:
         project_root = tmp_path / "project-disabled-refresh"
-        skill_file = project_root / "skills" / "review" / "SKILL.md"
+        skill_file = project_root / ".loushang" / "skills" / "review" / "SKILL.md"
         skill_file.parent.mkdir(parents=True)
         skill_file.write_text(
             "---\nname: review\ndescription: Review\n---\nReview body.\n",
@@ -1841,7 +1852,10 @@ def test_coding_catalog_refresh_reloads_disabled_skill_policy(
             global_settings_path=tmp_path / "global-settings.json",
             project_settings_path=tmp_path / "project-settings.json",
         )
-        services = create_services(settings_manager=settings)
+        services = create_services(
+            resource_loader=CodingResourceLoader(project_resource_mode="standard"),
+            settings_manager=settings,
+        )
         manager = await SessionManager.new(
             session_dir=tmp_path / "sessions-disabled",
             cwd=str(project_root),
@@ -2230,10 +2244,7 @@ def test_coding_initial_catalog_admits_materialized_remote_plugin_resources(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from loushang.coding._plugin_lifecycle import (
-        resolve_coding_plugin_lifecycle_state_layout,
-    )
-    from loushang.coding.resource_runtime import CodingPackageMaterializer
+    from loushang.coding.resources.runtime import CodingPackageMaterializer
     from loushang.harness.resources.packages.materializer import (
         GitPackageMaterializerBackend,
     )
@@ -2415,6 +2426,19 @@ def test_coding_minimal_starts_a_real_kernel_only_catalog_session(
     asyncio.run(scenario())
 
 
+def test_session_boundary_rejects_forged_resource_catalog_policy(tmp_path: Path) -> None:
+    manager = asyncio.run(
+        SessionManager.new(session_dir=tmp_path / "sessions", cwd=str(tmp_path), persist=False)
+    )
+    forged = replace(
+        CODING_READ_ONLY_AGENT_RESOURCE_CATALOG_SOURCE_POLICY,
+        include_native_resources=True,
+    )
+
+    with pytest.raises(ValueError, match="Coding Resource Catalog source policy must be canonical"):
+        _create_agent_session(session_manager=manager, resource_catalog_source_policy=forged)
+
+
 def test_session_boundary_rejects_forged_composition_set_plan(
     tmp_path: Path,
 ) -> None:
@@ -2525,7 +2549,7 @@ def test_coding_reports_missing_custom_loader_receipt(
         )
     )
 
-    with pytest.raises(CodingResourceCatalogShadowAdmissionError) as captured:
+    with pytest.raises(CodingResourceCatalogAdmissionError) as captured:
         _create_agent_session(
             session_manager=manager,
             services=create_services(resource_loader=_Loader()),
@@ -2640,5 +2664,526 @@ def test_coding_initial_catalog_shadow_adopts_exact_admitted_package_skill(
             plugin_runtime.close()
         assert resource_candidate.ownership_state == "disposed"
         assert session._capability_graph_runtime.has_pending_retirements is False
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    "location", ["project_shared", "project_private", "user_shared", "user_private"]
+)
+def test_skill_roots_feed_exact_body_into_session_preflight(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, location: str
+) -> None:
+    from loushang.harness.cli.host_operations import run_skill_listing_operation
+
+    project = tmp_path / "project"
+    home = tmp_path / "home"
+    platform = tmp_path / "platform"
+    project.mkdir()
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: home))
+    monkeypatch.setenv("LOUSHANG_HOME", str(platform))
+    roots = {
+        "project_shared": project / ".agents/skills",
+        "project_private": project / ".loushang/skills",
+        "user_shared": home / ".agents/skills",
+        "user_private": platform / "skills",
+    }
+    skill = roots[location] / "review/SKILL.md"
+    skill.parent.mkdir(parents=True)
+    skill.write_text(
+        "---\nname: review\ndescription: Review\n---\nEXACT-NATIVE-MARKER\n"
+    )
+    legacy = project / "skills/legacy/SKILL.md"
+    legacy.parent.mkdir(parents=True)
+    legacy.write_text("---\nname: legacy\ndescription: Legacy\n---\nLEGACY-MARKER\n")
+
+    for directory, name in (
+        (project / ".agents/skills/disabled", "disabled"),
+        (project / ".agents/skills/conflict", "conflict"),
+        (project / ".loushang/skills/conflict", "conflict"),
+        (project / ".agents/skills/a/b/c/d/e/f/g", "seventh"),
+    ):
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / "SKILL.md").write_text(
+            f"---\nname: {name}\ndescription: {name}\n---\nUNAVAILABLE-{name}\n"
+        )
+    captured_contexts = []
+
+    @synthetic_model_transport
+    async def stream_fn(model, context, options=None):
+        captured_contexts.append(context)
+        message = AssistantMessage(
+            endpoint=model.endpoint_id,
+            role="assistant",
+            content=[TextPart(type="text", text="done")],
+            api=model.api or model.endpoint_id,
+            provider=model.provider_id,
+            model=model.id,
+            response_id=None,
+            usage=Usage(
+                input=0, output=0, cache_read=0, cache_write=0, total_tokens=0, cost={}
+            ),
+            stop_reason="stop",
+            error_message=None,
+            timestamp=0.0,
+        )
+        stream = AssistantMessageEventStream()
+        stream.push({"type": "done", "reason": "stop", "message": message})
+        return stream
+
+    async def scenario() -> None:
+        services = create_services(
+            settings_manager=SettingsManager(
+                global_settings_path=tmp_path / "global.json",
+                project_settings_path=tmp_path / "project.json",
+            )
+        )
+        services.settings_manager.update_settings(
+            scope="session", disabled_skills=("disabled",)
+        )
+        manager = await SessionManager.new(
+            session_dir=tmp_path / "sessions", cwd=str(project), persist=False
+        )
+        session = _create_agent_session(
+            session_manager=manager,
+            services=services,
+            model=_model(),
+            stream_fn=stream_fn,
+        )
+        try:
+            await session.prepare_model_call_runtime()
+            loaded = await session._preflight_user_input_async("/skill:review")
+            assert "EXACT-NATIVE-MARKER" in loaded.text
+            assert loaded.loaded_skills[0].summary.source_path == skill
+            assert loaded.loaded_skills[0].receipt.catalog_generation == 1
+            assert not any(
+                item.name == "legacy" for item in session.list_skill_statuses()
+            )
+            missing = await session._preflight_user_input_async("/skill:legacy")
+            assert missing.consumed and missing.loaded_skills == ()
+            for invalid in ("legacy", "disabled", "conflict", "seventh"):
+                rejected = await session._preflight_user_input_async(
+                    f"/skill:{invalid}"
+                )
+                assert rejected.consumed
+                assert rejected.diagnostics[0].details["metadata"]["reason"]
+                await session.prompt(f"/skill:{invalid}")
+                assert captured_contexts == []
+            await session.prompt("/skill:review")
+            assert len(captured_contexts) == 1
+            assert "EXACT-NATIVE-MARKER" in repr(captured_contexts[0])
+            assert "LEGACY-MARKER" not in repr(captured_contexts[0])
+            stdout, stderr = StringIO(), StringIO()
+            assert (
+                run_skill_listing_operation(
+                    session, "report-json", stdout=stdout, stderr=stderr
+                )
+                == 0
+            )
+            report = json.loads(stdout.getvalue())
+            assert report["discovery"]["complete"]
+            assert report["skills"][0]["path"].startswith("/")
+            assert stderr.getvalue() == ""
+        finally:
+            await session.dispose()
+            services.resource_loader.close()
+
+    asyncio.run(scenario())
+
+
+def test_incomplete_skill_startup_and_refresh_preserves_old_generation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from loushang.harness.resources.skill_discovery import SkillDiscoveryPolicy
+
+    project = tmp_path / "project"
+    root = project / ".agents/skills"
+    root.mkdir(parents=True)
+    skill = root / "review/SKILL.md"
+    skill.parent.mkdir()
+    skill.write_text("---\nname: review\ndescription: Review\n---\nEXACT-MARKER\n")
+    monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "platform"))
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path / "home"))
+
+    captured_contexts = []
+
+    @synthetic_model_transport
+    async def stream_fn(model, context, options=None):
+        captured_contexts.append(context)
+        message = AssistantMessage(
+            endpoint=model.endpoint_id,
+            role="assistant",
+            content=[TextPart(type="text", text="done")],
+            api=model.api or model.endpoint_id,
+            provider=model.provider_id,
+            model=model.id,
+            response_id=None,
+            usage=Usage(
+                input=0, output=0, cache_read=0, cache_write=0, total_tokens=0, cost={}
+            ),
+            stop_reason="stop",
+            error_message=None,
+            timestamp=0.0,
+        )
+        stream = AssistantMessageEventStream()
+        stream.push({"type": "done", "reason": "stop", "message": message})
+        return stream
+
+    async def scenario() -> None:
+        loader = CodingResourceLoader(
+            skill_discovery_policy=SkillDiscoveryPolicy(maximum_entries=4)
+        )
+        services = create_services(
+            resource_loader=loader,
+            settings_manager=SettingsManager(
+                global_settings_path=tmp_path / "global.json",
+                project_settings_path=tmp_path / "project.json",
+            ),
+        )
+        manager = await SessionManager.new(
+            session_dir=tmp_path / "sessions", cwd=str(project), persist=False
+        )
+        session = _create_agent_session(
+            session_manager=manager,
+            services=services,
+            model=_model(),
+            stream_fn=stream_fn,
+        )
+        try:
+            await session.prepare_model_call_runtime()
+            initial = session._resource_catalog_snapshot
+            assert initial.complete
+            for index in range(10):
+                (root / f"extra-{index}").mkdir()
+            with pytest.raises(RuntimeError, match="incomplete"):
+                await session.refresh_resources()
+            assert session._resource_catalog_snapshot is initial
+            loaded = await session._preflight_user_input_async("/skill:review")
+            assert "EXACT-MARKER" in loaded.text
+            assert loaded.loaded_skills[0].receipt.catalog_generation == 1
+        finally:
+            await session.dispose()
+            loader.close()
+        # A first launch of the same oversized directory retains ordinary Session operation.
+        loader = CodingResourceLoader(
+            skill_discovery_policy=SkillDiscoveryPolicy(maximum_entries=4)
+        )
+        services = create_services(
+            resource_loader=loader,
+            settings_manager=SettingsManager(
+                global_settings_path=tmp_path / "global.json",
+                project_settings_path=tmp_path / "project.json",
+            ),
+        )
+        manager = await SessionManager.new(
+            session_dir=tmp_path / "sessions", cwd=str(project), persist=False
+        )
+        session = _create_agent_session(
+            session_manager=manager,
+            services=services,
+            model=_model(),
+            stream_fn=stream_fn,
+        )
+        try:
+            await session.prepare_model_call_runtime()
+            assert not session._resource_catalog_snapshot.complete
+            report = session.skill_discovery_report()
+            assert not report["discovery"]["complete"]
+            assert session.list_skill_statuses() == ()
+            preflight = await session._preflight_user_input_async("/skill:review")
+            assert preflight.consumed and preflight.loaded_skills == ()
+            assert (
+                preflight.diagnostics[0].details["metadata"]["reason"]
+                == "discovery_incomplete"
+            )
+            await session.prompt("/skill:review")
+            assert captured_contexts == []
+            await session.prompt("ordinary prompt remains available")
+            assert len(captured_contexts) == 1
+        finally:
+            await session.dispose()
+            loader.close()
+
+    asyncio.run(scenario())
+
+
+def test_host_boundary_and_refresh_depth_use_current_session_owner(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from loushang.coding.composition import bootstrap as coding_bootstrap
+    from loushang.coding.hosted_workspace import CodingHostedWorkspace
+    from loushang.harness.sandbox import SandboxSettings
+
+    original_bind = coding_bootstrap.bind_coding_sandbox_runtime
+
+    def without_platform_backend(**kwargs):
+        return original_bind(**{**kwargs, "settings": SandboxSettings()})
+
+    monkeypatch.setattr(
+        coding_bootstrap, "bind_coding_sandbox_runtime", without_platform_backend
+    )
+    repo, workspace = tmp_path / "repo", tmp_path / "repo/attached"
+    workspace.mkdir(parents=True)
+    (repo / ".git").mkdir()
+    for path, name in (
+        (repo / ".agents/skills/ancestor/SKILL.md", "ancestor"),
+        (workspace / ".agents/skills/a/b/SKILL.md", "deep"),
+    ):
+        path.parent.mkdir(parents=True)
+        path.write_text(f"---\nname: {name}\ndescription: Test\n---\nBODY-{name}\n")
+    monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "platform"))
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path / "home"))
+
+    async def scenario() -> None:
+        settings = SettingsManager(
+            global_settings_path=tmp_path / "global.json",
+            project_settings_path=tmp_path / "project.json",
+        )
+        settings.update_settings(
+            scope="session", skills={"discovery": {"max_depth": 0}}
+        )
+        services = create_services(settings_manager=settings)
+        manager = await SessionManager.new(
+            session_dir=tmp_path / "sessions", cwd=str(workspace), persist=False
+        )
+        admitted = [workspace]
+        manager._hosted_workspace = CodingHostedWorkspace(
+            cwd=workspace,
+            anchor=workspace,
+            legacy_plugin_origin=None,
+            project_cwd=workspace,
+            roots=(workspace,),
+            private_roots=(),
+            current_roots=lambda: tuple(admitted),
+            current_default=lambda: workspace,
+        )
+        session = _create_agent_session(
+            session_manager=manager, services=services, model=_model()
+        )
+        try:
+            await session.prepare_model_call_runtime()
+            assert not any(
+                item.name in {"ancestor", "deep"}
+                for item in session.list_skill_statuses()
+            )
+            settings.update_settings(
+                scope="session", skills={"discovery": {"max_depth": 2}}
+            )
+            await session.refresh_resources()
+            names = {item.name for item in session.list_skill_statuses()}
+            assert "deep" in names and "ancestor" not in names
+            assert (
+                session.skill_discovery_report()["discovery"]["roots"][0]["policy"][
+                    "maxDepth"
+                ]
+                == 2
+            )
+            admitted.clear()
+            with pytest.raises(ValueError, match="Host-authorized"):
+                await session.refresh_resources()
+            assert session._resource_catalog_snapshot.catalog_generation == 2
+        finally:
+            await session.dispose()
+            services.resource_loader.close()
+
+    asyncio.run(scenario())
+
+
+def test_optional_skill_root_permission_failure_is_not_absent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project = tmp_path / "project"
+    root = project / ".agents/skills"
+    root.mkdir(parents=True)
+    original = Path.lstat
+
+    def denied(path: Path, *args, **kwargs):
+        if path == root:
+            raise PermissionError("optional root denied")
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "lstat", denied)
+    monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "platform"))
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path / "home"))
+
+    async def scenario() -> None:
+        services = create_services(
+            settings_manager=SettingsManager(
+                global_settings_path=tmp_path / "global.json",
+                project_settings_path=tmp_path / "project.json",
+            )
+        )
+        manager = await SessionManager.new(
+            session_dir=tmp_path / "sessions", cwd=str(project), persist=False
+        )
+        session = _create_agent_session(
+            session_manager=manager, services=services, model=_model()
+        )
+        try:
+            await session.prepare_model_call_runtime()
+            assert not session._resource_catalog_snapshot.complete
+            report = session.skill_discovery_report()
+            coverage = report["discovery"]["roots"][0]
+            assert coverage["status"] == "incomplete"
+            assert coverage["reason"] == "read_permission_denied"
+            assert session.list_skill_statuses() == ()
+            assert all(
+                item["status"] == "suppressed_incomplete" for item in report["skills"]
+            )
+        finally:
+            await session.dispose()
+            services.resource_loader.close()
+
+    asyncio.run(scenario())
+
+
+def test_host_private_anchor_omits_project_skills_and_sdk_boundary_intersects(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from loushang.coding.hosted_workspace import CodingHostedWorkspace
+
+    private = tmp_path / "private"
+    anchor = private / "anchor"
+    marker = anchor / ".agents/skills/private/SKILL.md"
+    marker.parent.mkdir(parents=True)
+    marker.write_text(
+        "---\nname: private\ndescription: Private\n---\nPRIVATE-SKILL-MARKER\n"
+    )
+    monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "platform"))
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path / "home"))
+
+    async def scenario() -> None:
+        loader = CodingResourceLoader()
+        services = create_services(
+            resource_loader=loader,
+            settings_manager=SettingsManager(
+                global_settings_path=tmp_path / "global.json",
+                project_settings_path=tmp_path / "project.json",
+            ),
+        )
+        manager = await SessionManager.new(
+            session_dir=tmp_path / "sessions", cwd=str(anchor), persist=False
+        )
+        manager._hosted_workspace = CodingHostedWorkspace(
+            cwd=anchor,
+            anchor=anchor,
+            legacy_plugin_origin=None,
+            project_cwd=None,
+            roots=(),
+            private_roots=(private,),
+            current_roots=lambda: (),
+            current_default=lambda: None,
+        )
+        session = _create_agent_session(
+            session_manager=manager, services=services, model=_model()
+        )
+        try:
+            await session.prepare_model_call_runtime()
+            assert "private" not in {
+                item.name for item in session.list_skill_statuses()
+            }
+            assert all(
+                item["sourceClass"] != "project_local"
+                for item in session.skill_discovery_report()["discovery"]["roots"]
+            )
+        finally:
+            await session.dispose()
+            loader.close()
+
+    asyncio.run(scenario())
+    broad = tmp_path / "repo"
+    narrow = broad / "narrow"
+    cwd = narrow / "sub"
+    cwd.mkdir(parents=True)
+    (broad / ".git").mkdir()
+    loader = CodingResourceLoader(workspace_root=narrow)
+    loader.set_skill_workspace_boundary(broad)
+    receipt = loader.prepare_catalog_input_receipt(cwd)
+    assert all(
+        root.path.is_relative_to(narrow)
+        for root in receipt.skill_roots
+        if root.scope == "project"
+    )
+    loader.set_skill_workspace_boundary(None)
+    assert loader.prepare_catalog_input_receipt(cwd).skill_roots == receipt.skill_roots
+    loader.close()
+
+
+def test_host_private_subtree_is_never_scanned_and_alias_disable_stays_disabled(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import loushang.harness.resources._catalog_native_source as native
+    from loushang.coding.composition import bootstrap as coding_bootstrap
+    from loushang.coding.hosted_workspace import CodingHostedWorkspace
+    from loushang.harness.sandbox import SandboxSettings
+
+    original_bind = coding_bootstrap.bind_coding_sandbox_runtime
+    monkeypatch.setattr(
+        coding_bootstrap,
+        "bind_coding_sandbox_runtime",
+        lambda **kwargs: original_bind(**{**kwargs, "settings": SandboxSettings()}),
+    )
+    project = tmp_path / "project"
+    root = project / ".agents/skills"
+    private = root / "secret"
+    for directory, name in ((private, "secret"), (root / "review", "review")):
+        directory.mkdir(parents=True)
+        (directory / "SKILL.md").write_text(
+            f"---\nname: {name}\ndescription: Test\n---\nBODY-{name}\n"
+        )
+    monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "platform"))
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path / "home"))
+    original_read = native._stable_read
+    reads = []
+
+    def checked(path, **kwargs):
+        assert not path.is_relative_to(private)
+        reads.append(path)
+        return original_read(path, **kwargs)
+
+    monkeypatch.setattr(native, "_stable_read", checked)
+
+    async def scenario() -> None:
+        settings = SettingsManager(
+            global_settings_path=tmp_path / "global.json",
+            project_settings_path=tmp_path / "project.json",
+        )
+        sibling = root / "sibling"
+        sibling.mkdir()
+        alias = sibling / "../review/SKILL.md"
+        settings.update_settings(scope="session", disabled_skills=(str(alias),))
+        services = create_services(settings_manager=settings)
+        manager = await SessionManager.new(
+            session_dir=tmp_path / "sessions", cwd=str(project), persist=False
+        )
+        manager._hosted_workspace = CodingHostedWorkspace(
+            cwd=project,
+            anchor=project,
+            legacy_plugin_origin=None,
+            project_cwd=project,
+            roots=(project,),
+            private_roots=(private,),
+            current_roots=lambda: (project,),
+            current_default=lambda: project,
+        )
+        session = _create_agent_session(
+            session_manager=manager, services=services, model=_model()
+        )
+        try:
+            await session.prepare_model_call_runtime()
+            assert "secret" not in {item.name for item in session.list_skill_statuses()}
+            review = next(
+                item for item in session.list_skill_statuses() if item.name == "review"
+            )
+            assert review.status == "inactive_activation"
+            await session.refresh_resources()
+            review = next(
+                item for item in session.list_skill_statuses() if item.name == "review"
+            )
+            assert review.status == "inactive_activation"
+            assert root / "review/SKILL.md" in reads
+        finally:
+            await session.dispose()
+            services.resource_loader.close()
 
     asyncio.run(scenario())

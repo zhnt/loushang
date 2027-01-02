@@ -12,6 +12,7 @@ from ._ownership import (
     AsyncClose,
     CloseGroup,
     RetryableCloser,
+    _observe_background_result,
     bind_native_async,
     read_static_property,
 )
@@ -52,6 +53,29 @@ ImportCandidate = Callable[
 ]
 CreateRuntime = Callable[[OpenedProductCandidateV1], Awaitable[ScopedProductRuntimeV1]]
 BindProfile = Callable[[ProductProfileBindingV1], Awaitable[ProfileLeaseV1]]
+
+
+class _InstalledAdmissionPin:
+    __slots__ = ("_identity",)
+
+    def __init__(self, identity: AdmissionIdentityV1) -> None:
+        self._identity = identity
+
+    @property
+    def identity(self) -> AdmissionIdentityV1:
+        return self._identity
+
+    async def close(self) -> None:
+        # Installed code has no hot replacement lease to release.
+        return None
+
+
+@dataclass(frozen=True, slots=True)
+class _InstalledAdmissionSource:
+    _identity: AdmissionIdentityV1
+
+    async def acquire_pin(self) -> _InstalledAdmissionPin:
+        return _InstalledAdmissionPin(self._identity)
 
 
 @dataclass(frozen=True, slots=True)
@@ -706,13 +730,6 @@ def _bind_rescue_close(value: object) -> AsyncClose | None:
         return cast(AsyncClose, descriptor.__get__(value, type(value)))
     except BaseException:
         return None
-
-
-def _observe_background_result(task: asyncio.Task[None]) -> None:
-    """Consume a detached caller result; catalog debt remains independently owned."""
-
-    if not task.cancelled():
-        task.exception()
 
 
 __all__ = ["AppHostCatalogV1"]

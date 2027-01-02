@@ -1,0 +1,98 @@
+"""Compatibility exports for worker.posix.recovery."""
+
+from .worker.posix import recovery as _recovery_owner
+from .worker.posix.recovery import _EmptyPlanT as _EmptyPlanT
+from .worker.posix.recovery import _GatedOrphanT as _GatedOrphanT
+from .worker.posix.recovery import _GatedReviewT as _GatedReviewT
+from .worker.posix.recovery import _NativeT as _NativeT
+from .worker.posix.recovery import _PayloadPlanT as _PayloadPlanT
+from .worker.posix.recovery import _PayloadResultT as _PayloadResultT
+from .worker.posix.recovery import _PayloadReviewT as _PayloadReviewT
+from .worker.posix.recovery import _PosixLeaseT as _PosixLeaseT
+from .worker.posix.recovery import _PosixPendingT as _PosixPendingT
+from .worker.posix.recovery import _ReceiptT as _ReceiptT
+from .worker.posix.recovery import _ReviewedPayloadT as _ReviewedPayloadT
+from .worker.posix.recovery import _SelectedT as _SelectedT
+from .worker.posix.recovery import _UnmarkedReviewT as _UnmarkedReviewT
+from .worker.posix.recovery import (
+    read_coding_product_worker_registered_payload_repair_intent as read_coding_product_worker_registered_payload_repair_intent,
+)
+from .worker.posix.recovery import (
+    recover_coding_product_worker_registered_no_effect as recover_coding_product_worker_registered_no_effect,
+)
+from .worker.posix.recovery import (
+    registered_payload_repair_matches_no_effect_closure as registered_payload_repair_matches_no_effect_closure,
+)
+from .worker.posix.recovery import (
+    repair_coding_product_worker_registered_orphan as repair_coding_product_worker_registered_orphan,
+)
+from .worker.posix.recovery import (
+    repair_coding_product_worker_registered_payload_debt as repair_coding_product_worker_registered_payload_debt,
+)
+from .worker.posix.recovery import (
+    review_coding_product_worker_registered_orphan as review_coding_product_worker_registered_orphan,
+)
+from .worker.recovery import registered as _registered
+from .worker.recovery.registered import HistoryT as HistoryT
+from .worker.recovery.registered import _CleanupEvidenceT as _CleanupEvidenceT
+from .worker.recovery.registered import _RegisteredAttemptT as _RegisteredAttemptT
+from .worker.recovery.registered import _RegisteredIntentT as _RegisteredIntentT
+from .worker.recovery.registered import _RegisteredReviewT as _RegisteredReviewT
+
+CodingPosixWorkerCleanupEvidenceAuthority = _recovery_owner.CodingPosixWorkerCleanupEvidenceAuthority
+CodingWorkerOrphanRuntimeReviewV1 = _recovery_owner.CodingWorkerOrphanRuntimeReviewV1
+CodingWorkerRegisteredOrphanReviewV1 = _recovery_owner.CodingWorkerRegisteredOrphanReviewV1
+CodingWorkerRegisteredPayloadRepairError = _recovery_owner.CodingWorkerRegisteredPayloadRepairError
+CodingWorkerRegisteredPayloadRepairIntentV1 = _recovery_owner.CodingWorkerRegisteredPayloadRepairIntentV1
+CodingWorkerRegisteredRecoveryError = _recovery_owner.CodingWorkerRegisteredRecoveryError
+CodingWorkerStartGateRecordV1 = _recovery_owner.CodingWorkerStartGateRecordV1
+PosixLocalWheelProductSessionOwner = _recovery_owner.PosixLocalWheelProductSessionOwner
+PosixProductWorkerPayloadCustody = _recovery_owner.PosixProductWorkerPayloadCustody
+PosixProductWorkerPayloadRecovery = _recovery_owner.PosixProductWorkerPayloadRecovery
+PosixWorkerGatedRecovery = _recovery_owner.PosixWorkerGatedRecovery
+_REGISTERED_RECOVERY = _recovery_owner._REGISTERED_RECOVERY
+_recovery = _recovery_owner._recovery
+_recovery_bindings = _recovery_owner._recovery_bindings
+bind_coding_posix_gated_recovery = _recovery_owner.bind_coding_posix_gated_recovery
+decode_registered_payload_repair_record = _recovery_owner.decode_registered_payload_repair_record
+linux_machine_key = _recovery_owner.linux_machine_key
+read_gated_review_under_guard = _recovery_owner.read_gated_review_under_guard
+registered_payload_repair_names = _recovery_owner.registered_payload_repair_names
+settle_coding_product_worker_crash_c5 = _recovery_owner.settle_coding_product_worker_crash_c5
+settle_coding_product_worker_registered_c5 = _recovery_owner.settle_coding_product_worker_registered_c5
+
+CleanupEvidenceAuthority = _registered.CleanupEvidenceAuthority
+ClosedLinuxCrashRecoveryAuthority = _registered.ClosedLinuxCrashRecoveryAuthority
+CodingWorkerCrashC5SettlementError = _registered.CodingWorkerCrashC5SettlementError
+CodingWorkerRegisteredC5SettlementError = _registered.CodingWorkerRegisteredC5SettlementError
+HistoryReview = _registered.HistoryReview
+PosixRegisteredWorkerRecovery = _registered.PosixRegisteredWorkerRecovery
+RecoveryBindings = _registered.RecoveryBindings
+RegisteredCleanupEvidenceAuthority = _registered.RegisteredCleanupEvidenceAuthority
+UnderGuardCleanupEvidenceAuthority = _registered.UnderGuardCleanupEvidenceAuthority
+_ATTEMPT = _registered._ATTEMPT
+_POSIX_CLEANUP_AUTHORITY_FINGERPRINT = _registered._POSIX_CLEANUP_AUTHORITY_FINGERPRINT
+_POSIX_CLEANUP_AUTHORITY_ID = _registered._POSIX_CLEANUP_AUTHORITY_ID
+_POSIX_CLEANUP_HOST_DOMAIN = _registered._POSIX_CLEANUP_HOST_DOMAIN
+_RegisteredHistory = _registered._RegisteredHistory
+_activation_documents_for = _registered._activation_documents_for
+_c5_sdk_exports = _registered._c5_sdk_exports
+_c5_write_guard = _registered._c5_write_guard
+_expected_intent = _registered._expected_intent
+_orphan_for_receipt = _registered._orphan_for_receipt
+_read_history_receipt = _registered._read_history_receipt
+_read_registered_history = _registered._read_registered_history
+_reopen_settled_registered_c5 = _registered._reopen_settled_registered_c5
+_require_receipt_lookup_input = _registered._require_receipt_lookup_input
+_require_registered_witness = _registered._require_registered_witness
+_require_same_registered_evidence = _registered._require_same_registered_evidence
+_retained_activation_attempts_for = _registered._retained_activation_attempts_for
+_settle_crash_c5_under_guard = _registered._settle_crash_c5_under_guard
+bind_coding_registered_recovery = _registered.bind_coding_registered_recovery
+read_registered_intent = _registered.read_registered_intent
+recover_registered_no_effect = _registered.recover_registered_no_effect
+repair_registered_orphan = _registered.repair_registered_orphan
+repair_registered_payload = _registered.repair_registered_payload
+review_registered_orphan = _registered.review_registered_orphan
+settle_crash_c5 = _registered.settle_crash_c5
+settle_registered_c5 = _registered.settle_registered_c5

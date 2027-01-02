@@ -45,7 +45,7 @@
 
 **对应位置：**
 
-- [message.py](/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/message.py)
+- message.py (`/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/message.py`)
 
 **作用：**
 
@@ -77,7 +77,7 @@
 
 **对应位置：**
 
-- [chat_provider/__init__.py](/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/chat_provider/__init__.py)
+- chat_provider/__init__.py (`/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/chat_provider/__init__.py`)
 
 **作用：**
 
@@ -110,7 +110,7 @@
 
 **对应位置：**
 
-- [_generate.py](/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/_generate.py)
+- _generate.py (`/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/_generate.py`)
 
 **作用：**
 
@@ -141,8 +141,8 @@
 
 **对应位置：**
 
-- [_generate.py](/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/_generate.py)
-- [message.py](/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/message.py)
+- _generate.py (`/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/_generate.py`)
+- message.py (`/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/message.py`)
 
 **作用：**
 
@@ -171,11 +171,11 @@
 
 **对应位置：**
 
-- [chat_provider/kimi.py](/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/chat_provider/kimi.py)
-- [contrib/chat_provider/anthropic.py](/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/contrib/chat_provider/anthropic.py)
-- [contrib/chat_provider/openai_responses.py](/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/contrib/chat_provider/openai_responses.py)
-- [contrib/chat_provider/openai_legacy.py](/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/contrib/chat_provider/openai_legacy.py)
-- [contrib/chat_provider/google_genai.py](/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/contrib/chat_provider/google_genai.py)
+- chat_provider/kimi.py (`/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/chat_provider/kimi.py`)
+- contrib/chat_provider/anthropic.py (`/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/contrib/chat_provider/anthropic.py`)
+- contrib/chat_provider/openai_responses.py (`/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/contrib/chat_provider/openai_responses.py`)
+- contrib/chat_provider/openai_legacy.py (`/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/contrib/chat_provider/openai_legacy.py`)
+- contrib/chat_provider/google_genai.py (`/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/contrib/chat_provider/google_genai.py`)
 
 **作用：**
 
@@ -206,9 +206,9 @@
 
 **对应位置：**
 
-- [chat_provider/kimi.py](/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/chat_provider/kimi.py)
-- [contrib/chat_provider/anthropic.py](/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/contrib/chat_provider/anthropic.py)
-- [contrib/chat_provider/openai_responses.py](/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/contrib/chat_provider/openai_responses.py)
+- chat_provider/kimi.py (`/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/chat_provider/kimi.py`)
+- contrib/chat_provider/anthropic.py (`/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/contrib/chat_provider/anthropic.py`)
+- contrib/chat_provider/openai_responses.py (`/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/contrib/chat_provider/openai_responses.py`)
 
 **作用：**
 
@@ -240,9 +240,9 @@
 
 **对应位置：**
 
-- [chat_provider/openai_common.py](/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/chat_provider/openai_common.py)
-- [chat_provider/kimi.py](/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/chat_provider/kimi.py)
-- [contrib/chat_provider/anthropic.py](/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/contrib/chat_provider/anthropic.py)
+- chat_provider/openai_common.py (`/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/chat_provider/openai_common.py`)
+- chat_provider/kimi.py (`/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/chat_provider/kimi.py`)
+- contrib/chat_provider/anthropic.py (`/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/contrib/chat_provider/anthropic.py`)
 
 **作用：**
 
@@ -271,9 +271,9 @@
 
 **对应位置：**
 
-- [chat_provider/__init__.py](/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/chat_provider/__init__.py)
-- [chat_provider/openai_common.py](/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/chat_provider/openai_common.py)
-- [contrib/chat_provider/anthropic.py](/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/contrib/chat_provider/anthropic.py)
+- chat_provider/__init__.py (`/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/chat_provider/__init__.py`)
+- chat_provider/openai_common.py (`/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/chat_provider/openai_common.py`)
+- contrib/chat_provider/anthropic.py (`/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/contrib/chat_provider/anthropic.py`)
 
 **作用：**
 
@@ -303,10 +303,10 @@
 
 **对应位置：**
 
-- [chat_provider/openai_common.py](/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/chat_provider/openai_common.py)
-- [chat_provider/kimi.py](/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/chat_provider/kimi.py)
-- [contrib/chat_provider/anthropic.py](/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/contrib/chat_provider/anthropic.py)
-- [contrib/chat_provider/openai_responses.py](/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/contrib/chat_provider/openai_responses.py)
+- chat_provider/openai_common.py (`/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/chat_provider/openai_common.py`)
+- chat_provider/kimi.py (`/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/chat_provider/kimi.py`)
+- contrib/chat_provider/anthropic.py (`/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/contrib/chat_provider/anthropic.py`)
+- contrib/chat_provider/openai_responses.py (`/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/contrib/chat_provider/openai_responses.py`)
 
 **作用：**
 
@@ -335,7 +335,7 @@
 
 **对应位置：**
 
-- [tooling/__init__.py](/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/tooling/__init__.py)
+- tooling/__init__.py (`/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/tooling/__init__.py`)
 
 **作用：**
 
@@ -367,8 +367,8 @@
 
 **对应位置：**
 
-- [tooling/simple.py](/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/tooling/simple.py)
-- [tooling/error.py](/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/tooling/error.py)
+- tooling/simple.py (`/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/tooling/simple.py`)
+- tooling/error.py (`/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/tooling/error.py`)
 
 **作用：**
 
@@ -399,7 +399,7 @@
 
 **对应位置：**
 
-- [tooling/mcp.py](/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/tooling/mcp.py)
+- tooling/mcp.py (`/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/tooling/mcp.py`)
 
 **作用：**
 
@@ -427,7 +427,7 @@
 
 **对应位置：**
 
-- [contrib/context/linear.py](/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/contrib/context/linear.py)
+- contrib/context/linear.py (`/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/contrib/context/linear.py`)
 
 **作用：**
 
@@ -458,7 +458,7 @@
 
 **对应位置：**
 
-- [utils/aio.py](/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/utils/aio.py)
+- utils/aio.py (`/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/utils/aio.py`)
 
 **作用：**
 
@@ -485,10 +485,10 @@
 
 **对应位置：**
 
-- [chat_provider/mock.py](/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/chat_provider/mock.py)
-- [chat_provider/chaos.py](/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/chat_provider/chaos.py)
-- [chat_provider/echo/echo.py](/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/chat_provider/echo/echo.py)
-- [chat_provider/echo/scripted_echo.py](/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/chat_provider/echo/scripted_echo.py)
+- chat_provider/mock.py (`/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/chat_provider/mock.py`)
+- chat_provider/chaos.py (`/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/chat_provider/chaos.py`)
+- chat_provider/echo/echo.py (`/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/chat_provider/echo/echo.py`)
+- chat_provider/echo/scripted_echo.py (`/home/dev/workspace/kimi-cli/packages/kosong/src/kosong/chat_provider/echo/scripted_echo.py`)
 
 **作用：**
 

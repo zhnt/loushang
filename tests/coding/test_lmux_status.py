@@ -19,6 +19,8 @@ from loushang.coding.cli import lmux
 from loushang.hosting.service import LinuxServiceObserverV1
 from tests.apphost.test_managed_namespace_admission import tree
 
+from .test_lmux_command import mux_workspace as mux_workspace
+
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Linux managed status")
 
 
@@ -60,17 +62,17 @@ def test_status_by_name_and_id_from_other_cwd_never_starts(namespace, tmp_path, 
     other = tmp_path / "other"
     other.mkdir()
     monkeypatch.chdir(other)
-    from loushang.coding.cli import lmux_command
+    from loushang.apphost.integrations import _managed_mux_command
 
     def forbidden(*args, **kwargs):
         pytest.fail("status attempted service activation")
 
-    monkeypatch.setattr(lmux_command, "ManagedServiceCoordinatorV1", forbidden)
-    monkeypatch.setattr(lmux_command, "ManagedConnectionLeaseV1", forbidden)
+    monkeypatch.setattr(_managed_mux_command, "ManagedServiceCoordinatorV1", forbidden)
+    monkeypatch.setattr(_managed_mux_command, "ManagedConnectionLeaseV1", forbidden)
     before = tree(tmp_path)
     assert lmux.main(["status", "-t", "dev"]) == 0
     named = json.loads(capsys.readouterr().out)
-    assert named["serviceId"] == service.service_id and named["workspace"] == str(tmp_path)
+    assert named["serviceId"] == service.service_id and named["hostRoot"] == str(tmp_path)
     assert named["instanceId"] is None and named["recordedPhase"] is None
     assert named["liveStatus"] == "not_probed" and named["observation"] == "recorded_only"
     assert named["temporary"]["actualRoot"] is None
@@ -89,13 +91,13 @@ def test_status_projects_journal_facts_without_readiness_or_mutation(namespace, 
     service_admission = ManagedServiceAdmissionV1(admission, service)
     journal = service_admission.open(deadline=monotonic() + 5)
     observer = LinuxServiceObserverV1.capture(os.getpid())
-    from loushang.coding.cli import lmux_command
+    from loushang.apphost.integrations import _managed_mux_command
 
     def forbidden(*args, **kwargs):
         pytest.fail("status attempted connection or startup")
 
-    monkeypatch.setattr(lmux_command, "ManagedConnectionLeaseV1", forbidden)
-    monkeypatch.setattr(lmux_command, "ManagedServiceCoordinatorV1", forbidden)
+    monkeypatch.setattr(_managed_mux_command, "ManagedConnectionLeaseV1", forbidden)
+    monkeypatch.setattr(_managed_mux_command, "ManagedServiceCoordinatorV1", forbidden)
 
     def query(phase, stopped=False, clean=False):
         before = tree(tmp_path)

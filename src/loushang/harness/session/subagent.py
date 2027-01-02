@@ -9,14 +9,25 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
-from dataclasses import replace
+from dataclasses import InitVar, dataclass, field, replace
 from pathlib import Path
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol, Self, TypeVar
 
+from loushang.ai.model import Model, ModelSelection, parse_model_selection_reference
+from loushang.foundation._owned_tasks import (
+    _observe_task_result,
+)
+from loushang.foundation.host_environment import (
+    HostEnvironment,
+    LocalHostEnvironmentProbe,
+)
 from loushang.harness.approval import ActorBoundApprovalResolver, DenyApprovalResolver
 from loushang.harness.approval.ports import ApprovalResolver
+from loushang.harness.authorization import EffectiveExecutionProfile
 from loushang.harness.multiagent import (
     AgentInputMessage,
+    AgentTypeRegistry,
+    DelegatedExecutionProfile,
     SubagentDisposeResult,
     SubagentRoundResult,
     WorkspaceLease,
@@ -26,13 +37,39 @@ from loushang.harness.multiagent import (
 )
 from loushang.harness.multiagent.run_handle import RoundMode
 from loushang.harness.session.multiagent import (
+    SessionMultiAgentRuntime,
     SessionSubagentBinding,
     SessionSubagentCreationError,
+    SessionSubagentFactory,
     SessionSubagentRequest,
     build_agent_session_input_facade,
     install_agent_forked_history,
     project_agent_round_result,
 )
+from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
+from loushang.harness.tools.workspace.selection import (
+    peer_tool_names,
+    platform_tool_names,
+)
+
+if TYPE_CHECKING:
+    from loushang.harness.session.bootstrap_services import BootstrapServices
+
+
+class _BaseToolSelection(Protocol):
+    @property
+    def tool_names(self) -> tuple[str, ...]: ...
+
+
+_FactoryResultT = TypeVar("_FactoryResultT")
+_RootSessionContra = TypeVar("_RootSessionContra", contravariant=True)
+
+
+class _InstallRootMultiagent(Protocol[_RootSessionContra]):
+    def __call__(
+        self, session: _RootSessionContra, *, child_factory: SessionSubagentFactory,
+        agent_types: AgentTypeRegistry, register_tools: bool,
+    ) -> SessionMultiAgentRuntime: ...
 
 
 class ChildSessionRuntime(Protocol):
@@ -45,6 +82,112 @@ ChildRuntimeBuilder = Callable[
     [SessionSubagentRequest, Path, ActorBoundApprovalResolver, WorkspaceLease | None],
     ChildSessionRuntime,
 ]
+
+
+@dataclass(slots=True)
+class SubagentConstruction:
+    """Bind Product policy to the synchronous child runtime builder."""
+
+    product_label: str
+    session_dir: Path
+    registry: WorkspaceToolRegistry
+    runtime_builder: Callable[..., ChildSessionRuntime]
+    default_model: Callable[[], Model | ModelSelection | None]
+    services: BootstrapServices | None
+    host_environment: HostEnvironment
+    exact_owner_tools: tuple[str, ...]
+    selected_exact_tools: InitVar[tuple[str, ...]]
+    writable_roles: frozenset[str]
+    workspace_ceiling: Callable[[Path, bool], EffectiveExecutionProfile]
+    role_prompt: Callable[[str], str]
+    _selected: frozenset[str] = field(init=False)
+
+    def __post_init__(self, selected_exact_tools: tuple[str, ...]) -> None:
+        selected = tuple(selected_exact_tools)
+        if len(set(selected)) != len(selected):
+            raise ValueError("selected exact Tool names must not contain duplicates")
+        unknown = tuple(name for name in selected if name not in self.exact_owner_tools)
+        if unknown:
+            raise ValueError(
+                f"selected exact Tool names are not {self.product_label} exact-owner identities: "
+                + ", ".join(unknown)
+            )
+        self._selected = frozenset(selected)
+
+    def build(
+        self,
+        request: SessionSubagentRequest,
+        cwd: Path,
+        approval: ActorBoundApprovalResolver,
+        lease: WorkspaceLease | None,
+    ) -> ChildSessionRuntime:
+        plan = request.context_plan
+        spec = request.agent_type
+        requested = spec.allowed_tools
+        if plan is not None:
+            unexpected = tuple(name for name in plan.allowed_tools if name not in requested)
+            if unexpected:
+                raise ValueError(
+                    f"subagent context requested non-admitted {self.product_label} tools: "
+                    + ", ".join(unexpected)
+                )
+            requested = plan.allowed_tools
+        allowed_tools = platform_tool_names(requested, self.host_environment)
+        unselected = tuple(
+            name
+            for name in allowed_tools
+            if name in self.exact_owner_tools and name not in self._selected
+        )
+        if unselected:
+            raise ValueError(
+                f"{self.product_label} child exact-owner tools are not selected: "
+                + ", ".join(unselected)
+            )
+
+        model_ref = plan.model if plan is not None else None
+        if model_ref is None:
+            model_ref = spec.default_model
+        registry = getattr(
+            getattr(self.services, "model_registry", None), "ai_registry", None
+        )
+        model = (
+            parse_model_selection_reference(model_ref, registry=registry)
+            if model_ref is not None
+            else self.default_model()
+        )
+        actor_ref = request.record.ref
+        writable = spec.name in self.writable_roles
+        profile = DelegatedExecutionProfile(
+            actor_ref=actor_ref,
+            allowed_tools=allowed_tools,
+            execution_profile_ceiling=self.workspace_ceiling(cwd, writable),
+            approval_actor_id=str(request.record.ref),
+            workspace_ref=lease.workspace_ref if lease is not None else None,
+        )
+        prompt = plan.system_prompt if plan is not None else self.role_prompt(spec.name)
+        peer_names = peer_tool_names(allowed_tools, self.exact_owner_tools)
+        enabled = {
+            definition.name for definition in self.registry.list_enabled_definitions()
+        }
+        missing = tuple(name for name in peer_names if name not in enabled)
+        if missing:
+            raise ValueError(
+                f"{self.product_label} child tools are not registered and enabled: "
+                + ", ".join(missing)
+            )
+        return self.runtime_builder(
+            session_dir=self.session_dir,
+            model=model,
+            system_prompt=prompt,
+            tool_registry=self.registry.select(peer_names),
+            allowed_tool_names=list(allowed_tools),
+            active_tool_names=list(allowed_tools),
+            services=self.services,
+            persist=False,
+            sandbox_workspace_writable=writable,
+            approval_resolver=approval,
+            delegated_execution_profile=profile,
+        )
 
 
 class AgentSessionSubagentFactory:
@@ -68,6 +211,69 @@ class AgentSessionSubagentFactory:
         self._workspaces = workspace_leases
         self._missing_response = missing_response
         self._completed_response = completed_response
+
+    @classmethod
+    def from_product(
+        cls, *, cwd: str | Path, session_dir: str | Path,
+        registry: WorkspaceToolRegistry, runtime_builder: Callable[..., ChildSessionRuntime],
+        default_model: Model | ModelSelection | None,
+        default_model_provider: Callable[[], Model | ModelSelection | None] | None,
+        services: BootstrapServices | None,
+        approval_resolver: ApprovalResolver | None,
+        workspace_leases: WorkspaceLeasePort | None,
+        host_environment: HostEnvironment | None,
+        detect_host: Callable[[], HostEnvironment] | None = None,
+        product_label: str, exact_owner_tools: tuple[str, ...], selected_exact_tools: tuple[str, ...],
+        writable_roles: frozenset[str],
+        workspace_ceiling: Callable[[Path, bool], EffectiveExecutionProfile],
+        role_prompt: Callable[[str], str],
+        missing_response: str, completed_response: str,
+    ) -> Self:
+        """Admit the workspace, then build the original non-persistent child owner."""
+        return cls._construct_for_product(
+            cls, cwd=cwd, session_dir=session_dir, registry=registry, runtime_builder=runtime_builder,
+            default_model=default_model, default_model_provider=default_model_provider,
+            services=services, approval_resolver=approval_resolver, workspace_leases=workspace_leases,
+            host_environment=host_environment, detect_host=detect_host,
+            product_label=product_label, exact_owner_tools=exact_owner_tools, selected_exact_tools=selected_exact_tools,
+            writable_roles=writable_roles, workspace_ceiling=workspace_ceiling, role_prompt=role_prompt,
+            missing_response=missing_response, completed_response=completed_response,
+        )
+
+    @staticmethod
+    def _construct_for_product(
+        construct: Callable[..., _FactoryResultT], /,
+        *, cwd: str | Path, session_dir: str | Path,
+        registry: WorkspaceToolRegistry, runtime_builder: Callable[..., ChildSessionRuntime],
+        default_model: Model | ModelSelection | None,
+        default_model_provider: Callable[[], Model | ModelSelection | None] | None,
+        services: BootstrapServices | None,
+        approval_resolver: ApprovalResolver | None,
+        workspace_leases: WorkspaceLeasePort | None,
+        host_environment: HostEnvironment | None,
+        detect_host: Callable[[], HostEnvironment] | None = None,
+        product_label: str, exact_owner_tools: tuple[str, ...], selected_exact_tools: tuple[str, ...],
+        writable_roles: frozenset[str], workspace_ceiling: Callable[[Path, bool], EffectiveExecutionProfile],
+        role_prompt: Callable[[str], str], missing_response: str, completed_response: str,
+    ) -> _FactoryResultT:
+        resolved_cwd = Path(cwd).expanduser().resolve()
+        if not resolved_cwd.is_dir():
+            raise NotADirectoryError(20, "Not a directory", str(resolved_cwd))
+        session_directory = Path(session_dir)
+        model_provider = default_model_provider or (lambda: default_model)
+        environment = host_environment or (detect_host or LocalHostEnvironmentProbe().detect)()
+        construction = SubagentConstruction(
+            product_label=product_label, session_dir=session_directory,
+            registry=registry, runtime_builder=runtime_builder, default_model=model_provider,
+            services=services, host_environment=environment, exact_owner_tools=exact_owner_tools,
+            selected_exact_tools=selected_exact_tools, writable_roles=writable_roles,
+            workspace_ceiling=workspace_ceiling, role_prompt=role_prompt,
+        )
+        return construct(
+            cwd=resolved_cwd, runtime_builder=construction.build, approval_resolver=approval_resolver,
+            workspace_leases=workspace_leases, missing_response=missing_response,
+            completed_response=completed_response,
+        )
 
     async def create(self, request: SessionSubagentRequest) -> SessionSubagentBinding:
         owner = _AgentSessionChild(
@@ -201,10 +407,7 @@ class _AgentSessionChild:
             task.add_done_callback(self._observe_dispose)
         return await asyncio.shield(task)
 
-    @staticmethod
-    def _observe_dispose(task: asyncio.Task[SubagentDisposeResult]) -> None:
-        if not task.cancelled():
-            task.exception()
+    _observe_dispose = staticmethod(_observe_task_result)
 
     async def _dispose_owned(self) -> SubagentDisposeResult:
         try:

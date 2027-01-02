@@ -3,10 +3,21 @@
 from __future__ import annotations
 
 import sys
+from functools import partial
 from typing import TYPE_CHECKING, Any
+
+from loushang.coding.cli import _load_screen_first_runner
+from loushang.harness.host.product_host import (
+    run_product_console_entry,
+    run_product_console_main,
+)
 
 if TYPE_CHECKING:
     from loushang.coding.cli.application import run_cli as run_cli
+    from loushang.harness.host.product_host import (
+        _EarlyCommand,
+        _EarlyScreenWorkspace,
+    )
 
 
 def __getattr__(name: str) -> Any:
@@ -21,70 +32,40 @@ def __getattr__(name: str) -> Any:
     return value
 
 
-def _entry_stream_is_tty(stream: Any) -> bool:
-    isatty = getattr(stream, "isatty", None)
-    if not callable(isatty):
-        return False
-    try:
-        return bool(isatty())
-    except OSError:
-        return False
+def _load_early_routes() -> tuple[_EarlyCommand, _EarlyScreenWorkspace]:
+    from loushang.coding.cli.startup_route import (
+        early_screen_project_root,
+        run_early_apphost_command,
+    )
+
+    return run_early_apphost_command, early_screen_project_root
 
 
-async def _run_entry(argv: list[str] | tuple[str, ...]) -> int:
-    # Only this exact invocation has no grammar/extension/dispatch decisions.
-    # Explicitly materialized or replaced run_cli bindings retain their behavior.
-    if tuple(argv) == ("--version",) and "run_cli" not in globals():
-        from importlib.metadata import PackageNotFoundError, version
+def _read_version() -> str:
+    from loushang.foundation.observability.identity import installed_package_version
 
-        try:
-            installed_version = version("loushang")
-        except PackageNotFoundError:
-            installed_version = "0.1.0"
-        sys.stdout.write(f"{installed_version}\n")
-        return 0
-    # These exact forms cannot name another operation. Product still applies
-    # the canonical grammar and extension checks after the screen appears.
-    if (
-        tuple(argv) in ((), ("--tui",))
-        and "run_cli" not in globals()
-        and "loushang.coding.cli.application" not in sys.modules
-    ):
-        from pathlib import Path
+    return installed_package_version("loushang")
 
-        if _entry_stream_is_tty(sys.stdin) and _entry_stream_is_tty(sys.stdout):
-            from loushang.coding.cli.screen_startup import run_screen_first_cli
 
-            return await run_screen_first_cli(
-                tuple(argv), project_root=Path.cwd().resolve(), cwd=None
-            )
-    if (
-        "run_cli" not in globals()
-        and "loushang.coding.cli.application" not in sys.modules
-    ):
-        from loushang.coding.cli.startup_route import early_screen_project_root
-
-        project_root = early_screen_project_root(
-            tuple(argv), stdin=sys.stdin, stdout=sys.stdout
-        )
-        if project_root is not None:
-            from loushang.coding.cli.screen_startup import run_screen_first_cli
-
-            return await run_screen_first_cli(
-                tuple(argv), project_root=project_root, cwd=None
-            )
-    runner = globals()["run_cli"] if "run_cli" in globals() else __getattr__("run_cli")
-    return await runner(argv)
+_run_entry = partial(
+    run_product_console_entry,
+    application_module="loushang.coding.cli.application",
+    read_runner_override=lambda: globals().get("run_cli"),
+    read_version=_read_version,
+    load_runner=lambda: globals()["run_cli"] if "run_cli" in globals() else __getattr__("run_cli"),
+    direct_screen_forms=((), ("--tui",)),
+    load_routes=_load_early_routes,
+    load_screen=_load_screen_first_runner,
+)
 
 
 def main(argv: list[str] | tuple[str, ...] | None = None) -> int:
-    import asyncio
+    values = sys.argv[1:] if argv is None else argv
+    if values and values[0] == "--session-maintenance":
+        from loushang.coding.cli.startup_route import run_session_maintenance
 
-    try:
-        return asyncio.run(_run_entry(sys.argv[1:] if argv is None else argv))
-    except KeyboardInterrupt:
-        sys.stderr.write("Interrupted.\n")
-        return 130
+        return run_product_console_main(values[1:], run_entry=run_session_maintenance)
+    return run_product_console_main(values, run_entry=_run_entry)
 
 
 if __name__ == "__main__":

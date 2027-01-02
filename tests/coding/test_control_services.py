@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 from datetime import date
 
-from loushang.ai.model import Capabilities, Model
+from loushang.ai.model import AnthropicMessagesConfig, Capabilities, Model
 from loushang.coding.prompt import CODING_STANDARD_SYSTEM_PROMPT_FRAGMENT
 
 
@@ -17,14 +17,18 @@ def _model(
     provider: str = "faux",
     endpoint: str = "anthropic-messages",
     name: str | None = None,
+    reasoning: bool = False,
 ) -> Model:
     return Model(
         id=model_id,
         name=name,
         provider=provider,
         endpoint=endpoint,
+        api=("openai-responses" if endpoint == "responses" else "anthropic-messages") if reasoning else None,
+        adapter=AnthropicMessagesConfig(thinking_mode="adaptive") if reasoning and endpoint == "anthropic-messages" else None,
         capabilities=Capabilities(
-            reasoning=False,
+            reasoning=reasoning,
+            reasoning_efforts=("minimal", "high") if reasoning else None,
             input=("text",),
             context_window=128000,
             max_tokens=4096,
@@ -126,15 +130,18 @@ def test_settings_manager_apply_overrides_is_session_only_and_flush_is_awaitable
 
 
 def test_create_services_provides_settings_and_model_resolution_for_sessions(
-    tmp_path,
+    standalone_workspace,
 ) -> None:
     from loushang.ai.model.registry import ModelRegistry as AiModelRegistry
-    from loushang.coding.bootstrap import create_agent_session, create_services
+    from loushang.coding.composition.bootstrap import (
+        create_agent_session,
+        create_services,
+    )
     from loushang.coding.session import ModelSelection
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     services = create_services(ai_model_registry=AiModelRegistry())
-    services.model_registry.register_model(_model("alpha", name="Alpha"))
+    services.model_registry.register_model(_model("alpha", name="Alpha", reasoning=True))
     services.settings_manager.set_default_model(
         ModelSelection(
             endpoint_id="anthropic-messages", provider="faux", model_id="alpha"
@@ -145,7 +152,7 @@ def test_create_services_provides_settings_and_model_resolution_for_sessions(
     )
 
     manager = asyncio.run(
-        SessionManager.new(session_dir=tmp_path, cwd=str(tmp_path), persist=False)
+        SessionManager.new(session_dir=standalone_workspace, cwd=str(standalone_workspace), persist=False)
     )
     session = create_agent_session(session_manager=manager, services=services)
 
@@ -155,7 +162,7 @@ def test_create_services_provides_settings_and_model_resolution_for_sessions(
     assert (
         session.agent.system_prompt
         == f"Be precise.\n\n{CODING_STANDARD_SYSTEM_PROMPT_FRAGMENT.rstrip()}\n\n"
-        f"{_runtime_footer(str(tmp_path.resolve()))}"
+        f"{_runtime_footer(str(standalone_workspace.resolve()))}"
     )
     assert session.agent.thinking_level == "high"
 
@@ -243,7 +250,10 @@ def test_model_registry_records_problem_for_missing_model_selection() -> None:
 
 def test_runtime_uses_latest_settings_for_new_sessions(tmp_path) -> None:
     from loushang.ai.model.registry import ModelRegistry as AiModelRegistry
-    from loushang.coding.bootstrap import create_agent_session_runtime, create_services
+    from loushang.coding.composition.bootstrap import (
+        create_agent_session_runtime,
+        create_services,
+    )
     from loushang.coding.session import ModelSelection
 
     project_a = tmp_path / "project-a"
@@ -254,7 +264,7 @@ def test_runtime_uses_latest_settings_for_new_sessions(tmp_path) -> None:
     services = create_services(ai_model_registry=AiModelRegistry())
     services.model_registry.register_model(_model("alpha", name="Alpha"))
     services.model_registry.register_model(
-        _model("beta", endpoint="responses", name="Beta")
+        _model("beta", endpoint="responses", name="Beta", reasoning=True)
     )
     services.settings_manager.set_default_model(
         ModelSelection(
@@ -292,19 +302,22 @@ def test_runtime_uses_latest_settings_for_new_sessions(tmp_path) -> None:
 
 
 def test_create_services_can_use_preloaded_persistent_settings_manager(
-    tmp_path,
+    standalone_workspace,
 ) -> None:
     import json
 
     from loushang.ai.model.registry import ModelRegistry as AiModelRegistry
-    from loushang.coding.bootstrap import create_agent_session, create_services
+    from loushang.coding.composition.bootstrap import (
+        create_agent_session,
+        create_services,
+    )
     from loushang.coding.control import SettingsManager
     from loushang.coding.session import ModelSelection
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
-    global_settings_path = tmp_path / "global-settings.json"
-    project_settings_path = tmp_path / "project-settings.json"
-    project_root = tmp_path / "project"
+    global_settings_path = standalone_workspace / "global-settings.json"
+    project_settings_path = standalone_workspace / "project-settings.json"
+    project_root = standalone_workspace / "project"
     project_root.mkdir()
 
     global_settings_path.write_text(
@@ -337,11 +350,11 @@ def test_create_services_can_use_preloaded_persistent_settings_manager(
         ai_model_registry=AiModelRegistry(),
         settings_manager=settings_manager,
     )
-    services.model_registry.register_model(_model("alpha", name="Alpha"))
+    services.model_registry.register_model(_model("alpha", name="Alpha", reasoning=True))
 
     manager = asyncio.run(
         SessionManager.new(
-            session_dir=tmp_path / "sessions", cwd=str(project_root), persist=False
+            session_dir=standalone_workspace / "sessions", cwd=str(project_root), persist=False
         )
     )
     session = create_agent_session(session_manager=manager, services=services)
@@ -361,9 +374,12 @@ def test_session_restores_persisted_model_and_accepts_model_selection_updates(
     tmp_path,
 ) -> None:
     from loushang.ai.model.registry import ModelRegistry as AiModelRegistry
-    from loushang.coding.bootstrap import create_agent_session, create_services
+    from loushang.coding.composition.bootstrap import (
+        create_agent_session,
+        create_services,
+    )
     from loushang.coding.session import ModelSelection
-    from loushang.coding.session_manager import SessionManager
+    from loushang.coding.session.manager import SessionManager
 
     services = create_services(ai_model_registry=AiModelRegistry())
     services.model_registry.register_model(_model("alpha", name="Alpha"))

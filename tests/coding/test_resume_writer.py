@@ -7,30 +7,30 @@ from datetime import UTC, datetime
 import pytest
 
 from loushang.ai.types import UserMessage
-from loushang.coding.composition_sets import resolve_coding_composition_set
-from loushang.coding.product_plan import CODING_CAPABILITY_PROFILE_METADATA_KEY
-from loushang.coding.resume_activation_attempt import (
+from loushang.coding.composition.plan import CODING_CAPABILITY_PROFILE_METADATA_KEY
+from loushang.coding.composition.sets import resolve_coding_composition_set
+from loushang.coding.resume.activation_plan import (
+    ResumePlanStaleError,
+    build_session_activation_plan,
+)
+from loushang.coding.session.manager import SessionManager
+from loushang.harness.session._coding_resume_history import read_coding_resume_snapshot
+from loushang.harness.transcript._coding_resume_attempt import (
     CodingActivationAttemptV1,
     CodingResumeRecoveryRequired,
     prepare_coding_activation_attempt_record,
 )
-from loushang.coding.resume_activation_plan import (
-    ResumePlanStaleError,
-    build_session_activation_plan,
-)
-from loushang.coding.resume_binding import (
+from loushang.harness.transcript._coding_resume_binding import (
     CodingRuntimeBindingV1,
     coding_user_payload_digest,
     validate_coding_runtime_binding_record,
 )
-from loushang.coding.resume_history import read_coding_resume_snapshot
-from loushang.coding.session_manager import (
-    SessionManager,
-    _bind_owned_session_manager,
-    _create_owned_session_factory,
-)
 from loushang.harness.transcript.jsonl_file import write_agent_transcript_export
 from loushang.harness.transcript.writer_lease import TranscriptWriterError
+from tests.coding.owned_transcript_support import (
+    bind_owned_session_manager,
+    create_owned_session_factory,
+)
 
 
 def test_resume_writer_uses_the_verified_selected_branch_without_rewriting_history(tmp_path):
@@ -50,8 +50,8 @@ def test_resume_writer_uses_the_verified_selected_branch_without_rewriting_histo
         plan = build_session_activation_plan(
             history, resolve_coding_composition_set("coding-standard"), workspace_root=tmp_path,
         )
-        factory = _create_owned_session_factory()
-        manager_type = _bind_owned_session_manager(factory)
+        factory = create_owned_session_factory()
+        manager_type = bind_owned_session_manager(factory)
         manager = None
         try:
             manager = await manager_type._load_resume_writer(path, plan=plan, current_owner_inputs=())
@@ -119,8 +119,8 @@ def test_resume_writer_retains_legacy_id_header_and_original_exclusive_owner(tmp
             history, resolve_coding_composition_set("coding-standard"), workspace_root=tmp_path,
         )
         assert plan.composition_comparison.status == "legacy_unknown"
-        factory = _create_owned_session_factory()
-        manager_type = _bind_owned_session_manager(factory)
+        factory = create_owned_session_factory()
+        manager_type = bind_owned_session_manager(factory)
         resumed = None
         try:
             resumed = await manager_type._load_resume_writer(path, plan=plan, current_owner_inputs=())
@@ -197,8 +197,8 @@ def test_resume_writer_discards_changed_source_and_releases_original_preparation
         history = read_coding_resume_snapshot(path, max_bytes=1024 * 1024)
         current = resolve_coding_composition_set("coding-standard")
         plan = build_session_activation_plan(history, current, workspace_root=tmp_path)
-        factory = _create_owned_session_factory()
-        manager_type = _bind_owned_session_manager(factory)
+        factory = create_owned_session_factory()
+        manager_type = bind_owned_session_manager(factory)
         construct = factory._construct_owned
 
         async def change_before_acquisition(*args, **kwargs):

@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from loushang.coding.lsp.documents import LspDocumentManager
+from loushang.harness.workspace.process._lsp_documents import LspDocumentManager
 
 
 class _ObservingClient:

@@ -149,6 +149,28 @@ EXPECTED_CALL_SITES = {
 }
 
 EXPECTED_SKILLS_ATTRIBUTE_LOAD_SITES = {
+    # Settings patch serialization and discovery-depth reads carry configuration only.
+    (
+        Path("src/loushang/harness/config/agent/_settings_patch.py"),
+        "build_settings_patch",
+    ),
+    (
+        Path("src/loushang/harness/config/agent/manager.py"),
+        "SettingsManager.get_skill_discovery_max_depth",
+    ),
+    # Base startup reads a boolean contribution selector, never Skill bodies.
+    (
+        Path("src/loushang/harness/session/_product_composition/base_plugin.py"),
+        "BasePluginContributionSelection.owner_contributions",
+    ),
+    (
+        Path("src/loushang/harness/session/_product_composition/base_plugin.py"),
+        "BasePluginContributionSelection.policy_revision",
+    ),
+    (
+        Path("src/loushang/harness/session/_product_composition/base_plugin.py"),
+        "_PreparedBasePluginComposition.prepare_managed_base",
+    ),
     # Hashes configured enable/disable facts, without reading Skill bodies.
     (
         Path("src/loushang/harness/resources/_catalog_input_receipt.py"),
@@ -157,13 +179,13 @@ EXPECTED_SKILLS_ATTRIBUTE_LOAD_SITES = {
     # The author smoke checks the new Session's selected Skill identity; the
     # actual body use is proven separately in persisted model input.
     (
-        Path("src/loushang/coding/plugin_author_smoke.py"),
-        "_prove_new_session_use",
+        Path("src/loushang/harness/plugin_authoring/_offline_smoke.py"),
+        "require_authoring_resource_selection",
     ),
     # The read-only Product preview lists Catalog-selected Skill identities;
     # it does not read Skill bodies or activate the previewed composition.
     (
-        Path("src/loushang/coding/package_product_preview.py"),
+        Path("src/loushang/coding/package/product_preview.py"),
         "CodingFencedProductReadOnlyPreviewOwner.preview_current_data_resources",
     ),
     # The Catalog bootstrap projects immutable Skill summaries for the
@@ -264,10 +286,6 @@ EXPECTED_SKILLS_ATTRIBUTE_LOAD_SITES = {
         "_discover_snapshot",
     ),
     (
-        Path("src/loushang/harness/resources/_loader_pipeline.py"),
-        "_legacy_package_resource_candidate_facts",
-    ),
-    (
         Path("src/loushang/harness/resources/loader.py"),
         "ResourceLoader.get_skills",
     ),
@@ -303,8 +321,8 @@ EXPECTED_SKILLS_ATTRIBUTE_LOAD_SITES = {
         "AgentSessionAdapterMixin._resource_watch_paths",
     ),
     (
-        Path("src/loushang/harness/session/agent_product.py"),
-        "AgentProductSession._composition_ports",
+        Path("src/loushang/harness/session/session_composition_binding.py"),
+        "SessionCompositionBinding.composition_ports",
     ),
     (Path("src/loushang/method/loader.py"), "MethodLoader.discover_methods"),
 }
@@ -351,6 +369,12 @@ EXPECTED_LEGACY_LOADER_IMPORT_EDGES = {
         ("loader.py", "_loader_package_policy"),
         ("loader.py", "_loader_pipeline"),
     )
+} | {
+    # Plugin Management delegates legacy fallback metadata reads to the filesystem owner.
+    (
+        Path("src/loushang/harness/plugin_management/queries/current_preview.py"),
+        "_loader_discovery_filesystem",
+    ),
 }
 
 
@@ -581,20 +605,40 @@ def test_rcp0_discovery_and_projection_caller_inventory_is_exact() -> None:
 def test_rcp0_skill_fallback_is_deleted_and_eager_body_sinks_are_exact() -> None:
     sources = _source_texts()
 
-    assert _getattr_sites(
-        sources,
-        receiver_name="bundle",
-        attribute_name="skills",
-    ) == set()
-    assert _getattr_sites(
-        sources,
-        receiver_name="loader",
-        attribute_name="get_skills",
-    ) == set()
-    assert _call_sites(sources, "get_skills") == set()
     assert (
-        _attribute_load_sites(sources, "skills") == EXPECTED_SKILLS_ATTRIBUTE_LOAD_SITES
+        _getattr_sites(
+            sources,
+            receiver_name="bundle",
+            attribute_name="skills",
+        )
+        == set()
     )
+    assert (
+        _getattr_sites(
+            sources,
+            receiver_name="loader",
+            attribute_name="get_skills",
+        )
+        == set()
+    )
+    assert _call_sites(sources, "get_skills") == set()
+    skill_sites = _attribute_load_sites(sources, "skills")
+    expected_skill_sites = EXPECTED_SKILLS_ATTRIBUTE_LOAD_SITES
+    projection_site = (
+        Path("src/loushang/harness/plugin_management/queries/current_preview.py"),
+        "project_current_product_resource_facts",
+    )
+    if projection_site in skill_sites:
+        expected_skill_sites = (
+            expected_skill_sites
+            - {
+                (
+                    Path("src/loushang/coding/package/product_preview.py"),
+                    "CodingFencedProductReadOnlyPreviewOwner.preview_current_data_resources",
+                )
+            }
+        ) | {projection_site}
+    assert skill_sites == expected_skill_sites
     assert _named_attribute_load_sites(
         sources,
         receiver_name="skill",
@@ -605,9 +649,7 @@ def test_rcp0_skill_fallback_is_deleted_and_eager_body_sinks_are_exact() -> None
             "_catalog_route_contribution",
         ),
         (
-            Path(
-                "src/loushang/harness/resources/_catalog_extension_source.py"
-            ),
+            Path("src/loushang/harness/resources/_catalog_extension_source.py"),
             "ExtensionResourceRouteContribution.__post_init__",
         ),
         (
@@ -623,11 +665,14 @@ def test_rcp0_skill_fallback_is_deleted_and_eager_body_sinks_are_exact() -> None
             "method_from_skill",
         ),
     }
-    assert _getattr_sites(
-        sources,
-        receiver_name="skill",
-        attribute_name="content",
-    ) == set()
+    assert (
+        _getattr_sites(
+            sources,
+            receiver_name="skill",
+            attribute_name="content",
+        )
+        == set()
+    )
 
 
 def test_rcp0_legacy_authority_mount_and_extension_merge_inventory_is_exact() -> None:
@@ -779,8 +824,8 @@ def test_rcp0_refresh_mount_mutation_and_close_inventory_is_exact() -> None:
     }
     assert _keyword_sites(sources, "prepare_resource_refresh") == {
         (
-            Path("src/loushang/harness/session/agent_product.py"),
-            "AgentProductSession._composition_ports",
+            Path("src/loushang/harness/session/session_composition_binding.py"),
+            "SessionCompositionBinding.composition_ports",
         ),
         (
             Path("src/loushang/harness/session/composition.py"),

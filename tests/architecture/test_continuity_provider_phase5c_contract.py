@@ -8,10 +8,10 @@ CONTRACT_PATH = Path(
 )
 PLUGIN_README_PATH = Path("docs/internals/architecture/harness/plugin/README.md")
 DECLARATIONS_PATH = Path(
-    "src/loushang/harness/resources/plugins/declarations.py"
+    "src/loushang/plugin/protocol/declaration/reservations.py"
 )
 CONTRIBUTION_TYPES_PATH = Path(
-    "src/loushang/harness/resources/plugins/contribution_types.py"
+    "src/loushang/plugin/protocol/contribution_types.py"
 )
 PROFILE_PATH = Path("src/loushang/harness/runtime/_profile_standard.py")
 CONTINUITY_ROOT_PATH = Path("src/loushang/harness/continuity/__init__.py")
@@ -19,13 +19,13 @@ CONTINUITY_RUNTIME_PATH = Path(
     "src/loushang/harness/continuity/plugin_runtime.py"
 )
 CONTINUITY_ADAPTER_PATH = Path(
-    "src/loushang/harness/plugin_management/continuity_adapter.py"
+    "src/loushang/harness/plugin_management/adapters/continuity_adapter.py"
 )
 INSTANCE_RUNTIME_PATH = Path(
-    "src/loushang/harness/plugin_management/instance_runtime.py"
+    "src/loushang/harness/plugin_management/_instance/runtime.py"
 )
 PACKAGE_LIFECYCLE_PATH = Path(
-    "src/loushang/harness/plugin_management/package_lifecycle.py"
+    "src/loushang/harness/plugin_management/packages/lifecycle.py"
 )
 CONTINUITY_WIRE_PATH = Path(
     "src/loushang/harness/resources/plugins/continuity_provider.py"

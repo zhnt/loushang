@@ -1,5 +1,31 @@
 # Loushang Coding Architecture
 
+[ARD-041 · Session plugin activation](../decisions/accepted/ARD-041-session-plugin-activation.md) · [Review](../harness/plugin-activation-review.md)
+
+[ARD-040 · Product Composition Selection](../decisions/accepted/ARD-040-product-composition-selection.md) · [Components](../harness/product-selection-design.md) · [Review](../harness/product-selection-review.md)
+
+[ARD-039 · Harness consumer contracts](../decisions/accepted/ARD-039-harness-consumer-contracts.md) · [Review](../harness/consumer-review.md)
+
+[ARD-038 · Harness responsibilities and cross-Product execution](../decisions/accepted/ARD-038-harness-overall-architecture.md) · [Review](../harness/overall-review.md)
+
+[Independent programming capability selection](../decisions/accepted/ARD-036-programming-selection.md) · [Acceptance](../harness/plugin/programming-selection-review.md)
+[Programming capability verification](../harness/programming-verification.md) · [Results](../harness/programming-verification-review.md)
+[7A programming capability inventory](../harness/programming-inventory.md)
+[7D and 7E detail](../harness/programming-adapters-detail.md) · [Review](../harness/programming-adapters-review.md)
+[7B detail](../harness/programming-selection-detail.md) · [Review](../harness/programming-selection-detail-review.md)
+
+[Team Plugin environments and release tools](../decisions/accepted/ARD-033-plugin-team-adoption.md)
+
+[Plugin developer verification](../decisions/accepted/ARD-031-plugin-developer-verification.md)
+
+[Local Plugin diagnostics](../decisions/accepted/ARD-030-plugin-diagnostics.md)
+
+[Plugin selection and browser](../decisions/accepted/ARD-029-plugin-session-awareness.md)
+
+[Local Session reload](../decisions/accepted/ARD-028-local-session-reload.md)
+
+[Local Plugin management](../decisions/accepted/ARD-027-plugin-management-center.md)
+
 ## Status
 
 - Scope: `coding`
@@ -10,6 +36,12 @@
 - Owner: Coding Product
 
 ## Accepted Resume Contract
+
+[ARD-026](../decisions/accepted/ARD-026-optional-revision-isolation.md) governs optional provider loss on ordinary interactive admission.
+
+For legacy Plugin recovery on ordinary open and direct restore, see
+[ARD-025](../decisions/accepted/ARD-025-plugin-upgrade-admission.md) and
+[review and delivery](../harness/plugin/lifecycle-upgrade.md).
 
 Coding owns historical intent, Product compatibility, current execution admission, and same-ID continuation. Binding and resource evidence use the original Transcript commit owner.
 
@@ -42,6 +74,20 @@ copy of reusable Harness mechanisms, the Agent loop, provider protocols, Work
 truth, or terminal primitives.
 
 ## Current
+
+The internal [package component migration](reports/package-component-migration.md)
+records the complete 187-file mapping, preserved import/pickle identities,
+compatibility costs and PR #913 delivery evidence. It reorganizes Coding
+internally; Harness extraction remains a separate decision after internal convergence.
+
+The [Plugin Manager component migration](reports/plugin-manager-component-migration.md)
+records the next fourteen-file batch, its state/lifecycle owner and current
+validation status. It was delivered through PR #914. The subsequent
+[root component convergence](reports/root-component-convergence.md) moves the
+remaining 97 root implementations into focused Coding components, with two
+management bindings assigned to transport-neutral owners. The root retains four
+Python entries (399 lines) and seven type declarations (137 lines). The report
+records complete local checks, compatibility retention and native-platform limits.
 
 The current console entrypoints resolve to Coding CLI/UI implementations; see
 the generated
@@ -79,6 +125,29 @@ Linux/macOS/Windows behavior and integration status. Existing
 Coding CLI/TUI defaults are unchanged; these optional edges do not become
 mandatory UI dependencies.
 
+## Workflow pilot
+
+Coding implements [ARD-024](../decisions/accepted/ARD-024-workflow-provider-boundary.md)
+for two shipped examples. Save this as `case.json` in the workspace.
+
+```json
+{"backend":"plugin","steps":[{"prompt":"hello","expect":{"assistant_contains_any":["hello","HELLO"]}}]}
+```
+
+```sh
+loushang --workflow-provider=echo --prompt-steps case.json --mode json
+loushang --workflow-provider=upper --prompt-steps case.json --mode json
+```
+
+The first command returns `hello` and the second returns `HELLO`. The leading
+option authorizes the named trusted package for one run, including its
+declaration and activation. Both execute in process with host privileges.
+Only the path and optional trailing `--mode json` are accepted after the
+selector and `--prompt-steps`. The path may be an ordered workflow directory.
+Use only ordinary prompts and [text expectations](../harness/plugin/workflow-provider-design.md#invocation-and-input)
+in plugin files. Only omitted-backend files need a usable Session model.
+The selector is never saved. Omit it to return to built-in workflows.
+
 ## Target
 
 Accepted #824 first slice: [hosted Method execution and Work queries](key-designs/hosted-method-work.md).
@@ -101,6 +170,12 @@ owns the implemented Capability Planner/Binder/Runtime/Projector substrate;
 `coding.lsp.default` and `coding.arch.default` now share one Product Plugin
 composition and one Session graph. Arch remains independently mountable when
 LSP is disabled.
+
+## Hosted interactive Goal first use
+
+[11H4](../harness/hosted-goal-lifecycle-design.md) covers explicit Goal creation
+on a persistent live Coding Session with pending tools. The [local evidence](../harness/hosted-goal-lifecycle-verification.md)
+distinguishes that client port from GUI availability and lmux commands.
 
 ## Hosted Repository Goal Slice
 
@@ -234,3 +309,9 @@ add a shared execution loop or establish generic repository Goal availability.
 - several older Coding documents still require incremental classification as
   superseded or historical;
 - Coding is still the only installed Product validating the shared substrate.
+
+## Command execution target
+
+[ARD-022](../decisions/accepted/ARD-022-command-execution-lifetime.md) · [Delivery goal](../harness/command-execution-goal.md)
+
+Select workspace and execution policy within existing admission. Design accepted. See [implementation evidence and gaps](../harness/command-execution-progress.md).

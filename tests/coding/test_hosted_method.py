@@ -33,18 +33,18 @@ from loushang.appservice.execution_contract import (
 )
 from loushang.appservice.execution_registry import ExecutionServiceErrorV1
 from loushang.appservice.runtime import AppServiceV1
-from loushang.coding.hosted_application import (
+from loushang.coding.hosted.application import (
     CODING_HOSTED_APPLICATION_PROFILE_ID,
     CodingForegroundHostedApplicationRequestV1,
 )
-from loushang.coding.hosted_bootstrap import CodingHostedLaunchV1
-from loushang.coding.hosted_execution import CodingHostedExecutionSessionV1
-from loushang.coding.hosted_method import (
+from loushang.coding.hosted.bootstrap import CodingHostedLaunchV1
+from loushang.coding.hosted.execution import CodingHostedExecutionSessionV1
+from loushang.coding.hosted.method import (
     CodingHostedMethodSessionV1,
     CodingHostedMethodV1,
     create_coding_method_service_binding,
 )
-from loushang.coding.hosted_method_application import create_coding_method_application
+from loushang.coding.hosted.method_application import create_coding_method_application
 from loushang.method.types import MethodDescriptor
 
 from .test_hosted_execution import _binding, _message, _run, _stream
@@ -135,6 +135,7 @@ def test_scoped_submit_dedup_query_and_legacy_fences(tmp_path):
             client = scope.method_work_client
             assert client is not None
             instance = client.service_instance_id
+            assert not hosted.supports_interactive_goal
             capability = await client.capability(control, instance)
             submitted = await client.submit(control, instance, "S1", "run both")
             duplicate = await client.submit(control, instance, "S1", "run both")
@@ -221,6 +222,26 @@ def test_second_execution_wrapper_is_rejected_without_closing_first(tmp_path):
             assert (await hosted.wait_execution("still-alive")).status is ExecutionStatusV1.SUCCEEDED
         finally:
             await hosted.close()
+    _run(scenario())
+
+
+def test_failed_method_setup_releases_original_execution_claim(tmp_path, monkeypatch):
+    async def scenario():
+        binding, _ = await _binding(tmp_path)
+        try:
+            with monkeypatch.context() as patch:
+                def fail_setup(self, *args, **kwargs):
+                    raise RuntimeError("method setup failed")
+
+                patch.setattr(CodingHostedMethodSessionV1, "_bind_fixed_method", fail_setup)
+                with pytest.raises(RuntimeError, match="method setup failed"):
+                    CodingHostedMethodSessionV1(binding, _method())
+            assert not binding.execution_claimed
+            hosted = CodingHostedMethodSessionV1(binding, _method())
+            await hosted.close()
+        finally:
+            await binding.close()
+
     _run(scenario())
 
 

@@ -244,7 +244,7 @@
 
 ## Related Docs
 
-- [Loushang Coding Component Structure And Responsibilities](/home/dev/workspace/loushang/docs/architecture/coding/loushang-coding-component-structure-and-responsibilities.md)
-- [Loushang Coding Core Service Objects](/home/dev/workspace/loushang/docs/architecture/coding/loushang-coding-core-service-objects.md)
-- [Loushang Coding Core Data Objects](/home/dev/workspace/loushang/docs/architecture/coding/loushang-coding-core-data-objects.md)
-- [Loushang Coding Component Interfaces](/home/dev/workspace/loushang/docs/architecture/coding/loushang-coding-component-interfaces.md)
+- [Loushang Coding Component Structure And Responsibilities](loushang-coding-component-structure-and-responsibilities.md)
+- [Loushang Coding Core Service Objects](loushang-coding-core-service-objects.md)
+- [Loushang Coding Core Data Objects](loushang-coding-core-data-objects.md)
+- [Loushang Coding Component Interfaces](loushang-coding-component-interfaces.md)
