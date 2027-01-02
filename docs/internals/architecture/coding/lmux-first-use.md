@@ -5,6 +5,8 @@
 - Implementation status: [本地验证](lmux-first-use-verification.md) · [失步恢复补充](lmux-refresh.md)
 - Owner: Coding CLI、AppHost managed command、HarnessTUI Mux
 
+后续 [11J2b 公共合同盘点](../harnesstui/hosted-contract-inventory.md)与 [ARD-049](../decisions/accepted/ARD-049-hosted-client-parity.md) 补充入口对照及差距归属，保留本文的原有范围。
+
 ## 意图和范围
 
 用户在新建的空 Mux 中输入普通消息即可发起第一轮。只有发送动作表达了创建新标准会话并把输入交给该工作区的意愿。立即建 Tab 会破坏[空启动基线](../apphost/lmux-performance-acceptance-plan.md)和先恢复、选组合的路径。首屏明确提示直接输入或显式 /new cwd、/resume。此次只调整本地客户端交互及 new 的计划输出，[服务创建和恢复](../apphost/lmux-contract-m0.md)、存储、原操作、协议和[独占控制](../decisions/accepted/ARD-048-control-handoff.md)继续生效。原用户指南中必须先 /new 和默认输出 planned_creation 的说明同步修订。无新服务、后台查询、目录枚举、事件订阅或指令重放。

@@ -1,5 +1,7 @@
 # Loushang AppService Architecture
 
+[11J2b · ARD-049 单控制端的 Hosted 能力复用](../decisions/accepted/ARD-049-hosted-client-parity.md) · [公共合同盘点](../harnesstui/hosted-contract-inventory.md) · [独立评审](../harnesstui/hosted-parity-review.md) · [验证范围](../harnesstui/hosted-parity-verification.md)
+
 [11I8 · ARD-048 本机双确认控制移交](../decisions/accepted/ARD-048-control-handoff.md) · [详细设计](../appservice/control-handoff-design.md) · [三视角接受](../appservice/control-handoff-review.md) · [跨端验收](../appservice/control-handoff-verification.md)
 
 [11I7 · ARD-047 本机 WebUI 独立接入](../decisions/accepted/ARD-047-web-activity.md) · [详细设计](../appservice/web-activity-design.md) · [三视角接受](../appservice/web-activity-review.md) · [本机验证](../appservice/web-activity-verification.md)

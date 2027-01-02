@@ -1,5 +1,7 @@
 # GUI、Embedded TUI 与 Hosted TUI 的会话能力
 
+[11J2b · ARD-049 单控制端的 Hosted 能力复用](decisions/accepted/ARD-049-hosted-client-parity.md) · [公共合同盘点](harnesstui/hosted-contract-inventory.md) · [独立评审](harnesstui/hosted-parity-review.md) · [验证范围](harnesstui/hosted-parity-verification.md)
+
 [ARD-041 · Session plugin activation](decisions/accepted/ARD-041-session-plugin-activation.md) · [Review](harness/plugin-activation-review.md)
 
 [ARD-040 · Product Composition Selection](decisions/accepted/ARD-040-product-composition-selection.md) · [Components](harness/product-selection-design.md) · [Review](harness/product-selection-review.md)

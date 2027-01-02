@@ -1,7 +1,7 @@
 # ARD-049 · 单控制端下的 Hosted 能力复用与差距治理
 
-- Authority: normative — cross-scope upon acceptance
-- Design status: proposed
+- Authority: normative — cross-scope
+- Design status: accepted · [三视角技术接受](../../harnesstui/hosted-parity-review.md) · [基线验证](../../harnesstui/hosted-parity-verification.md)
 - Implementation status: partial — 沿用既有路径，新增能力待设计与验证
 - Owner: Loushang architecture，AppServer、AppService、AppHost、Coding、HarnessTUI 与 GUI/Rust AppClient
 
@@ -42,11 +42,11 @@ GUI → 桌面桥 → Rust AppClient ─────────┴→ AppServer
 | --- | --- | --- |
 | 生命周期与装配 | AppHost 管受管应用。Coding CLI 选择连接及终端绑定，GUI 原生层持有自己的连接，关闭遵循各自租约 | 终端渲染器发现或重启服务、退出时终止后台任务 |
 | 语义与授权 | AppServer 管连接、认证、版本校验和分派。AppService 管作用域、控制代次、成员、执行记录、回执和投递。产品与 Harness Session 决定工具、命令可用性、运行队列、策略及审批效果 | UI 从命令名、可见按钮或协议枚举推断授权，服务另造工具目录或 Goal 运行器 |
-| 端口与组合 | 以 [AppClientV1 与发现端口](../../../../src/loushang/appserver/client.py)、[执行与命令端口](../../../../src/loushang/appserver/execution/client.py)、已有可选 Goal 端口表达需要。Python 在连接绑定处按已协商 profile 和服务能力装配，Rust 在客户端适配并向前端投影 | 把新增可选方法塞入所有基础 Protocol，令旧的结构类型检测失效。客户端引用具体服务、产品内部类或彼此的私有桥 |
+| 端口与组合 | 以 [AppClientV1 与发现端口](../../../../../src/loushang/appserver/client.py)、[执行与命令端口](../../../../../src/loushang/appserver/execution/client.py)、已有可选 Goal 端口表达需要。Python 在连接绑定处按已协商 profile 和服务能力装配，Rust 在客户端适配并向前端投影 | 把新增可选方法塞入所有基础 Protocol，令旧的结构类型检测失效。客户端引用具体服务、产品内部类或彼此的私有桥 |
 | 终端交互 | HarnessTUI 的 mux 负责成员、窗口、草稿和目标绑定。conversation 复用输入与工具展示。产品特有命令由 Coding 绑定。GUI 自有布局、交互、可访问性 | 两端重复解析业务规则、遍历历史、构造插件索引，或向根包堆放新控制器 |
 | 非核心能力 | 命令走目录、已有读写或控制路径。Goal 依现有执行与交互分派。附件走资源引用。能力识别综合本地端口、对端能力、当前目标和准入结果 | 仅凭 `getattr` 推断业务可用。目录未知或不支持时静默提交给模型、绕回本地执行 |
 
-现有 [SessionCommandClientV1](../../../../src/loushang/appserver/execution/client.py) 继承完整执行客户端，queue 与 jobs 的控制路径还动态探测 `control_command`。后续只在有具体消费方时为未声明的方法收窄调用面，在装配边界适配已有实现。可选 Goal 方法与可用性标志分开处理。启动和进度分别核对。终端现行附件路径无法直接看到复合快照中的 Goal 能力位。11J2e 须先证明如何取得权威能力信息且不影响内容读取。若无安全读取路径，保持未开放，另评估按序切换或最小无副作用查询。保留旧类型、错误码和借用关系，不创建通用能力注册中心。
+现有 [SessionCommandClientV1](../../../../../src/loushang/appserver/execution/client.py) 继承完整执行客户端，queue 与 jobs 的控制路径还动态探测 `control_command`。后续只在有具体消费方时为未声明的方法收窄调用面，在装配边界适配已有实现。可选 Goal 方法与可用性标志分开处理。启动和进度分别核对。终端现行附件路径无法直接看到复合快照中的 Goal 能力位。11J2e 须先证明如何取得权威能力信息且不影响内容读取。若无安全读取路径，保持未开放，另评估按序切换或最小无副作用查询。保留旧类型、错误码和借用关系，不创建通用能力注册中心。
 
 ### 一次对话只有一个内容读取责任方
 

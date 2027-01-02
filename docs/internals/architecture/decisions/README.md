@@ -110,6 +110,7 @@ draft/proposed and superseded groups only when they contain records.
 | [ARD-046 Service-authorized Mux observation](accepted/ARD-046-service-observation.md) | Accepted | AppService, AppServer, AppHost, GUI, Coding and HarnessTUI | [Review](../appservice/service-observation-review.md) · [Local implementation](../coding/service-client-verification.md) |
 | [ARD-047 Foreground Web access](accepted/ARD-047-web-activity.md) | Accepted | Web, AppClient, AppServer | [Review](../appservice/web-activity-review.md) |
 | [ARD-048 Explicit control handoff](accepted/ARD-048-control-handoff.md) | Accepted | AppService, AppServer, AppHost, Coding, AppClient, GUI | [Review](../appservice/control-handoff-review.md) |
+| [ARD-049 Hosted client parity](accepted/ARD-049-hosted-client-parity.md) | Accepted | HarnessTUI, GUI, Coding, AppHost, AppServer, AppService | [Review](../harnesstui/hosted-parity-review.md) · [Contract inventory](../harnesstui/hosted-contract-inventory.md) |
 
 ### Superseded
 

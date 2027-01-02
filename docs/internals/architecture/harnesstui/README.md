@@ -1,5 +1,7 @@
 # Loushang Harness TUI
 
+[11J2b · ARD-049 单控制端的 Hosted 能力复用](../decisions/accepted/ARD-049-hosted-client-parity.md) · [公共合同盘点](../harnesstui/hosted-contract-inventory.md) · [独立评审](../harnesstui/hosted-parity-review.md) · [验证范围](../harnesstui/hosted-parity-verification.md)
+
 [失步时保留草稿并显式刷新](../coding/lmux-refresh.md) · [独立评审](../coding/lmux-first-use-review.md)
 
 [11J2a · lmux 首条消息与空界面](../coding/lmux-first-use.md) · [独立评审](../coding/lmux-first-use-review.md)

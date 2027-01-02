@@ -5,6 +5,8 @@
 - Implementation status: main `fe9354d08d8ed37938835e37448c57131c911db2`，2027-01-02
 - Owner: Harness architecture
 
+后续 [11J2b 公共合同盘点](../harnesstui/hosted-contract-inventory.md)与 [ARD-049](../decisions/accepted/ARD-049-hosted-client-parity.md) 补充入口对照及差距归属，保留本文的原有范围。
+
 **优先验证一项实际编辑任务能否跨入口完成并只生效一次。** Harness 的一级依赖方向稳定。剩余循环集中在包内，风险各异。建议先取得工具执行、审批、断线和恢复的同一条证据链，再确定需要调整的组件。本次只核对代码、测试内容、依赖与历史证据，未执行新的产品旅程。
 
 ## Current 与 Target

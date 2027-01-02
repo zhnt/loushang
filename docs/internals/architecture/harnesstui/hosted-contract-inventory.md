@@ -7,6 +7,8 @@
 
 回答一个问题：同一用户、同一工作区策略、同一产品组合下，换一个入口完成同一件事，还缺哪一层？以下分别考察单个前台 Embedded TUI、安装版受管 lmux、GUI 的 live 路径。各次使用隔离的等价副本，不争用同一控制槽。WebUI 仅核对对 Rust 公共边界的影响。未用 fixture 的功能代替 live 能力，也未假设不同 profile 共用同一个服务进程。
 
+本文为 [ARD-049](../decisions/accepted/ARD-049-hosted-client-parity.md) 的现状依据。[独立评审](hosted-parity-review.md) · [验证范围](hosted-parity-verification.md)
+
 ## 先分清四层事实
 
 1. **业务能力**。[Coding 本地绑定](../../../../src/loushang/coding/ui/product_binding.py)直接组合产品端口。[托管 Coding](../../../../src/loushang/coding/hosted/session.py)经 AppHost 绑定 Session。Embedded 提供任务对照，既不要求联网，也不获得托管执行寿命。
