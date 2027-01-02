@@ -1,5 +1,7 @@
 # Loushang AppHost Architecture
 
+[11I8 · ARD-048 本机双确认控制移交](../decisions/accepted/ARD-048-control-handoff.md) · [详细设计](../appservice/control-handoff-design.md) · [三视角接受](../appservice/control-handoff-review.md) · [跨端验收](../appservice/control-handoff-verification.md)
+
 [11I6 · GUI 与 lmux 服务端活动观察](../coding/service-client-adoption.md) · [独立评审](../coding/service-client-review.md) · [本地验证](../coding/service-client-verification.md)。
 
 [11I5 · 服务端可选模式及组件设计](../appservice/service-observation-design.md) · [独立评审](../appservice/service-observation-detail-review.md) · 原 app 与 stop 模式继续有效。
@@ -550,5 +552,3 @@ change, or Current deletion.
 [ARD-022](../decisions/accepted/ARD-022-command-execution-lifetime.md) · [Delivery goal](../harness/command-execution-goal.md)
 
 Compose hosted bindings and settle application shutdown. Design accepted. See [implementation evidence and gaps](../harness/command-execution-progress.md).
-
-[ARD-048](../decisions/accepted/ARD-048-control-handoff.md) 限定同机显式双确认移交的例外。见[职责与失效路径](../appservice/control-handoff-design.md)及[评审](../appservice/control-handoff-review.md)。

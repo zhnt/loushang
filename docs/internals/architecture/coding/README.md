@@ -1,5 +1,7 @@
 # Loushang Coding Architecture
 
+[11I8 · ARD-048 本机双确认控制移交](../decisions/accepted/ARD-048-control-handoff.md) · [详细设计](../appservice/control-handoff-design.md) · [三视角接受](../appservice/control-handoff-review.md) · [跨端验收](../appservice/control-handoff-verification.md)
+
 [11I6 · GUI 与 lmux 服务端活动观察](../coding/service-client-adoption.md) · [独立评审](../coding/service-client-review.md) · [本地验证](service-client-verification.md)。
 
 [11I4 · ARD-046 服务端授权与只读观察](../decisions/accepted/ARD-046-service-observation.md) · [三视角评审](../appservice/service-observation-review.md) · [11I5 本地验证](../appservice/service-observation-verification.md)，[11I6 客户端验证](service-client-verification.md)。
@@ -321,5 +323,3 @@ add a shared execution loop or establish generic repository Goal availability.
 [ARD-022](../decisions/accepted/ARD-022-command-execution-lifetime.md) · [Delivery goal](../harness/command-execution-goal.md)
 
 Select workspace and execution policy within existing admission. Design accepted. See [implementation evidence and gaps](../harness/command-execution-progress.md).
-
-[ARD-048](../decisions/accepted/ARD-048-control-handoff.md) 限定同机显式双确认移交的例外。见[职责与失效路径](../appservice/control-handoff-design.md)及[评审](../appservice/control-handoff-review.md)。

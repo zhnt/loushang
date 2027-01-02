@@ -1,5 +1,7 @@
 # Loushang Harness Architecture
 
+[11I8 · ARD-048 本机双确认控制移交](../decisions/accepted/ARD-048-control-handoff.md) · [详细设计](../appservice/control-handoff-design.md) · [三视角接受](../appservice/control-handoff-review.md) · [跨端验收](../appservice/control-handoff-verification.md)
+
 [11I4 · ARD-046 服务端授权与只读观察](../decisions/accepted/ARD-046-service-observation.md) · [三视角评审](../appservice/service-observation-review.md) · [11I5 本地验证](../appservice/service-observation-verification.md)，[11I6 客户端验证](../coding/service-client-verification.md)。
 
 [11I3 · ARD-045 双向显式配对](../decisions/accepted/ARD-045-local-client-pairing.md) · [详细设计](../coding/local-client-pairing.md) · [独立评审](../coding/local-client-pairing-review.md)

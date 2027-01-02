@@ -1,5 +1,7 @@
 # ARD-038 — Harness 整体架构与跨产品执行边界
 
+后续决定只在 [ARD-047](ARD-047-web-activity.md) 的前台 Web 和 [ARD-048](ARD-048-control-handoff.md) 的同机双确认移交范围内扩展接入。见[验收](../../appservice/control-handoff-verification.md)。
+
 [11I4 · ARD-046](ARD-046-service-observation.md) 单独定义服务端授权的活动观察目标。本文原部署、控制与审批规则继续有效。
 
 [11I · ARD-042 进程内多客户端观察](../../decisions/accepted/ARD-042-mux-observation.md) · [详细设计](../../appservice/mux-observation-design.md) · [独立评审](../../appservice/mux-observation-review.md)

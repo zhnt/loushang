@@ -1,5 +1,7 @@
 # GUI / Web shared Host adapter
 
+[11I8 · ARD-048 本机双确认控制移交](decisions/accepted/ARD-048-control-handoff.md) · [详细设计](appservice/control-handoff-design.md) · [三视角接受](appservice/control-handoff-review.md) · [跨端验收](appservice/control-handoff-verification.md)
+
 [11I7 · ARD-047 本机 WebUI 独立接入](decisions/accepted/ARD-047-web-activity.md) · [详细设计](appservice/web-activity-design.md) · [三视角接受](appservice/web-activity-review.md) · [本机验证](appservice/web-activity-verification.md)
 
 [11I4 service observation](decisions/accepted/ARD-046-service-observation.md) is an accepted design for local clients only. The opt-in foreground profile is specified by ARD-047. [Review](appservice/service-observation-review.md).
@@ -202,5 +204,3 @@ two Workspaces, and Chromium preview playback provide implementation evidence.
 The existing AppServer reviewability budget counts all 140 additional protocol
 lines, including closed values, error codes and codec projection. AppHost's
 native reader belongs to the managed Workspace Registry.
-
-[ARD-048](decisions/accepted/ARD-048-control-handoff.md) 限定同机显式双确认移交的例外。见[职责与失效路径](appservice/control-handoff-design.md)及[评审](appservice/control-handoff-review.md)。

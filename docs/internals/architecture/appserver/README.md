@@ -1,5 +1,7 @@
 # Loushang AppServer Architecture
 
+[11I8 · ARD-048 本机双确认控制移交](../decisions/accepted/ARD-048-control-handoff.md) · [详细设计](../appservice/control-handoff-design.md) · [三视角接受](../appservice/control-handoff-review.md) · [跨端验收](../appservice/control-handoff-verification.md)
+
 [11I7 · ARD-047 本机 WebUI 独立接入](../decisions/accepted/ARD-047-web-activity.md) · [详细设计](../appservice/web-activity-design.md) · [三视角接受](../appservice/web-activity-review.md) · [本机验证](../appservice/web-activity-verification.md)
 
 [11I6 · GUI 与 lmux 服务端活动观察](../coding/service-client-adoption.md) · [独立评审](../coding/service-client-review.md) · [本地验证](../coding/service-client-verification.md)。
@@ -303,5 +305,3 @@ links the accepted platform evidence. The G14 foreground contract is unchanged.
 [ARD-022](../decisions/accepted/ARD-022-command-execution-lifetime.md) · [Delivery goal](../harness/command-execution-goal.md)
 
 Negotiate capabilities and encode bounded values. Design accepted. See [implementation evidence and gaps](../harness/command-execution-progress.md).
-
-[ARD-048](../decisions/accepted/ARD-048-control-handoff.md) 限定同机显式双确认移交的例外。见[职责与失效路径](../appservice/control-handoff-design.md)及[评审](../appservice/control-handoff-review.md)。

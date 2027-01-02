@@ -1,8 +1,8 @@
 # 11I8 · 控制移交组件与失效路径
 
-- Authority: accepted — [ARD-048](../decisions/accepted/ARD-048-control-handoff.md)
-- Design status: accepted
-- Implementation status: not-started
+- Authority: normative — under [ARD-048](../decisions/accepted/ARD-048-control-handoff.md)
+- Design status: accepted · [评审与接受](control-handoff-review.md)
+- Implementation status: [local task branches](control-handoff-verification.md)
 - Owner: AppService、AppServer、AppHost、Coding、AppClient、GUI
 
 ## 归属与调用

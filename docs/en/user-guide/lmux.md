@@ -7,7 +7,7 @@ English | [中文](../../zh-CN/user-guide/lmux.md)
 [lmux M0 contract §97](../../internals/architecture/apphost/lmux-contract-m0.md)).
 Check `lmux --help` against your installed version; older installations may not
 provide the commands below. Automatic background services currently target
-Linux only; native systemd/linger service control, GUI control of a named Mux, and
+Linux only; native systemd/linger service control, direct GUI selection of arbitrary named Muxes, and
 cross-machine access are not included. Performance gates check the accepted
 25% stability / 30% regression thresholds and do not claim a performance
 improvement; full Harnesstui parity and broader deployment profiles remain
@@ -158,6 +158,17 @@ Each client can run up to eight operations, including at most one receiver.
 Use `/activity` to find IDs, `/activity stop 2` to stop one or `/activity stop`
 to stop all. Desktop links have individual stop buttons. A disconnect leaves
 the stop unconfirmed until the service cleans up the grant.
+
+### Transfer control on one Linux host
+
+A transfer gives the other process access to the current Mux, session contents, input and new approvals. Use read-only observation for activity alone. Both clients must independently connect to the same application instance.
+
+1. Enable the service profile above. Open an existing session and use `/activity handoff` or **Give control** in the Host pairing panel. For Web use `loushang-web --service-activity` and enter the private terminal's one-use login code in one tab.
+2. Find the exact 64-character service ID using `lmux status`. In a separate terminal run `lmux receive --server SERVICE_ID` and enter the `T1-` code when prompted. Alternatively, enter it in an opted-in desktop or foreground Web panel and choose **Receive control**. Copy the code from the trusted window within two minutes. Keep it out of chat, command arguments and logs.
+3. Check the Mux and peer PID on both sides. The recipient confirms first with **Accept control** or `yes`. The sender then uses **Confirm transfer** or `/activity confirm`. Both decisions share 55 seconds. Cancel before final confirmation.
+4. The old controller and its observers lose access. Undecided questions are denied. Pending or uncertain approvals block the transfer. Accepted work continues without replay. The terminal needs an existing session scope. No default member is created.
+
+After an uncertain result, verify the receiving client and service state before reconnecting. Avoid resubmitting input or approvals. A failed switch can leave the Mux without a controller until cleanup. Reattach explicitly from a fresh authorized connection. Desktop and foreground Web retain up to 16 protected destinations per backend. At capacity a new transfer is refused. Restart and explicitly select a workspace or accept a fresh transfer to regain access.
 
 ## Start ahead of time and inspect
 

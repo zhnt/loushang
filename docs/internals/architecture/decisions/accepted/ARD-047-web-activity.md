@@ -1,5 +1,7 @@
 # ARD-047 · 受信本机 WebUI 的独立访问与活动观察
 
+前台 Web 的同机双确认移交另见 [ARD-048](ARD-048-control-handoff.md)。见[验收](../../appservice/control-handoff-verification.md)。
+
 - Authority: normative — cross-scope
 - Design status: accepted · [评审与接受](../../appservice/web-activity-review.md)
 - Implementation status: [local task branches](../../appservice/web-activity-verification.md)
