@@ -1,7 +1,7 @@
 # ARD-048 · 同一 Mux 的显式双确认控制移交
 
-- Authority: proposed — cross-scope
-- Design status: proposed
+- Authority: accepted — cross-scope
+- Design status: accepted
 - Implementation status: not-started
 - Owner: 应用架构、AppService、AppServer、AppHost、Coding、AppClient 与 GUI
 

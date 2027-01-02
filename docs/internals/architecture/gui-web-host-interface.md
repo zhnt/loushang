@@ -202,3 +202,5 @@ two Workspaces, and Chromium preview playback provide implementation evidence.
 The existing AppServer reviewability budget counts all 140 additional protocol
 lines, including closed values, error codes and codec projection. AppHost's
 native reader belongs to the managed Workspace Registry.
+
+[ARD-048](decisions/accepted/ARD-048-control-handoff.md) 限定同机显式双确认移交的例外。见[职责与失效路径](appservice/control-handoff-design.md)及[评审](appservice/control-handoff-review.md)。

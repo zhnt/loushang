@@ -291,3 +291,5 @@ ARD or accepted boundary decision.
 
 Completed migration records remain traceability evidence but must not be used
 as the resulting architecture specification.
+
+[ARD-048](decisions/accepted/ARD-048-control-handoff.md) 限定同机显式双确认移交的例外。见[职责与失效路径](appservice/control-handoff-design.md)及[评审](appservice/control-handoff-review.md)。
