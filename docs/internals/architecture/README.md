@@ -1,5 +1,7 @@
 # Internal Architecture
 
+[11J1 · Harness 跨产品复审与依赖度量](harness/cross-product-assessment.md) · [独立评审与技术接受](harness/cross-product-assessment-review.md)
+
 [11I8 · ARD-048 本机双确认控制移交](decisions/accepted/ARD-048-control-handoff.md) · [详细设计](appservice/control-handoff-design.md) · [三视角接受](appservice/control-handoff-review.md) · [跨端验收](appservice/control-handoff-verification.md)
 
 [11I7 · ARD-047 本机 WebUI 独立接入](decisions/accepted/ARD-047-web-activity.md) · [详细设计](appservice/web-activity-design.md) · [三视角接受](appservice/web-activity-review.md) · [本机验证](appservice/web-activity-verification.md)

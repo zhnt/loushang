@@ -2,6 +2,8 @@
 
 Status: current architecture reference.
 
+[Cross-product assessment and dependency evidence](cross-product-assessment.md) · [Independent review](cross-product-assessment-review.md)
+
 This document is the concise, authoritative map of the implemented
 `loushang.harness` ownership boundaries. It records **who owns each mechanism
 today and what remains Product-owned**, not how individual convergence slices

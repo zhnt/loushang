@@ -1,5 +1,7 @@
 # Harness 整体设计的证据与独立目标
 
+[11J1 · Harness 跨产品复审与依赖度量](cross-product-assessment.md) · [独立评审与技术接受](cross-product-assessment-review.md)
+
 [11I4 · ARD-046 服务端授权与只读观察](../decisions/accepted/ARD-046-service-observation.md) · [三视角评审](../appservice/service-observation-review.md) · [11I5 本地验证](../appservice/service-observation-verification.md)，[11I6 客户端验证](../coding/service-client-verification.md)。
 
 [11I · ARD-042 进程内多客户端观察](../decisions/accepted/ARD-042-mux-observation.md) · [详细设计](../appservice/mux-observation-design.md) · [独立评审](../appservice/mux-observation-review.md)
