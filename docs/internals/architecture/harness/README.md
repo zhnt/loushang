@@ -1,5 +1,7 @@
 # Loushang Harness Architecture
 
+[11I2 · ARD-043 私有进程观察](../decisions/accepted/ARD-043-local-mux-observation.md) · [详细设计](../appserver/mux-observation-design.md) · [三视角评审](../appserver/mux-observation-review.md)
+
 [11I · ARD-042 进程内多客户端观察](../decisions/accepted/ARD-042-mux-observation.md) · [详细设计](../appservice/mux-observation-design.md) · [独立评审](../appservice/mux-observation-review.md)
 
 [11H5 · [装配内复用](entry-manifest-reuse-design.md) · 跨入口验收与性能治理](entry-acceptance-design.md) · [设计评审](entry-acceptance-review.md) · [本地验证](entry-acceptance-verification.md)

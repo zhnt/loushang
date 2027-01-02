@@ -1,7 +1,7 @@
 # ARD-043 · 私有进程通道上的 Mux 活动观察
 
-- Authority: cross-scope target upon acceptance
-- Design status: proposed
+- Authority: normative — cross-scope target
+- Design status: accepted
 - Implementation status: pending
 - Owner: AppServer, AppService and trusted application composition
 

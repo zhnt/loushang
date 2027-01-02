@@ -1,7 +1,7 @@
 # 11I2 · 私有观察通道组件契约
 
-- Authority: component contract upon acceptance under ARD-043
-- Design status: proposed
+- Authority: normative — component contract under [ARD-043](../decisions/accepted/ARD-043-local-mux-observation.md)
+- Design status: accepted
 - Implementation status: pending
 - Owner: AppServer and AppService
 

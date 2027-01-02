@@ -1,5 +1,9 @@
 # 11I · Mux 活动观察组件设计
 
+[11I2 · ARD-043 私有进程观察](../decisions/accepted/ARD-043-local-mux-observation.md) · [详细设计](../appserver/mux-observation-design.md) · [三视角评审](../appserver/mux-observation-review.md)
+
+后继范围仅涉及下文组件第 1、2 条。11I2 增加专用观察协议，原 grant 仍然不在 wire 上。MuxObservationV1 定义迁至 appserver.observation，原包重导出。其余身份、投影和撤权约束继续有效。
+
 - Authority: normative — component contract under [ARD-042](../decisions/accepted/ARD-042-mux-observation.md)
 - Design status: accepted
 - Implementation status: [local — trusted in-process observation only](mux-observation-verification.md)

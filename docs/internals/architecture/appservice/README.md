@@ -1,5 +1,7 @@
 # Loushang AppService Architecture
 
+[11I2 · ARD-043 私有进程观察](../decisions/accepted/ARD-043-local-mux-observation.md) · [详细设计](../appserver/mux-observation-design.md) · [三视角评审](../appserver/mux-observation-review.md)
+
 [11I · ARD-042 进程内多客户端观察](../decisions/accepted/ARD-042-mux-observation.md) · [详细设计](../appservice/mux-observation-design.md) · [独立评审](mux-observation-review.md) · [本地实现与验证](mux-observation-verification.md)
 
 [11H1 · 托管长任务整体规划](../harness/hosted-execution-overview-r2.md) · [复审与技术接受](../hosted-execution-review.md)

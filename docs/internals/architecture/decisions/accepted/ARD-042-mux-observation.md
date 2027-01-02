@@ -1,5 +1,9 @@
 # ARD-042 · 同一 Mux 的多客户端并发
 
+[11I2 · ARD-043 私有进程观察](../../decisions/accepted/ARD-043-local-mux-observation.md) · [详细设计](../../appserver/mux-observation-design.md) · [三视角评审](../../appserver/mux-observation-review.md)
+
+11I2 仅扩展专用私有管道的投影交付，原端口不出进程，其余约束继续有效。
+
 - Authority: normative — cross-scope target
 - Design status: accepted
 - Implementation status: [local — trusted in-process observation only](../../appservice/mux-observation-verification.md)
