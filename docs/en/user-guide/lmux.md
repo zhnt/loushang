@@ -7,7 +7,7 @@ English | [中文](../../zh-CN/user-guide/lmux.md)
 [lmux M0 contract §97](../../internals/architecture/apphost/lmux-contract-m0.md)).
 Check `lmux --help` against your installed version; older installations may not
 provide the commands below. Automatic background services currently target
-Linux only; native systemd/linger service control, GUI integration, and
+Linux only; native systemd/linger service control, GUI control of a named Mux, and
 cross-machine access are not included. Performance gates check the accepted
 25% stability / 30% regression thresholds and do not claim a performance
 improvement; full Harnesstui parity and broader deployment profiles remain
@@ -113,6 +113,30 @@ The existing clean-stop and recovery checks still apply. A prior-instance
 permission without sufficient durable creation history is refused, not guessed
 safe to replay. Closed/released operations cannot reclaim a reused name.
 Repeating `new -s NAME` remains a conflict, not a recovery action.
+
+## Pair with the desktop
+
+On Linux, use the same trusted local account. Open **Settings → Host →
+Pair activity** in the main desktop window. The panel stays open while
+you work. Pick one direction.
+
+| Who controls the workspace | What to do |
+| --- | --- |
+| lmux | Choose **Watch another client** in the desktop. In the attached terminal enter `/activity share CODE`. |
+| Desktop | In an attached terminal enter `/activity watch`, or run `lmux observe` in a separate terminal. Enter that code in the desktop panel and choose **Share this workspace**. |
+
+Copy the whole code from the intended window within two minutes. Use only
+a trusted local client. The code identifies a temporary endpoint and is not a
+password. Never send it as a chat message. Each side can participate in one
+pair at a time. In lmux, `/activity` shows the current status or waiting code.
+Use `/activity stop`, Ctrl+C in standalone observe, or stop or close the panel
+to end sharing. A controller refresh, membership change, workspace switch or
+disconnect can also end it. To resume, generate a new code.
+
+Only session positions and activity changes are shared. These do not indicate
+success or failure. Text, workspace names, input and approvals stay with
+the controller. Ordinary local desktop workspaces are supported. Browser,
+tunnel and special direct-launch connections are outside this preview.
 
 ## Start ahead of time and inspect
 

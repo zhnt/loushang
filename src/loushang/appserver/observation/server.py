@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from asyncio import sleep
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from secrets import token_bytes
 from typing import Never
 
@@ -47,11 +47,13 @@ class ObservationServerV1(_Endpoint):
 
     def __init__(
         self, transport: AsyncioStreamTransportV1, approval: ObservationApprovalV1,
+        *, before_read: Callable[[], Awaitable[None]] | None = None,
     ) -> None:
         if type(approval) is not ObservationApprovalV1:
             raise AppServiceError(AppErrorCodeV1.PERMISSION_DENIED)
         self._issue: _Issue | None = approval._claim(transport)
         super().__init__(transport)
+        self._before_read = before_read
         self._pipe = transport
         self._view: MuxObservationV1 | None = None
 
@@ -62,6 +64,7 @@ class ObservationServerV1(_Endpoint):
     def _fence(self) -> None:
         super()._fence()
         self._issue = None
+        self._before_read = None
         if self._view is not None:
             self._view.close()
             self._view = None
@@ -93,6 +96,9 @@ class ObservationServerV1(_Endpoint):
             delay = earliest - loop.time()
             if delay > 0:
                 await sleep(delay)
+            if self._before_read is not None:
+                async with asyncio.timeout(4.0):
+                    await self._before_read()
             if self._closed or self._view is None:
                 raise AppConnectionClosedError()
             receipt = token_bytes(16)

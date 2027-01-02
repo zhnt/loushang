@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+import sys
+from typing import TYPE_CHECKING, TextIO
 
 from loushang.apphost.integrations._managed_mux_command import (
     _ManagedMuxCommandLifecycle,
@@ -11,11 +12,38 @@ from loushang.coding.hosted.managed.process import _MANAGED_LAUNCH
 from loushang.coding.hosted.managed.service import ServiceControlError
 
 if TYPE_CHECKING:
+    import asyncio
+
     from loushang.apphost.integrations._managed_mux_command import (
         _ShellFactory,
         _TerminalRunner,
     )
     from loushang.harnesstui.mux.shell import HostedMuxShellV1
+
+    from .observation import ActivityView, ProtocolBindings
+
+
+def _protocol() -> ProtocolBindings:
+    from loushang.appserver.framing import AsyncioStreamTransportV1
+    from loushang.appserver.observation.client import ObservationClientV1
+    from loushang.appserver.observation.server import (
+        ObservationApprovalV1,
+        ObservationServerV1,
+    )
+
+    from .observation import ProtocolBindings
+
+    def serve(reader: asyncio.StreamReader, writer: asyncio.StreamWriter, view: ActivityView) -> ObservationServerV1:
+        pipe = AsyncioStreamTransportV1(reader, writer)
+        return ObservationServerV1(pipe, ObservationApprovalV1(pipe, lambda: view), before_read=view.prepare)
+
+    return ProtocolBindings(lambda r, w: ObservationClientV1(AsyncioStreamTransportV1(r, w)), serve)
+
+
+def observe(stdout: TextIO) -> int:
+    from .observation import observe_once
+
+    return observe_once(_protocol(), stdout)
 
 
 class ManagedMuxCommand(_ManagedMuxCommandLifecycle["HostedMuxShellV1"]):
@@ -31,4 +59,9 @@ class ManagedMuxCommand(_ManagedMuxCommandLifecycle["HostedMuxShellV1"]):
             load_mux_terminal_runner,
         )
 
-        return bind_mux_connection_shell(product_id=self._managed_launch.product_id), load_mux_terminal_runner()
+        runner = load_mux_terminal_runner()
+        if sys.platform == "linux":
+            from .observation import bind_activity
+
+            runner = bind_activity(runner, _protocol)
+        return bind_mux_connection_shell(product_id=self._managed_launch.product_id), runner

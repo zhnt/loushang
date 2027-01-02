@@ -21,9 +21,11 @@ from .contracts import (
 _DEFAULT_LOG_LIMIT = 50
 
 
-def build_managed_mux_parser(*, program: str, description: str) -> argparse.ArgumentParser:
+def build_managed_mux_parser(*, program: str, description: str, allow_observe: bool = False) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog=program, description=description)
     commands = parser.add_subparsers(dest="action")
+    if allow_observe:
+        commands.add_parser("observe", help="wait for one local read-only activity share")
     new = commands.add_parser("new", help="create a named mux, start/reuse its service, and attach")
     new.add_argument("-s", "--name", required=True)
     new.add_argument("--workspace", help="workspace for the new mux; defaults to cwd")
@@ -148,11 +150,14 @@ def run_managed_mux_entry(
     load_command: Callable[[], _ManagedMuxEntryCommand],
     product_id: str,
     application_id: str,
+    observe: Callable[[TextIO], int] | None = None,
 ) -> int:
     """Admit the CLI request before resolving its managed runtime or credential."""
-    parser = build_managed_mux_parser(program=program, description=description)
+    parser = build_managed_mux_parser(program=program, description=description, allow_observe=observe is not None)
     stdin, stdout = sys.stdin, sys.stdout
     args = parse_managed_mux_arguments(parser, argv, stdin=stdin, stdout=stdout)
+    if args.action == "observe" and observe is not None:
+        return observe(stdout)
     if getattr(args, "server_action", None) != "provision-tunnel":
         return load_command()(args, stdin=sys.stdin, stdout=sys.stdout, stderr=sys.stderr)
 
