@@ -1,6 +1,6 @@
 //! Browser and desktop requests use the same AppServer client.
 #[cfg(target_os = "linux")]
-mod activity;
+pub mod activity;
 mod client_directories;
 mod live_view;
 mod service;
@@ -35,6 +35,7 @@ pub struct Backend {
     next_view_epoch: Arc<Mutex<u64>>,
     manager: Option<PathBuf>,
     allow_service_control: bool,
+    service_activity: bool,
     managed_record: Arc<Mutex<Option<PathBuf>>>,
     client_directories: Arc<Mutex<client_directories::Grants>>,
 }
@@ -64,9 +65,16 @@ impl Backend {
             next_view_epoch: Arc::default(),
             manager: None,
             allow_service_control: false,
+            service_activity: false,
             managed_record: Arc::new(Mutex::new(None)),
             client_directories: Arc::default(),
         }
+    }
+
+    #[cfg(target_os = "linux")]
+    pub fn with_service_activity(mut self) -> Self {
+        self.service_activity = self.tunnel.is_none();
+        self
     }
 
     pub fn with_service_discovery(mut self) -> Self {
@@ -90,6 +98,7 @@ impl Backend {
             next_view_epoch: self.next_view_epoch.clone(),
             manager: None,
             allow_service_control: false,
+            service_activity: false,
             managed_record: Arc::new(Mutex::new(None)),
             client_directories: self.client_directories.clone(),
         }
@@ -262,7 +271,13 @@ impl Backend {
                     *counter = counter.checked_add(1).ok_or("host_unavailable")?;
                     *counter
                 };
-                Arc::new(View::open(identity, workspace, mux, epoch)?)
+                Arc::new(View::open(
+                    identity,
+                    workspace,
+                    mux,
+                    epoch,
+                    self.service_activity,
+                )?)
             };
             views.insert(
                 id.to_owned(),

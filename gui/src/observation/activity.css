@@ -57,3 +57,5 @@
 }
 .activity-panel button:disabled { opacity: .5; }
 .activity-panel button:hover:enabled { background: var(--panel); }
+.activity-link { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 12px; }
+.activity-panel button + button { margin: 6px 0 0 6px; }

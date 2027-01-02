@@ -64,3 +64,60 @@ it("shares only the original view and stops on epoch change", async () => {
   expect(call).toHaveBeenLastCalledWith(expect.any(String), { action: "stop" });
   expect(screen.getByRole("status")).toHaveTextContent("disconnected");
 });
+
+it("requires a fresh service confirmation, survives an unrelated view and waits for stop", async () => {
+  vi.useFakeTimers();
+  const call = vi.fn().mockResolvedValueOnce({ phase: "waiting", code: "S1-first" })
+    .mockResolvedValueOnce({ phase: "confirm", pid: 1024 })
+    .mockResolvedValueOnce({ phase: "watching", cursors: ["3"] })
+    .mockResolvedValueOnce({ phase: "stopping" })
+    .mockResolvedValueOnce({ phase: "stopped" });
+  const { rerender } = render(<ActivityPanel call={call} close={vi.fn()} />);
+  fireEvent.click(screen.getByText("Watch service activity"));
+  await advance(0);
+  const id = call.mock.calls[0][0];
+  expect(screen.queryByText("Watch read-only activity")).toBeNull();
+  await advance(500);
+  expect(screen.getByText(/Check PID 1024/)).toBeVisible();
+  fireEvent.click(screen.getByText("Watch read-only activity"));
+  await advance(0);
+  expect(call).toHaveBeenLastCalledWith(id, { action: "confirm" });
+  rerender(<ActivityPanel call={call} close={vi.fn()} client={{ activityTarget: () => undefined }} />);
+  expect(screen.getByText("Session 1")).toBeVisible();
+  fireEvent.click(screen.getByText("Stop"));
+  await advance(0);
+  expect(call).toHaveBeenLastCalledWith(id, { action: "stop" });
+  expect(screen.queryByText("Session 1")).toBeNull();
+  expect(screen.queryByText(/confirmed the stop/)).toBeNull();
+  await advance(500);
+  expect(screen.getByText(/confirmed the stop/)).toBeVisible();
+});
+
+it("addresses two service shares independently", async () => {
+  vi.useFakeTimers();
+  const call = vi.fn().mockResolvedValue({ phase: "sharing" });
+  const target = {workspace:"local",viewId:"same",epoch:"1"};
+  render(<ActivityPanel call={call} close={vi.fn()} client={{activityTarget: () => target}} />);
+  for (const code of ["S1-one","S1-two"]) {
+    fireEvent.change(screen.getByLabelText("Pairing code"),{target:{value:code}});
+    fireEvent.click(screen.getByText("Share this workspace"));
+    await advance(0);
+    expect(call).toHaveBeenLastCalledWith(expect.any(String),{action:"serviceShare",code,...target});
+  }
+  expect(call.mock.calls[0][0]).not.toEqual(call.mock.calls[1][0]);
+  call.mockResolvedValueOnce({phase:"stopped"});
+  fireEvent.click(screen.getAllByText("Stop")[0]);
+  await advance(0);
+  expect(call).toHaveBeenLastCalledWith(call.mock.calls[0][0],{action:"stop"});
+  expect(screen.getAllByText("Sharing activity")).toHaveLength(1);
+});
+
+it("starts exactly once during the development remount", async () => {
+  vi.useFakeTimers();
+  const call = vi.fn().mockResolvedValue({ phase: "waiting", code: "S1-unique" });
+  render(<ActivityPanel call={call} close={vi.fn()} />, { reactStrictMode: true });
+  fireEvent.click(screen.getByText("Watch service activity"));
+  await advance(0);
+  expect(call).toHaveBeenCalledTimes(1);
+  expect(screen.getByText("S1-unique")).toBeVisible();
+});

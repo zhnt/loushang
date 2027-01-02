@@ -65,6 +65,7 @@ impl View {
         workspace: WorkspaceInfo,
         mux: String,
         epoch: u64,
+        _service_activity: bool,
     ) -> Result<Self> {
         let credential_binding =
             AppClient::target_binding(target.borrow()).map_err(|_| "connection_failed")?;
@@ -77,7 +78,7 @@ impl View {
         let (worker_target, worker_stop, worker_latest, worker_seen) =
             (target.clone(), stop.clone(), latest.clone(), seen.clone());
         #[cfg(target_os = "linux")]
-        let activity = crate::observation::ActivitySource::default();
+        let activity = crate::observation::ActivitySource::for_view(_service_activity);
         #[cfg(target_os = "linux")]
         let worker_source = activity.clone();
         let worker_mux = mux.clone();

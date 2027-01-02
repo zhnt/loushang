@@ -1,5 +1,14 @@
 {
   "observer": {
+    "service": "服务端活动",
+    "serviceWatch": "观察服务端活动",
+    "serviceInstruction": "请在两分钟内将此码输入另一桌面，或在终端使用 /activity service share 配对码。",
+    "consent": "请核对对端进程 PID {{pid}}。仅可见会话数量和活动变化，最长 30 分钟。",
+    "allowShare": "确认分享本工作区活动",
+    "allowWatch": "确认只读观察",
+    "stopping": "正在停止…",
+    "stopped": "服务端已确认停止。",
+    "enableService": "使用 S1 配对码分享时，需要以 LOUSHANG_SERVICE_ACTIVITY=1 启动桌面。",
     "title": "会话活动",
     "readOnly": "只读",
     "description": "只分享活动变化，操作和审批留在原窗口。",

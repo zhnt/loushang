@@ -45,3 +45,52 @@ impl Backend {
         )
     }
 }
+
+/// Selection captured by the desktop for this single offer.
+pub struct ServiceShare<'a> {
+    pub view_id: &'a str,
+    pub workspace: &'a str,
+    pub epoch: &'a str,
+    pub code: &'a str,
+}
+impl Backend {
+    pub fn share_service_activity(
+        &self,
+        selection: ServiceShare<'_>,
+        alive: impl Fn() -> bool,
+        consent: impl FnOnce(i32, std::time::Instant) -> bool,
+        started: impl FnOnce(i32),
+    ) -> io::Result<()> {
+        let denied = || io::Error::from(io::ErrorKind::PermissionDenied);
+        let (slot, registration) = {
+            let views = self.views.try_lock().map_err(|_| denied())?;
+            let entry = views.get(selection.view_id).ok_or_else(denied)?;
+            if self.tunnel.is_some()
+                || !matches!(entry.view.target, Target::Local(_))
+                || entry.selector != selection.workspace
+                || entry.view.epoch.to_string() != selection.epoch
+                || !entry.active()
+            {
+                return Err(denied());
+            }
+            (
+                entry.view.activity.1.clone().ok_or_else(denied)?,
+                Arc::downgrade(&entry.registration),
+            )
+        };
+        let source = slot.lock().map_err(|_| denied())?.clone();
+        let current = || {
+            alive()
+                && self.views.try_lock().is_ok_and(|views| {
+                    views.get(selection.view_id).is_some_and(|entry| {
+                        entry.active()
+                            && entry.selector == selection.workspace
+                            && entry.view.epoch.to_string() == selection.epoch
+                            && registration.ptr_eq(&Arc::downgrade(&entry.registration))
+                            && slot.try_lock().is_ok_and(|s| *s == source)
+                    })
+                })
+        };
+        crate::observation::service::share(selection.code, &source, current, consent, started)
+    }
+}

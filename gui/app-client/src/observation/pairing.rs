@@ -9,13 +9,13 @@ use std::time::{Duration, Instant};
 const PREFIX: &str = "loushang.activity.v1.";
 const TIMEOUT: Duration = Duration::from_secs(5);
 
-fn random() -> io::Result<[u8; 16]> {
+pub(super) fn random() -> io::Result<[u8; 16]> {
     let mut bytes = [0; 16];
     getrandom::getrandom(&mut bytes).map_err(|_| invalid())?;
     Ok(bytes)
 }
 
-fn admit(stream: &UnixStream, expected: Option<i32>) -> io::Result<()> {
+fn admit(stream: &UnixStream, expected: Option<i32>) -> io::Result<i32> {
     let mut identity = libc::ucred {
         pid: 0,
         uid: 0,
@@ -41,10 +41,15 @@ fn admit(stream: &UnixStream, expected: Option<i32>) -> io::Result<()> {
         return Err(invalid());
     }
     stream.set_nonblocking(false)?;
-    stream.set_write_timeout(Some(TIMEOUT))
+    stream.set_write_timeout(Some(TIMEOUT))?;
+    Ok(identity.pid)
 }
 
 fn dial(code: &str) -> io::Result<UnixStream> {
+    dial_code(PREFIX, code).map(|(s, _)| s)
+}
+
+pub(super) fn dial_code(prefix: &str, code: &str) -> io::Result<(UnixStream, i32)> {
     let (pid, suffix) = code.split_once('-').ok_or_else(invalid)?;
     let expected = pid.parse::<i32>().map_err(|_| invalid())?;
     if expected <= 0
@@ -56,7 +61,13 @@ fn dial(code: &str) -> io::Result<UnixStream> {
     {
         return Err(invalid());
     }
-    let name = format!("{PREFIX}{code}");
+    Ok((
+        dial_endpoint(&format!("{prefix}{code}"), expected)?,
+        expected,
+    ))
+}
+
+pub(super) fn dial_endpoint(name: &str, expected: i32) -> io::Result<UnixStream> {
     // SAFETY: sockaddr_un consists entirely of integers. The leading zero
     // selects the abstract namespace and the remaining length is checked.
     let mut addr: libc::sockaddr_un = unsafe { std::mem::zeroed() };
@@ -89,9 +100,9 @@ fn dial(code: &str) -> io::Result<UnixStream> {
     Ok(stream)
 }
 
-struct Deadline<'a> {
-    stream: &'a UnixStream,
-    until: Instant,
+pub(super) struct Deadline<'a> {
+    pub(super) stream: &'a UnixStream,
+    pub(super) until: Instant,
 }
 impl Read for Deadline<'_> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
@@ -109,31 +120,7 @@ pub fn watch(
     announce: impl FnOnce(String),
     mut show: impl FnMut(&[u64]),
 ) -> io::Result<()> {
-    let code = format!(
-        "{}-{:032x}",
-        std::process::id(),
-        u128::from_be_bytes(random()?)
-    );
-    let listener = UnixListener::bind_addr(&SocketAddr::from_abstract_name(
-        format!("{PREFIX}{code}").as_bytes(),
-    )?)?;
-    listener.set_nonblocking(true)?;
-    announce(code);
-    let start = Instant::now();
-    let stream = loop {
-        if !alive() || start.elapsed() >= Duration::from_secs(120) {
-            return Err(invalid());
-        }
-        match listener.accept() {
-            Ok((s, _)) => break s,
-            Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
-                std::thread::sleep(Duration::from_millis(50))
-            }
-            Err(e) => return Err(e),
-        }
-    };
-    drop(listener);
-    admit(&stream, None)?;
+    let (stream, _) = wait_peer(PREFIX, &alive, announce)?;
     let mut reader = ActivityReader::open(
         Deadline {
             stream: &stream,
@@ -202,4 +189,37 @@ pub fn share(
         earliest = Instant::now() + Duration::from_millis(250);
     }
     Ok(())
+}
+
+pub(super) fn wait_peer(
+    prefix: &str,
+    alive: &impl Fn() -> bool,
+    announce: impl FnOnce(String),
+) -> io::Result<(UnixStream, i32)> {
+    let code = format!(
+        "{}-{:032x}",
+        std::process::id(),
+        u128::from_be_bytes(random()?)
+    );
+    let listener = UnixListener::bind_addr(&SocketAddr::from_abstract_name(
+        format!("{prefix}{code}").as_bytes(),
+    )?)?;
+    listener.set_nonblocking(true)?;
+    announce(code);
+    let start = Instant::now();
+    let stream = loop {
+        if !alive() || start.elapsed() >= Duration::from_secs(120) {
+            return Err(invalid());
+        }
+        match listener.accept() {
+            Ok((s, _)) => break s,
+            Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
+                std::thread::sleep(Duration::from_millis(50))
+            }
+            Err(e) => return Err(e),
+        }
+    };
+    drop(listener);
+    let pid = admit(&stream, None)?;
+    Ok((stream, pid))
 }

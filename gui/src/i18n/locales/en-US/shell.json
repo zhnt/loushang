@@ -1,5 +1,14 @@
 {
   "observer": {
+    "service": "Service activity",
+    "serviceWatch": "Watch service activity",
+    "serviceInstruction": "Enter this code in the other desktop or use /activity service share CODE in the terminal within two minutes.",
+    "consent": "Check PID {{pid}}. Only session counts and activity changes are visible, for up to 30 minutes.",
+    "allowShare": "Share this workspace’s activity",
+    "allowWatch": "Watch read-only activity",
+    "stopping": "Stopping…",
+    "stopped": "The service confirmed the stop.",
+    "enableService": "To share with an S1 code, start the desktop with LOUSHANG_SERVICE_ACTIVITY=1.",
     "title": "Session activity",
     "readOnly": "Read only",
     "description": "Only activity changes are shared. The original window keeps control and approvals.",

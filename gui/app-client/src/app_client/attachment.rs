@@ -2051,6 +2051,16 @@ impl EventReader {
     }
 }
 
+#[cfg(all(target_os = "linux", feature = "frontend"))]
+impl ControlAuthority {
+    pub(super) fn activity_binding(&self) -> Result<(String, u64), ()> {
+        Ok((
+            self.attachment_id.clone(),
+            self.controller_generation.parse().map_err(|_| ())?,
+        ))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

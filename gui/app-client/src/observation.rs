@@ -2,6 +2,8 @@
 #[cfg(target_os = "linux")]
 pub mod pairing;
 #[cfg(target_os = "linux")]
+pub mod service;
+#[cfg(target_os = "linux")]
 mod source;
 #[cfg(target_os = "linux")]
 pub use source::ActivitySource;
@@ -16,10 +18,14 @@ fn invalid() -> io::Error {
 }
 
 fn receive(input: &mut impl Read) -> io::Result<Vec<u8>> {
+    receive_at_least(input, HEADER)
+}
+
+fn receive_at_least(input: &mut impl Read, minimum: usize) -> io::Result<Vec<u8>> {
     let mut size = [0; 4];
     input.read_exact(&mut size)?;
     let size = u32::from_be_bytes(size) as usize;
-    if !(HEADER..=MAX_PAYLOAD).contains(&size) {
+    if !(minimum..=MAX_PAYLOAD).contains(&size) {
         return Err(invalid());
     }
     let mut payload = vec![0; size];
@@ -41,8 +47,12 @@ pub struct ActivityReader<R, W> {
 }
 
 impl<R: Read, W: Write> ActivityReader<R, W> {
-    pub fn open(mut input: R, mut output: W) -> io::Result<Self> {
+    pub fn open(input: R, mut output: W) -> io::Result<Self> {
         send(&mut output, HELLO)?;
+        Self::ready(input, output)
+    }
+
+    fn ready(mut input: R, output: W) -> io::Result<Self> {
         let frame = receive(&mut input)?;
         if frame[0] != b'H' || frame.len() != HEADER {
             return Err(invalid());
@@ -71,8 +81,10 @@ impl<R: Read, W: Write> ActivityReader<R, W> {
             return Err(invalid());
         }
         let cursors: Vec<_> = values
-            .chunks_exact(8)
-            .map(|v| u64::from_be_bytes(v.try_into().expect("exact chunk")))
+            .as_chunks::<8>()
+            .0
+            .iter()
+            .map(|v| u64::from_be_bytes(*v))
             .collect();
         if let Some(old) = &self.previous {
             if old.len() != cursors.len() || old.iter().zip(&cursors).any(|(a, b)| a > b) {

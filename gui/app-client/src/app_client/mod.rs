@@ -443,7 +443,28 @@ fn open_channel(
     let send_deadline = deadline.clone();
     channel.before_send(move || send_deadline.before_send());
     client.1.set("connection_failed");
-    channel.send(b"app")?;
+    #[cfg(all(target_os = "linux", feature = "frontend"))]
+    let sharing = client.2.as_ref().and_then(|source| source.1.as_ref());
+    #[cfg(all(target_os = "linux", feature = "frontend"))]
+    let service = sharing.is_some();
+    #[cfg(not(all(target_os = "linux", feature = "frontend")))]
+    let service = false;
+    if service {
+        #[cfg(all(target_os = "linux", feature = "frontend"))]
+        {
+            let slot = sharing.ok_or(())?;
+            *slot.lock().map_err(|_| ())? = Default::default();
+            channel.send(&[&b"app/activity/1"[..], &std::process::id().to_be_bytes()].concat())?;
+            let bytes = channel.receive()?;
+            if bytes.len() != 53 || bytes[0] != b'A' {
+                return Err(());
+            }
+            slot.lock().map_err(|_| ())?.introduction =
+                Some(bytes[1..].try_into().map_err(|_| ())?);
+        }
+    } else {
+        channel.send(b"app")?;
+    }
     let bytes = channel.receive()?;
     client.1.set("protocol_incompatible");
     let hello = validate_hello(&bytes, profile)?;
@@ -536,6 +557,10 @@ fn run_attempt(
             }
             let initial = session.initialize(&mut channel, &attempt)?;
             let authority = session.control_authority()?;
+            #[cfg(all(target_os = "linux", feature = "frontend"))]
+            if let Some(slot) = client.2.as_ref().and_then(|s| s.1.as_ref()) {
+                slot.lock().map_err(|_| ())?.attachment = Some(authority.activity_binding()?);
+            }
             let control_authority = authority.clone();
             let mux_space_id = initial.mux_space["muxSpaceId"].clone();
             attempt.apply(|| publish_control(Some(authority)))?;

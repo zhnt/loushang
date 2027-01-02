@@ -678,6 +678,27 @@ of success or failure. All actions and approvals stay in the original client.
 Stop or close the panel to end pairing. Reconnects require a new pairing.
 Tunnels, browser clients and special direct-launch mode are outside this scope.
 
+### Use service activity
+
+Start the controller with `lmux new -s dev --service-activity` or
+`lmux attach -t dev --service-activity`. To share from the desktop set
+`LOUSHANG_SERVICE_ACTIVITY=1` for that desktop process at launch.
+An existing controller can still receive or use direct pairing.
+
+1. Choose **Watch service activity**, enter `/activity service watch` or run
+   `lmux observe --service-activity` in a separate terminal.
+2. Within two minutes paste the full `S1-` code into the sharing desktop
+   or enter `/activity service share CODE` in the controlling terminal.
+3. Check the other process ID and scope. Confirm as the receiver first,
+   then as the sender, within 55 seconds. In a terminal use
+   `/activity confirm` when prompted.
+
+Only service-side session counts and changes are visible, for up to 30 minutes.
+Each client can run up to eight operations, including at most one receiver.
+Use `/activity` to find IDs, `/activity stop 2` to stop one or `/activity stop`
+to stop all. Desktop links have individual stop buttons. A disconnect leaves
+the stop unconfirmed until the service cleans up the grant.
+
 Run the panel checks explicitly with
 `npm exec -- vitest run --config vitest.observation.config.ts`.
 For the Linux interoperability probes, build the actual desktop client

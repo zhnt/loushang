@@ -115,7 +115,14 @@ fn workspace_error(creating: bool, code: &str) -> &'static str {
 
 pub(crate) fn backend(root: &Path) -> &'static Backend {
     static BACKEND: OnceLock<Backend> = OnceLock::new();
-    BACKEND.get_or_init(|| Backend::new(root.to_owned()).with_service_management())
+    BACKEND.get_or_init(|| {
+        let backend = Backend::new(root.to_owned()).with_service_management();
+        #[cfg(target_os = "linux")]
+        if std::env::var("LOUSHANG_SERVICE_ACTIVITY").as_deref() == Ok("1") {
+            return backend.with_service_activity();
+        }
+        backend
+    })
 }
 
 fn web_executable() -> Result<PathBuf> {

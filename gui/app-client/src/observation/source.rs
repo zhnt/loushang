@@ -13,9 +13,17 @@ enum Pending {
 }
 
 #[derive(Clone, Default)]
-pub struct ActivitySource(Arc<Mutex<Pending>>);
+pub struct ActivitySource(
+    Arc<Mutex<Pending>>,
+    #[cfg(feature = "frontend")] pub(crate) Option<Arc<Mutex<super::service::Source>>>,
+);
 
 impl ActivitySource {
+    #[cfg(feature = "frontend")]
+    pub(crate) fn for_view(enabled: bool) -> Self {
+        Self(Arc::default(), enabled.then(Arc::default))
+    }
+
     pub fn confirm<'a>(&self, cursors: impl Iterator<Item = &'a str>) {
         let Ok(mut state) = self.0.try_lock() else {
             return;
@@ -34,6 +42,12 @@ impl ActivitySource {
     }
 
     pub fn close(&self) {
+        #[cfg(feature = "frontend")]
+        if let Some(binding) = &self.1 {
+            if let Ok(mut source) = binding.lock() {
+                *source = Default::default();
+            }
+        }
         if let Ok(mut state) = self.0.lock() {
             *state = Pending::Closed;
         }

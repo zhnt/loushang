@@ -15,6 +15,15 @@ pub(crate) enum Action {
         workspace: String,
         epoch: String,
     },
+    ServiceWatch,
+    ServiceShare {
+        code: String,
+        #[serde(rename = "viewId")]
+        view_id: String,
+        workspace: String,
+        epoch: String,
+    },
+    Confirm,
     Status,
     Stop,
 }
@@ -23,6 +32,7 @@ struct Display {
     last_seen: Instant,
     value: Value,
     stopped: bool,
+    confirmed: bool,
 }
 impl Display {
     fn active(&self) -> bool {
@@ -37,17 +47,19 @@ impl Display {
 type Shared = Arc<Mutex<Display>>;
 struct Worker {
     id: String,
+    service: bool,
+    receiver: bool,
     display: Shared,
     handle: std::thread::JoinHandle<()>,
 }
 
 #[derive(Default)]
-pub(crate) struct Activity(Mutex<Option<Worker>>);
+pub(crate) struct Activity(Mutex<Vec<Worker>>);
 
 impl Activity {
     pub(crate) fn stop(&self) {
         if let Ok(slot) = self.0.lock() {
-            if let Some(worker) = slot.as_ref() {
+            for worker in slot.iter() {
                 if let Ok(mut view) = worker.display.lock() {
                     view.stop();
                 }
@@ -62,6 +74,23 @@ fn publish(state: &Shared, value: Value) {
             view.value = value;
         }
     }
+}
+
+fn confirm(state: &Shared, pid: i32, until: Instant) -> bool {
+    publish(state, json!({"phase":"confirm","pid":pid}));
+    while Instant::now() < until {
+        {
+            let Ok(view) = state.lock() else { return false };
+            if !view.active() {
+                return false;
+            }
+            if view.confirmed {
+                return true;
+            }
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    false
 }
 
 fn run(app: tauri::AppHandle, action: Action, state: &Shared) -> std::io::Result<()> {
@@ -102,6 +131,37 @@ fn run(app: tauri::AppHandle, action: Action, state: &Shared) -> std::io::Result
                 },
             )
         }
+        Action::ServiceWatch => loushang_app_client::observation::service::watch(
+            alive,
+            |code| publish(state, json!({"phase":"waiting","code":code})),
+            |pid, until| confirm(state, pid, until),
+            |data| {
+                publish(
+                    state,
+                    json!({"phase":"watching","cursors":data.iter().map(u64::to_string).collect::<Vec<_>>()}),
+                )
+            },
+        ),
+        Action::ServiceShare {
+            view_id,
+            workspace,
+            epoch,
+            code,
+        } => {
+            let root = crate::client_settings::application_root(&app)
+                .map_err(|_| std::io::ErrorKind::PermissionDenied)?;
+            crate::client_settings::backend(&root).share_service_activity(
+                loushang_app_client::frontend::activity::ServiceShare {
+                    view_id: &view_id,
+                    workspace: &workspace,
+                    epoch: &epoch,
+                    code: &code,
+                },
+                alive,
+                |pid, until| confirm(state, pid, until),
+                |pid| publish(state, json!({"phase":"sharing","pid":pid})),
+            )
+        }
         _ => unreachable!(),
     }
 }
@@ -118,44 +178,76 @@ pub(crate) fn pair_activity(
         return Err(());
     }
     let mut slot = state.0.lock().map_err(|_| ())?;
-    if slot
-        .as_ref()
-        .is_some_and(|worker| worker.handle.is_finished())
-    {
-        let _ = slot.take().unwrap().handle.join();
-    }
-    if matches!(request, Action::Status | Action::Stop) {
-        let worker = slot.as_ref().filter(|w| w.id == id).ok_or(())?;
+    if matches!(request, Action::Status | Action::Stop | Action::Confirm) {
+        let worker = slot.iter().find(|w| w.id == id).ok_or(())?;
         let mut view = worker.display.lock().map_err(|_| ())?;
-        if matches!(request, Action::Stop) || !view.active() {
+        if matches!(request, Action::Stop) {
+            if view.value["phase"] != "stopped" && view.value["phase"] != "disconnected" {
+                view.stop();
+                if worker.service {
+                    view.value = json!({"phase":"stopping"});
+                }
+            }
+        } else if matches!(request, Action::Confirm) {
+            if !view.active() || view.value["phase"] != "confirm" {
+                return Err(());
+            }
+            view.confirmed = true;
+            view.value = json!({"phase":"connecting"});
+        } else if !view.stopped && !view.active() {
             view.stop();
-            return Ok(Value::Null);
         }
-        view.last_seen = Instant::now();
+        if !view.stopped {
+            view.last_seen = Instant::now();
+        }
         return Ok(view.value.clone());
     }
-    if slot.is_some() {
+    slot.retain(|w| !w.handle.is_finished());
+    let service = matches!(request, Action::ServiceWatch | Action::ServiceShare { .. });
+    let receiver = matches!(request, Action::ServiceWatch | Action::Watch);
+    if slot.len() >= 8
+        || slot.iter().any(|w| {
+            w.id == id
+                || !service
+                || !w.service
+                || (receiver && w.receiver)
+                || !w.display.lock().is_ok_and(|d| {
+                    d.active() && matches!(d.value["phase"].as_str(), Some("sharing" | "watching"))
+                })
+        })
+    {
         return Err(());
     }
     let display = Arc::new(Mutex::new(Display {
         last_seen: Instant::now(),
         value: json!({"phase":"connecting"}),
         stopped: false,
+        confirmed: false,
     }));
     let copy = display.clone();
     let handle = std::thread::Builder::new()
         .name("activity-pair".into())
         .spawn(move || {
-            let _ = run(app, request, &copy);
+            let result = run(app, request, &copy);
             if let Ok(mut value) = copy.lock() {
+                let stopped = value.stopped;
                 value.stop();
+                if service {
+                    value.value = if stopped && result.is_ok() {
+                        json!({"phase":"stopped"})
+                    } else {
+                        json!({"phase":"disconnected"})
+                    };
+                }
             }
         })
         .map_err(|_| ())?;
-    *slot = Some(Worker {
+    slot.push(Worker {
         id,
         display,
         handle,
+        service,
+        receiver,
     });
     Ok(json!({"phase":"connecting"}))
 }
