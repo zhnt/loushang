@@ -7,8 +7,8 @@
 ## 样本及组件
 
 1. 在 `tests/coding` 放置显式运行的跨入口探针。共享样本只持有固定模型适配器的输入、工具意图、预期文件字节、顺序及结果断言。每次重建隔离的同内容小仓库，写入 pyproject.toml 和 sample.py，工具依次 read、grep、edit、bash。bash 检查编辑结果后写入单行见证。批准与拒绝各运行一次，拒绝须保留先前编辑但无见证。两次后续提问必须独立往返，不能重做工具。每次都检验模型实际可见定义、调用标识与真实工具返回、错误、文件、历史顺序和次数。程序退出与工具退出分开核验，不从回复文字推断成功。
-2. Embedded 使用 Coding 原生会话入口与交互审批解析器，直接读会话记录。lmux 使用 HostedMuxShell 的键盘、审批详情和现有 poll，走真实 Python Local AppClient。GUI 路径用独立的测试用 Rust 进程调用仓库 GUI 共用的 AppClient::run_stream、Submit 和 RespondInteraction，从原有投影取得审批 ID 并核对终态及历史。两条托管路径各自使用临时 LocalAppServer 与真实 Coding managed binding。驱动只决定何时提交和回答，不直接调用工具或用夹具替代准入。超时、错代、请求重复或记录缺失均不能算通过。单独运行已存在的 GUI 前端、Web 路径与可用的原生桌面冒烟，标明版本和交互范围，Rust 脚本成功不能代替原生桌面验收。缺环境时明确记录缺口。
-3. 按原有组件分工复跑 [11J2c](lmux-event-delivery-verification.md)、[11J2d](hosted-tool-interactions-verification.md) 和 [11J2e](hosted-goal-verification.md) 的失步回车、双交互与切窗、旧代拒绝、分离与重挂、丢回执和旧端用例。分别标明故障注入层和覆盖入口。不将一个入口的故障结论外推给另一个。Web 单列现有接入和权限范围。
+2. Embedded 使用 Coding 原生会话入口与交互审批解析器，直接读会话记录。lmux 使用 HostedMuxShell 的键盘、审批详情和现有 poll，走真实 Python Local AppClient。GUI 路径用独立的测试用 Rust 进程调用仓库 GUI 共用的 AppClient::run_stream、Submit 和 RespondInteraction，从原有投影取得审批并核对终态及历史。三端均只回应当前会话唯一待审操作。答复前确认见证不存在，并核对原始请求或完整投影正文与预期 bash 命令及目标一致，缺失、截断或歧义时不得批准。Rust 绑定连接、Mux、成员及会话，逐项核对 pendingApprovals 中的 ID 和完整正文。脚本核验没有用户已在桌面阅读的含义。两条托管路径各自使用临时 LocalAppServer 与真实 Coding managed binding。驱动只决定何时提交和回答，不直接调用工具或用夹具替代准入。超时、错代、请求重复或记录缺失均不能算通过。单独运行已存在的 GUI 前端、Web 路径与可用的原生桌面冒烟，标明版本和交互范围，Rust 脚本成功不能代替原生桌面验收。缺环境时明确记录缺口。
+3. 按原有组件分工复跑 [11J2c](lmux-event-delivery-verification.md)、[11J2d](hosted-tool-interactions-verification.md) 和 [11J2e](hosted-goal-verification.md) 的失步回车、双交互与切窗、旧代拒绝、分离与重挂、丢回执和旧端用例。另跑慢端、服务重启与旧工作区恢复。用 managed 生命周期和 lmux 重启用例核对实例更换，验证旧实例回执不被新实例认可。用 Coding 旧工作区用例核对旧数据复用，避免把重挂当重启。分别标明故障注入层和覆盖入口。不将一个入口的故障结论外推给另一个。Web 单列现有接入和权限范围。
 4. 同机单次记录各入口创建到可提交、提交到首个可观察响应及回合结束的耗时，注明计时边界。独立核对空闲固定窗口与每轮内容事件、读取次数、订阅和关闭后连接回收。被动计数只包装原调用，不增加采样或订阅，不记录业务正文、地址和凭据。区分附件事件、执行事件与 UI 重绘，运行中 jobs 单列。本地观测不外推吞吐或建立门禁。
 
 ## 判定与回退
