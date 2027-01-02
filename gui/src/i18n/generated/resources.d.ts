@@ -726,6 +726,15 @@ export default interface Resources {
     "about": "About {{appName}}",
     "aboutDescription": "{{appName}} — a workspace for conversations and work.",
     "aboutRuntime": "Available features depend on the connected service. Offline fixture data is labelled in the interface.",
+    "access": {
+      "code": "Login code",
+      "ended": "This tab has signed out. Start a new foreground Web session to reconnect.",
+      "exit": "Sign out of this tab",
+      "failed": "The code is invalid or expired. Check the original terminal.",
+      "hint": "Enter the single-use code shown in the launching terminal. It expires after two minutes and opens only this tab.",
+      "open": "Open this tab",
+      "title": "Open a local workspace"
+    },
     "accountDetails": "Account details",
     "accountId": "Local account ID",
     "accountMenu": "Account menu",

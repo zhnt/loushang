@@ -716,3 +716,30 @@ done
 Set `LOUSHANG_OBSERVER_PROBE` and `LOUSHANG_VIEW_PROBE` to the absolute
 program paths, respectively, when running the opt-in Python probes in
 `tests/coding/probe_gui_observation.py` and `tests/coding/probe_activity_view.py`.
+
+## Foreground Web activity on Linux
+
+Run `loushang-web --service-activity` from a private interactive terminal
+on the same machine as the trusted desktop or terminal client. During
+development add `--dist /absolute/path/to/gui/dist` for a trusted local build.
+Open the displayed loopback URL and enter the one-use code within two minutes.
+The original Web listener and its settings are independent of this session.
+
+Choose **Settings → Host → Pair activity** to watch without a workspace.
+To share, open an existing conversation first. Use the service activity steps
+above. The Web process selects the service profile automatically. Check the
+other process ID in both windows before confirming. The service controls the
+read-only grant and the original client retains all decisions.
+
+Each foreground process admits one document. Opening another authenticated tab
+requires another launch. Close the tab or select **Sign out of this tab** to
+finish. Refreshing ends the session. A closed page may lose its final message.
+Activity heartbeat expires in six seconds, the local control view in eight,
+and the listener closes after five minutes without admitted requests or
+eight hours total. Do not expose this loopback listener through a proxy.
+
+For explicit local testing only, build `web/Cargo.toml` and the frontend,
+set `LOUSHANG_WEB_BIN` to that binary, then run
+`node tests/web_activity.probe.mjs` with Playwright Chromium installed.
+The standalone probe uses a fresh foreground process. Its watch and share
+modes are driven by the managed terminal interoperability probe.

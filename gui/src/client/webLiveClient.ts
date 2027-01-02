@@ -1,3 +1,4 @@
+import { signedIn } from "../access/session";
 import { randomId } from "./randomId";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { platform } from "@tauri-apps/plugin-os";
@@ -167,7 +168,7 @@ export function createWebLiveClient(workspace: string, connectionId?: string): W
   return {
     activityTarget() {
       const source = current?.source;
-      if (suspended || !viewId || source?.kind !== "live" || connectionId !== "local") return;
+      if (suspended || !viewId || source?.kind !== "live" || (connectionId !== "local" && !(connectionId === undefined && signedIn()))) return;
       return { workspace, epoch: source.connectionEpoch, viewId };
     },
     dispose() {

@@ -1,3 +1,4 @@
+import { signedIn, signOut } from "./access/session";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
@@ -463,7 +464,7 @@ export default function LocalHostGate() {
   const stop = (action: "stop" | "restart") => {
     setConfirmation({ action, instanceId: host.instanceId });
   };
-  const canPair = selectedId === "local" && supportsPairing();
+  const canPair = selectedId === "local" && (supportsPairing() || signedIn());
   const activeView = workspaceClients.current.get(workspace);
   const hostSettings = <>
     <section className="local-host-panel" aria-labelledby="settings-local-host">
@@ -485,6 +486,7 @@ export default function LocalHostGate() {
           </> : null}
         </div>
       </div>
+      {signedIn() && <div className="local-host-actions"><button type="button" onClick={signOut}>{i18n.t("shell:access.exit")}</button></div>}
       {canPair && <div className="local-host-actions"><button type="button" onClick={(event) => {
         event.currentTarget.closest("dialog")?.close();
         setPairing(true);

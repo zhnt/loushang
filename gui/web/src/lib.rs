@@ -1,4 +1,6 @@
 use loushang_app_client::frontend::Backend;
+#[cfg(target_os = "linux")]
+pub mod access;
 pub mod config;
 mod http;
 pub mod managed;
@@ -35,6 +37,8 @@ pub async fn serve(root: PathBuf, dist: Option<PathBuf>, managed: bool) -> Resul
     };
     let (stop, stopped) = watch::channel(false);
     let service = Arc::new(http::Service {
+        #[cfg(target_os = "linux")]
+        access: None,
         dist: assets,
         backend,
         stop,
@@ -81,6 +85,11 @@ async fn accept(
         }
     }
     drop(listener);
+    #[cfg(target_os = "linux")]
+    if let Some(access) = &service.access {
+        access.close();
+        workers.abort_all();
+    }
     while workers.join_next().await.is_some() {}
     Ok(())
 }

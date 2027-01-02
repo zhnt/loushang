@@ -1,4 +1,13 @@
 {
+  "access": {
+    "title": "Open a local workspace",
+    "hint": "Enter the single-use code shown in the launching terminal. It expires after two minutes and opens only this tab.",
+    "code": "Login code",
+    "open": "Open this tab",
+    "failed": "The code is invalid or expired. Check the original terminal.",
+    "ended": "This tab has signed out. Start a new foreground Web session to reconnect.",
+    "exit": "Sign out of this tab"
+  },
   "observer": {
     "service": "Service activity",
     "serviceWatch": "Watch service activity",

@@ -115,7 +115,15 @@ impl Backend {
     }
 
     pub fn call(&self, request: Value) -> Result<Value> {
+        self.call_if_current(request, || true)
+    }
+
+    /// A queued caller must still own its request at dispatch time.
+    pub fn call_if_current(&self, request: Value, current: impl FnOnce() -> bool) -> Result<Value> {
         let _request = self.requests.lock().map_err(|_| "host_unavailable")?;
+        if !current() {
+            return Err("host_unavailable".into());
+        }
         self.dispatch(&request)
     }
 

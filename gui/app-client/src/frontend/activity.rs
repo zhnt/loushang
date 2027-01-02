@@ -1,4 +1,5 @@
 //! Borrow one existing local registration, without retaining or renewing its view.
+pub mod operations;
 use super::{Backend, Target};
 use crate::observation::pairing;
 use std::{io, sync::Arc};

@@ -1,3 +1,4 @@
+import { signedIn, accessRequest } from "../access/session";
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -17,7 +18,9 @@ type Request = Start | { action: "status" | "stop" | "confirm" };
 type Call = (id: string, request: Request) => Promise<Status | null>;
 type Client = Pick<WebLiveClient, "activityTarget">;
 type Session = { id: string; request: Start; service: boolean; owner?: Client };
-const native: Call = (id, request) => invoke("pair_activity", { id, request });
+const native: Call = (id, request) => signedIn()
+  ? accessRequest("activity", { id, request }, request.action === "stop")
+  : invoke("pair_activity", { id, request });
 
 function ActivityLink({ session, client, call, finish, ready }: {
   session: Session; client?: Client; call: Call;
@@ -163,7 +166,7 @@ export function ActivityPanel({ client, close, call = native }: {
     {outcome === "disconnected" && <p role="status">{t("observer.disconnected")}</p>}
     {outcome === "stopped" && <p role="status">{t("observer.stopped")}</p>}
     {!pending && links.length < 8 && links.every(link => link.service) && <>
-      {!links.length && <>
+      {!signedIn() && !links.length && <>
         <p>{t("observer.description")}</p>
         <button type="button" onClick={() => begin({ action: "watch" })}>{t("observer.watch")}</button>
       </>}
@@ -176,8 +179,8 @@ export function ActivityPanel({ client, close, call = native }: {
         <label>{t("observer.code")}<input value={code} maxLength={46} autoComplete="off" spellCheck={false}
           onChange={e => setCode(e.target.value)} /></label>
         <p>{t("observer.trust")}</p>
-        {code.trim().startsWith("S1-") && <p>{t("observer.enableService")}</p>}
-        <button type="submit" disabled={!code.trim() || (!!links.length && !code.trim().startsWith("S1-"))}>
+        {!signedIn() && code.trim().startsWith("S1-") && <p>{t("observer.enableService")}</p>}
+        <button type="submit" disabled={!code.trim() || ((signedIn() || !!links.length) && !code.trim().startsWith("S1-"))}>
           {t("observer.share")}
         </button>
       </form>}
