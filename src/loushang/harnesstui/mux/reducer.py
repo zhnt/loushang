@@ -10,6 +10,7 @@ from loushang.appserver.protocol import (
     TranscriptRecordV1,
 )
 
+from .interaction.approvals import apply_approval
 from .model import HarnessWindowState, HostedMuxState
 
 
@@ -29,6 +30,7 @@ def state_from_attachment(attachment: MuxAttachmentV1) -> HostedMuxState:
             last_cursor=item.snapshot.cursor,
             running=item.snapshot.running, joined_running=item.snapshot.running,
             submission_mode=item.snapshot.submission_mode,
+            has_user_choice=item.snapshot.user_choice is not None,
         )
         for item in attachment.sessions
     ]
@@ -83,58 +85,51 @@ def reduce_events(
             state.snapshot_required = True
             state.status_message = "snapshot_required"
             return
-        _apply_event(
-            window,
-            item.event.kind,
-            item.event.text,
-            item.event.interaction_id,
-        )
+        if item.event.interaction_id is not None:
+            apply_approval(state, window, item.event)
+            if state.snapshot_required:
+                return
+        else:
+            _apply_event(window, item.event.kind, item.event.text)
         window.last_cursor = cursor
         if window is not state.active_window:
             window.unread = True
 
 
 def select_next(state: HostedMuxState) -> None:
-    if not state.windows:
-        return
-    state.active_index = (state.active_index + 1) % len(state.windows)
-    _mark_active_read(state)
+    if state.windows:
+        select_window(state, (state.active_index + 1) % len(state.windows))
 
 
 def select_previous(state: HostedMuxState) -> None:
-    if not state.windows:
-        return
-    state.active_index = (state.active_index - 1) % len(state.windows)
-    _mark_active_read(state)
+    if state.windows:
+        select_window(state, (state.active_index - 1) % len(state.windows))
 
 
 def select_window(state: HostedMuxState, index: int) -> None:
     if type(index) is not int or not 0 <= index < len(state.windows):
         raise IndexError("hosted mux window index is out of range")
     state.active_index = index
-    _mark_active_read(state)
+    state.windows[index].unread = False
 
 
 def set_active_draft(state: HostedMuxState, text: str) -> None:
     window = state.active_window
     if window is None:
         raise RuntimeError("hosted mux has no active window")
+    if not window.draft:
+        window.draft_approval_epoch = window.approval_epoch
     window.draft = text
     window.draft_revision += 1
-
-
-def _mark_active_read(state: HostedMuxState) -> None:
-    window = state.active_window
-    if window is not None:
-        window.unread = False
 
 
 def _apply_event(
     window: HarnessWindowState,
     kind: SessionEventKindV1,
     text: str | None,
-    interaction_id: str | None,
 ) -> None:
+    if kind in {SessionEventKindV1.TURN_STARTED, SessionEventKindV1.USER_MESSAGE}:
+        window.has_user_choice = False
     if kind is SessionEventKindV1.TURN_STARTED:
         window.running, window.joined_running = True, False
     elif kind is SessionEventKindV1.USER_MESSAGE:
@@ -157,15 +152,6 @@ def _apply_event(
         SessionEventKindV1.TURN_INTERRUPTED,
     }:
         window.running = window.joined_running = False
-    elif kind is SessionEventKindV1.INTERACTION_REQUESTED:
-        window.pending_interaction_id = interaction_id
-        window.pending_interaction_text = text
-    elif (
-        kind is SessionEventKindV1.INTERACTION_DISMISSED
-        and window.pending_interaction_id == interaction_id
-    ):
-        window.pending_interaction_id = None
-        window.pending_interaction_text = None
 
 
 def _append(

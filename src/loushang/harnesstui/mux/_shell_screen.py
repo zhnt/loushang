@@ -21,41 +21,11 @@ from ..conversation.screen_state import ScreenConversationState
 from ..selection.model import ModelSelectorSurface
 from ..selection.plugins import SessionPluginPicker, plugin_picker
 from ..status.line import StatusLineSettings
+from .interaction.help import help_page
 from .projection import project_active_conversation
 
 if TYPE_CHECKING:
     from .shell import HostedMuxShellV1
-
-_HELP = """Enter sends a turn when idle, or steers when running; Alt+Enter queues a follow-up. Alt+Up edits queued input.
-/jobs lists workspace commands. /jobs output ID shows recent output. /jobs stop ID stops only that command.
-Shift+Enter inserts a newline. // sends text beginning with a literal slash.
-Tab / Shift+Tab or Ctrl+B n/p selects another Session window.
-Ctrl+B 1..9 selects a window. Each window retains its own local draft.
-PageUp / PageDown scrolls history, or the open read-only details.
-/plugins shows Session plugins. Use ↑↓ to select, Space to activate, Enter for details.
-F1 or /help opens this help. Esc closes details without changing a draft.
-Details and the picker consume ordinary keys; Ctrl+B remains a mux shortcut.
-F2 or /question opens the current approval details.
-/commands lists Session commands. /command-result ID retrieves a known submission.
-F3 or /sessions [cwd|user_home|global] discovers saved Sessions.
-In the picker: Tab scope, arrows select, n next page, r refresh, Enter resume.
-global means admitted user_home, not a union or filesystem-wide search.
-/approve requires all current details to have been presented, then an explicit command.
-/deny rejects the current approval without requiring a review.
-/interrupt or Ctrl+C interrupts the selected Session.
-/steer <text> sends steering; /followup <text> sends a follow-up.
-/new cwd|user_home [title] creates a scoped Session in this mux.
-/new-with cwd|user_home SET [title] requests a Product composition set.
-/resume <scope> <continuity> <session> opens an explicit saved identity.
-/refresh checks the latest state without resending anything.
-When out of sync, press F5 in the editor to refresh and keep a matching Session draft.
-/close --yes closes this member and its execution, not the application.
-{exit_help}
-Ctrl+D with an empty editor or terminal EOF also exits. Image paste is unavailable.
-{management_help}
-Application restart restores history and membership, not in-flight execution.
-"""
-
 
 def safe_text(text: str) -> str:
     return "".join(
@@ -80,6 +50,7 @@ class HostedMuxScreenV1(ScreenConversationApp):
         self._view_key: object = None
         self._view_revision = 0
         self._detail: TextPager | None = None
+        self._question_current: Callable[[], bool] | None = None
         self._choice_picker: ModelSelectorSurface | SessionPluginPicker | None = None
         self._select_choice: Callable[[str], None] | None = None
         self._detail_key: tuple[object, ...] | None = None
@@ -113,32 +84,24 @@ class HostedMuxScreenV1(ScreenConversationApp):
             return None
         return (
             mux.attachment_id, mux.controller_generation, window.member_id, window.session_id,
-            window.pending_interaction_id,
+            window.approval_epoch, window.pending_interaction_id,
             window.pending_interaction_text,
         )
 
     def show_help(self) -> None:
-        exit_help = (
-            "/exit, /detach or Ctrl+B d ends this application; work does not continue in background."
-            if self.shell.exit_ends_application else
-            "/detach or Ctrl+B d disconnects this terminal; accepted work continues."
-        )
-        management_help = (
-            "--mux selects a named mux; this foreground application has no background management endpoint."
-            if self.shell.exit_ends_application else
-            "Use lmux new -s NAME, lmux ls, lmux attach -t NAME, "
-            "lmux close -t NAME and lmux stop --server NAME for management. "
-            "lmux create --continue explicitly resumes an original create operation."
-        )
         capabilities = self.shell.current_capabilities()
-        summary = "\n\nCurrent capabilities (presentation, not permission):\n" + "\n".join(
-            f"{entry.operation}: {entry.availability} ({entry.reason})" for entry in capabilities.entries
-        )
         window = self.shell.state.active_window
-        if window and window.submission_id:
-            summary = f"Submission ID {window.submission_id}\n" + summary
+        body = help_page(self.shell.exit_ends_application, capabilities, window.submission_id if window else None)
         self._help_capabilities = capabilities
-        self._detail, self._detail_key = TextPager("Hosted help", _HELP.format(exit_help=exit_help, management_help=management_help) + summary), None
+        self._detail, self._detail_key = TextPager("Hosted help", body), None
+
+    @property
+    def details_visible(self) -> bool:
+        return self.shell.picker.visible or self._detail is not None or self._choice_picker is not None
+
+    def show_user_choice(self, body: str, current: Callable[[], bool]) -> None:
+        self.show_command_details("User choice · Esc back", body)
+        self._question_current = current
 
     def show_command_details(self, title: str, body: str) -> None:
         self.dismiss_details()
@@ -188,6 +151,7 @@ class HostedMuxScreenV1(ScreenConversationApp):
     def dismiss_details(self) -> None:
         self._help_capabilities = None
         self._detail, self._detail_key = None, None
+        self._question_current = None
         self._choice_picker, self._select_choice = None, None
         # The detail surface replaced the conversation frame. Rebuild that
         # frame even when its underlying transcript cursor did not change.
@@ -199,6 +163,11 @@ class HostedMuxScreenV1(ScreenConversationApp):
         self._reviewed_key = None
 
     def _sync_details(self) -> None:
+        if self._question_current is not None and not self._question_current():
+            # Keep the pager modal: the key that saw the old question must
+            # never reach the composer underneath it.
+            self._question_current = None
+            self._detail = TextPager("Question expired", "Esc to return. Check /choice again when idle.")
         if self._reviewed_key is not None and self._reviewed_key != self._approval_key():
             self._reviewed_key = None
         if self._detail_key is not None and self._detail_key != self._approval_key():
@@ -234,11 +203,15 @@ class HostedMuxScreenV1(ScreenConversationApp):
         if self._help_capabilities is not None and self._help_capabilities != capabilities:
             self.show_help()
         window = mux.active_window
+        stale_approval = (
+            window is not None and window.draft_approval_epoch != window.approval_epoch
+            and window.draft.strip() in {"/approve", "/deny"}
+        )
         key = (
             mux.attachment_id, mux.snapshot_required,
             self.shell.notice, (window.submission_id, window.lookup_status) if window else None,
             mux.active_index,
-            self._approval_key(),
+            self._approval_key(), stale_approval, window.has_user_choice if window else False,
             None
             if window is None
             else (window.last_cursor, window.scroll_anchor, window.title, window.model_label, window.request_presentation),
@@ -263,10 +236,15 @@ class HostedMuxScreenV1(ScreenConversationApp):
             self.state.statusline_settings = StatusLineSettings(
                 workspace=False, branch=False, permissions=False, runtime=not mux.snapshot_required,
             )
-            if self._approval_key() is not None:
+            if stale_approval and not mux.snapshot_required:
+                self.state.request_presentation = None
+                self.state.status_message = "Approval changed. Clear the command and review again."
+            elif self._approval_key() is not None:
                 # Show the current approval in place of the older delivery receipt.
                 self.state.request_presentation = None
-                self.state.status_message = "Approval pending: F2 details; /approve /deny"
+                count = 1 + len(window.waiting_approvals) if window else 1
+                prefix = "Approval pending" if count == 1 else f"{count} approvals pending"
+                self.state.status_message = f"{prefix}: F2 details; /approve /deny"
             else:
                 notice = self.shell.notice
                 if window and not mux.snapshot_required and notice.startswith("cwd / user_home"):
@@ -286,16 +264,19 @@ class HostedMuxScreenV1(ScreenConversationApp):
             for index, item in enumerate(mux.windows)
         )
         footer = f"{safe_text(mux.mux_name)} | {tabs or '/resume'}"
+        if window and window.has_user_choice and not window.running and not mux.snapshot_required:
+            footer += " | Ctrl+B q: choice"
         if mux.snapshot_required:
             if self.shell._membership_pending:
                 footer = "Refreshing…"
             else:
-                modal = self.shell.picker.visible or self._detail is not None or self._choice_picker is not None
-                footer = ("Esc then " if modal else "") + "F5 refresh | /refresh"
+                footer = ("Esc then " if self.details_visible else "") + "F5 refresh | /refresh"
             footer += f" | {safe_text(mux.mux_name)} | snapshot_required"
         elif summary := self.shell._session_commands.job_summary():
             footer += " | " + summary
         footer += " | /help " + ("/exit ends app" if self.shell.exit_ends_application else "/detach")
+        if window and not window.running and not window.has_user_choice and not mux.snapshot_required:
+            footer += " /choice"
         row = RenderLine(truncate_to_width(footer, max_width=max(1, constraints.width - 1)))
         if constraints.max_height == 1:
             return RenderResult.from_lines((row,), constraints=constraints)

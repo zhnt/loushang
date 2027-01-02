@@ -147,6 +147,16 @@ def test_burst(tmp_path, monkeypatch, with_tool):
             assert [row.text for row in w.records if row.kind.value == "assistant"] == [
                 "文" * 12, "文" * 480, "文" * 12,
             ]
+            notices = [r.text for r in w.records if r.kind.value == "status" and r.text.startswith("Tool ")]
+            assert notices == (
+                ["Tool request started · tool", "Tool returned a result · tool"] if with_tool else []
+            )
+            if with_tool:
+                await shell._controller.refresh_snapshot()
+                current = shell.state.active_window
+                assert current.last_cursor == w.last_cursor
+                assert not any(r.text in notices for r in current.records)
+                assert seen == ["hello", "burst", "next"] and effects == ["read-1"]
             assert 480 < len(applied)
             assert 1 < max(batches) <= 64
             print("events", len(applied), "peak", max(depths), "max_batch", max(batches),

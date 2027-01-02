@@ -145,22 +145,7 @@ class HostedSessionCommandUI:
         client = self.client
         if client is None:
             raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
-        return client, *self._view_target()
-
-    def _view_target(self) -> tuple[SessionSnapshotRequestV1, HarnessWindowState, Callable[[], bool]]:
-        shell = self._shell
-        state, window = shell._target()
-        control = SessionSnapshotRequestV1(state.attachment_id, state.controller_generation, window.member_id)
-        serial = shell._request_serial
-
-        def current() -> bool:
-            return (
-                not shell._closing and not shell._membership_pending and not state.snapshot_required
-                and shell.state is state and state.active_window is window
-                and shell._request_serial == serial
-            )
-
-        return control, window, current
+        return client, *self._shell.view_target()
 
     def refresh_jobs(self) -> None:
         shell = self._shell
@@ -245,7 +230,7 @@ class HostedSessionCommandUI:
         now = asyncio.get_running_loop().time()
         if self._prefix == prefix and now - self._checked_at < 2:
             return
-        control, _, current = self._view_target()
+        control, _, current = self._shell.view_target()
         client = self.client
 
         async def refresh() -> None:
@@ -293,7 +278,7 @@ class HostedSessionCommandUI:
 
     def submit_model(self, name: str, query: str) -> None:
         shell = self._shell
-        control, window, view_current = self._view_target()
+        control, window, view_current = self._shell.view_target()
         self._model_request += 1
         request = self._model_request
 

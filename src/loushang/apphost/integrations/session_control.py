@@ -91,6 +91,7 @@ from loushang.apphost.integrations._session_projection import (
 from loushang.apphost.integrations._session_projection import (
     _SnapshotProjection as _SnapshotProjection,
 )
+from loushang.apphost.integrations._tool_feedback import activity_name, result_kind
 from loushang.apphost.integrations.resource_access import (
     SUBMISSION_DIGEST,
     SUBMISSION_ID,
@@ -1356,7 +1357,10 @@ class _ExecutionSessionServiceAdapter(
             elif event.kind in {SessionEventKindV1.TURN_COMPLETED, SessionEventKindV1.TURN_INTERRUPTED}:
                 # Retire before listeners or automatic recovery can start another run.
                 activity[1].end_turn()
-        self._projection = self._binding.project_snapshot()
+        # A tool notice advances the delivery cursor only. Rebuilding the
+        # transcript here would walk the entire active history per notice.
+        if not (isinstance(projection, CodingHostedEventProjectionV1) and projection.tool_notice):
+            self._projection = self._binding.project_snapshot()
         if event.kind is SessionEventKindV1.ASSISTANT_DELTA:
             text = self._draft + (event.text or "")
             self._truncated |= len(text) > 16_384 or projection.truncated
@@ -2072,17 +2076,11 @@ class _TurnActivity:
             # Count finalized replies, including immediate calls with no executor start.
             message = event["message"]
             if isinstance(message, ToolResultMessage):
-                details = message.details
-                skipped = isinstance(details, Mapping) and details.get("code") == "tool_call_superseded"
-                key = "skipped" if skipped else "errors" if message.is_error else "completed"
-                self.results[key] += 1
+                self.results[result_kind(message)] += 1
         elif event["type"] == "message_update":
             self.phase = "generating"
         elif event["type"] == "tool_execution_start":
-            name = event["tool_name"]
-            self.tools[event["tool_call_id"]] = (
-                name if name in {"read", "edit", "write", "bash", "wait_for_work"} else "tool"
-            )
+            self.tools[event["tool_call_id"]] = activity_name(event["tool_name"])
         elif event["type"] == "tool_execution_end":
             self.tools.pop(event["tool_call_id"], None)
             self.phase = "running"

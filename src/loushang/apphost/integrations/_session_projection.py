@@ -25,6 +25,7 @@ from loushang.apphost.integrations._session_permissions import (
     PendingApproval,
     PermissionContext,
 )
+from loushang.apphost.integrations._tool_feedback import ToolNotices
 from loushang.apphost.integrations.resource_access import (
     SUBMISSION_ID,
     HostedResourceAccess,
@@ -204,12 +205,14 @@ class _EventFactory(Protocol[EventT]):
         text: str | None = None,
         interaction_id: str | None = None,
         truncated: bool = False,
+        *, tool_notice: bool = False,
     ) -> EventT: ...
 
 
 class _HostedConversationProjection(Generic[EventT]):
     def __init__(self, event_factory: _EventFactory[EventT]) -> None:
         self._event = event_factory
+        self._tool_notices = ToolNotices()
         self.revision = 0
         self._interrupted = False
 
@@ -221,6 +224,8 @@ class _HostedConversationProjection(Generic[EventT]):
         if payload is None:
             return None
         kind = payload.get("type")
+        if (notice := self._tool_notices.observe(payload)) is not None:
+            return self._event(SessionEventKindV1.STATUS, notice, tool_notice=True)
         if kind == "session_info_changed":
             return self._event(SessionEventKindV1.STATUS)
         if kind == "agent_start":
@@ -336,8 +341,11 @@ class CodingHostedEventProjectionV1:
     text: str | None = None
     interaction_id: str | None = None
     truncated: bool = False
+    tool_notice: bool = False
 
     def __post_init__(self) -> None:
+        if self.tool_notice and (self.kind is not SessionEventKindV1.STATUS or not self.text):
+            raise ValueError("tool notices require a nonempty status")
         require_hosted_event_projection(self, label="Coding")
 
 

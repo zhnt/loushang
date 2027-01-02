@@ -130,6 +130,24 @@ permission without sufficient durable creation history is refused, not guessed
 safe to replay. Closed/released operations cannot reclaim a reused name.
 Repeating `new -s NAME` remains a conflict, not a recovery action.
 
+## Tool progress, approvals and questions
+
+The terminal shows brief notices when a tool request starts, returns a result,
+reports an error or is superseded. After 16 notices in a turn, further notices
+are omitted. They are not replayed on reconnect. Check files and command
+results to verify the actual effects.
+
+- **Approval.** Press `F2` or enter `/question`. Use `PageDown` to review the
+  full request, press `Esc` and enter `/approve`. Use `/deny` to decline.
+  Review queued requests individually in arrival order. If the request
+  changes while you type, clear the command and check the current request.
+- **User question.** Once idle, enter `/choice` or press `Ctrl+B` followed by
+  `q`. Read the options and press `Esc`. Reply in your own words in the
+  composer. Viewing options never sends a message or approves a tool.
+- **Interrupt.** Use `/interrupt` or `Ctrl+C` and wait for the selected
+  Session to report the outcome. If out of sync, use `F5` or `/refresh`
+  and check history before resending.
+
 ## Pair with the desktop
 
 On Linux, use the same trusted local account. Open **Settings → Host →

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import shlex
 from collections.abc import Awaitable, Callable, Coroutine
 from secrets import token_hex
 from typing import TypeVar
@@ -12,17 +11,14 @@ from loushang.appserver.client import AppServicePortV1, SessionDiscoveryPortV1
 from loushang.appserver.execution.client import ExecutionPortV1
 from loushang.appserver.execution.recovery import SubmissionRecoveryV1
 from loushang.appserver.protocol import (
-    AckV1,
     AppErrorCodeV1,
     AppServiceError,
-    InteractionOutcomeV1,
-    InteractionRespondV1,
-    MuxMemberCloseV1,
     MuxSelectorV1,
     SessionEventKindV1,
     SessionIdentityV1,
     SessionOpenSpecV1,
     SessionScopeV1,
+    SessionSnapshotRequestV1,
 )
 from loushang.tui import Composer
 from loushang.tui.completion import SlashCommand, SlashCommandCompletionProvider
@@ -31,7 +27,7 @@ from loushang.tui.theme import ThemeResolver
 
 from ..conversation.input import ConversationInputRouter
 from ..conversation.input_policy import ConversationCapabilities, ConversationOperation
-from ._session_commands import MODEL_COMMANDS, HostedSessionCommandUI, command_name
+from ._session_commands import HostedSessionCommandUI, command_name
 from ._shell_screen import HostedMuxScreenV1, safe_text
 from ._shell_tasks import ShellActions, join, owned_task
 from .controller import HostedMuxControllerV1
@@ -40,17 +36,13 @@ from .conversation_binding import (
     ExecutionSubmissionKey,
     submit_hosted_conversation_action,
 )
+from .interaction.commands import LOCAL_COMMANDS, dispatch
+from .interaction.user_choice import UserChoiceReader
 from .model import HarnessWindowState, HostedMuxState
 from .projection import project_capabilities
 from .reducer import select_next, select_previous, select_window, set_active_draft
 from .session_picker import MAX_DRAFT_BYTES, SessionPickerV1
 
-_LOCAL_COMMANDS = (
-    "help", "question", "refresh", "sessions", "resume", "new", "new-with", "close",
-    "steer", "followup", "approve", "deny", "interrupt", "detach", "exit",
-    "commands", "command-result",
-    *MODEL_COMMANDS,
-)
 _SYNCED = "Synced. Check history before resending."
 MAX_SHELL_DRAFT_BYTES = 1024 * 1024
 T = TypeVar("T")
@@ -99,8 +91,8 @@ class HostedMuxShellV1:
         self._actions = ShellActions(self._failed)
         self._editors: dict[tuple[str, tuple[str, str, SessionIdentityV1]], Composer] = {}
         self._execution_submissions: dict[ExecutionSubmissionKey, SubmissionRecoveryV1] = {}
-        self._completion = SlashCommandCompletionProvider(tuple(SlashCommand(name) for name in _LOCAL_COMMANDS))
-        self._session_commands = HostedSessionCommandUI(self, _LOCAL_COMMANDS)
+        self._completion = SlashCommandCompletionProvider(tuple(SlashCommand(name) for name in LOCAL_COMMANDS))
+        self._session_commands = HostedSessionCommandUI(self, LOCAL_COMMANDS)
         self._completion_capabilities: ConversationCapabilities | None = None
         self.picker = SessionPickerV1(
             discovery_client, actions=self._actions, product_id=product_id,
@@ -117,6 +109,8 @@ class HostedMuxShellV1:
         self.activity_command: Callable[[list[str]], None] | None = None
         self.activity: Callable[[HostedMuxState | None], None] | None = None
         self._request_serial = 0
+        self.input_revision = 0
+        self._user_choice = UserChoiceReader()
         self._first_prompt = first_prompt and tuple(self._scopes) == (SessionScopeV1.CWD,)
         self.notice = "cwd / user_home: /new <scope>; /help"
         self.exit_requested = False
@@ -173,6 +167,7 @@ class HostedMuxShellV1:
             return
         try:
             self.refresh_capability_completions()
+            self.input_revision += 1
             self._handle(event)
             return
         except AppServiceError as error:
@@ -213,6 +208,8 @@ class HostedMuxShellV1:
             choice = event.text if event.kind == "text" else key
             if choice == "d":
                 self.exit_requested = True
+            elif choice == "q":
+                self._user_choice.open(self)
             elif choice in {"n", "p"} and self.state.windows:
                 self._select(choice == "n")
             elif choice.isdecimal() and 1 <= int(choice) <= len(self.state.windows):
@@ -383,7 +380,7 @@ class HostedMuxShellV1:
             "approve": "approve", "deny": "deny", "interrupt": "interrupt",
         }
         commands = [SlashCommand(name) for name in (
-            "help", "refresh", "sessions", "resume", "new", "new-with", "close", "detach", "exit", "commands", "command-result",
+            "help", "choice", "refresh", "sessions", "resume", "new", "new-with", "close", "detach", "exit", "commands", "command-result",
         )]
         for name, operation in operations.items():
             entry = capabilities.get(operation, binding_key=capabilities.binding_key)
@@ -404,6 +401,21 @@ class HostedMuxShellV1:
         if window is None:
             raise ValueError("no active member")
         return state, window
+
+    def view_target(self) -> tuple[SessionSnapshotRequestV1, HarnessWindowState, Callable[[], bool]]:
+        """Capture one window and reject delayed UI updates after a rebind."""
+        state, window = self._target()
+        control = SessionSnapshotRequestV1(state.attachment_id, state.controller_generation, window.member_id)
+        serial = self._request_serial
+
+        def current() -> bool:
+            return (
+                not self._closing and not self._membership_pending and not state.snapshot_required
+                and self.state is state and state.active_window is window
+                and self._request_serial == serial
+            )
+
+        return control, window, current
 
     def _turn(self, text: str, *, mode: ConversationMode = "start") -> bool:
         if mode == "start" and not self.state.windows and not self.state.snapshot_required:
@@ -462,133 +474,7 @@ class HostedMuxShellV1:
             editor.clear()
 
     def _command(self, text: str) -> bool:
-        """Return true when the caller must wait for acknowledgement to clear input."""
-        if text.startswith("!!"):
-            text = "/shell-context " + text[2:].strip()
-        elif text.startswith("!"):
-            text = "/shell " + text[1:].strip()
-        name = command_name(text)
-        if name == "activity" and self.activity_command:
-            self.activity_command(text.split()[1:])
-            return False
-        if name in MODEL_COMMANDS:
-            if not self._session_commands.models_available:
-                raise ValueError("unsupported action")
-            self._session_commands.submit_model(name, text[len(name) + 1:].strip())
-            return False
-        if name in {"commands", "command-result"} or name not in _LOCAL_COMMANDS:
-            if self._session_commands.client is None and name not in _LOCAL_COMMANDS:
-                raise ValueError("unsupported action")
-            self._session_commands.submit(text)
-            return False
-        parts = shlex.split(text)
-        command, args = parts[0], parts[1:]
-        if command in {"/detach", "/exit"} and not args:
-            self.exit_requested = True
-        elif command == "/help" and not args:
-            self.screen.show_help()
-        elif command == "/question" and not args:
-            self._target()
-            self.screen.show_approval()
-        elif command == "/refresh" and not args:
-            self._refresh()
-        elif command in {"/sessions", "/resume"} and len(args) <= 1:
-            self.screen.dismiss_details()
-            self.picker.open(args[0] if args else None)
-        elif command in {"/new", "/new-with", "/resume"} and args:
-            choice = None
-            if command == "/new-with":
-                if len(args) < 2:
-                    raise ValueError("new-with requires a composition set")
-                choice = args.pop(1)
-            scope = SessionScopeV1("user_home" if args[0] == "global" else args[0])
-            fingerprint = self._scopes[scope]
-            if command == "/resume" and len(args) != 3:
-                raise ValueError("resume requires explicit identity")
-            spec = SessionOpenSpecV1(
-                self._product_id,
-                args[1] if command == "/resume" else token_hex(16),
-                scope,
-                fingerprint,
-                "Resumed" if command == "/resume" else " ".join(args[1:]) or "Session",
-                args[2] if command == "/resume" else None,
-                composition_set=choice,
-            )
-            self._membership(lambda: self._controller.open_member(spec))
-        elif command == "/close" and args == ["--yes"]:
-            _, window = self._target()
-            request = MuxMemberCloseV1(
-                self._selector, window.member_id, close_session=True
-            )
-
-            async def close_member() -> HostedMuxState:
-                await self._client.close_member(request)
-                return await self._controller.refresh_snapshot()
-
-            self._membership(close_member)
-        elif command in {"/steer", "/followup"} and args:
-            return self._turn(" ".join(args), mode="steer" if command == "/steer" else "followup")
-        elif command in {"/approve", "/deny", "/interrupt"} and not args:
-            state, window = self._target()
-            if command == "/interrupt":
-                if not self._session_commands.interrupt(window):
-                    self._turn("", mode="interrupt")
-            else:
-                if window.pending_interaction_id is None:
-                    raise ValueError("no active interaction")
-                if command == "/approve" and not self.screen.approval_presented():
-                    self.screen.show_approval()
-                    self.notice = "Present all approval details, Esc, then /approve"
-                    return False
-                response = InteractionRespondV1(
-                    state.attachment_id,
-                    state.controller_generation,
-                    window.member_id,
-                    window.pending_interaction_id,
-                    InteractionOutcomeV1.APPROVE
-                    if command == "/approve"
-                    else InteractionOutcomeV1.DENY,
-                )
-                self._respond_interaction(state, window, response)
-        else:
-            raise ValueError("unsupported action")
-        return False
-
-    def _respond_interaction(
-        self, state: HostedMuxState, window: HarnessWindowState, response: InteractionRespondV1,
-    ) -> None:
-        request_id = self._request_serial + 1
-
-        def target_key() -> tuple[object, ...]:
-            return (
-                state.mux_space_id, state.attachment_id, state.controller_generation,
-                window.member_id, window.session_id,
-                window.pending_interaction_id, window.pending_interaction_text,
-            )
-
-        key = target_key()
-
-        async def respond() -> None:
-            try:
-                result = await self._client.respond_interaction(response)
-                if type(result) is not AckV1:
-                    raise ValueError("invalid request acknowledgement")
-            except Exception as error:
-                # ShellActions' fallback is deliberately global. Consume this
-                # target-specific failure here even when its view has expired.
-                # CancelledError still propagates to the original waiter owner;
-                # no cancellation or replay is sent to accepted remote work.
-                if (
-                    not self._closing and not self._membership_pending
-                    and self.state is state and not state.snapshot_required
-                    and state.active_window is window
-                    and self._request_serial == request_id and target_key() == key
-                ):
-                    self._failed(error)
-
-        self._actions.submit(respond, control=True)
-        # Failed publication leaves the prior request and draft untouched.
-        self._request_serial = request_id
+        return dispatch(self, text)
 
     def _open_for_prompt(self, text: str) -> None:
         """Open once and submit only to the exact new member after reattachment."""

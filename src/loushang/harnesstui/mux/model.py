@@ -33,6 +33,10 @@ class HarnessWindowState:
     assistant_draft: str = ""
     pending_interaction_id: str | None = None
     pending_interaction_text: str | None = None
+    waiting_approvals: dict[str, tuple[str | None, int]] = field(default_factory=dict, kw_only=True)
+    approval_epoch: int = field(default=0, kw_only=True)
+    draft_approval_epoch: int | None = field(default=None, kw_only=True)
+    has_user_choice: bool = field(default=False, kw_only=True)
     scroll_anchor: int | None = None
     running: bool = False
     joined_running: bool = field(default=False, kw_only=True)
@@ -75,6 +79,7 @@ class HostedMuxState:
     active_index: int = 0
     snapshot_required: bool = False
     status_message: str | None = None
+    waiting_approval_bytes: int = field(default=0, kw_only=True)
 
     @property
     def active_window(self) -> HarnessWindowState | None:
