@@ -541,6 +541,7 @@ def test_current_inventory_matches_source_and_retained_absences() -> None:
         "integrations/_resource_host_reference.py",
         "integrations/_session_commands.py",
         "integrations/_session_permissions.py",
+        "integrations/_tool_feedback.py",
         "integrations/harness_session.py",
         "integrations/resource_access.py",
         "integrations/session_control.py",
