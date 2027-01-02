@@ -1,5 +1,7 @@
 # GUI / Web shared Host adapter
 
+[11I4 service observation](decisions/accepted/ARD-046-service-observation.md) is an accepted design for local clients only. Browser observation requires a separate decision. [Review](appservice/service-observation-review.md).
+
 Status: implemented; Host First updates and integration validation below.
 Scope: browser/native connection adapters and Host-owned client navigation state.
 

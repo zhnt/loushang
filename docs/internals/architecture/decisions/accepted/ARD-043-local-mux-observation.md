@@ -1,5 +1,7 @@
 # ARD-043 · 私有进程通道上的 Mux 活动观察
 
+[11I4 · ARD-046](ARD-046-service-observation.md) 单独定义服务端授权的活动观察目标。本文原部署、控制与审批规则继续有效。
+
 [11I3 · ARD-045 双向显式配对](../../decisions/accepted/ARD-045-local-client-pairing.md) · [详细设计](../../coding/local-client-pairing.md) · [独立评审](../../coding/local-client-pairing-review.md)
 
 11I3 补充经显式配对的控制端活动来源与准备回调。原始 AppService 工厂及管道、协议、撤权规则保持有效。

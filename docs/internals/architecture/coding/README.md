@@ -1,5 +1,7 @@
 # Loushang Coding Architecture
 
+[11I4 · ARD-046 服务端授权与只读观察](../decisions/accepted/ARD-046-service-observation.md) · [三视角评审](../appservice/service-observation-review.md) · 整体设计已接受，尚未实施。
+
 [11I3 · ARD-045 双向显式配对](../decisions/accepted/ARD-045-local-client-pairing.md) · [详细设计](../coding/local-client-pairing.md) · [独立评审](../coding/local-client-pairing-review.md) · [本地验证](../coding/local-client-pairing-verification.md)
 
 [ARD-041 · Session plugin activation](../decisions/accepted/ARD-041-session-plugin-activation.md) · [Review](../harness/plugin-activation-review.md)

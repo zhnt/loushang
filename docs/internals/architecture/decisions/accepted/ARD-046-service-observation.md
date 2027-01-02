@@ -1,7 +1,7 @@
 # ARD-046 · 11I4 多客户端的服务端授权与活动观察
 
-- Authority: normative — proposed cross-scope target
-- Design status: proposed
+- Authority: normative — cross-scope target
+- Design status: accepted · [三视角评审与接受](../../appservice/service-observation-review.md)
 - Implementation status: not-started — 仅整体设计
 - Owner: 应用架构组职责范围内的 AppService、AppServer、AppHost 与客户端适配层
 

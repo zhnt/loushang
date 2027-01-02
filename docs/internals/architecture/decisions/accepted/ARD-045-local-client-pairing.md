@@ -1,5 +1,7 @@
 # ARD-045 · GUI 与 lmux 双向显式配对
 
+[11I4 · ARD-046](ARD-046-service-observation.md) 单独定义服务端授权的活动观察目标。本文原部署、控制与审批规则继续有效。
+
 - Authority: normative — accepted
 - Design status: accepted
 - Implementation status: [local](../../coding/local-client-pairing-verification.md)
