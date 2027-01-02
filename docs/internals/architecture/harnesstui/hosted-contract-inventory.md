@@ -29,8 +29,8 @@
 | 用户选项提问 | 以产品实际提供的提问能力为准 | [Reducer](../../../../src/loushang/harnesstui/mux/reducer.py) 没有从快照映射 `user_choice` | [Rust 投影](../../../../gui/app-client/src/app_client/projection.rs)校验选项，[App](../../../../gui/src/App.tsx) 关联问题后提交回答 | 已有可选快照字段。需核启用条件、何时获得新快照和去重。回答属于用户输入，与审批有不同语义 |
 | 带图输入 | 本地附件能力受模型限制 | 当前投影将图像粘贴标为不可用，动作适配拒绝附件 | 客户端上传后提交资源引用 | 已有 [资源交换](../../../../src/loushang/appserver/execution/resources.py) 和 `resource_refs`。先验证该 profile 下的资源、模型、额度及清理，无能力时禁止丢附件后只发文字 |
 | 插件、Arch、LSP、Skill | 本地管理、显式激活与命令 | `/plugins` 列表、选择激活及 `/lsp` 等受控命令 | [SessionPlugins](../../../../gui/src/SessionPlugins.tsx) 读取和请求激活 | [ARD-041](../decisions/accepted/ARD-041-session-plugin-activation.md) 限定会话激活。安装管理、目录可发现、实际调用分别验证。不得为显示状态启动 LSP、重建索引或装载全部插件 |
-| Goal | Coding 的 `/goal` 绑定 | 没有交互式 Goal 入口，Python 远程实现缺少相应方法 | [交互 Goal](../../../../gui/src/InteractiveGoal.tsx)、复审、恢复和进度 | **传输适配与入口缺口**。[可选端口](../../../../src/loushang/appserver/execution/goal_client.py)、[分派](../../../../src/loushang/appserver/execution/goal_dispatch.py)与 [Goal 服务](../../../../src/loushang/appservice/goal.py) 已有。独立核对执行型与交互型 Goal 的支持位和生命周期 |
-| 断开、重连、未知结果 | 宿主退出与历史恢复 | `/command-result`、显式刷新、重新挂接。原提交号不保证跨窗口留存 | 按服务实例和执行标识查询并重建视图 | 仅可在有稳定标识和授权的范围核对。旧式回合无同等查询保证，不能从断线推断失败。审批、草稿及提交模式遵循[重连约束](../harness/lmux-reconnect-design.md) |
+| Goal | Coding 的 `/goal` 绑定 | 没有交互式 Goal 入口，Python 远程实现缺少相应方法 | [交互 Goal](../../../../gui/src/InteractiveGoal.tsx)、复审、恢复和进度 | **传输适配与入口缺口**。[可选端口](../../../../src/loushang/appserver/execution/goal_client.py)、[分派](../../../../src/loushang/appserver/execution/goal_dispatch.py)与[执行型](../../../../src/loushang/appservice/goal.py)、[交互型](../../../../src/loushang/appservice/execution_goal.py)服务已有。独立核对执行型与交互型 Goal 的支持位和生命周期 |
+| 断开、重连、未知结果 | 宿主退出与历史恢复 | `/command-result`、显式刷新、重新挂接。原提交号不保证跨窗口留存 | 在原服务实例和会话按提交号找执行，有终态时再按执行号读取可用的命令结果 | 仅可在有稳定标识和授权的范围核对。旧式回合无同等查询保证，不能从断线推断失败。审批、草稿及提交模式遵循[重连约束](../harness/lmux-reconnect-design.md) |
 
 ## 跨语言静态核对
 
@@ -43,9 +43,11 @@
 
 例如 GUI 可以经执行提交和中断实现同一意图，不能仅据 `turn/start` 的差异要求 Rust 补方法。Goal 的八项差异经远程类方法、Rust 调用与终端绑定交叉核对，不能只加一条斜杠命令。`find_submission` 与 `interrupt` 仍是共享操作，服务按绑定分派。
 
-## 两个决定性的边界
+## 三个决定性的边界
 
-**事件所有权。** [AppService](../../../../src/loushang/appservice/execution_service.py) 的 `snapshot_execution_session` 替换同一附件成员的既有执行流，`_consume_legacy_copy` 会消费已覆盖的附件副本，快照时为交互留例外。Rust 的 `fill_approval_gaps` 在受控顺序中处理这些交互。此时若另设附件轮询，可能出现缺口。当前 lmux 没有并行使用这两个内容读取循环，不能据此解释实际故障。历史现场只能证实失步后界面仍显示旧值。[恢复试验](../coding/lmux-first-use-verification.md)注入了游标跳号，未证明实际触发条件。
+**可选 Goal。** `ExecutionGoalControlPortV1` 声明启动、查找和中断。分派单独探测 `goal_progress`，复合快照分别声明 `supports_goal_start` 与 `supports_goal_progress`。交互式创建和状态、控制、恢复另有能力位，复审仍需核对具体服务端口。普通附件快照没有这些执行能力位。
+
+**事件所有权。** [AppService](../../../../src/loushang/appservice/execution_service.py) 的 `snapshot_execution_session` 替换同一附件成员的既有执行流，`_consume_legacy_copy` 会消费已覆盖的附件副本，快照时为交互留例外。Rust 的 `poll` 在当前附件内可更新执行快照并重设读取位置，lmux 的显式刷新则通过重挂取得新代。Rust 的 `fill_approval_gaps` 在受控顺序中处理这些交互。此时若另设附件轮询，可能出现缺口。当前 lmux 没有并行使用这两个内容读取循环，不能据此解释实际故障。历史现场只能证实失步后界面仍显示旧值。[恢复试验](../coding/lmux-first-use-verification.md)注入了游标跳号，未证明实际触发条件。
 
 **工具展示。** [AppHost 投影](../../../../src/loushang/apphost/integrations/_session_projection.py) 的 `_HostedConversationProjection.project_event` 投影文字、回合与交互，`_transcript_record` 仅处理用户和助手记录，纯工具调用可无文本记录。`SessionEventV1` 只有会话、游标、事件种类、文本、交互 ID。[ExecutionContentEventV1](../../../../src/loushang/appserver/execution/model.py) 包装同一事件并可带执行 ID，`ExecutionUpdateV1` 表达执行元数据。两者都不能稳定关联并发工具调用的开始、分段更新、结果和重连截断。增加 GUI 卡片或更换 Python 客户端不能恢复从未传输的信息。
 
