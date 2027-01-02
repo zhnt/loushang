@@ -1,6 +1,6 @@
 # GUI / Web shared Host adapter
 
-[11I7 · ARD-047 本机 WebUI 独立接入](decisions/accepted/ARD-047-web-activity.md) · [详细设计](appservice/web-activity-design.md) · [三视角接受](appservice/web-activity-review.md)
+[11I7 · ARD-047 本机 WebUI 独立接入](decisions/accepted/ARD-047-web-activity.md) · [详细设计](appservice/web-activity-design.md) · [三视角接受](appservice/web-activity-review.md) · [本机验证](appservice/web-activity-verification.md)
 
 [11I4 service observation](decisions/accepted/ARD-046-service-observation.md) is an accepted design for local clients only. The opt-in foreground profile is specified by ARD-047. [Review](appservice/service-observation-review.md).
 

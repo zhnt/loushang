@@ -1,6 +1,6 @@
 # Loushang AppServer Architecture
 
-[11I7 · ARD-047 本机 WebUI 独立接入](../decisions/accepted/ARD-047-web-activity.md) · [详细设计](../appservice/web-activity-design.md) · [三视角接受](../appservice/web-activity-review.md)
+[11I7 · ARD-047 本机 WebUI 独立接入](../decisions/accepted/ARD-047-web-activity.md) · [详细设计](../appservice/web-activity-design.md) · [三视角接受](../appservice/web-activity-review.md) · [本机验证](../appservice/web-activity-verification.md)
 
 [11I6 · GUI 与 lmux 服务端活动观察](../coding/service-client-adoption.md) · [独立评审](../coding/service-client-review.md) · 仅扩展显式服务模式。
 
