@@ -4,7 +4,7 @@
 
 - Authority: normative — cross-scope target
 - Design status: accepted · [三视角评审与接受](../../appservice/service-observation-review.md)
-- Implementation status: not-started — 仅整体设计
+- Implementation status: partial · [11I5 本地验证](../../appservice/service-observation-verification.md)
 - Owner: 应用架构组职责范围内的 AppService、AppServer、AppHost 与客户端适配层
 
 ## 一、用户能做什么
