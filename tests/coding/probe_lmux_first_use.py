@@ -173,6 +173,10 @@ def test_explicit_first_tab_stays_manual(standalone_workspace):
         driver.write("/new cwd Work\r")
         _see(driver, "*1")
         assert len(managed_read_observation(env, "first-member", name="dev")["members"]) == 1
+        driver.write("/goal status\r")
+        _see(driver, "Goal not_ready")
+        driver.write("\x1b")
+        _see(driver, "Check /goal status")
         driver.write("/detach\r")
         assert driver.wait(timeout=20) == 0
     finally:

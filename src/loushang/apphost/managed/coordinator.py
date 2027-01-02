@@ -240,7 +240,8 @@ class ManagedServiceCoordinatorV1:
                 try:
                     await self._connection.prepare(deadline=deadline)
                 except (LocalRecordError, ConnectionRefusedError, AppConnectionClosedError, ManagedStorageError) as error:
-                    if self._activity and self._connection.activity_attempted:
+                    if (getattr(self._connection, "goal_negotiation_started", False) is True
+                            or self._activity and self._connection.activity_attempted):
                         raise
                     if isinstance(error, LocalRecordError) and error.code is not LocalRecordErrorCodeV1.NOT_FOUND:
                         raise

@@ -23,6 +23,7 @@ from .execution.model import (
 from .execution.remote import RemoteExecutionClientV1
 from .framing import (
     AppConnectionClosedError,
+    AppConnectionEOFError,
     AppFramedStreamV1,
     AppMessageStreamV1,
     require_timeout,
@@ -123,11 +124,16 @@ class RemoteAppClientV1:
 
     def __init__(
         self, stream: AppMessageStreamV1, *, profile: AppConnectionProfileV1,
-        phase_timeout: float = 10.0, session_thinking: bool = False,
+        phase_timeout: float = 10.0, session_thinking: bool = False, goal_recovery: bool = False,
     ) -> None:
         require_timeout(phase_timeout)
         self._hello = b"" if supports_execution(profile) else connection_hello(profile)
         self._profile = profile
+        if type(goal_recovery) is not bool or goal_recovery and not session_thinking:
+            raise ValueError("Goal recovery requires thinking negotiation")
+        self._goal_recovery = goal_recovery
+        self.goal_negotiation_started = False
+        self.goal_echo_eof = False
         self._session_thinking = session_thinking
         self._stream = stream
         self._timeout = phase_timeout
@@ -219,15 +225,24 @@ class RemoteAppClientV1:
                     instance = decode_execution_hello(hello, self._profile.value)
                     self._hello = hello
                     self._execution_client = RemoteExecutionClientV1(
-                        instance, self._send_execution,
+                        instance, self._send_execution, goals_negotiated=self._goal_recovery,
                         resume_input_lookup=supports_resume_input_lookup(self._profile),
                     )
                 elif hello != self._hello:
                     raise InvalidAppMessageError()
                 if self._session_thinking and supports_execution(self._profile):
-                    self._hello = _dumps({**_loads(self._hello), "sessionThinking": True})
+                    echo = {**_loads(self._hello), "sessionThinking": True}
+                    if self._goal_recovery:
+                        self.goal_negotiation_started = True
+                        echo["interactiveGoalRecovery"] = True
+                    self._hello = _dumps(echo)
                     await self._stream.send(self._hello)
-                    if await self._stream.receive() != self._hello:
+                    try:
+                        received = await self._stream.receive()
+                    except AppConnectionEOFError:
+                        self.goal_echo_eof = self._goal_recovery
+                        raise
+                    if received != self._hello:
                         raise InvalidAppMessageError()
                 else:
                     await self._stream.send(self._hello)

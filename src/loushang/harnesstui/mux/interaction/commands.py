@@ -35,6 +35,9 @@ def dispatch(shell: HostedMuxShellV1, text: str) -> bool:
     elif text.startswith("!"):
         text = "/shell " + text[1:].strip()
     name = command_name(text)
+    if name == "goal" and shell.goals:
+        shell.goals.submit(shell, text)
+        return False
     if name == "activity" and shell.activity_command:
         shell.activity_command(text.split()[1:])
         return False

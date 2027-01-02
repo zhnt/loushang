@@ -3,26 +3,15 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
-from typing import cast
+from dataclasses import replace
+from typing import TypeVar
 
-from ..protocol import (
-    AppErrorCodeV1,
-    AppServiceError,
-    InvalidAppMessageError,
-    SessionSnapshotRequestV1,
-)
+from ..protocol import AppErrorCodeV1, AppServiceError, InvalidAppMessageError
+from ..protocol import SessionSnapshotRequestV1 as Scope
 from ..resume_model import ResumeInputLookupQueryV1, ResumeInputLookupResultV1
-from .model import (
-    ExecutionCallV1,
-    ExecutionContentEventV1,
-    ExecutionEventsV1,
-    ExecutionInterruptResultV1,
-    ExecutionOperationV1,
-    ExecutionRecordV1,
-    ExecutionSessionSnapshotV1,
-    ExecutionUpdateV1,
-    ResourceRefV1,
-)
+from . import model as m
+from .model import ExecutionCallV1 as Call
+from .operation import ExecutionOperationV1 as Op
 from .resources import SessionResourceQueryV1, SessionResourceResultV1
 from .session_commands import (
     SessionCommandCatalogV1,
@@ -30,65 +19,75 @@ from .session_commands import (
     SessionCommandResultV1,
 )
 
-_Send = Callable[[Callable[[str], ExecutionCallV1], type[object], bool, bool], Awaitable[object]]
+_T = TypeVar("_T")
+_Send = Callable[[Callable[[str], Call], type[object], bool, bool], Awaitable[object]]
 
 
 class RemoteExecutionClientV1:
     def __init__(
         self, service_instance_id: str, send: _Send, *, resume_input_lookup: bool = False,
+        goals_negotiated: bool = False,
     ) -> None:
         self.service_instance_id, self._send = service_instance_id, send
         if type(resume_input_lookup) is not bool:
             raise TypeError("invalid Resume lookup capability")
         self.resume_input_lookup_available = resume_input_lookup
+        self.goals_negotiated = goals_negotiated is True
 
-    async def lookup_resume_input(
-        self, control: SessionSnapshotRequestV1, expected_instance_id: str,
-        query: ResumeInputLookupQueryV1,
-    ) -> ResumeInputLookupResultV1:
+    async def _exchange(self, call: Call, kind: type[_T], *, control: bool = False,
+                        optional: bool = False) -> _T | None:
+        if not self.goals_negotiated and (
+            call.operation in {Op.GOAL_START, Op.GOAL_PROGRESS}
+            or call.operation.value.startswith("session/interactive_goal_")
+        ):
+            raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
+        # Construct and validate before allocating a slot. Only the wire ID changes.
+        result = await self._send(lambda rid: replace(call, request_id=rid), kind, control, optional)
+        if optional and result is None:
+            return None
+        if not isinstance(result, kind):
+            raise InvalidAppMessageError()
+        record = result.record if isinstance(result, m.ExecutionInterruptResultV1) else result
+        if isinstance(record, (m.ExecutionRecordV1, m.ExecutionSessionSnapshotV1)) and (
+            record.service_instance_id != call.expected_instance_id
+        ):
+            raise InvalidAppMessageError()
+        if isinstance(record, m.ExecutionRecordV1) and (
+            (call.execution_id is not None and record.state.execution_id != call.execution_id)
+            or (call.submission_id is not None and record.submission_id != call.submission_id)
+        ):
+            raise InvalidAppMessageError()
+        return result
+
+    async def _required(self, call: Call, kind: type[_T], *, control: bool = False) -> _T:
+        result = await self._exchange(call, kind, control=control)
+        if result is None:
+            raise InvalidAppMessageError()
+        return result
+
+    async def lookup_resume_input(self, control: Scope, expected_instance_id: str,
+            query: ResumeInputLookupQueryV1) -> ResumeInputLookupResultV1:
         if not self.resume_input_lookup_available:
             raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
-        ExecutionCallV1(
-            "validation", ExecutionOperationV1.RESUME_INPUT_LOOKUP, control,
-            expected_instance_id, resume_query=query,
-        )
-        result = await self._send(
-            lambda request_id: ExecutionCallV1(
-                request_id, ExecutionOperationV1.RESUME_INPUT_LOOKUP, control,
-                expected_instance_id, resume_query=query,
-            ),
-            ResumeInputLookupResultV1, True, False,
-        )
+        call = Call("validation", Op.RESUME_INPUT_LOOKUP, control, expected_instance_id, resume_query=query)
+        result = await self._required(call, ResumeInputLookupResultV1, control=True)
         if type(result) is not ResumeInputLookupResultV1 or result.input_id != query.input_id:
             raise InvalidAppMessageError()
         return result
 
-    async def session_resource(
-        self, control: SessionSnapshotRequestV1, expected_instance_id: str,
-        query: SessionResourceQueryV1,
-    ) -> SessionResourceResultV1:
-        result = await self._send(
-            lambda request_id: ExecutionCallV1(
-                request_id, ExecutionOperationV1.RESOURCE, control, expected_instance_id,
-                resource_query=query,
-            ), SessionResourceResultV1, query.action != "upload", False,
-        )
-        return cast(SessionResourceResultV1, result)
+    async def session_resource(self, control: Scope, expected_instance_id: str,
+            query: SessionResourceQueryV1) -> SessionResourceResultV1:
+        call = Call("validation", Op.RESOURCE, control, expected_instance_id, resource_query=query)
+        return await self._required(call, SessionResourceResultV1, control=query.action != "upload")
 
     async def session_command_catalog(
-        self, control: SessionSnapshotRequestV1, expected_instance_id: str, prefix: str = "",
+        self, control: Scope, expected_instance_id: str, prefix: str = "",
     ) -> SessionCommandCatalogV1:
-        return cast(SessionCommandCatalogV1, await self._send(
-            lambda request_id: ExecutionCallV1(
-                request_id, ExecutionOperationV1.COMMAND_CATALOG, control, expected_instance_id,
-                command_prefix=prefix,
-            ), SessionCommandCatalogV1, True, False,
-        ))
+        call = Call("validation", Op.COMMAND_CATALOG, control, expected_instance_id, command_prefix=prefix)
+        return await self._required(call, SessionCommandCatalogV1, control=True)
 
-    async def control_command(
-        self, control: SessionSnapshotRequestV1, expected_instance_id: str,
-        command: SessionCommandInvocationV1,
-    ) -> SessionCommandResultV1:
+    async def control_command(self, control: Scope, expected_instance_id: str,
+            command: SessionCommandInvocationV1) -> SessionCommandResultV1:
         # Probe through the original catalog before sending an unknown wire operation.
         if command.name not in {"jobs", "permissions", "queue", "archive", "aside"}:
             raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
@@ -98,123 +97,122 @@ class RemoteExecutionClientV1:
             for entry in catalog.commands
         ):
             raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
-        return cast(SessionCommandResultV1, await self._send(
-            lambda request_id: ExecutionCallV1(
-                request_id, ExecutionOperationV1.COMMAND_CONTROL, control, expected_instance_id,
-                command=command,
-            ), SessionCommandResultV1, True, False,
-        ))
+        call = Call("validation", Op.COMMAND_CONTROL, control, expected_instance_id, command=command)
+        return await self._required(call, SessionCommandResultV1, control=True)
 
-    async def read_session_command(
-        self, control: SessionSnapshotRequestV1, expected_instance_id: str,
-        command: SessionCommandInvocationV1,
-    ) -> SessionCommandResultV1:
-        return cast(SessionCommandResultV1, await self._send(
-            lambda request_id: ExecutionCallV1(
-                request_id, ExecutionOperationV1.COMMAND_READ, control, expected_instance_id,
-                command=command,
-            ), SessionCommandResultV1, True, False,
-        ))
+    async def read_session_command(self, control: Scope, expected_instance_id: str,
+            command: SessionCommandInvocationV1) -> SessionCommandResultV1:
+        call = Call("validation", Op.COMMAND_READ, control, expected_instance_id, command=command)
+        return await self._required(call, SessionCommandResultV1, control=True)
 
-    async def submit_session_command(
-        self, control: SessionSnapshotRequestV1, expected_instance_id: str,
-        submission_id: str, command: SessionCommandInvocationV1,
-    ) -> ExecutionRecordV1:
-        record = cast(ExecutionRecordV1, await self._send(
-            lambda request_id: ExecutionCallV1(
-                request_id, ExecutionOperationV1.COMMAND_SUBMIT, control, expected_instance_id,
-                submission_id=submission_id, command=command,
-            ), ExecutionRecordV1, False, False,
-        ))
-        if record.service_instance_id != expected_instance_id or record.submission_id != submission_id:
-            raise InvalidAppMessageError()
-        return record
+    async def submit_session_command(self, control: Scope, expected_instance_id: str,
+            submission_id: str, command: SessionCommandInvocationV1) -> m.ExecutionRecordV1:
+        call = Call("validation", Op.COMMAND_SUBMIT, control, expected_instance_id,
+                    submission_id=submission_id, command=command)
+        return await self._required(call, m.ExecutionRecordV1)
 
     async def session_command_result(
-        self, control: SessionSnapshotRequestV1, expected_instance_id: str, execution_id: str,
+        self, control: Scope, expected_instance_id: str, execution_id: str,
     ) -> SessionCommandResultV1 | None:
-        return cast(SessionCommandResultV1 | None, await self._send(
-            lambda request_id: ExecutionCallV1(
-                request_id, ExecutionOperationV1.COMMAND_RESULT, control, expected_instance_id,
-                execution_id=execution_id,
-            ), SessionCommandResultV1, True, True,
-        ))
+        call = Call("validation", Op.COMMAND_RESULT, control, expected_instance_id, execution_id=execution_id)
+        return await self._exchange(call, SessionCommandResultV1, control=True, optional=True)
 
-    async def _call(
-        self, operation: ExecutionOperationV1, control: SessionSnapshotRequestV1,
-        expected_instance_id: str, *, submission_id: str | None = None,
-        execution_id: str | None = None, text: str | None = None,
-        resource_refs: tuple[ResourceRefV1, ...] = (),
-    ) -> object:
-        result_type = {
-            ExecutionOperationV1.SNAPSHOT: ExecutionSessionSnapshotV1,
-            ExecutionOperationV1.EVENTS: ExecutionEventsV1,
-            ExecutionOperationV1.INTERRUPT: ExecutionInterruptResultV1,
-        }.get(operation, ExecutionRecordV1)
-        # Validate before allocating a communication slot or request ID.
-        ExecutionCallV1("validation", operation, control, expected_instance_id,
-                        submission_id, execution_id, text, resource_refs=resource_refs)
-        result = await self._send(
-            lambda request_id: ExecutionCallV1(request_id, operation, control,
-                                               expected_instance_id, submission_id, execution_id, text,
-                                               resource_refs=resource_refs),
-            result_type,
-            operation in {ExecutionOperationV1.GET, ExecutionOperationV1.FIND, ExecutionOperationV1.INTERRUPT},
-            operation is ExecutionOperationV1.FIND,
-        )
-        checked = result.record if isinstance(result, ExecutionInterruptResultV1) else result
-        if isinstance(checked, (ExecutionRecordV1, ExecutionSessionSnapshotV1)) and (
-            checked.service_instance_id != expected_instance_id
-        ):
-            raise InvalidAppMessageError()
-        if isinstance(checked, ExecutionRecordV1) and (
-            (execution_id is not None and checked.state.execution_id != execution_id)
-            or (submission_id is not None and checked.submission_id != submission_id)
-        ):
+    async def submit_execution(self, control: Scope, expected_instance_id: str,
+            submission_id: str, text: str, resource_refs: tuple[m.ResourceRefV1, ...] = ()) -> m.ExecutionRecordV1:
+        call = Call("validation", Op.SUBMIT, control, expected_instance_id,
+                    submission_id=submission_id, text=text, resource_refs=resource_refs)
+        return await self._required(call, m.ExecutionRecordV1)
+
+    async def get_execution(
+        self, control: Scope, expected_instance_id: str, execution_id: str,
+    ) -> m.ExecutionRecordV1:
+        call = Call("validation", Op.GET, control, expected_instance_id, execution_id=execution_id)
+        return await self._required(call, m.ExecutionRecordV1, control=True)
+
+    async def find_execution_by_submission(
+        self, control: Scope, expected_instance_id: str, submission_id: str,
+    ) -> m.ExecutionRecordV1 | None:
+        call = Call("validation", Op.FIND, control, expected_instance_id, submission_id=submission_id)
+        return await self._exchange(call, m.ExecutionRecordV1, control=True, optional=True)
+
+    async def interrupt_execution(
+        self, control: Scope, expected_instance_id: str, execution_id: str,
+    ) -> m.ExecutionInterruptResultV1:
+        call = Call("validation", Op.INTERRUPT, control, expected_instance_id, execution_id=execution_id)
+        return await self._required(call, m.ExecutionInterruptResultV1, control=True)
+
+    async def snapshot_execution_session(
+        self, control: Scope, expected_instance_id: str,
+    ) -> m.ExecutionSessionSnapshotV1:
+        call = Call("validation", Op.SNAPSHOT, control, expected_instance_id)
+        return await self._required(call, m.ExecutionSessionSnapshotV1)
+
+    async def read_execution_events(
+        self, control: Scope, expected_instance_id: str,
+    ) -> tuple[m.ExecutionContentEventV1 | m.ExecutionUpdateV1, ...]:
+        call = Call("validation", Op.EVENTS, control, expected_instance_id)
+        result = await self._required(call, m.ExecutionEventsV1)
+        return result.events
+
+    goal_find = find_execution_by_submission
+    goal_interrupt = interrupt_execution
+
+    async def goal_start(self, control: Scope, expected_instance_id: str,
+            submission_id: str) -> m.ExecutionRecordV1:
+        call = Call("validation", Op.GOAL_START, control, expected_instance_id, submission_id=submission_id)
+        return await self._required(call, m.ExecutionRecordV1)
+
+    async def goal_progress(
+        self, control: Scope, expected_instance_id: str, execution_id: str,
+    ) -> m.ExecutionGoalProgressV1:
+        call = Call("validation", Op.GOAL_PROGRESS, control, expected_instance_id,
+                    execution_id=execution_id, include_goal_batches=True)
+        result = await self._required(call, m.ExecutionGoalProgressV1)
+        if result.execution_id != execution_id:
             raise InvalidAppMessageError()
         return result
 
-    async def submit_execution(
-        self, control: SessionSnapshotRequestV1, expected_instance_id: str,
-        submission_id: str, text: str, resource_refs: tuple[ResourceRefV1, ...] = (),
-    ) -> ExecutionRecordV1:
-        return cast(ExecutionRecordV1, await self._call(
-            ExecutionOperationV1.SUBMIT, control, expected_instance_id, submission_id=submission_id, text=text,
-            resource_refs=resource_refs
-        ))
+    async def interactive_goal_status(self, control: Scope, expected_instance_id: str) -> m.InteractiveGoalViewV1:
+        call = Call("validation", Op.INTERACTIVE_GOAL_STATUS, control, expected_instance_id)
+        return await self._required(call, m.InteractiveGoalViewV1, control=True)
 
-    async def get_execution(
-        self, control: SessionSnapshotRequestV1, expected_instance_id: str, execution_id: str,
-    ) -> ExecutionRecordV1:
-        return cast(ExecutionRecordV1, await self._call(
-            ExecutionOperationV1.GET, control, expected_instance_id, execution_id=execution_id
-        ))
+    async def create_interactive_goal(
+        self, control: Scope, expected_instance_id: str, target: str,
+    ) -> m.InteractiveGoalViewV1:
+        call = Call("validation", Op.INTERACTIVE_GOAL_CREATE, control, expected_instance_id, goal_target=target)
+        return await self._required(call, m.InteractiveGoalViewV1)
 
-    async def find_execution_by_submission(
-        self, control: SessionSnapshotRequestV1, expected_instance_id: str, submission_id: str,
-    ) -> ExecutionRecordV1 | None:
-        return cast(ExecutionRecordV1 | None, await self._call(
-            ExecutionOperationV1.FIND, control, expected_instance_id, submission_id=submission_id
-        ))
+    async def interactive_goal_recovery(self, control: Scope, expected_instance_id: str) -> m.InteractiveGoalRecoveryV1:
+        call = Call("validation", Op.INTERACTIVE_GOAL_RECOVERY, control, expected_instance_id)
+        return await self._required(call, m.InteractiveGoalRecoveryV1, control=True)
 
-    async def interrupt_execution(
-        self, control: SessionSnapshotRequestV1, expected_instance_id: str, execution_id: str,
-    ) -> ExecutionInterruptResultV1:
-        return cast(ExecutionInterruptResultV1, await self._call(
-            ExecutionOperationV1.INTERRUPT, control, expected_instance_id, execution_id=execution_id
-        ))
+    async def interactive_goal_review(
+        self, control: Scope, expected_instance_id: str, goal_id: str,
+    ) -> m.InteractiveGoalReviewV1:
+        call = Call("validation", Op.INTERACTIVE_GOAL_REVIEW, control, expected_instance_id, review_goal_id=goal_id)
+        result = await self._required(call, m.InteractiveGoalReviewV1, control=True)
+        if result.goal_id != goal_id:
+            raise InvalidAppMessageError()
+        return result
 
-    async def snapshot_execution_session(
-        self, control: SessionSnapshotRequestV1, expected_instance_id: str,
-    ) -> ExecutionSessionSnapshotV1:
-        return cast(ExecutionSessionSnapshotV1, await self._call(
-            ExecutionOperationV1.SNAPSHOT, control, expected_instance_id
-        ))
+    async def control_interactive_goal(self, control: Scope, expected_instance_id: str,
+            command: m.InteractiveGoalCommandV1) -> m.InteractiveGoalViewV1:
+        call = Call("validation", Op.INTERACTIVE_GOAL_COMMAND, control, expected_instance_id, goal_command=command)
+        return await self._receipt(call, command)
 
-    async def read_execution_events(
-        self, control: SessionSnapshotRequestV1, expected_instance_id: str,
-    ) -> tuple[ExecutionContentEventV1 | ExecutionUpdateV1, ...]:
-        value = cast(ExecutionEventsV1, await self._call(
-            ExecutionOperationV1.EVENTS, control, expected_instance_id
-        ))
-        return value.events
+    async def submit_interactive_goal_review(
+        self, control: Scope, expected_instance_id: str, command: m.InteractiveGoalReviewSubmissionV1,
+    ) -> m.InteractiveGoalViewV1:
+        call = Call("validation", Op.INTERACTIVE_GOAL_REVIEW_SUBMIT, control, expected_instance_id,
+                    review_submission=command)
+        return await self._receipt(call, command)
+
+    async def _receipt(
+        self, call: Call,
+        command: m.InteractiveGoalCommandV1 | m.InteractiveGoalReviewSubmissionV1,
+    ) -> m.InteractiveGoalViewV1:
+        view = await self._required(call, m.InteractiveGoalViewV1, control=True)
+        if (view.goal_id != command.goal_id or view.command is None
+                or view.command.command_id != command.command_id or view.command.action != command.action):
+            raise InvalidAppMessageError()
+        return view

@@ -92,6 +92,8 @@ class HostedMuxScreenV1(ScreenConversationApp):
         capabilities = self.shell.current_capabilities()
         window = self.shell.state.active_window
         body = help_page(self.shell.exit_ends_application, capabilities, window.submission_id if window else None)
+        if self.shell.goals and self.shell.goals.negotiated:
+            body += "\n/goal status | create <target> | run | step | pause | resume | cancel | review | recovery"
         self._help_capabilities = capabilities
         self._detail, self._detail_key = TextPager("Hosted help", body), None
 

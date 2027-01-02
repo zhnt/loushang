@@ -36,6 +36,7 @@ from .conversation_binding import (
     ExecutionSubmissionKey,
     submit_hosted_conversation_action,
 )
+from .goal.commands import GoalCommands
 from .interaction.commands import LOCAL_COMMANDS, dispatch
 from .interaction.user_choice import UserChoiceReader
 from .model import HarnessWindowState, HostedMuxState
@@ -67,6 +68,7 @@ class HostedMuxShellV1:
         execution_client: ExecutionPortV1 | None = None,
         exit_ends_application: bool = False,
         first_prompt: bool = False,
+        enable_goals: bool = False,
         transcript_theme: ThemeResolver | None = None,
     ) -> None:
         if (
@@ -92,7 +94,8 @@ class HostedMuxShellV1:
         self._editors: dict[tuple[str, tuple[str, str, SessionIdentityV1]], Composer] = {}
         self._execution_submissions: dict[ExecutionSubmissionKey, SubmissionRecoveryV1] = {}
         self._completion = SlashCommandCompletionProvider(tuple(SlashCommand(name) for name in LOCAL_COMMANDS))
-        self._session_commands = HostedSessionCommandUI(self, LOCAL_COMMANDS)
+        self.goals = GoalCommands(getattr(self._execution_client, "goals_negotiated", False) is True) if enable_goals else None
+        self._session_commands = HostedSessionCommandUI(self, (*LOCAL_COMMANDS, "goal") if self.goals else LOCAL_COMMANDS)
         self._completion_capabilities: ConversationCapabilities | None = None
         self.picker = SessionPickerV1(
             discovery_client, actions=self._actions, product_id=product_id,
@@ -277,6 +280,10 @@ class HostedMuxShellV1:
             self.screen.composer.set_text(before)
             raise
         deferred_clear = False
+        if self.goals and command_name(before.strip()) == "goal" and result.kind in {"local", "prompt", "steer", "follow_up"}:
+            self._command(before.strip())
+            self._finish_input(record=False)
+            return
         if self.activity_command and command_name(before.strip()) == "activity" and result.kind in {
             "prompt", "steer", "follow_up", "local",
         }:
@@ -324,6 +331,8 @@ class HostedMuxShellV1:
         # actions keep running, but their old global notices cannot follow it.
         self._request_serial += 1
         self._session_commands.invalidate()
+        if self.goals:
+            self.goals.review = None
         self.screen.invalidate_binding()
         self.picker.dismiss()
         keys = {(self.state.mux_space_id, item.local_key) for item in self.state.windows}
@@ -386,6 +395,8 @@ class HostedMuxShellV1:
             entry = capabilities.get(operation, binding_key=capabilities.binding_key)
             if entry.availability != "unavailable":
                 commands.append(SlashCommand(name, description=entry.reason))
+        if self.goals and self.goals.negotiated:
+            commands.append(SlashCommand("goal", description="status | create <target> | step | review | recovery"))
         if self.activity_command:
             commands.append(SlashCommand("activity", description="watch | share CODE | stop"))
         commands.extend(self._session_commands.completions())
@@ -610,6 +621,8 @@ class HostedMuxShellV1:
         if self._settled:
             return
         self._closing = True
+        if self.goals:
+            self.goals.review = None
         if self.activity:
             self.activity(None)
         self.picker.close()

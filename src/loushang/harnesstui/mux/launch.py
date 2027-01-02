@@ -34,7 +34,7 @@ class _ForegroundMuxScope(Protocol):
 
 
 def bind_mux_connection_shell(
-    *, product_id: str, first_prompt: bool = False,
+    *, product_id: str, first_prompt: bool = False, enable_goals: bool = False,
 ) -> Callable[[_MuxShellConnection, MuxSelectorV1, _MuxScopes], HostedMuxShellV1]:
     """Bind terminal presentation to a borrowed local or managed connection."""
     from ..conversation.theme import terminal_transcript_theme
@@ -45,7 +45,7 @@ def bind_mux_connection_shell(
     ) -> HostedMuxShellV1:
         return HostedMuxShellV1(
             connection.client, selector=selector, product_id=product_id, scopes=scopes,
-            first_prompt=first_prompt,
+            first_prompt=first_prompt, enable_goals=enable_goals,
             discovery_client=connection.discovery_client, execution_client=connection.execution_client,
             transcript_theme=terminal_transcript_theme(),
         )

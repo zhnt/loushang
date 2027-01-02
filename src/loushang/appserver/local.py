@@ -399,13 +399,14 @@ class LocalAppClientConnectionV1(ClientCapabilities):
         self, directory: LocalConnectionDirectoryV1, endpoint: str, *,
         mode: LocalConnectionModeV1 = LocalConnectionModeV1.APP, timeout: float = 10.0,
         expected_product_id: str | None = None,
-        expected_instance: str | None = None, activity: bool = False,
+        expected_instance: str | None = None, activity: bool = False, goal_recovery: bool = False,
     ) -> None:
         if type(activity) is not bool or activity and (
             mode is not LocalConnectionModeV1.APP or sys.platform != "linux"
         ):
             raise ValueError("invalid local activity selection")
         self._activity = activity
+        self._goal_recovery = goal_recovery
         self._negotiating = False
         self._introduction: Introduction | None = None
         require_timeout(timeout)
@@ -432,6 +433,14 @@ class LocalAppClientConnectionV1(ClientCapabilities):
         self._closed = False
         self._ready = False
         self._stop_requested = False
+
+    @property
+    def goal_negotiation_started(self) -> bool:
+        return self._client is not None and self._client.goal_negotiation_started
+
+    @property
+    def goal_echo_eof(self) -> bool:
+        return self._client is not None and self._client.goal_echo_eof
 
     @property
     def activity_negotiated_or_attempted(self) -> bool:
@@ -487,7 +496,7 @@ class LocalAppClientConnectionV1(ClientCapabilities):
             if self._mode is LocalConnectionModeV1.APP:
                 self._client = RemoteAppClientV1(
                     frames, profile=record.semantic_profile, phase_timeout=self._timeout,
-                    session_thinking=True,
+                    session_thinking=True, goal_recovery=self._goal_recovery,
                 )
                 await self._client.start()
                 self._scopes = record.scopes

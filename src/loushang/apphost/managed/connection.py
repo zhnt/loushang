@@ -21,6 +21,7 @@ from loushang.appserver.client import (
     SessionDiscoveryPortV1,
 )
 from loushang.appserver.execution.client import ExecutionPortV1
+from loushang.appserver.framing import AppConnectionEOFError
 from loushang.appserver.local import LocalAppClientConnectionV1
 from loushang.appserver.local_record import (
     LocalConnectionDirectoryV1,
@@ -90,6 +91,7 @@ class ManagedConnectionLeaseV1:
         self._journal, self._service, self._instance = journal, service, instance
         self._activity = activity
         self.activity_attempted = False
+        self.goal_negotiation_started = False
         self._root, self._endpoint = Path(paths.connection), endpoint
         self._observer: ServiceObserverV1 | None = None
         self._native_uncertain = False
@@ -209,16 +211,28 @@ class ManagedConnectionLeaseV1:
             raise AppConnectionClosedError()
         _check_deadline(deadline)
         self._directory = LocalConnectionDirectoryV1(self._root)
-        self._connection = LocalAppClientConnectionV1(
-            self._directory, self._endpoint, timeout=min(30.0, deadline - monotonic()),
-            expected_product_id=self._service.product_id,
-            expected_instance=self._instance.instance_id, activity=self._activity,
-        )
-        try:
-            await self._connection.start()
-        finally:
-            if self._activity:
-                self.activity_attempted = self._connection.activity_negotiated_or_attempted
+        for extended in (True, False):
+            if self._closing:
+                raise AppConnectionClosedError()
+            _check_deadline(deadline)
+            connection = self._connection = LocalAppClientConnectionV1(
+                self._directory, self._endpoint, timeout=min(30.0, deadline - monotonic()),
+                expected_product_id=self._service.product_id, goal_recovery=extended,
+                expected_instance=self._instance.instance_id, activity=self._activity,
+            )
+            try:
+                await connection.start()
+                break
+            except AppConnectionEOFError:
+                if not extended or self._activity or not connection.goal_echo_eof:
+                    raise
+                # Old peer closed at the optional echo. No application call was sent.
+                await connection.close()
+                await _settled_native(self._recheck, original, deadline)
+            finally:
+                self.goal_negotiation_started |= getattr(connection, "goal_negotiation_started", False) is True
+                if self._activity:
+                    self.activity_attempted = connection.activity_negotiated_or_attempted
         await _settled_native(self._recheck, original, deadline)
         if self._closing:
             raise AppConnectionClosedError()
