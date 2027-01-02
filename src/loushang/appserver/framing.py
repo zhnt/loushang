@@ -90,17 +90,26 @@ class _SizedFramedStream:
             output.extend(data)
         return bytes(output)
 
-    async def send(self, payload: bytes) -> None:
+    def _check_payload(self, payload: bytes) -> None:
         if type(payload) is not bytes or not 1 <= len(payload) <= self._max_payload:
             raise InvalidAppMessageError()
+
+    def encode_frame(self, payload: bytes) -> bytes:
+        self._check_payload(payload)
+        return self._encode(payload)
+
+    @staticmethod
+    def _encode(payload: bytes) -> bytes:
+        return len(payload).to_bytes(4, "big") + payload
+
+    async def send(self, payload: bytes) -> None:
+        self._check_payload(payload)
         try:
             async with asyncio.timeout(self._io_timeout):
                 async with self._writer:
                     if self._closed:
                         raise AppConnectionClosedError()
-                    await self._transport.write(
-                        len(payload).to_bytes(4, "big") + payload
-                    )
+                    await self._transport.write(self._encode(payload))
         except (AppServiceError, asyncio.CancelledError):
             raise
         except Exception:
@@ -138,9 +147,16 @@ class AsyncioStreamTransportV1:
     async def read(self, size: int) -> bytes:
         return await self._reader.read(size)
 
-    async def write(self, data: bytes) -> None:
+    def write_nowait(self, data: bytes) -> None:
+        """Submit without yielding. The sole writer must subsequently drain."""
         self._writer.write(data)
+
+    async def drain(self) -> None:
         await self._writer.drain()
+
+    async def write(self, data: bytes) -> None:
+        self.write_nowait(data)
+        await self.drain()
 
     async def close(self) -> None:
         self._writer.close()

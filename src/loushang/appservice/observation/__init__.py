@@ -1,15 +1,3 @@
-"""Revocable local activity views for trusted application consumers."""
+"""The original local import path for the shared observation contract."""
 
-from typing import Protocol
-
-
-class MuxObservationV1(Protocol):
-    """Application-loop only. Never transfer to a plugin or remote client."""
-
-    def read(self) -> tuple[int, ...]:
-        """Latest observed cursors in fixed member order, not completion facts."""
-        ...
-
-    def close(self) -> None:
-        """Revoke this grant for all its holders. Safe to repeat."""
-        ...
+from loushang.appserver.observation import MuxObservationV1 as MuxObservationV1
