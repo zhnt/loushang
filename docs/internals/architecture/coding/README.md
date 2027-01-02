@@ -1,5 +1,7 @@
 # Loushang Coding Architecture
 
+[11J2e · 托管会话 Goal 与可选能力](../harnesstui/hosted-goal.md) · [三视角复审](../harnesstui/hosted-goal-review.md) · [验证记录](../harnesstui/hosted-goal-verification.md)
+
 [11J2d · 工具进展、审批与用户提问](../harnesstui/hosted-tool-interactions.md) · [评审记录](../harnesstui/hosted-tool-interactions-review.md) · [实现验证](../harnesstui/hosted-tool-interactions-verification.md)
 
 [11J2b · ARD-049 单控制端的 Hosted 能力复用](../decisions/accepted/ARD-049-hosted-client-parity.md) · [公共合同盘点](../harnesstui/hosted-contract-inventory.md) · [独立评审](../harnesstui/hosted-parity-review.md) · [验证范围](../harnesstui/hosted-parity-verification.md)

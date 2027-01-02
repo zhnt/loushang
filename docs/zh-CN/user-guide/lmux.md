@@ -111,6 +111,22 @@ lmux create --server SERVICE_ID --operation OPERATION_ID --continue --yes
 - **模型提问**。等当前回合结束，再输入 `/choice`，或按 `Ctrl+B` 后按 `q`。查看问题和选项后按 `Esc`，在输入框里用普通消息回答，例如“我选 b，先保留旧接口”。查看选项不会发送消息或批准工具。
 - **中断**。使用 `/interrupt` 或 `Ctrl+C`，等待当前会话报告结果。若提示失步，先用 `F5` 或 `/refresh` 同步并核对历史，避免重复执行。
 
+## 在当前会话处理 Goal
+
+在已连接的 Coding lmux 中先选中会话。空窗口可输入 `/new cwd`。输入以下命令，每次看完详情按 Esc 返回。
+
+```text
+/goal status
+/goal create 阅读 pyproject.toml 并总结项目入口
+/goal step
+/goal status
+```
+
+- 创建和运行是两步。冷会话显示 `not_ready` 时可试一次显式创建。若已有目标，先核对目标号。用 `/goal run` 连续运行，或按当前状态使用 `/goal pause`、`/goal resume`、`/goal cancel`。服务决定操作是否可用。
+- 状态按需刷新。收到运行回执只表示服务已响应。记下命令号，断线后重新连接同一会话，用 `/goal status <命令号>` 核对。只保留最后一条命令，无法核对时不要盲目重发。创建没有命令号，先查看当前目标。`/goal recovery` 只读服务可提供的历史，不能恢复运行。
+- 提示可复审后用 `/goal review`。读完整页，按 Esc，输入 `/goal accept <确认码>` 或 `/goal reject <确认码> <理由>`。切换窗口、重新连接或再次操作后请重新查看。文件清单截断时不能接受。
+- 旧服务或产品策略可能不提供 Goal。命令不会转发给模型。以上操作针对交互式 Goal。
+
 ## 与桌面端配对
 
 在 Linux 同一可信本机账户下，打开 GUI 主窗口的**设置 → Host → 配对会话活动**。

@@ -148,6 +148,22 @@ results to verify the actual effects.
   Session to report the outcome. If out of sync, use `F5` or `/refresh`
   and check history before resending.
 
+## Work with a Goal in the current session
+
+Select a session in managed Coding lmux, or use `/new cwd` in an empty window. Press Esc after reading each result.
+
+```text
+/goal status
+/goal create Read pyproject.toml and summarize the command entry points
+/goal step
+/goal status
+```
+
+- Creation and execution are separate. An explicit create can prepare a cold session showing `not_ready`. Check the Goal ID if one already exists. Use `/goal run` for continuous work. The service decides when `/goal pause`, `/goal resume` and `/goal cancel` are available.
+- Check progress on demand. A receipt can precede completion. Save the command ID and use `/goal status <command-id>` in the same session after reconnecting. Only the latest command can be matched. Avoid resending uncertain work. Creation has no command ID, so check the current Goal first. Use `/goal recovery` for read-only history where available.
+- When review is available, read all pages of `/goal review`. Press Esc and use `/goal accept <code>` or `/goal reject <code> <reason>`. Read the review again after switching windows, reconnecting or another Goal action. A truncated file list blocks acceptance.
+- This entry handles interactive Goals. Older services or product policies may leave it unavailable. Commands stay out of model prompts.
+
 ## Pair with the desktop
 
 On Linux, use the same trusted local account. Open **Settings → Host →
