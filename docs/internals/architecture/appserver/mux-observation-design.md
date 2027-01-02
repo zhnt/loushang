@@ -2,7 +2,7 @@
 
 - Authority: normative — component contract under [ARD-043](../decisions/accepted/ARD-043-local-mux-observation.md)
 - Design status: accepted
-- Implementation status: pending
+- Implementation status: [local — private process pipes](mux-observation-verification.md)
 - Owner: AppServer and AppService
 
 ## 组件与方向

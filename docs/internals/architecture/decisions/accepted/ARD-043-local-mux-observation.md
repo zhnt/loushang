@@ -2,7 +2,7 @@
 
 - Authority: normative — cross-scope target
 - Design status: accepted
-- Implementation status: pending
+- Implementation status: [local — private process pipes](../../appserver/mux-observation-verification.md)
 - Owner: AppServer, AppService and trusted application composition
 
 ## 要解决的问题

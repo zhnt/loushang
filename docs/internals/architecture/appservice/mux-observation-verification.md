@@ -1,5 +1,7 @@
 # 11I · 可信进程内活动观察验证
 
+本页记录 11I1 的验证范围。后续专用进程管道及跨进程验证见 [11I2 实现](../appserver/mux-observation-verification.md)。
+
 - Authority: descriptive — local implementation evidence
 - Design status: accepted in [ARD-042](../decisions/accepted/ARD-042-mux-observation.md) and [review](mux-observation-review.md)
 - Implementation status: local — explicit application composition only
