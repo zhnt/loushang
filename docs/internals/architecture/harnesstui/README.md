@@ -1,5 +1,7 @@
 # Loushang Harness TUI
 
+[11J2a · lmux 首条消息与空界面](../coding/lmux-first-use.md) · [独立评审](../coding/lmux-first-use-review.md)
+
 [11I8 · ARD-048 本机双确认控制移交](../decisions/accepted/ARD-048-control-handoff.md) · [详细设计](../appservice/control-handoff-design.md) · [三视角接受](../appservice/control-handoff-review.md) · [跨端验收](../appservice/control-handoff-verification.md)
 
 [11I6 · GUI 与 lmux 服务端活动观察](../coding/service-client-adoption.md) · [独立评审](../coding/service-client-review.md) · [本地验证](../coding/service-client-verification.md)。
