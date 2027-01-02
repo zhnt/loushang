@@ -1,7 +1,7 @@
 # 11I7 · Web 访问与标签页生命周期详细设计
 
-- Authority: proposed — [ARD-047](../decisions/proposed/ARD-047-web-activity.md)
-- Design status: proposed
+- Authority: normative — [ARD-047](../decisions/accepted/ARD-047-web-activity.md)
+- Design status: accepted · [评审与接受](../appservice/web-activity-review.md)
 - Implementation status: not-started
 - Owner: Rust Web、AppClient、桌面与 WebUI
 

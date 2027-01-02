@@ -1,6 +1,8 @@
 # GUI / Web shared Host adapter
 
-[11I4 service observation](decisions/accepted/ARD-046-service-observation.md) is an accepted design for local clients only. Browser observation requires a separate decision. [Review](appservice/service-observation-review.md).
+[11I7 · ARD-047 本机 WebUI 独立接入](decisions/accepted/ARD-047-web-activity.md) · [详细设计](appservice/web-activity-design.md) · [三视角接受](appservice/web-activity-review.md)
+
+[11I4 service observation](decisions/accepted/ARD-046-service-observation.md) is an accepted design for local clients only. The opt-in foreground profile is specified by ARD-047. [Review](appservice/service-observation-review.md).
 
 Status: implemented; Host First updates and integration validation below.
 Scope: browser/native connection adapters and Host-owned client navigation state.
@@ -16,7 +18,7 @@ independent service manager.
 TypeScript entry: `sharedSettings<T>(request)` from `gui/src/client/hostApi.ts`.
 Native entry: `invoke("client_settings", { request })`. Rust owner:
 `gui/src-tauri/src/client_settings.rs`; it uses the shared Rust AppServer client for local targets.
-No result includes provider credentials. Local Web access requires no login token.
+No result includes provider credentials. Default local Web access requires no login token. ARD-047 requires a separate foreground login.
 
 ### List saved connections
 

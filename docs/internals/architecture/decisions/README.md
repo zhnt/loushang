@@ -108,6 +108,7 @@ draft/proposed and superseded groups only when they contain records.
 | [ARD-043 Private process observation](accepted/ARD-043-local-mux-observation.md) | Accepted | AppServer, AppService and trusted composition | [Review](../appserver/mux-observation-review.md) |
 | [ARD-045 Local client pairing](accepted/ARD-045-local-client-pairing.md) | Accepted | Coding, HarnessTUI, AppServer and HarnessGUI | [Review](../coding/local-client-pairing-review.md) |
 | [ARD-046 Service-authorized Mux observation](accepted/ARD-046-service-observation.md) | Accepted | AppService, AppServer, AppHost, GUI, Coding and HarnessTUI | Overall design only. [Review](../appservice/service-observation-review.md) |
+| [ARD-047 Foreground Web access](accepted/ARD-047-web-activity.md) | Accepted | Web, AppClient, AppServer | [Review](../appservice/web-activity-review.md) |
 
 ### Superseded
 

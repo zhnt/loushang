@@ -1,7 +1,7 @@
 # ARD-047 · 受信本机 WebUI 的独立访问与活动观察
 
-- Authority: proposed — cross-scope
-- Design status: proposed
+- Authority: normative — cross-scope
+- Design status: accepted · [评审与接受](../../appservice/web-activity-review.md)
 - Implementation status: not-started
 - Owner: 应用架构、Rust AppClient 与 HarnessGUI
 
