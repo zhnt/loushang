@@ -29,6 +29,7 @@ from loushang.appserver.local_record import (
 )
 from loushang.appserver.managed_mux import ManagedMuxCreationPortV1
 from loushang.appserver.managed_mux_close import ManagedMuxClosePortV1
+from loushang.appserver.observation.service_wire import Introduction
 from loushang.hosting.errors import HostingError
 from loushang.hosting.service import ServiceObserverV1, reopen_service_observer
 
@@ -71,7 +72,7 @@ class ManagedConnectionLeaseV1:
     def __init__(
         self, journal: ManagedServiceJournalV1, namespace: ManagedNamespaceV1,
         service: ManagedServiceKeyV1, instance: ManagedInstanceRefV1, *,
-        runtime_root: str, endpoint: str,
+        runtime_root: str, endpoint: str, activity: bool = False,
     ) -> None:
         paths = resolve_managed_service_paths(namespace, service, runtime_root=runtime_root)
         require_endpoint(endpoint)
@@ -87,6 +88,8 @@ class ManagedConnectionLeaseV1:
         ):
             raise ManagedContractError()
         self._journal, self._service, self._instance = journal, service, instance
+        self._activity = activity
+        self.activity_attempted = False
         self._root, self._endpoint = Path(paths.connection), endpoint
         self._observer: ServiceObserverV1 | None = None
         self._native_uncertain = False
@@ -118,6 +121,10 @@ class ManagedConnectionLeaseV1:
         if self._closing or not self._ready or self._connection is None:
             raise AppConnectionClosedError()
         return self._connection
+
+    @property
+    def activity(self) -> Introduction:
+        return self._require_connection().activity
 
     @property
     def client(self) -> AppServicePortV1:
@@ -205,9 +212,13 @@ class ManagedConnectionLeaseV1:
         self._connection = LocalAppClientConnectionV1(
             self._directory, self._endpoint, timeout=min(30.0, deadline - monotonic()),
             expected_product_id=self._service.product_id,
-            expected_instance=self._instance.instance_id,
+            expected_instance=self._instance.instance_id, activity=self._activity,
         )
-        await self._connection.start()
+        try:
+            await self._connection.start()
+        finally:
+            if self._activity:
+                self.activity_attempted = self._connection.activity_negotiated_or_attempted
         await _settled_native(self._recheck, original, deadline)
         if self._closing:
             raise AppConnectionClosedError()

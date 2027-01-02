@@ -207,6 +207,7 @@ class _ManagedMuxCommandLifecycle(Generic[ShellT]):
     ) -> None:
         self.defaults, self.environment = defaults, dict(environment)
         self.stdin, self.stdout = stdin, stdout
+        self._service_activity = self._receiving = False
         self.namespace: ManagedNamespaceAdmissionV1 | None = None
         self.service: ManagedServiceAdmissionV1 | None = None
         self.journal: ManagedServiceJournalV1 | None = None
@@ -346,6 +347,9 @@ class _ManagedMuxCommandLifecycle(Generic[ShellT]):
                "name": creation.name, "muxId": creation.mux_space_id,
                "reconciled": reconciled, "historical": historical, **followup})
 
+    async def _receive_handoff(self, connection: ManagedConnectionLeaseV1) -> str:
+        raise ManagedStorageError("unavailable")
+
     def _bind_presentation(self) -> tuple[_ShellFactory[ShellT], _TerminalRunner[ShellT]]:
         raise NotImplementedError
 
@@ -422,6 +426,7 @@ class _ManagedMuxCommandLifecycle(Generic[ShellT]):
     def prepare(self, args: argparse.Namespace) -> bool:
         """Admit the parsed command and retain its owners before native IO."""
         action = args.action
+        self._service_activity = action in ("new", "attach") and getattr(args, "service_activity", False)
         self.deadline = monotonic() + 30
         trace_for = getattr(args, "trace_for", None)
         if trace_for is not None:
@@ -460,6 +465,13 @@ class _ManagedMuxCommandLifecycle(Generic[ShellT]):
             # Resolve exactly once; all later confirmation and effects use this
             # immutable service identity, never a mutable display selector.
             args.server = alias.service.service_id
+        if action == "receive":
+            service = discovery.resolve_service(args.server, deadline=self.deadline, wait_for_lock=True)
+            if service is None or service.product_id != self._managed_launch.product_id:
+                raise ManagedStorageError("not_found")
+            self._receiving = self._service_activity = True
+            self._bind_connection(service, self._read_service(service).handoff.instance)
+            return True
         if action == "server":
             assert selected_service is not None
             self._prepare_server(selected_service, args.name)
@@ -567,7 +579,7 @@ class _ManagedMuxCommandLifecycle(Generic[ShellT]):
         self.creation = ManagedMuxCreateOperationV1(
             registry, self._admit_service(service), self.defaults.namespace, reservation,
             runtime_root=str(self.defaults.platform.runtime), endpoint=self._managed_launch.endpoint,
-            application_id=self._managed_launch.application_id,
+            application_id=self._managed_launch.application_id, activity=self._service_activity,
             temporary_override=self.defaults.temporary_override,
             check_start=partial(self._managed_launch.check_start, service.host_root),
             request_factory=self._managed_request_factory,
@@ -598,7 +610,7 @@ class _ManagedMuxCommandLifecycle(Generic[ShellT]):
     def _bind_connection(self, service: ManagedServiceKeyV1, instance: ManagedInstanceRefV1) -> None:
         assert self.journal is not None
         self.connection = ManagedConnectionLeaseV1(
-            self.journal, self.defaults.namespace, service, instance,
+            self.journal, self.defaults.namespace, service, instance, activity=self._service_activity,
             runtime_root=str(self.defaults.platform.runtime), endpoint=self._managed_launch.endpoint,
         )
 
@@ -1022,8 +1034,14 @@ class _ManagedMuxCommandLifecycle(Generic[ShellT]):
                 assert self.connection is not None
                 await self.connection.prepare(deadline=self.deadline)
                 connection = self.connection
-                assert self.mux_space_id is not None
-                selector = MuxSelectorV1(mux_space_id=self.mux_space_id)
+                if self._receiving:
+                    if connection.application_id != self._managed_launch.application_id:
+                        raise ManagedStorageError("conflict")
+                    selector = MuxSelectorV1(name=await self._receive_handoff(connection))
+                    self.deadline = monotonic() + 30
+                else:
+                    assert self.mux_space_id is not None
+                    selector = MuxSelectorV1(mux_space_id=self.mux_space_id)
             if connection.application_id != self._managed_launch.application_id:
                 raise ManagedStorageError("conflict")
             make_shell, run_hosted_mux_shell = self._bind_presentation()
@@ -1032,6 +1050,8 @@ class _ManagedMuxCommandLifecycle(Generic[ShellT]):
             if self.creation is None:
                 mux = await connection.client.read_mux(MuxReadV1(selector))
                 scopes = mux_member_scopes(mux)
+            if not scopes and self._receiving:
+                raise ManagedStorageError("unavailable")
             if not scopes:
                 if self.workspace is not None:
                     # Register without provisioning a separate GUI Mux.

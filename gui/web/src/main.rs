@@ -10,6 +10,15 @@ async fn run() -> Result<()> {
     let root = config::root()?;
     let args: Vec<_> = std::env::args().skip(1).collect();
     match args.as_slice() {
+        #[cfg(target_os = "linux")]
+        [flag, rest @ ..] if flag == "--service-activity" => {
+            let dist = match rest {
+                [] => None,
+                [option, path] if option == "--dist" => Some(path.into()),
+                _ => return Err("invalid foreground arguments".into()),
+            };
+            return loushang_web::access::serve(root, dist).await;
+        }
         [flag] if flag == "--managed-serve" => return loushang_web::serve(root, None, true).await,
         [flag] if flag == "--settings" => {
             println!(

@@ -45,7 +45,7 @@ class ManagedMuxCreateOperationV1:
         runtime_root: str, endpoint: str, application_id: str,
         request_factory: ManagedLaunchRequestFactoryV1,
         check_start: Callable[[], None] | None = None,
-        temporary_override: str | None = None,
+        temporary_override: str | None = None, activity: bool = False,
     ) -> None:
         require_application_id(application_id)
         if (
@@ -61,7 +61,7 @@ class ManagedMuxCreateOperationV1:
         self._coordinator = ManagedServiceCoordinatorV1(
             journal, namespace, reservation.service, runtime_root=runtime_root,
             endpoint=endpoint, request_factory=request_factory, check_start=check_start,
-            temporary_override=temporary_override,
+            temporary_override=temporary_override, activity=activity,
         )
         self._manager: ManagedMuxManagerV1 | None = None
         self._connection: ManagedConnectionLeaseV1 | None = None

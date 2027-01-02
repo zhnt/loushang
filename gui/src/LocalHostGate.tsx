@@ -1,6 +1,9 @@
+import { signedIn, signOut } from "./access/session";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
+import { platform } from "@tauri-apps/plugin-os";
+import { ActivityPanel } from "./observation/ActivityPanel";
 import App, { HarnessGui } from "./App";
 import { useOfflineAccount } from "./client/offlineAccount";
 import { nativeLiveAvailable, validateSessionModels } from "./client/nativeLiveClient";
@@ -14,6 +17,14 @@ import { LocalAppHostSettings } from "./LocalAppHostSettings";
 import { WebSettings } from "./WebSettings";
 import { TrayHostDialog } from "./TrayHostDialog";
 import "./LocalHostGate.css";
+
+function supportsPairing() {
+  try {
+    return ownsSystemTray() && platform() === "linux";
+  } catch {
+    return false;
+  }
+}
 
 const emptyDirectory: ProjectDirectory = { projects: [], temporarySessions: [] };
 const openLocalWorkspacePath: NonNullable<ManagedProjectNavigation["openProjectPath"]> = (workspace, fingerprint, file) =>
@@ -44,6 +55,7 @@ const retryableHostErrors = new Set([
 export default function LocalHostGate() {
   const { t, i18n } = useTranslation("workspace");
   const account = useOfflineAccount();
+  const [pairing, setPairing] = useState(false);
   const [route, setRoute] = useState<"detecting" | "native" | "web">("detecting");
   const [supported, setSupported] = useState<boolean | null>(null);
   const [workspace, setWorkspace] = useState("");
@@ -70,13 +82,18 @@ export default function LocalHostGate() {
     return selected;
   }
 
-  function openConversation(path: string, id?: string) {
+  function openConversation(path: string, id?: string, receivedId?: string) {
+    if (workspace.startsWith("@handoff-") && workspace !== path) {
+      workspaceClients.current.get(workspace)?.dispose();
+      workspaceClients.current.delete(workspace);
+    }
+    if (receivedId) workspaceClients.current.set(path, createWebLiveClient(path, connectionId.current, receivedId));
     setWorkspace(path);
     setSelection({ workspace: path, id });
     const selected = workspaceClient(path);
     clientRef.current = selected;
     setClient(selected);
-    void webRequest({ operation: "remember-workspace", workspace: path }, connectionId.current).catch(() => {});
+    if (!receivedId) void webRequest({ operation: "remember-workspace", workspace: path }, connectionId.current).catch(() => {});
   }
 
   function refreshDirectory() {
@@ -452,6 +469,8 @@ export default function LocalHostGate() {
   const stop = (action: "stop" | "restart") => {
     setConfirmation({ action, instanceId: host.instanceId });
   };
+  const canPair = selectedId === "local" && (supportsPairing() || signedIn());
+  const activeView = workspaceClients.current.get(workspace);
   const hostSettings = <>
     <section className="local-host-panel" aria-labelledby="settings-local-host">
       <div className="local-host-heading">
@@ -472,6 +491,11 @@ export default function LocalHostGate() {
           </> : null}
         </div>
       </div>
+      {signedIn() && <div className="local-host-actions"><button type="button" onClick={signOut}>{i18n.t("shell:access.exit")}</button></div>}
+      {canPair && <div className="local-host-actions"><button type="button" onClick={(event) => {
+        event.currentTarget.closest("dialog")?.close();
+        setPairing(true);
+      }}>{i18n.t("shell:observer.pair")}</button></div>}
       {isTauri() && <LocalAppHostSettings />}
       {reason ? <p role="alert">{errorLabel} <code>{reason}</code></p> : null}
       {trayError ? <p role="alert">{i18n.t(trayError === "start_web_failed" ? "shell:tray.webStartError" : "shell:tray.webError")}</p> : null}
@@ -500,7 +524,11 @@ export default function LocalHostGate() {
     </div> : null}
   </>;
   const requestConnection = connectionId.current;
-  return <><HarnessGui client={client} account={account} hostSettings={hostSettings}
+  return <>
+    {pairing && canPair && <ActivityPanel key={workspace} close={() => setPairing(false)}
+      adopt={(selector, id) => { setPairing(false); openConversation(selector, undefined, id); }}
+      client={client === activeView ? activeView : undefined} />}
+    <HarnessGui client={client} account={account} hostSettings={hostSettings}
     webSettings={isTauri() ? <WebSettings onApplied={() => { void refreshDirectory().catch(() => {}); }} /> : undefined}
     startLocalHost={canStart ? <button type="button" className="primary-button" disabled={busy} onClick={startHost}>{t("localHost.start")}</button> : null}
     hostSettingsRequest={hostSettingsRequest} onConnectionChange={client ? setConnection : undefined}

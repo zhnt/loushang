@@ -1,8 +1,10 @@
+import { accessRequest, foregroundPage } from "../access/session";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 
 export async function webRequest<T>(request: Record<string, unknown>, connectionId?: string): Promise<T> {
   const bound = connectionId ? { operation: "host/request", connectionId, request } : request;
   if (isTauri()) return invoke<T>("client_settings", { request: connectionId ? bound : { operation: "remote-call", request } });
+  if (foregroundPage()) return accessRequest<T>("loushang", bound, request.operation === "live" && request.action === "close");
   const response = await fetch("/api/loushang", {
     method: "POST", headers: { "Content-Type": "application/json", "X-Loushang-Client": "1" },
     body: JSON.stringify(bound), keepalive: request.operation === "live" && request.action === "close", signal: AbortSignal.timeout(110_000),

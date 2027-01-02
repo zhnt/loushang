@@ -21,9 +21,13 @@ from .contracts import (
 _DEFAULT_LOG_LIMIT = 50
 
 
-def build_managed_mux_parser(*, program: str, description: str) -> argparse.ArgumentParser:
+def build_managed_mux_parser(*, program: str, description: str, allow_observe: bool = False) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog=program, description=description)
     commands = parser.add_subparsers(dest="action")
+    if allow_observe:
+        receive = commands.add_parser("receive", help="receive control from another local client")
+        receive.add_argument("--server", required=True, help="exact existing service ID")
+        observe = commands.add_parser("observe", help="wait for one local read-only activity share")
     new = commands.add_parser("new", help="create a named mux, start/reuse its service, and attach")
     new.add_argument("-s", "--name", required=True)
     new.add_argument("--workspace", help="workspace for the new mux; defaults to cwd")
@@ -39,6 +43,10 @@ def build_managed_mux_parser(*, program: str, description: str) -> argparse.Argu
     attach = commands.add_parser("attach", help="reconnect by global name; never start a service")
     attach.add_argument("-t", "--target")
     attach.add_argument("--workspace", help="workspace for an empty mux")
+    if allow_observe:
+        for command in (observe, new, attach):
+            command.add_argument("--service-activity", action="store_true",
+                                 help="use explicit service-authorized read-only activity")
     listing = commands.add_parser("ls", help="read-only global reservations and recorded state (not liveness)")
     listing.add_argument("--after", help="page after this global name")
     diagnostic = commands.add_parser("status", help="read recorded service state and paths; never start or probe readiness")
@@ -97,7 +105,7 @@ def parse_managed_mux_arguments(
         parser.error(f"--limit must be between 1 and {_MAX_MANAGED_LOG_TAIL}")
     if getattr(args, "trace_for", None) is not None and not 1 <= args.trace_for <= _MAX_MANAGED_TRACE_SECONDS:
         parser.error(f"--trace-for must be between 1 and {_MAX_MANAGED_TRACE_SECONDS} seconds")
-    if args.action in (None, "new", "attach") and (not stdin.isatty() or not stdout.isatty()):
+    if args.action in (None, "new", "attach", "receive") and (not stdin.isatty() or not stdout.isatty()):
         parser.error(f"interactive {parser.prog} requires a terminal on stdin and stdout")
     if args.action in ("stop", "close") and not args.yes and (not stdin.isatty() or not stdout.isatty()):
         parser.error("non-interactive " + args.action + " requires --yes")
@@ -119,7 +127,7 @@ def parse_managed_mux_arguments(
                 (require_service_alias if args.action == "server" else require_mux_name)(name)
             except ManagedContractError:
                 parser.error("invalid service alias" if args.action == "server" else "invalid mux name")
-    if args.action in ("stop", "close", "close-status", "create", "create-status", "status", "logs"):
+    if args.action in ("receive", "stop", "close", "close-status", "create", "create-status", "status", "logs"):
         try:
             if args.server is not None:
                 if args.action in ("stop", "status", "logs") and _HEX64.fullmatch(args.server) is None:
@@ -148,11 +156,19 @@ def run_managed_mux_entry(
     load_command: Callable[[], _ManagedMuxEntryCommand],
     product_id: str,
     application_id: str,
+    observe: Callable[[TextIO], int] | None = None,
+    observe_service: Callable[[TextIO, TextIO], int] | None = None,
 ) -> int:
     """Admit the CLI request before resolving its managed runtime or credential."""
-    parser = build_managed_mux_parser(program=program, description=description)
+    parser = build_managed_mux_parser(program=program, description=description, allow_observe=observe is not None)
     stdin, stdout = sys.stdin, sys.stdout
     args = parse_managed_mux_arguments(parser, argv, stdin=stdin, stdout=stdout)
+    if args.action == "observe" and observe is not None:
+        if args.service_activity:
+            if not observe_service or not stdin.isatty() or not stdout.isatty():
+                parser.error("service activity requires interactive confirmation")
+            return observe_service(stdin, stdout)
+        return observe(stdout)
     if getattr(args, "server_action", None) != "provision-tunnel":
         return load_command()(args, stdin=sys.stdin, stdout=sys.stdout, stderr=sys.stderr)
 

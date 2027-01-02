@@ -251,6 +251,7 @@ class HostedLocalRuntimeV1(_LocalStartup):
             mux_closure=mux_management and application.managed_mux_close_enabled,
             instance=connection_instance,
             app_tunnel=app_tunnel,
+            sharing=application.bind_sharing if mux_management else None,
         )
         super().__init__(startup_timeout, settlement_timeout)
         self._reply: Awaitable[None] | None = None

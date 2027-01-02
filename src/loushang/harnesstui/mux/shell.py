@@ -99,11 +99,8 @@ class HostedMuxShellV1:
         self._session_commands = HostedSessionCommandUI(self, _LOCAL_COMMANDS)
         self._completion_capabilities: ConversationCapabilities | None = None
         self.picker = SessionPickerV1(
-            discovery_client,
-            actions=self._actions,
-            product_id=product_id,
-            scopes=self._scopes,
-            select=self._resume_selected,
+            discovery_client, actions=self._actions, product_id=product_id,
+            scopes=self._scopes, select=self._resume_selected,
         )
         self._start_task: asyncio.Task[HostedMuxState] | None = None
         self._close_task: asyncio.Task[None] | None = None
@@ -113,6 +110,8 @@ class HostedMuxShellV1:
         self._timeout = close_timeout
         self._closing = self._settled = self._membership_pending = False
         self._prefix = False
+        self.activity_command: Callable[[list[str]], None] | None = None
+        self.activity: Callable[[HostedMuxState | None], None] | None = None
         self._request_serial = 0
         self.notice = "cwd / user_home: /new <scope>; /help"
         self.exit_requested = False
@@ -235,14 +234,8 @@ class HostedMuxShellV1:
         if key in {"pageUp", "pageDown"}:
             window = self.state.active_window
             if window is not None:
-                end = (
-                    len(window.records)
-                    if window.scroll_anchor is None
-                    else window.scroll_anchor
-                )
-                end = max(
-                    1, min(len(window.records), end + (-8 if key == "pageUp" else 8))
-                )
+                end = len(window.records) if window.scroll_anchor is None else window.scroll_anchor
+                end = max(1, min(len(window.records), end + (-8 if key == "pageUp" else 8)))
                 window.scroll_anchor = None if end == len(window.records) else end
             return
         if self._membership_pending and self.state.active_window is None:
@@ -266,7 +259,11 @@ class HostedMuxShellV1:
             self.screen.composer.set_text(before)
             raise
         deferred_clear = False
-        if result.kind == "local" or result.kind == "shell":
+        if self.activity_command and command_name(before.strip()) == "activity" and result.kind in {
+            "prompt", "steer", "follow_up", "local",
+        }:
+            self._command(before.strip())
+        elif result.kind == "local" or result.kind == "shell":
             deferred_clear = self._command(result.text)
         elif result.kind == "prompt" or result.kind == "steer" or result.kind == "follow_up":
             text = result.text
@@ -277,17 +274,14 @@ class HostedMuxShellV1:
         elif result.kind == "abort":
             self._command("/interrupt")
         if result.kind in {"shell", "local", "prompt", "steer", "follow_up"} and not deferred_clear:
-            self.screen.composer.add_history(self.screen.composer.value)
+            if not self.activity_command or command_name(before.strip()) != "activity":
+                self.screen.composer.add_history(self.screen.composer.value)
             self.screen.composer.clear()
             self._set_draft("")
 
     def _check_draft(self, text: str) -> None:
         size = len(text.encode("utf-8"))
-        other = sum(
-            len(item.draft.encode("utf-8"))
-            for item in self.state.windows
-            if item is not self.state.active_window
-        )
+        other = sum(len(w.draft.encode("utf-8")) for w in self.state.windows if w is not self.state.active_window)
         if size > MAX_DRAFT_BYTES or size + other > MAX_SHELL_DRAFT_BYTES:
             raise ValueError("draft_limit")
 
@@ -368,6 +362,8 @@ class HostedMuxShellV1:
             entry = capabilities.get(operation, binding_key=capabilities.binding_key)
             if entry.availability != "unavailable":
                 commands.append(SlashCommand(name, description=entry.reason))
+        if self.activity_command:
+            commands.append(SlashCommand("activity", description="watch | share CODE | stop"))
         commands.extend(self._session_commands.completions())
         self._completion = SlashCommandCompletionProvider(tuple(commands))
         self._completion_capabilities = capabilities
@@ -437,6 +433,9 @@ class HostedMuxShellV1:
         elif text.startswith("!"):
             text = "/shell " + text[1:].strip()
         name = command_name(text)
+        if name == "activity" and self.activity_command:
+            self.activity_command(text.split()[1:])
+            return False
         if name in MODEL_COMMANDS:
             if not self._session_commands.models_available:
                 raise ValueError("unsupported action")
@@ -573,6 +572,8 @@ class HostedMuxShellV1:
 
         self._actions.submit(apply)
         self._membership_pending = True
+        if self.activity:
+            self.activity(None)
         self._request_serial += 1
         self.screen.invalidate_binding()
 
@@ -580,45 +581,43 @@ class HostedMuxShellV1:
         if self._closing or self._membership_pending:
             return
         try:
-            await self._controller.poll()
-            self._session_commands.refresh()
+            state = await self._controller.poll()
+            if self.activity:
+                self.activity(state if state is self.state and not state.snapshot_required else None)
+            if not self.activity_command or command_name(self.screen.composer.value.strip()) != "activity":
+                self._session_commands.refresh()
             self._session_commands.refresh_jobs()
             self.screen.approval_presented()  # Revoke receipts on observed invalidation, even with details closed.
             if self.state.snapshot_required:
                 self.notice = "snapshot_required: /refresh"
             # Presentation retention does not delete canonical history.
             for window in self.state.windows:
-                total = sum(
-                    len(record.text.encode("utf-8")) for record in window.records
-                )
+                total = sum(len(record.text.encode("utf-8")) for record in window.records)
                 while len(window.records) > 256 or total > 512 * 1024:
                     total -= len(window.records.pop(0).text.encode("utf-8"))
                     window.scroll_anchor = None
-                    self.notice = (
-                        "local_history_window_limited; canonical history retained"
-                    )
+                    self.notice = "local_history_window_limited; canonical history retained"
                 if len(window.assistant_draft.encode("utf-8")) > 512 * 1024:
                     window.assistant_draft = window.assistant_draft[-128 * 1024 :]
-                    self.notice = (
-                        "local_stream_window_limited; canonical history retained"
-                    )
+                    self.notice = "local_stream_window_limited; canonical history retained"
         except AppServiceError as error:
+            if self.activity:
+                self.activity(None)
             self._failed(error)
 
     def _failed(self, error: BaseException) -> None:
         self.notice = (
             error.code.value if isinstance(error, AppServiceError) else "action_failed"
         ) + "; outcome unknown, no retry"
-        if (
-            isinstance(error, AppServiceError)
-            and error.code is AppErrorCodeV1.SERVICE_CLOSED
-        ):
+        if isinstance(error, AppServiceError) and error.code is AppErrorCodeV1.SERVICE_CLOSED:
             self.exit_code, self.exit_requested = 1, True
 
     async def close(self) -> None:
         if self._settled:
             return
         self._closing = True
+        if self.activity:
+            self.activity(None)
         self.picker.close()
         if self._deadline is None:
             self._deadline = asyncio.get_running_loop().time() + self._timeout

@@ -25,6 +25,7 @@ class _Question:
     authority: str | None
     task: asyncio.Task[None] | None = None
     dismissed: bool = False
+    approval_started: bool = False
 
 
 class _ScopeInteractions:
@@ -85,6 +86,12 @@ class _ScopeInteractions:
             raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
         return self._decide(question, outcome)
 
+    def transferable(self, authority: str) -> bool:
+        return not any(
+            q.authority == authority and (q.task is not None or q.approval_started)
+            for q in self._questions.values()
+        )
+
     async def revoke(self, authority: str | None) -> None:
         for question in tuple(self._questions.values()):
             if question.authority != authority:
@@ -132,6 +139,8 @@ class _ScopeInteractions:
                 question.task = None
 
         task = self._operations.admit(decide, control=True)
+        if outcome is not InteractionOutcomeV1.DENY:
+            question.approval_started = True
         question.task = task
 
         def finished(result: asyncio.Task[None]) -> None:

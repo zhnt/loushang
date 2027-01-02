@@ -48,6 +48,7 @@ from .application import (
 from .contracts import _OPAQUE_TOKEN, _STABLE_ID
 
 if TYPE_CHECKING:
+    from loushang.appserver.observation.authority import SharingV1
     from loushang.appservice.client_scope import ScopedAppServicePortV1
 
 HOSTED_APPLICATION_CONTINUITY_CONTRACT_VERSION = (
@@ -277,6 +278,11 @@ class HostedApplicationContinuityRuntimeV1:
         if not self.accepting:
             raise HostedApplicationError("hosted_application_not_ready")
         return self._application.open_client_scope()
+
+    def bind_sharing(self, scope: object) -> SharingV1:
+        if not self.accepting:
+            raise HostedApplicationError("hosted_application_not_ready")
+        return self._application.bind_sharing(scope)
 
     def fence_client_scopes(self) -> None:
         self._application.fence_client_scopes()

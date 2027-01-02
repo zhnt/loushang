@@ -9,12 +9,18 @@ use std::{convert::Infallible, net::SocketAddr, path::PathBuf, sync::Arc};
 use tokio::sync::watch;
 
 pub struct Service {
+    #[cfg(target_os = "linux")]
+    pub(crate) access: Option<crate::access::Access>,
     pub dist: Option<PathBuf>,
     pub backend: Backend,
     pub stop: watch::Sender<bool>,
     pub management_token: Option<String>,
 }
-fn response(status: StatusCode, body: impl Into<Bytes>, mime: &str) -> Response<Full<Bytes>> {
+pub(crate) fn response(
+    status: StatusCode,
+    body: impl Into<Bytes>,
+    mime: &str,
+) -> Response<Full<Bytes>> {
     Response::builder()
         .status(status)
         .header("content-type", mime)
@@ -24,7 +30,7 @@ fn response(status: StatusCode, body: impl Into<Bytes>, mime: &str) -> Response<
         .body(Full::new(body.into()))
         .expect("constant response headers")
 }
-fn failure(status: StatusCode, code: &str) -> Response<Full<Bytes>> {
+pub(crate) fn failure(status: StatusCode, code: &str) -> Response<Full<Bytes>> {
     response(
         status,
         serde_json::json!({"error":code}).to_string(),
@@ -38,6 +44,10 @@ impl Service {
         local: SocketAddr,
         peer: SocketAddr,
     ) -> Result<Response<Full<Bytes>>, Infallible> {
+        #[cfg(target_os = "linux")]
+        if let Some(access) = &self.access {
+            return Ok(access.handle(&self, request, local, peer).await);
+        }
         let reply = if !policy::allowed(&request, local) {
             failure(StatusCode::FORBIDDEN, "forbidden")
         } else if request.method() == Method::GET {
@@ -122,7 +132,7 @@ impl Service {
             Err(error) => failure(StatusCode::SERVICE_UNAVAILABLE, &error),
         }
     }
-    async fn asset(&self, path: &str) -> Response<Full<Bytes>> {
+    pub(crate) async fn asset(&self, path: &str) -> Response<Full<Bytes>> {
         let Some(root) = &self.dist else {
             return failure(StatusCode::NOT_FOUND, "web_assets_unavailable");
         };
@@ -139,6 +149,17 @@ impl Service {
             return failure(StatusCode::FORBIDDEN, "forbidden");
         }
         match tokio::fs::read(&file).await {
+            #[cfg(target_os = "linux")]
+            Ok(bytes)
+                if self.access.is_some() && file.file_name().is_some_and(|n| n == "index.html") =>
+            {
+                let html = String::from_utf8_lossy(&bytes).replacen(
+                    "<head>",
+                    r#"<head><meta name="loushang-access" content="foreground">"#,
+                    1,
+                );
+                response(StatusCode::OK, html, "text/html; charset=utf-8")
+            }
             Ok(bytes) => response(
                 StatusCode::OK,
                 bytes,
