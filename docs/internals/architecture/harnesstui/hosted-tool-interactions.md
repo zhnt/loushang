@@ -1,7 +1,7 @@
 # 11J2d · Hosted 工具进展、审批与用户提问
 
 - Authority: prescriptive — Target
-- Design status: Proposed
+- Design status: Accepted。见[评审记录](hosted-tool-interactions-review.md)
 - Implementation status: 基线 `6a999a80b`
 - Owner: AppHost 投影、HarnessTUI 托管交互
 
