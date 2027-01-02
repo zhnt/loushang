@@ -1,5 +1,9 @@
 # ARD-043 · 私有进程通道上的 Mux 活动观察
 
+[11I3 · ARD-044 终端分享至 GUI](../../decisions/accepted/ARD-044-gui-lmux-observation.md) · [详细设计](../../coding/gui-lmux-observation.md) · [独立评审](../../coding/gui-lmux-observation-review.md)
+
+11I3 补充来源工厂与准备回调的适用范围，仅允许已控制的终端明确分享自身已见活动。原始 AppService 工厂及管道、协议、撤权规则保持有效。
+
 - Authority: normative — cross-scope target
 - Design status: accepted
 - Implementation status: [local — private process pipes](../../appserver/mux-observation-verification.md)

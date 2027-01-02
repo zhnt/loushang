@@ -106,6 +106,7 @@ draft/proposed and superseded groups only when they contain records.
 | [ARD-041 Session plugin activation](accepted/ARD-041-session-plugin-activation.md) | Accepted | Coding, Harness, AppHost, HarnessTUI and GUI | [Review](../harness/plugin-activation-review.md) |
 | [ARD-042 Mux observation](accepted/ARD-042-mux-observation.md) | Accepted | AppService, AppServer, AppHost and clients | [Review](../appservice/mux-observation-review.md) |
 | [ARD-043 Private process observation](accepted/ARD-043-local-mux-observation.md) | Accepted | AppServer, AppService and trusted composition | [Review](../appserver/mux-observation-review.md) |
+| [ARD-044 GUI and lmux observation](accepted/ARD-044-gui-lmux-observation.md) | Accepted | Coding, HarnessTUI, AppServer and HarnessGUI | [Review](../coding/gui-lmux-observation-review.md) |
 
 ### Superseded
 

@@ -1,5 +1,7 @@
 # Loushang Coding Architecture
 
+[11I3 · ARD-044 终端分享至 GUI](../decisions/accepted/ARD-044-gui-lmux-observation.md) · [详细设计](../coding/gui-lmux-observation.md) · [独立评审](../coding/gui-lmux-observation-review.md)
+
 [ARD-041 · Session plugin activation](../decisions/accepted/ARD-041-session-plugin-activation.md) · [Review](../harness/plugin-activation-review.md)
 
 [ARD-040 · Product Composition Selection](../decisions/accepted/ARD-040-product-composition-selection.md) · [Components](../harness/product-selection-design.md) · [Review](../harness/product-selection-review.md)
